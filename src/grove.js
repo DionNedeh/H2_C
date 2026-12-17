@@ -90,5 +90,5 @@ export function grove(scene){
     })
     return t=>time.value=t
   }
-  return {build,bush,bough,vine}
+  return {build,bush,bough,vine,map}
 }

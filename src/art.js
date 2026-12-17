@@ -5,9 +5,19 @@ export const random=seed=>()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4
 export const geo={
   orb:new T.SphereGeometry(1,24,16),bud:new T.SphereGeometry(1,9,6),
   cube:new T.BoxGeometry(),post:new T.CylinderGeometry(1,1,1,16),pole:new T.CylinderGeometry(1,1,1,8),
-  leaf:new T.SphereGeometry(1,6,4),rock:new T.DodecahedronGeometry(1,0),
+  leaf:new T.SphereGeometry(1,6,4),rock:new T.DodecahedronGeometry(1,0),crown:new T.IcosahedronGeometry(1,1),
   spike:new T.ConeGeometry(1,1,9),ring:new T.TorusGeometry(1,.018,6,64),
   hoop:new T.TorusGeometry(1,.05,8,48),gem:new T.OctahedronGeometry(1)
+}
+// Material variants share one instance batch per primitive. The channel
+// number selects the correct atlas tile for each piece (in its local axes).
+export const finishes={}
+const variants={
+  lime:['cube',0],slate:['cube',1],walnut:['cube',2],gilt:['cube',3],
+  giltPost:['post',3],limestone:['post',0],copper:['pole',3],
+  enamel:['post',4],casing:['cube',4],veneer:['pole',2],ceramic:['bud',5],lustre:['orb',5],facing:['gable',0],
+  pane:['cube',6],printed:['cube',7],glassware:['vial',8],binding:['cube',9],
+  tea:['china',5],saucerRim:['saucer',5],teapot:['kettle',5],giltSpout:['spout',3]
 }
 const mats=new Map()
 export function mat(color,basic=false){
@@ -38,7 +48,7 @@ export function texture(n,paint){
   map.colorSpace=T.SRGBColorSpace;return map
 }
 let glowMap,shadeMap
-const radial=sharp=>texture(128,c=>{
+export const radial=sharp=>texture(128,c=>{
   const grad=c.createRadialGradient(64,64,0,64,64,64)
   for(const [x,k] of (sharp?[[0,1],[.34,.87],[.68,.25],[1,0]]:[[0,1],[.1,.78],[.25,.37],[.54,.09],[1,0]]))grad.addColorStop(x,'rgba(255,255,255,'+k+')')
   c.fillStyle=grad;c.fillRect(0,0,128,128)
@@ -87,18 +97,23 @@ export function sweep(points,radii,aspect=1,sides=12,steps=20,gradient=null){
 export function batcher(g){
   const batches=new Map(),dummy=new T.Object3D()
   function put(type,col,x,y,z,a,b=a,c=a,rx=0,ry=0,rz=0,light=false,frame=null){
-    const key=type+light
-    if(!batches.has(key))batches.set(key,{shape:geo[type],light,entries:[]})
+    const variant=variants[type]
+    const base=variant?variant[0]:type
+    const key=base+light+(variant?'finish':'')
+    if(!batches.has(key))batches.set(key,{shape:geo[base],surface:!!variant,light,entries:[]})
     dummy.position.set(x,y,z);dummy.scale.set(a,b,c);dummy.rotation.set(rx,ry,rz,'YXZ');dummy.updateMatrix()
     if(frame)dummy.matrix.premultiply(frame)
-    batches.get(key).entries.push([dummy.matrix.clone(),rgb(col)])
+    batches.get(key).entries.push([dummy.matrix.clone(),rgb(col),variant?.[1]])
   }
   function flush(){
-    for(const {shape,light,entries} of batches.values()){
-      const m=new T.InstancedMesh(shape,light?lit(0xffffff):new T.MeshLambertMaterial(),entries.length)
+    for(const {shape,light,entries,surface} of batches.values()){
+      const model=surface?shape.clone():shape
+      if(surface)model.setAttribute('finishId',new T.InstancedBufferAttribute(Float32Array.from(entries,e=>e[2]),1))
+      const material=surface&&finishes.enamel?finishes.enamel:light?lit(0xffffff):new T.MeshLambertMaterial()
+      const m=new T.InstancedMesh(model,material,entries.length)
       entries.forEach(([matrix,c],i)=>{m.setMatrixAt(i,matrix);m.setColorAt(i,c)})
-      m.castShadow=!light&&[geo.post,geo.pole,geo.rock,geo.spike,geo.cube].includes(shape)
-      m.receiveShadow=!light&&[geo.rock,geo.bud,geo.leaf,geo.post].includes(shape)
+      m.castShadow=!light&&[geo.post,geo.pole,geo.rock,geo.ford,geo.crown,geo.spike,geo.cube].includes(shape)
+      m.receiveShadow=!light&&(surface||[geo.rock,geo.crown,geo.bud,geo.leaf,geo.post].includes(shape))
       g.add(m)
     }
     batches.clear()

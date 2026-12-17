@@ -88,6 +88,16 @@ export function lighting(renderer,scene){
     if(inside){sun.position.x+=9;sun.position.y-=4}
     aura.intensity=player.portrait?2.06:inside?3.27:4.1
     aura.position.lerpVectors(p,camera.position,.28);aura.position.y=p.y+1.96;aura.position.x-=.6
+    // A wall can shorten the camera boom to less than a meter. Keep the
+    // fill outside Nyx's head so the moving highlight cannot burn out the fur.
+    const fillX=aura.position.x-p.x,fillZ=aura.position.z-p.z
+    const radius=Math.hypot(fillX,fillZ)
+    if(!player.portrait&&radius<1.24){
+      const length=1.24/Math.max(.001,radius)
+      aura.position.x=p.x+fillX*length
+      aura.position.z=p.z+fillZ*length
+      aura.intensity*=T.MathUtils.smoothstep(radius,0,.41)
+    }
     back.position.copy(p);back.position.y+=2;back.position.z-=1.45
     if(player.portrait){
       const subject=player.visits.dialog.target==='guest'?new T.Vector3(3.65,1.19,2.6):new T.Vector3(0,1.34,-4.4)

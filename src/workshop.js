@@ -27,12 +27,14 @@ function steam(g,tick,x,y,z,col=0xfff5d7){
   }))
 }
 export function bottle(put,x,y,z,r,color,potion=false){
-  put('bud',color,x,y+r*1.19,z,r,r*1.204,r,0,0,0,potion)
-  put('post',color,x,y+r*2.46,z,r*.436,r*.791,r*.436)
-  put('post',gold,x,y+r*2.82,z,r*.535,r*.26,r*.533)
-  put('pole',brass,x,y+r*3.12,z,r*.339,r*.459,r*.337)
-  put('post',cream,x,y+r*1.08,z,r*1.015,r*.473,r*1.015)
-  put('gem',navy,x,y+r*1.09,z+r*1.011,r*.137,r*.174,r*.074)
+  geo.vial??=turned([[.021,.016],[.49,.016],[.72,.106],[.931,.429],[1,.812],
+    [1.023,1.249],[.954,1.686],[.856,1.92],[.536,2.16],[.423,2.22],[.423,2.69],[.527,2.749],[.535,2.867],[.356,2.923]])
+  put('glassware',color,x,y,z,r,r,r,0,0,0,potion)
+  for(const h of [.76,1.36])put('giltPost',gold,x,y+r*h,z,r*1.047,r*.053,r*1.047)
+  put('giltPost',gold,x,y+r*2.82,z,r*.535,r*.26,r*.533)
+  put('copper',brass,x,y+r*3.12,z,r*.339,r*.459,r*.337)
+  put('enamel',cream,x,y+r*1.08,z,r*1.046,r*.492,r*1.046)
+  put('gem',navy,x,y+r*1.09,z+r*1.056,r*.137,r*.174,r*.074)
   put('bud',0xfffdcf,x-r*.337,y+r*1.754,z+r*.783,r*.117,r*.209,r*.064,0,0,-.435,true)
 }
 export function pastry(put,x,y,z,r,frosting){
@@ -42,27 +44,36 @@ export function pastry(put,x,y,z,r,frosting){
     const a=i*1.571
     put('bud',cream,x+r*.61*Math.cos(a),y+r*1.15,z+r*.61*Math.sin(a),r*.214,r*.176,r*.214)
   }
-  put('bud',0xc93244,x,y+r*1.404,z,r*.251)
+  for(let i=0;i<8;i++){
+    const f=tau*i/8
+    put('bud',i%2?cream:0xfdd076,x+r*.858*Math.cos(f),y+r*(.91-.097*(i%2)),z+r*.858*Math.sin(f),.132*r,.191*r,.132*r)
+  }
+  put('ceramic',0xc93244,x,y+r*1.404,z,r*.251)
   put('pole',0x62915b,x+r*.123,y+r*1.73,z,.012,r*.42,.012,0,0,-.45)
 }
 export function cup(put,x,y,z,r,color=cream){
   porcelain()
-  put('saucer',color,x,y,z,r)
-  put('china',color,x,y,z,r)
+  put('saucerRim',color,x,y,z,r)
+  put('tea',color,x,y,z,r)
   put('ring',gold,x,y+.237*r,z,1.45*r,1.45*r,1.25*r,pi/2)
   put('ring',gold,x,y+1.334*r,z,r,r,1.56*r,pi/2)
   put('ring',gold,x,y+.986*r,z,.977*r,.977*r,r,pi/2)
   put('post',0x7b3222,x,y+1.17*r,z,.932*r,.036*r,.931*r)
+  for(let j=0;j<9;j++){
+    const a=tau*j/9
+    put('gem',j%3===1?0x5cadab:gold,x+r*.913*Math.sin(a),y+.791*r,z+r*.913*Math.cos(a),
+      .066*r,.132*r,.067*r,.19,a)
+  }
   put('hoop',gold,x+r*1.039,y+.813*r,z,.525*r,.497*r,1.39*r)
 }
 function kettle({put,g,tick},dyed){
   porcelain()
   const china=dyed?0x77a7b9:0xd17744
-  put('post',navy,0,.051,0,.439,.102,.437)
-  put('post',gold,0,.097,0,.441,.058,.441)
-  put('kettle',china,0,0,0,1)
+  put('enamel',navy,0,.051,0,.439,.102,.437)
+  put('giltPost',gold,0,.097,0,.441,.058,.441)
+  put('teapot',china,0,0,0,1)
   put('bud',navy,0,.686,0,.26,.067,.258)
-  put('post',brass,0,.7,0,.28,.052,.278)
+  put('giltPost',brass,0,.7,0,.28,.052,.278)
   put('orb',gold,0,.789,0,.084,.061,.084)
   put('ring',gold,0,.463,0,.449,.449,.718,pi/2)
   put('ring',gold,0,.442,0,.459,.459,.454,pi/2)
@@ -75,19 +86,19 @@ function kettle({put,g,tick},dyed){
   put('post',wood,0,1.175,0,.045,.31,.046,0,0,pi/2)
   for(const s of [-1,1]){
     put('orb',gold,s*.398,.553,0,.048,.089,.072)
-    put('post',gold,s*.154,1.175,0,.051,.027,.05,0,0,pi/2)
+    put('giltPost',gold,s*.154,1.175,0,.051,.027,.05,0,0,pi/2)
   }
-  put('spout',china,0,0,0,1)
-  put('post',gold,-.732,.736,0,.094,.027,.094,0,0,.716)
-  put('post',navy,-.746,.751,0,.076,.018,.076,0,0,.716)
+  put('giltSpout',china,0,0,0,1)
+  put('giltPost',gold,-.732,.736,0,.094,.027,.094,0,0,.716)
+  put('enamel',navy,-.746,.751,0,.076,.018,.076,0,0,.716)
   steam(g,tick,-.717,.783,0)
   cup(put,.577,.011,.335,.142,0xf1d7bc);cup(put,-.425,.01,.558,.107)
 }
 function cakes({put}){
   for(const [i,r,y] of [[0,.73,.084],[1,.531,.491],[2,.291,.871]]){
-    put('post',gold,0,y,0,r,.062,r)
+    put('giltPost',gold,0,y,0,r,.062,r)
     put('post',cream,0,y+.031,0,r-.019,.041,r-.019)
-    put('post',brass,0,y-.117,0,.027,.286,.027)
+    put('giltPost',brass,0,y-.117,0,.027,.286,.027)
     for(let j=0;j<8-i*3;j++){
       const a=j*tau/(8-i*3),w=r-.154
       pastry(put,w*Math.cos(a),y+.06,w*Math.sin(a),.131,[0xf49297,0xffd99d,0xe3a1d6][(j+i)%3])
@@ -100,14 +111,14 @@ function apiary({put}){
     const x=.437*i,z=i===0?.257:-.153
     put('orb',i%2?0xde8133:0xffbb29,x,.271,z,.247,.271,.247,0,0,0,true)
     put('post',0x833843,x,.539,z,.214,.067,.21)
-    put('post',gold,x,.464,z,.181,.052,.181)
+    put('giltPost',gold,x,.464,z,.181,.052,.181)
     put('post',cream,x,.294,z,.248,.133,.248)
     put('bud',navy,x,.289,z+.237,.068,.039,.038)
     for(const side of [-1,1])put('bud',0xfff5cb,x+.038*side,.344,z+.239,.031,.055,.019,0,0,-side*.46)
     put('bud',0xfff7d7,x-.089,.381,z+.201,.033,.037,.018,0,0,0,true)
   }
-  for(let i=0;i<6;i++)put('post',brass,-.214+i*.06,.643+i*.025,.234,.102,.045,.102,0,0,-1.175)
-  put('post',gold,.126,.775,.234,.024,.871,.023,0,0,-1.175)
+  for(let i=0;i<6;i++)put('giltPost',brass,-.214+i*.06,.643+i*.025,.234,.102,.045,.102,0,0,-1.175)
+  put('giltPost',gold,.126,.775,.234,.024,.871,.023,0,0,-1.175)
 }
 function knead({put}){
   put('cube',0xb66a3d,0,.047,0,1.34,.092,.928,0,.135)
@@ -120,7 +131,7 @@ function knead({put}){
   for(let i=0;i<33;i++)put('leaf',cream,.61*Math.sin(i*6.86),.097,.371*Math.cos(i*2.97),.023,.013,.029)
 }
 function oven({put,g,tick}){
-  put('cube',wood,0,.297,-.038,1.312,.594,.81)
+  put('walnut',wood,0,.297,-.038,1.312,.594,.81)
   put('orb',wood,0,.563,-.038,.657,.585,.414)
   put('bud',navy,0,.47,.337,.497,.453,.093)
   put('cube',navy,0,.244,.389,.994,.398,.056)
@@ -128,10 +139,10 @@ function oven({put,g,tick}){
     const a=i*pi/13
     put('cube',i%2?0xb9523c:0xcc7645,.584*Math.sin(a),.464+.566*Math.cos(a),.391,.128,.202,.195,0,0,-a)
   }
-  for(const s of [-1,1])for(let n=0;n<3;n++)put('cube',brass,s*.584,.133+n*.154,.391,.186,.13,.192)
-  put('post',navy,.324,1.116,-.129,.173,.607,.173)
-  put('post',gold,.324,1.39,-.129,.203,.098,.2)
-  put('cube',brass,0,.105,.497,1,.147,.396)
+  for(const s of [-1,1])for(let n=0;n<3;n++)put('gilt',brass,s*.584,.133+n*.154,.391,.186,.13,.192)
+  put('enamel',navy,.324,1.116,-.129,.173,.607,.173)
+  put('giltPost',gold,.324,1.39,-.129,.203,.098,.2)
+  put('gilt',brass,0,.105,.497,1,.147,.396)
   put('cube',0xff7f39,0,.198,.491,.938,.044,.227,0,0,0,true)
   const fire=halo(g,0,.472,.557,1.596,0xff7121,.53)
   const flames=[]
@@ -146,7 +157,7 @@ function oven({put,g,tick}){
 }
 function sugar({put},icing){
   put('orb',icing?0xf27e95:0xb5dbdf,0,.311,0,.554,.305,.552)
-  put('post',gold,0,.413,0,.542,.061,.541)
+  put('giltPost',gold,0,.413,0,.542,.061,.541)
   put('post',cream,0,.459,0,.508,.033,.505)
   if(icing){
     put('bud',0xffc5d5,0,.468,0,.529,.216,.531)
@@ -165,7 +176,7 @@ export function wheel(g,x,y,z,r,n,col){
   const node=joint(g,x,y,z),{put,flush}=batcher(node)
   node.scale.setScalar(r)
   put('post',col,0,0,0,.84,.154,.842,pi/2)
-  put('post',navy,0,0,.043,.631,.094,.63,pi/2)
+  put('enamel',navy,0,0,.043,.631,.094,.63,pi/2)
   put('post',col,0,0,.099,.23,.116,.232,pi/2)
   put('post',cream,0,0,.145,.086,.054,.084,pi/2)
   for(let i=0;i<n;i++){
@@ -177,16 +188,16 @@ export function wheel(g,x,y,z,r,n,col){
   return node
 }
 function gearPress({g,put,tick}){
-  put('cube',wood,0,.154,0,1.32,.241,.519)
-  for(const s of [-1,1])put('post',brass,s*.498,.75,-.142,.068,.911,.069)
+  put('walnut',wood,0,.154,0,1.32,.241,.519)
+  for(const s of [-1,1])put('giltPost',brass,s*.498,.75,-.142,.068,.911,.069)
   put('cube',navy,0,1.241,-.146,1.23,.094,.186)
-  put('post',gold,0,1.39,-.146,.046,.243,.046)
-  put('post',gold,0,1.5,-.146,.043,.597,.043,0,0,pi/2)
+  put('giltPost',gold,0,1.39,-.146,.046,.243,.046)
+  put('giltPost',gold,0,1.5,-.146,.043,.597,.043,0,0,pi/2)
   const gears=cogs.map((color,i)=>wheel(g,(i-1)*.452,i%2?.931:.559,.133,i%2?.366:.267,i%2?12:9,color))
   tick.push(t=>gears.forEach((m,i)=>m.rotation.z=(i%2?-.75:1)*t*.74))
 }
 function clock({g,put,tick}){
-  put('post',navy,0,.65,0,.587,.251,.59,pi/2)
+  put('enamel',navy,0,.65,0,.587,.251,.59,pi/2)
   put('post',cream,0,.65,.122,.541,.044,.541,pi/2,0,0,true)
   put('hoop',gold,0,.65,.14,.579,.579,.821)
   for(let j=0;j<12;j++){
@@ -206,12 +217,12 @@ function clock({g,put,tick}){
 }
 function pendant({g,put,tick}){
   for(const s of [-1,1]){
-    put('post',brass,s*.485,.671,0,.058,1.342,.058)
-    put('post',gold,s*.485,.132,0,.081,.137,.081)
+    put('giltPost',brass,s*.485,.671,0,.058,1.342,.058)
+    put('giltPost',gold,s*.485,.132,0,.081,.137,.081)
     put('orb',gold,s*.485,1.41,0,.092)
   }
-  put('cube',wood,0,1.312,0,1.28,.151,.37)
-  put('cube',wood,0,.052,0,1.394,.101,.456)
+  put('walnut',wood,0,1.312,0,1.28,.151,.37)
+  put('walnut',wood,0,.052,0,1.394,.101,.456)
   const arm=joint(g,0,1.269,.043)
   mesh(arm,'post',brass,0,-.442,0,.021,.884,.019)
   mesh(arm,'orb',gold,0,-.919,0,.162,.162,.085)
@@ -220,13 +231,13 @@ function pendant({g,put,tick}){
 }
 
 function flowers({put}){
-  put('cube',wood,0,.043,0,1.393,.086,.78)
+  put('walnut',wood,0,.043,0,1.393,.086,.78)
   put('cube',cream,0,.102,0,1.208,.037,.72)
   for(const s of [-1,1]){
-    put('post',gold,s*.666,.287,0,.037,.574,.037)
+    put('giltPost',gold,s*.666,.287,0,.037,.574,.037)
     put('bud',brass,s*.666,.562,0,.099,.05,.067)
   }
-  put('cube',brass,0,.459,-.273,1.314,.086,.223)
+  put('gilt',brass,0,.459,-.273,1.314,.086,.223)
   for(let i=-1;i<=1;i++){
     const x=i*.376,h=.588+.209*Math.cos(i*3)
     put('bud',0x517251,x-.095,.291,.084,.058,.161,.077,.2,0,.79)
@@ -241,12 +252,12 @@ function flowers({put}){
 }
 function cauldron({put,g,tick}){
   put('orb',navy,0,.394,0,.569,.388,.569)
-  put('post',gold,0,.624,0,.508,.076,.508)
-  put('post',navy,0,.687,0,.513,.05,.513)
+  put('giltPost',gold,0,.624,0,.508,.076,.508)
+  put('enamel',navy,0,.687,0,.513,.05,.513)
   put('post',0x7aeed9,0,.724,0,.481,.033,.481,0,0,0,true)
   for(const s of [-1,1]){
     put('hoop',gold,s*.539,.491,0,.149,.156,.487)
-    put('pole',brass,s*.321,.141,0,.076,.272,.076,0,0,-s*.29)
+    put('copper',brass,s*.321,.141,0,.076,.272,.076,0,0,-s*.29)
   }
   halo(g,0,.788,.1,1.806,0x64d9ff,.73)
   const bubbles=Array.from({length:8},(_,i)=>mesh(g,'bud',lit(i%2?0x7affda:0xfadcff),.391*Math.sin(i*2),0,.247*Math.cos(i),.05))
@@ -257,15 +268,15 @@ function cauldron({put,g,tick}){
   }))
 }
 function vials({put}){
-  for(const s of [-1,1])put('cube',brass,s*.692,.434,-.2,.086,.868,.113)
-  for(const y of [.088,.731])put('cube',wood,0,y,-.184,1.443,.1,.442)
+  for(const s of [-1,1])put('gilt',brass,s*.692,.434,-.2,.086,.868,.113)
+  for(const y of [.088,.731])put('walnut',wood,0,y,-.184,1.443,.1,.442)
   for(let i=0;i<3;i++)bottle(put,(i-1)*.455,.146,-.159,.193,herbs[i],true)
   for(let i=0;i<5;i++)bottle(put,(i-2)*.247,.788,-.154,.109,herbs[i%3])
 }
 function shard({put}){
   for(let i=0;i<3;i++){
     const x=(i-1)*.391,h=i%2?.761:.55
-    put('post',gold,x,.117,0,.178,.226,.178)
+    put('giltPost',gold,x,.117,0,.178,.226,.178)
     put('gem',glass[i],x,h,0,.19,h-.089,.156,0,0,0,true)
     for(const s of [-1,1])put('gem',cream,x+s*.116,h,0,.018,.234,.031,0,0,s*.286)
     put('hoop',brass,x,.409,0,.207,.207,.298,pi/2+.31)
@@ -274,8 +285,8 @@ function shard({put}){
 function wick({put,g,tick}){
   for(const x of [-.431,0,.431]){
     const h=x===0?.661:.31
-    put('post',brass,x,.069,0,.188,.099,.188)
-    put('post',gold,x,h*.498,0,.055,h,.055)
+    put('giltPost',brass,x,.069,0,.188,.099,.188)
+    put('giltPost',gold,x,h*.498,0,.055,h,.055)
     put('bud',brass,x,h,0,.133,.08,.131)
     put('post',cream,x,h+.165,0,.097,.284,.097)
     put('pole',navy,x,h+.312,0,.016,.105,.016)
@@ -290,11 +301,11 @@ function wick({put,g,tick}){
   }
 }
 export function lantern(put,x,y,z,r,color){
-  for(const end of [.15,2.33])put('post',gold,x,y+r*end,z,r*.942,r*.253,r*.942)
+  for(const end of [.15,2.33])put('giltPost',gold,x,y+r*end,z,r*.942,r*.253,r*.942)
   put('bud',color,x,y+r*1.251,z,r*.901,r*1.205,r*.898,0,0,0,true)
   for(let j=0;j<6;j++){
     const a=j*tau/6
-    put('pole',brass,x+r*.878*Math.sin(a),y+r*1.231,z+r*.878*Math.cos(a),r*.068,r*2.109,r*.071)
+    put('copper',brass,x+r*.878*Math.sin(a),y+r*1.231,z+r*.878*Math.cos(a),r*.068,r*2.109,r*.071)
   }
   put('spike',brass,x,y+r*2.847,z,r*1.129,r*.932,r*1.121)
   put('hoop',gold,x,y+r*3.432,z,.249*r,.267*r,.72*r)
@@ -308,7 +319,7 @@ function casing({put}){
   }
 }
 function folio({put}){
-  put('post',brass,0,.216,0,.067,.432,.066)
+  put('giltPost',brass,0,.216,0,.067,.432,.066)
   put('post',wood,0,.071,0,.369,.142,.369)
   for(const side of [-1,1]){
     put('cube',0x823c4e,.29*side,.521,0,.641,.096,.819,.52,0,.32*side)
@@ -321,7 +332,7 @@ function folio({put}){
   put('cube',0xd73640,0,.52,.203,.041,.045,.674,.51)
   for(let i=-1;i<=1;i++){
     put('cube',[0x34825d,0x386197,0x8a496a][i+1],i*.042,.129+i*.092,.451,.67,.082,.317,0,.16*i)
-    put('cube',gold,i*.042,.129+i*.092,.612,.418,.022,.022,0,.16*i)
+    put('gilt',gold,i*.042,.129+i*.092,.612,.418,.022,.022,0,.16*i)
   }
 }
 function ink({put}){
@@ -329,10 +340,10 @@ function ink({put}){
     const x=i*.435,y=i===0?.293:.2,col=[0xffbc48,0xe9daff,0x5b89ef][i+1]
     put('bud',navy,x,.19,0,y*.878,y*.764,y*.881)
     put('post',col,x,.177,0,y*.899,.082,y*.899)
-    put('post',gold,x,.19+y*.67,0,y*.596,.096,y*.596)
+    put('giltPost',gold,x,.19+y*.67,0,y*.596,.096,y*.596)
     put('post',col,x,.248+y*.67,0,y*.488,.043,y*.486,0,0,0,true)
   }
-  put('pole',gold,.209,.821,0,.018,1.15,.018,0,0,-.382)
+  put('copper',gold,.209,.821,0,.018,1.15,.018,0,0,-.382)
   for(let i=0;i<13;i++){
     const a=i/12
     for(const s of [-1,1])put('bud',i%2?cream:0xfb9b93,.164+.232*a+s*.066,.707+.571*a,.016,.041,.204-.079*a,.033,0,0,-.382-s*.692)
@@ -364,17 +375,17 @@ function skyChart({put,g}){
       c.beginPath();c.arc(x,y,8,0,tau);c.fill()
     }
   })
-  put('cube',wood,0,.627,0,1.24,1.243,.174,-.267)
+  put('walnut',wood,0,.627,0,1.24,1.243,.174,-.267)
   mesh(g,new T.PlaneGeometry(1.149,1.149),new T.MeshBasicMaterial({map}),0,.656,.09).rotation.x=-.267
-  for(const s of [-1,1])put('post',gold,0,.651+s*.551,.11-s*.152,.047,1.255,.045,0,0,pi/2)
+  for(const s of [-1,1])put('giltPost',gold,0,.651+s*.551,.11-s*.152,.047,1.255,.045,0,0,pi/2)
 }
 function tins({put}){
   for(let i=-1;i<=1;i++){
     const x=i*.443,h=i===0?.626:.464,c=[0xe04e66,0x329284,0xf5d79c][i+1]
     put('post',c,x,h*.5,0,.187,h,.187)
-    for(const y of [.047,h-.047])put('post',gold,x,y,0,.197,.047,.198)
+    for(const y of [.047,h-.047])put('giltPost',gold,x,y,0,.197,.047,.198)
     put('gem',cream,x,h*.533,.18,.084,.13,.019)
-    put('post',navy,x,h,0,.169,.029,.168)
+    put('enamel',navy,x,h,0,.169,.029,.168)
     for(let j=-2;j<=2;j++){
       put('bud',j%2?0x5bab64:0x9abc58,x+j*.057,h+.071,0,.052,.166,.058,.233*j,0,-j*.518)
       put('bud',c,x+j*.052,h+.115,-.036,.067)

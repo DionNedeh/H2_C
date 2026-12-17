@@ -1,0 +1,193 @@
+import * as T from 'three'
+import {tau} from './motion.js'
+import {random,rgb,geo} from './art.js'
+import {weather} from './noise.js'
+import {elevation} from './land.js'
+
+// Build folded blades as small indexed surfaces. The center vein is a
+// separate ridge of vertices and the margins curl back over the leaf.
+function surface(nx,ny,paint){
+  const pos=[],color=[],uv=[],indices=[]
+  for(let y=0;y<=ny;y++)for(let x=0;x<=nx;x++){
+    const u=x/nx,v=y/ny
+    const [dx,dy,dz,c]=paint(u,v)
+    pos.push(dx,dy,dz);color.push(c.r,c.g,c.b);uv.push(u,v)
+    if(x&&y){
+      const i=y*(nx+1)+x,j=i-nx-1
+      indices.push(j-1,i-1,j,j,i-1,i)
+    }
+  }
+  const g=new T.BufferGeometry()
+  g.setAttribute('position',new T.Float32BufferAttribute(pos,3))
+  g.setAttribute('color',new T.Float32BufferAttribute(color,3))
+  g.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
+  g.setIndex(indices);g.computeVertexNormals()
+  return g
+}
+function blade(){
+  return surface(4,6,(u,t)=>{
+    const v=2*u-1,f=Math.sin(t*Math.PI),w=.026+.966*Math.pow(f,.64)*(1.24-.44*t)
+    const c=rgb(0x284457).lerp(rgb(0x9acdbe),t).multiplyScalar(.93-.18*v)
+    if(!v)c.lerp(rgb(0xffe8bf),t*.41)
+    if(Math.abs(v)>.92)c.lerp(rgb(0x969dee),.16)
+    return [v*w*.248,1.28*t-.89*t*t+.143*Math.abs(v)*w+.023*Math.cos(t*10),t,c]
+  })
+}
+function petal(){
+  return surface(6,7,(u,t)=>{
+    const s=2*u-1,w=.011+Math.pow(Math.sin(t*Math.PI),.789)*(.734+.48*t)
+    const c=rgb(0xfe994f).lerp(rgb(0xffd9e4),Math.sin(t*Math.PI*.86))
+    if(!s)c.lerp(rgb(0xffffc6),.48)
+    if(Math.abs(s)>.79)c.lerp(rgb(0xec7fc8),.451)
+    return [.303*w*s,.142*t+.538*t*t+.186*w*s*s,t,c]
+  })
+}
+function pad(){
+  return surface(40,4,(u,v)=>{
+    const a=u*(tau-.242)+.121,r=(.003+v)*(.988+.021*Math.sin(a*9)+.014*Math.cos(a*7))
+    const c=rgb(0x223c46).lerp(rgb(0x5ab58a),v)
+    if(v===1)c.lerp(rgb(0xbde58b),.39)
+    if(u*40%4===0)c.lerp(rgb(0x74bbb8),.26)
+    return [r*Math.sin(a),.067*r**3+.032*r*Math.sin(5*a),r*Math.cos(a),c]
+  })
+}
+function plantSurface(kind,time){
+  const m=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:kind==='pad'?.31:.53})
+  const aquatic=kind==='lotus'||kind==='pad'
+  m.customProgramCacheKey=()=>kind
+  m.onBeforeCompile=shader=>{
+    shader.uniforms.gardenTime=time
+    shader.uniforms.spots={value:weather()}
+    shader.vertexShader='uniform float gardenTime; varying vec2 vein; varying float glint;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+      #include <begin_vertex>
+      vein=uv;
+      vec3 pivot=instanceMatrix[3].xyz;
+      float gust=gardenTime*1.42+pivot.x*.97+pivot.z*.624;
+      glint=.5+.5*sin(gust);
+      ${aquatic?`
+        transformed.y+=.011*sin(gust)/max(.1,length(instanceMatrix[1].xyz));
+        transformed.y+=.025*uv.y*sin(gust+uv.x);
+      `:`
+        transformed.x+=.066*uv.y*uv.y*(glint-.47);
+        transformed.y+=.045*uv.y*sin(gust*.76);
+      `}
+    `)
+    shader.fragmentShader='varying vec2 vein; varying float glint; uniform sampler2D spots;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+      vec2 leaf=vec2(abs(vein.x-.5)*2.,vein.y);
+      float light=dot(normal,normalize(vViewPosition));
+      float angle=pow(1.-clamp(abs(light),0.,1.),3.);
+      vec3 speckle=texture2D(spots,vein*vec2(.84,.47)).rgb;
+      float veinMask=leaf.y-.174*leaf.x-.039*leaf.x*leaf.x+.017*speckle.x;
+      float ribs=.5+.5*cos(veinMask*79.);
+      float fade=1.-smoothstep(6.,18.,length(vViewPosition));
+      ${kind==='lotus'?`
+        outgoingLight=outgoingLight*.58+diffuseColor.rgb*(.54+.47*angle+.27*(1.-leaf.y));
+        outgoingLight+=vec3(.34,.122,.124)*pow(1.-leaf.y,2.);
+        outgoingLight*=.951+.113*speckle.r;
+      `:kind==='pad'?`
+        float lines=pow(.5+.5*cos(vein.x*75.398),9.);
+        outgoingLight+=diffuseColor.rgb*(.125+.249*angle+.184*lines*fade);
+        outgoingLight*=.76+.445*speckle.r;
+      `:`
+        float midrib=1.-smoothstep(.009,.024,leaf.x);
+        outgoingLight+=diffuseColor.rgb*(.142+.471*angle);
+        outgoingLight+=vec3(.071,.085,.055)*(midrib+pow(ribs,7.)*.52)*leaf.y*fade;
+        outgoingLight*=.765+.181*speckle.r+.096*ribs*fade+.189*glint;
+      `}
+      #include <opaque_fragment>
+    `)
+  }
+  return m
+}
+export function botany(scene){
+  const rnd=random(6017),time={value:0}
+  const blades=[],pads=[],petals=[],dummy=new T.Object3D()
+  function add(list,x,y,z,turn,pitch,roll,w,h,d,tint){
+    dummy.position.set(x,y,z);dummy.rotation.set(pitch,turn,roll,'YXZ')
+    dummy.scale.set(w,h,d);dummy.updateMatrix()
+    list.push([dummy.matrix.clone(),rgb(tint)])
+  }
+  function rosette(x,y,z,s){
+    const a=rnd()*tau,palette=[0x9cc1b9,0x82a2c5,0x99bb9f,0x9994dc,0xacbfba]
+    const tint=palette[Math.floor(rnd()*palette.length)]
+    for(let i=0;i<9;i++){
+      const f=i/9,d=(.69-.216*f+rnd()*.186)*s
+      add(blades,x,y-.019,z,a+2.4*i,-.067-.82*f,.173*(rnd()-.5),
+        d*(.703+rnd()*.526),d,d,i%4?tint:0xdfdafb)
+    }
+  }
+  function lotus(x,y,z,s,put){
+    const a=rnd()*tau
+    add(pads,x,y+.016,z,a,0,0,s*.566,s*.412,s*.53,0xafddca)
+    if(rnd()<.74){
+      const dx=x+.527*s*Math.sin(a),dz=z+.527*s*Math.cos(a)
+      add(pads,dx,y+.009,dz,a+1,0,0,s*.296,s*.227,s*.311,0x82b9dc)
+    }
+    for(let j=0;j<3;j++){
+      const n=9-2*j
+      for(let i=0;i<n;i++){
+        const k=a+i*tau/n+j*.47,d=s*(.313-.053*j)*(.966+.092*rnd())
+        add(petals,x+.043*s*Math.sin(k),y+.043*s+.033*j*s,z+.043*s*Math.cos(k),
+          k,.28-.427*j+.086*rnd(),.127*rnd()-.066,d*1.28,d,d,
+          [0xeeb3f9,0xffe9fa,0xffecdb][j])
+      }
+    }
+    for(let i=0;i<9;i++){
+      const k=i*tau/9
+      put('bud',i%2?0xffc878:0xffeeab,x+.069*s*Math.sin(k),y+.231*s,z+.069*s*Math.cos(k),s*.021,s*.071,s*.019,.153,k,0,true)
+    }
+  }
+  function build(roadAt){
+    for(let k=0;k<326;k++){
+      const x=78*rnd()-31,z=87*rnd()-68,y=elevation(x,z),dist=roadAt(x,z)
+      if(y<-.062||dist<.39||dist>3.4)continue
+      rosette(x,y,z,.43+.76*rnd())
+    }
+    for(const [list,g,type] of [[blades,blade(),'leaves'],[pads,pad(),'pad'],[petals,petal(),'lotus']]){
+      const obj=new T.InstancedMesh(g,plantSurface(type,time),list.length)
+      list.forEach(([mat,col],i)=>{obj.setMatrixAt(i,mat);obj.setColorAt(i,col)})
+      obj.receiveShadow=true
+      obj.userData.rosettes=type==='leaves'
+      scene.add(obj)
+    }
+    return t=>time.value=t
+  }
+  return {rosette,lotus,build}
+}
+
+// Granite stepping stones, moss in crevices, and small mica inclusions
+// beneath the spray. The field is in world space, so neighboring stones
+// don't repeat their veins and the tops light differently from wet edges.
+export function weatherStone(scene){
+  const material=new T.MeshStandardMaterial({roughness:.734})
+  material.onBeforeCompile=s=>{
+    s.uniforms.field={value:weather()}
+    s.vertexShader='varying vec3 granite; varying float upward;\n'+s.vertexShader.replace('#include <begin_vertex>',`
+      #include <begin_vertex>
+      granite=(modelMatrix*instanceMatrix*vec4(position,1.)).xyz;
+      upward=(modelMatrix*instanceMatrix*vec4(normal,0.)).y/max(.0001,length(instanceMatrix[1].xyz));
+    `)
+    s.fragmentShader='uniform sampler2D field; varying vec3 granite; varying float upward;\n'+s.fragmentShader.replace('#include <map_fragment>',`
+      vec2 tile=granite.xz+granite.y*vec2(.641,.47);
+      vec4 fleck=texture2D(field,tile*.33);
+      vec4 crag=texture2D(field,tile*.095+.027*fleck.r);
+      float trace=sin(43.*crag.x+fleck.g*3.26+tile.x*7.);
+      float seam=.5+.5*trace;
+      float clarity=1.-smoothstep(7.,22.,length(vViewPosition));
+      float moss=smoothstep(.534,.693,crag.r+.21*fleck.g)*smoothstep(.09,.92,upward);
+      float dry=smoothstep(-.116,.078,granite.y+.045*fleck.b);
+      diffuseColor.rgb*=.46+.694*fleck.r+.36*crag.b+.168*seam*clarity;
+      diffuseColor.rgb+=vec3(.036,.054,.071)*(1.-smoothstep(.0,.08,seam))*clarity;
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.071,.179,.129)*(.48+fleck.g),moss*.714*dry);
+      diffuseColor.rgb*=.81+.19*dry;
+    `).replace('#include <roughnessmap_fragment>',`
+      #include <roughnessmap_fragment>
+      roughnessFactor*=.336+.531*dry+.136*crag.r;
+    `)
+  }
+  for(const obj of scene.children){
+    if(obj.isInstancedMesh&&(obj.geometry===geo.rock||obj.geometry===geo.ford)){
+      obj.material=material;obj.receiveShadow=true
+    }
+  }
+}

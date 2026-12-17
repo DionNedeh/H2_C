@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {express} from './express.js'
 import {shops} from './places.js'
 import {doorway,highStreet,platform} from './shopfront.js'
 import {v,tau,damp,obstacles} from './motion.js'
@@ -11,32 +12,32 @@ const brass=0xc28549,lead=0x352736,ivory=0xeecba5,honey=0xffcc78,teal=0x204c64
 function townhouse(g,color,roof,detailed,block=batcher(g)){
   const {put,flush}=block
   const glow=(type,x,y,z,w,h,d)=>put(type,honey,x,y,z,w,h,d,0,0,0,true)
-  put('cube',color,0,2.48,0,3.46,4.96,2.87)
+  put('lime',color,0,2.48,0,3.46,4.96,2.87)
   for(const y of [.11,2.52,4.91]){
-    put('cube',lead,0,y,0,3.73,.174,3.08)
-    put('cube',brass,0,y+.092,0,3.78,.059,3.15)
+    put('walnut',lead,0,y,0,3.73,.174,3.08)
+    put('gilt',brass,0,y+.092,0,3.78,.059,3.15)
   }
   for(const i of [-1,1])for(const j of [-1,1]){
     put('pole',ivory,i*1.704,2.5,j*1.41,.103,4.97,.103)
-    for(let k=0;k<4;k++)put('cube',brass,i*1.704,.82+1.18*k,j*1.41,.216,.112,.217)
+    for(let k=0;k<4;k++)put('gilt',brass,i*1.704,.82+1.18*k,j*1.41,.216,.112,.217)
   }
   for(const s of [-1,1]){
     for(let i=0;i<3;i++){
       const a=[.815,1.121,.63][i]
-      put('cube',roof,s*[1.68,1.229,.578][i],[5.317,6.18,6.945][i],0,[1.31,1.071,1.54][i],.237,3.52,0,0,-s*a)
-      put('cube',brass,s*[1.68,1.229,.578][i],[5.317,6.18,6.945][i],1.769,[1.31,1.071,1.54][i],.109,.076,0,0,-s*a)
+      put('slate',roof,s*[1.68,1.229,.578][i],[5.317,6.18,6.945][i],0,[1.31,1.071,1.54][i],.237,3.52,0,0,-s*a)
+      put('gilt',brass,s*[1.68,1.229,.578][i],[5.317,6.18,6.945][i],1.769,[1.31,1.071,1.54][i],.109,.076,0,0,-s*a)
     }
-    put('post',brass,s*1.26,6.34,-.74,.183,2.41,.183)
+    put('giltPost',brass,s*1.26,6.34,-.74,.183,2.41,.183)
     for(const y of [7.14,7.55])put('post',lead,s*1.26,y,-.74,.237,.137,.237)
   }
-  put('gable',color,0,4.94,0,1.98,2.47,1.46)
+  put('facing',color,0,4.94,0,1.98,2.47,1.46)
   put('bud',brass,0,7.49,0,.143,.21,.143)
   const window=(x,y,z,turn,w,h)=>{
     const f=Math.cos(turn),r=Math.sin(turn)
     const pane=(type,col,dx,dy,dz,a,b,c,on=false)=>put(type,col,x+dx*f+dz*r,y+dy,z-dx*r+dz*f,a,b,c,0,turn,0,on)
-    pane('cube',lead,0,0,0,w+.158,h+.148,.144)
+    pane('walnut',lead,0,0,0,w+.158,h+.148,.144)
     pane('bud',lead,0,h*.5,0,w*.54,w*.54,.086)
-    pane('cube',honey,0,0,.066,w,h,.057,true)
+    pane('pane',honey,0,0,.066,w,h,.057,true)
     pane('orb',honey,0,h*.5,.066,w*.476,w*.468,.047,true)
     if(detailed){
       // Warm panes are broken up by transoms, interior shades and side drapes.
@@ -47,9 +48,9 @@ function townhouse(g,color,roof,detailed,block=batcher(g)){
         pane('bud',0xffdda6,s*w*.155,h*.156,.109,.057,.077,.029,true)
       }
     }
-    pane('cube',lead,0,.129,.127,.051,h+w*.41,.037)
-    pane('cube',lead,0,h*.4,.131,w+.06,.067,.057)
-    pane('cube',ivory,0,-h*.55,.092,w+.226,.115,.211)
+    pane('walnut',lead,0,.129,.127,.051,h+w*.41,.037)
+    pane('walnut',lead,0,h*.4,.131,w+.06,.067,.057)
+    pane('lime',ivory,0,-h*.55,.092,w+.226,.115,.211)
     if(detailed&&y>3&&y<5){
       pane('cube',0x765244,0,-h*.61,.21,w+.041,.24,.341)
       for(let i=0;i<10;i++){
@@ -68,12 +69,12 @@ function townhouse(g,color,roof,detailed,block=batcher(g)){
   window(0,5.767,1.476,0,.926,.967)
   for(let i=-5;i<=5;i++){
     const c=i%2?0xb43442:ivory
-    put('cube',c,i*.331,2.313,1.84,.334,.093,1.125,.365)
+    put('printed',c,i*.331,2.313,1.84,.334,.093,1.125,.365)
     put('bud',c,i*.331,2.018,2.35,.176,.237,.06)
   }
   if(detailed){
     for(const s of [-1,1]){
-      put('post',brass,s*1.45,6.269,.612,.124,1.945,.124)
+      put('giltPost',brass,s*1.45,6.269,.612,.124,1.945,.124)
       put('post',lead,s*1.45,7.236,.612,.168,.123,.168)
       for(let k=0;k<14;k++){
         const y=1.1+.293*k
@@ -81,11 +82,11 @@ function townhouse(g,color,roof,detailed,block=batcher(g)){
         if(k%3===1)put('bud',0xd284ba,1.77*s,y+.076,1.549,.127,.099,.12)
       }
     }
-    put('cube',lead,0,2.65,1.812,2.08,.118,.88)
-    for(let j=-5;j<=5;j++)put('pole',brass,j*.2,2.981,2.243,.021,.656,.023)
-    put('cube',brass,0,3.28,2.24,2.14,.055,.069)
+    put('walnut',lead,0,2.65,1.812,2.08,.118,.88)
+    for(let j=-5;j<=5;j++)put('copper',brass,j*.2,2.981,2.243,.021,.656,.023)
+    put('gilt',brass,0,3.28,2.24,2.14,.055,.069)
     for(const s of [-1,1]){
-      put('pole',brass,1.54*s,1,2.13,.037,2.18,.037)
+      put('copper',brass,1.54*s,1,2.13,.037,2.18,.037)
       glow('orb',1.55*s,1.62,2.28,.126,.179,.126)
       halo(g,1.55*s,1.62,2.32,1.32,0xffaf52,.74)
     }
@@ -98,11 +99,13 @@ function walker({scene},color,scale,offset,main){
   townhouse(body,color,offset===1?0x524380:teal,main)
   const shell={r:2.09*scale,h:11.4*scale,koiOnly:true,x:0,y:-30,z:0}
   if(!main)obstacles.push(shell)
+  const facade={x:0,y:-30,z:0,angle:0,scale}
+  scene.userData.movingFacades.push(facade)
   const keeper=main?resident(house,'owl',0,2.67,1.94,.88):null
   const {put,flush}=batcher(house)
   if(main)doorway(put,0x754158)
-  put('cube',lead,0,-.11,0,3.62,.32,3.19)
-  put('cube',brass,0,-.268,0,3.41,.077,3)
+  put('walnut',lead,0,-.11,0,3.62,.32,3.19)
+  put('gilt',brass,0,-.268,0,3.41,.077,3)
   for(let i=-3;i<=3;i++){
     put('spike',brass,i*.455,-.38,1.21,.164,.38,.158,Math.PI)
     put('bud',honey,i*.455,-.56,1.21,.065,.095,.067,0,0,0,true)
@@ -150,6 +153,7 @@ function walker({scene},color,scale,offset,main){
     house.position.y=damp(house.position.y||h,h,3,dt)
     const lift=house.position.y+.117*stride*Math.cos(phase*2)
     house.rotation.z=.039*stride*Math.sin(phase)
+    facade.x=x;facade.z=z;facade.y=group.position.y+lift*scale;facade.angle=group.rotation.y
     body.position.y=lift-house.position.y
     keeper?.(t,player,0,q.stage==='choose')
     invitation?.(lift,!move,Math.hypot(x-player.p.x,z-player.p.z),dt)
@@ -182,12 +186,12 @@ function foldingSteps(parent){
   const steps=joint(parent,0,0,1.93),{put,flush}=batcher(steps)
   for(let i=0;i<9;i++){
     const z=.152*i,y=-.11*i
-    put('cube',lead,0,y,z,1.12,.088,.184)
+    put('walnut',lead,0,y,z,1.12,.088,.184)
     put('cube',0xa53147,0,y+.047,z,.781,.02,.177)
-    put('cube',brass,0,y-.013,z+.084,1.141,.084,.036)
+    put('gilt',brass,0,y-.013,z+.084,1.141,.084,.036)
     for(const side of [-1,1]){
       put('bud',honey,side*.513,y+.053,z+.065,.041,.027,.041,0,0,0,true)
-      put('pole',brass,side*.54,y+.112,z,.029,.288,.029)
+      put('copper',brass,side*.54,y+.112,z,.029,.288,.029)
     }
   }
   flush()
@@ -213,67 +217,69 @@ function railway({scene,put,glow,updates,solid}){
       const h=p.y-elevation(p.x,p.z)
       solid(p.x,p.y-h,p.z,.35,h)
       put('post',0x836579,p.x,p.y-h*.5-.08,p.z,.286,h,.286)
-      put('post',brass,p.x,p.y-h+.28,p.z,.549,.56,.549)
+      put('giltPost',brass,p.x,p.y-h+.28,p.z,.549,.56,.549)
       for(const side of [-1,1]){
-        put('cube',brass,p.x+1.14*d.x*side,p.y-1.24,p.z+1.14*d.z*side,.143,3.19,.143,side*.827,a)
+        put('gilt',brass,p.x+1.14*d.x*side,p.y-1.24,p.z+1.14*d.z*side,.143,3.19,.143,side*.827,a)
         glow('bud',honey,p.x+.31*d.z*side,p.y-1.58,p.z-.31*d.x*side,.093)
       }
-      for(let r=0;r<3;r++)put('post',brass,p.x,p.y-.18-r*.32,p.z,.92-.18*r,.33,.92-.18*r)
+      for(let r=0;r<3;r++)put('giltPost',brass,p.x,p.y-.18-r*.32,p.z,.92-.18*r,.33,.92-.18*r)
     }
   }
-  const cars=[],steam=[]
+  const cars=[],steam=[],coach=express()
   for(let i=0;i<5;i++){
     const g=joint(scene),{put,flush}=batcher(g)
     put('cube',0x532a4b,0,.49,0,1.51,.51,3.18)
-    put('cube',i?0x833348:teal,0,1.178,0,1.47,1.29,3.096)
-    put('cube',brass,0,1.883,0,1.58,.14,3.32)
-    put('post',teal,0,1.974,0,.803,3.3,.38,Math.PI/2)
+    put('casing',i?0x833348:teal,0,1.178,0,1.47,1.29,3.096)
+    put('gilt',brass,0,1.883,0,1.58,.14,3.32)
+    put('enamel',teal,0,1.974,0,.803,3.3,.38,Math.PI/2)
     // Gilded roof ribs flank a non-slip passenger step above the axle.
     for(const z of [-1.59,-1.34,1.34,1.59]){
       put('ring',brass,0,1.974,z,.811,.391,1.46)
     }
     if(i===1){
-      put('cube',0x733848,0,2.342,0,.792,.052,2.17)
+      put('walnut',0x733848,0,2.342,0,.792,.052,2.17)
       for(const side of [-1,1]){
-        put('cube',brass,.397*side,2.359,0,.045,.044,2.22)
+        put('gilt',brass,.397*side,2.359,0,.045,.044,2.22)
         put('cube',honey,.294*side,2.372,0,.013,.012,2.09,0,0,0,true)
       }
       for(const z of [-.935,.935])put('gem',honey,0,2.382,z,.223,.022,.092,0,0,0,true)
     }
     for(const side of [-1,1]){
-      put('cube',brass,side*.762,.749,0,.054,.056,3.087)
+      put('gilt',brass,side*.762,.749,0,.054,.056,3.087)
       put('cube',honey,side*.768,1.806,0,.051,.025,3.074,0,0,0,true)
       for(const z of [-1.449,-.481,.481,1.449]){
-        put('pole',brass,side*.766,1.27,z,.047,1.15,.047)
+        put('copper',brass,side*.766,1.27,z,.047,1.15,.047)
         put('gem',ivory,side*.795,1.394,z,.044,.144,.085)
       }
       for(let k=-1;k<=1;k++){
-        put('cube',honey,side*.745,1.26,.97*k,.068,.82,.689,0,0,0,true)
-        put('cube',lead,side*.784,1.24,.97*k,.029,.817,.032)
-        put('cube',brass,side*.786,1.436,.97*k,.034,.035,.728)
+        put('pane',honey,side*.745,1.26,.97*k,.068,.82,.689,0,0,0,true)
+        put('walnut',lead,side*.784,1.24,.97*k,.029,.817,.032)
+        put('gilt',brass,side*.786,1.436,.97*k,.034,.035,.728)
         for(const j of [-1,1]){
           put('cube',0x933944,side*.779,1.561,.97*k+j*.279,.024,.267,.145,0,0,0)
           put('bud',ivory,side*.801,.863,.97*k+j*.279,.04,.037,.037)
         }
-        put('post',brass,side*.69,.391,.95*k,.262,.15,.262,0,0,Math.PI/2)
+        put('giltPost',brass,side*.69,.391,.95*k,.262,.15,.262,0,0,Math.PI/2)
         put('post',lead,side*.768,.391,.95*k,.175,.038,.175,0,0,Math.PI/2)
         put('post',honey,side*.796,.391,.95*k,.068,.047,.068,0,0,Math.PI/2,true)
       }
     }
     if(!i){
       put('post',lead,0,2.28,1,.179,1.57,.179)
-      put('post',brass,0,3.01,1,.304,.224,.304)
+      put('giltPost',brass,0,3.01,1,.304,.224,.304)
       put('orb',honey,0,1.1,1.59,.23,.235,.124,0,0,0,true)
       halo(g,0,1.1,1.71,2.96,0xffb04c)
       for(let j=0;j<9;j++)steam.push(halo(g,0,3.31,1,.4,0xffc294))
-      for(let j=0;j<4;j++)put('post',brass,0,2.381+.152*j,1,.196,.032,.196)
+      for(let j=0;j<4;j++)put('giltPost',brass,0,2.381+.152*j,1,.196,.032,.196)
       put('bud',brass,0,2.34,-.934,.371,.312,.311)
       put('hoop',brass,0,1.1,1.595,.35,.35,.896)
       for(const side of [-1,1])put('post',honey,side*.599,1.63,1.574,.069,.106,.069,Math.PI/2,0,0,true)
     }
+    coach.trim(g,i,put)
     flush();cars.push(g)
   }
   updates.push((t,camera,s)=>{
+    coach.spin(s.quest.engine,line.getLength())
     steam.forEach((glow,j)=>{
       const phase=(t*.721+j/steam.length)%1
       glow.position.set(.237*Math.sin(j+t*2)*phase,3.09+phase*2.12,1-phase*(s.quest.train?3.34:.31))
@@ -302,7 +308,7 @@ export function town(context){
     g.position.set(x,y-.12,z);g.rotation.y=angle;g.scale.set(.97,.971+rnd()*.276,.97);g.updateMatrix()
     townhouse(g,[0x88506b,0xb05951,0x547285,0xb08268][Math.floor(rnd()*4)],rnd()>.46?teal:0x453864,false,{put:facades.inFrame(g.matrix),flush:()=>{}})
     street.hang(shop,g,facades.inFrame(g.matrix))
-    solid(x,y-.54,z,2,7.34*g.scale.y+.46)
+    solid(x,y-.54,z,2,7.34*g.scale.y+.46,{x,y:y-.12,z,angle,scale:.97,stretch:g.scale.y})
     const a=x+2.39*Math.sin(angle),b=z+2.39*Math.cos(angle)
     const ax=a-1.63*Math.cos(angle),bz=b+1.63*Math.sin(angle)
     foliage.bush(ax,elevation(ax,bz),bz,.95)
@@ -314,10 +320,10 @@ export function town(context){
   for(let i=0;i<7;i++){
     const a=i*.435+.11,x=7.6+Math.sin(a)*3.18,z=-1.2+Math.cos(a)*3.18
     solid(x,0,z,.56,3.5)
-    put('cube',0x392638,x,1.78,z,1.436,3.57,.24,0,a)
+    put('walnut',0x392638,x,1.78,z,1.436,3.57,.24,0,a)
     for(let j=0;j<5;j++){
       const h=.37+j*.666
-      put('cube',brass,x,h,z,1.41,.051,.49,0,a)
+      put('gilt',brass,x,h,z,1.41,.051,.49,0,a)
       glow('cube',honey,x-.219*Math.sin(a),h-.042,z-.219*Math.cos(a),1.31,.023,.035,0,a)
       for(let k=-4;k<=4;k++){
         const height=.28+.29*rnd()
@@ -326,11 +332,11 @@ export function town(context){
     }
   }
   for(const s of [-1,1]){
-    put('cube',0x705575,7.6+s*1.73,.362,-1.2,.743,.736,2.239)
-    put('cube',0x60486c,7.6+s*2,.781,-1.2,.279,.793,2.227)
+    put('printed',0x705575,7.6+s*1.73,.362,-1.2,.743,.736,2.239)
+    put('printed',0x60486c,7.6+s*2,.781,-1.2,.279,.793,2.227)
   }
   solid(7.6,0,-1.2,1.02,2.25)
-  put('post',brass,7.6,.53,-1.2,.216,1.06,.216)
+  put('giltPost',brass,7.6,.53,-1.2,.216,1.06,.216)
   put('post',0x534053,7.6,1.067,-1.2,1.07,.119,1.07)
   glow('post',honey,7.6,1.121,-1.2,1.082,.043,1.082)
   railway(context)

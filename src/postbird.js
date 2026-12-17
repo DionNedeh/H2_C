@@ -11,16 +11,16 @@ function postbox({scene,solid}){
   solid(box.x,box.y,box.z,.38,2.02)
   shadow(root,0,.01,0,1.97,1.78,.8)
   put('post',ink,0,.117,0,.46,.232,.46)
-  put('post',red,0,.947,0,.333,1.53,.333)
+  put('enamel',red,0,.947,0,.333,1.53,.333)
   for(const y of [.225,.403,1.17,1.648,1.72])
-    put('post',gold,0,y,0,.364,.036,.364)
+    put('giltPost',gold,0,y,0,.364,.036,.364)
   for(let i=0;i<14;i++){
     const a=tau*i/14
     put('pole',0x923451,.33*Math.sin(a),.799,.33*Math.cos(a),.027,.69,.027)
   }
-  put('orb',red,0,1.716,0,.379,.263,.379)
+  put('lustre',red,0,1.716,0,.379,.263,.379)
   put('bud',gold,0,1.989,0,.087,.124,.087)
-  put('cube',gold,0,1.368,.348,.537,.174,.072)
+  put('gilt',gold,0,1.368,.348,.537,.174,.072)
   put('cube',ink,0,1.369,.387,.426,.104,.023)
   put('cube',ivory,0,.916,.345,.415,.269,.043,0,0,0,true)
   for(const s of [-1,1]){
@@ -28,7 +28,13 @@ function postbox({scene,solid}){
     for(let i=0;i<4;i++)
       put('bud',gold,s*(.44+i*.055),1.26+i*.124,-.077,.286,.068,.05,0,0,s*(.2+i*.14))
   }
-  put('bud',red,0,.905,.385,.056,.056,.019)
+  put('ceramic',red,0,.905,.385,.056,.056,.019)
+  put('gem',gold,0,.905,.404,.025,.034,.007)
+  for(let i=0;i<14;i++){
+    const a=tau*i/14
+    put('gem',gold,.339*Math.sin(a),1.536,.339*Math.cos(a),.041,.074,.014,0,a)
+    put('bud',ivory,.345*Math.sin(a),1.54,.345*Math.cos(a),.017,.029,.014,0,a,0,true)
+  }
   flush()
   const flag=joint(root,.382,1.29,.035)
   mesh(flag,'pole',ink,0,.244,0,.023,.511,.023)
@@ -46,6 +52,20 @@ function postbox({scene,solid}){
 function swallow(parent){
   const bird=joint(parent),wings=[]
   const paper=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,emissive:0x653920,roughness:.6})
+  paper.onBeforeCompile=shader=>{
+    shader.vertexShader='varying vec3 leaf;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+      #include <begin_vertex>
+      leaf=position;`)
+    shader.fragmentShader='varying vec3 leaf;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+      #include <color_fragment>
+      float wing=abs(leaf.x);
+      float foil=1.-smoothstep(.001,.006,abs(wing-.356-.295*leaf.z));
+      float seal=1.-smoothstep(.037,.043,length(vec2(wing-.222,leaf.z+.059)));
+      float gold=1.-smoothstep(.011,.017,abs(wing-.222)+abs(leaf.z+.059)*.55);
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.467,.045,.078),seal*.88);
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.,.479,.099),max(foil,gold));
+    `)
+  }
   function fold(frame,faces){
     const pos=[],colors=[]
     for(const [col,...corners] of faces){
@@ -90,9 +110,15 @@ function swallow(parent){
     next.y+=1.84+.235*Math.cos(t*3.34)
     next.x+=dir.z*.48*Math.sin(t*3.1);next.z-=dir.x*.48*Math.sin(t*3.1)
     bird.position.lerp(next,1-Math.exp(-dt*7.1))
-    bird.rotation.y=Math.atan2(dir.x,dir.z)
+    const turn=Math.atan2(dir.x,dir.z)-bird.rotation.y
+    bird.rotation.y+=Math.atan2(Math.sin(turn),Math.cos(turn))*(1-Math.exp(-13*dt))
     bird.rotation.z=.19*Math.cos(t*3.1)
-    for(const {wing,s} of wings)wing.rotation.z=s*(.11+.81*Math.cos(12.88*t))
+    bird.rotation.x=.109*Math.sin(t*3.34)-.058*Math.cos(12.88*t)
+    const flap=.68+.21*Math.cos(3.3*t)
+    for(const {wing,s} of wings){
+      wing.rotation.z=s*(.11+flap*Math.cos(12.88*t))
+      wing.rotation.x=.14*Math.sin(12.88*t)
+    }
   }
 }
 function chime(root){

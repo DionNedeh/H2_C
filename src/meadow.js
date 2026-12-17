@@ -6,36 +6,44 @@ import {elevation,shore} from './land.js'
 // Field blades share a wind field. Anchor the root and bend only the upper
 // half of each blade. The band nearest a path stays short and thin.
 export function meadow(scene,roadAt){
-  const rnd=random(8701),pos=[],tint=[],bend=[]
+  const rnd=random(8701),pos=[],tint=[],bend=[],indices=[]
   const clock={value:0}
   function vertex(x,y,z,col,f){
     pos.push(x,y,z);tint.push(col.r,col.g,col.b);bend.push(f)
   }
-  for(let i=0;i<8600;i++){
+  for(let i=0;i<8840;i++){
     const x=rnd()*82-34,z=rnd()*87-70,d=roadAt(x,z),base=elevation(x,z)
     if(base<-.08||shore(x,z)>.923||d<.06||d>3&&rnd()<.52)continue
-    const height=(.107+rnd()*.353)*Math.min(1,d+.32)
-    const tip=rgb(0x418778).lerp(rgb(0xa3bb66),.5+.42*Math.sin(x*3+z*1.23))
-    if(rnd()<.16)tip.set(0xb185be)
-    const low=rgb(0x153846)
-    for(let j=0;j<8;j++){
-      const a=rnd()*tau,c=Math.cos(a),s=Math.sin(a),h=height*(.6+.63*rnd())
-      const aX=x+.213*c,aZ=z+.213*s,y=base-.035,w=.015+rnd()*.019
+    const height=(.109+rnd()*.315)*Math.min(1,d+.32)
+    const tip=rgb(0x245769).lerp(rgb(0x90ab7e),.47+.42*Math.sin(x*2.714+z*1.23))
+    if(rnd()<.16)tip.set(0x9471b6)
+    const low=rgb(0x102939),mid=low.clone().lerp(tip,.42)
+    const count=d<1.6?10:6
+    for(let j=0;j<count;j++){
+      const a=j*2.4+rnd()*.35,c=Math.cos(a),s=Math.sin(a),h=height*(.51+.867*rnd())
+      const r=.021+.176*rnd(),aX=x+r*c,aZ=z+r*s,y=base-.035,w=.011+rnd()*.023
+      const curl=(.19+.86*rnd())*h,lift=h*(.87+.26*rnd())
+      const at=bend.length
       vertex(aX+w*s,y,aZ-w*c,low,0);vertex(aX-w*s,y,aZ+w*c,low,0)
-      vertex(aX+h*.48*c,y+h,aZ+h*.48*s,tip,h)
+      vertex(aX+.79*w*s+curl*.26*c,y+h*.681,aZ-.79*w*c+curl*.26*s,mid,h*.29)
+      vertex(aX-.79*w*s+curl*.26*c,y+h*.67,aZ+.79*w*c+curl*.26*s,mid,h*.29)
+      vertex(aX+curl*c,y+lift,aZ+curl*s,tip,h)
+      indices.push(at,at+1,at+2,at+2,at+1,at+3,at+2,at+3,at+4)
     }
   }
   const field=new T.BufferGeometry()
   field.setAttribute('position',new T.Float32BufferAttribute(pos,3))
   field.setAttribute('color',new T.Float32BufferAttribute(tint,3))
   field.setAttribute('bend',new T.Float32BufferAttribute(bend,1))
+  field.setIndex(indices)
   const blades=new T.MeshBasicMaterial({side:T.DoubleSide,vertexColors:true})
   blades.onBeforeCompile=shader=>{
     shader.uniforms.wind=clock
     shader.vertexShader='attribute float bend;uniform float wind;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
       float phase=wind*1.82+position.x*1.41+position.z*.85;
-      transformed.x+=bend*(.14*sin(phase)+.12*sin(phase*.53));
+      transformed.x+=bend*(.148*sin(phase)+.115*sin(phase*.53));
+      transformed.z+=bend*.103*cos(phase*.758);
     `)
   }
   mesh(scene,field,blades)

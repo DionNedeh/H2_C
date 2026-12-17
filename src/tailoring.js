@@ -1,21 +1,28 @@
 import * as T from 'three'
-import {mesh,texture,joint,tube,random,rgb,lit} from './art.js'
+import {mesh,texture,joint,random,rgb,lit} from './art.js'
 import {v,tau} from './motion.js'
 import {profile,latitudes,comb,velvet} from './groom.js'
 
-const seam=0x795568,braid=0x493044,lining=0x24192c
+const seam=0x806177,braid=0x40283e,lining=0x201728,stitching=0xb48388
 const silver=new T.MeshStandardMaterial({color:0xdcc2c1,metalness:.42,roughness:.29})
-const etching=new T.MeshStandardMaterial({color:0x584454,metalness:.24,roughness:.46})
+const engraving=new T.MeshStandardMaterial({vertexColors:true,metalness:.46,roughness:.33})
 function brocade(){
   const map=texture(512,(c,n)=>{
     const rnd=random(97)
-    c.fillStyle='#302436';c.fillRect(0,0,n,n)
+    c.fillStyle='#2a2032';c.fillRect(0,0,n,n)
+    // Slanted warp and weft sit under the raised jacquard, like a twill.
+    for(let i=-n;i<n;i+=3){
+      c.beginPath();c.moveTo(i,0);c.lineTo(i+n,n)
+      c.strokeStyle='#edcbd417';c.lineWidth=.73;c.stroke()
+      c.beginPath();c.moveTo(i,.89);c.lineTo(i+n,n+.89)
+      c.strokeStyle='#16051963';c.stroke()
+    }
     for(let i=0;i<4;i++)for(let j=0;j<4;j++){
       c.save();c.translate(64+i*128,64+j*128);c.rotate((j+i)%2*Math.PI)
       c.lineCap='round'
       for(const s of [-1,1]){
         c.save();c.scale(s,1)
-        c.fillStyle='#4a3649';c.strokeStyle='#624a60';c.lineWidth=2
+        c.fillStyle='#4e3a51';c.strokeStyle='#664c68';c.lineWidth=2
         c.beginPath();c.moveTo(0,66);c.bezierCurveTo(-6,12,70,10,44,-29)
         c.bezierCurveTo(26,-57,-8,-12,21,-11);c.bezierCurveTo(36,-11,32,-32,21,-24);c.stroke()
         c.beginPath();c.moveTo(0,34);c.bezierCurveTo(46,-11,-10,-9,18,-39)
@@ -23,15 +30,26 @@ function brocade(){
         for(let k=0;k<3;k++){
           c.save();c.translate(16+k*12,43-k*9);c.rotate(-k*.31)
           c.beginPath();c.moveTo(0,0);c.bezierCurveTo(8,-9,22,-8,32,-4)
-          c.bezierCurveTo(26,-2,14,9,0,0);c.fill();c.restore()
+          c.bezierCurveTo(26,-2,14,9,0,0);c.fill()
+          c.strokeStyle='#b987826d';c.lineWidth=1.05
+          c.beginPath();c.moveTo(1,0);c.quadraticCurveTo(11,-4,22,-4);c.stroke()
+          c.restore()
         }
         c.beginPath();c.moveTo(0,-62);c.quadraticCurveTo(31,-45,61,-60);c.stroke()
+        c.fillStyle='#705365'
+        for(let b=0;b<6;b++){
+          const x=b*6.6+6,y=-55+.004*x*(41-x)
+          c.beginPath();c.ellipse(x,y,1.18,2.52,x*.026,0,tau);c.fill()
+        }
         c.restore()
       }
       c.beginPath();c.moveTo(0,-44);c.lineTo(6,-27);c.lineTo(0,-12);c.lineTo(-6,-27);c.closePath();c.fill()
+      c.strokeStyle='#a8818394';c.lineWidth=1.05;c.stroke()
+      c.fillStyle='#977684'
+      c.beginPath();c.ellipse(0,-28,1.55,5,0,0,tau);c.fill()
       c.restore()
     }
-    for(let i=0;i<55000;i++){
+    for(let i=0;i<31500;i++){
       c.fillStyle=rnd()<.5?'#f3bfc616':'#08061140'
       c.fillRect(rnd()*n,rnd()*n,1,2)
     }
@@ -39,7 +57,7 @@ function brocade(){
   map.wrapS=map.wrapT=T.RepeatWrapping;map.anisotropy=4
   function panel(x,y){
     const m=map.clone();m.repeat.set(x,y)
-    return new T.MeshStandardMaterial({map:m,roughness:.81,side:T.DoubleSide,bumpMap:m,bumpScale:.002})
+    return new T.MeshStandardMaterial({map:m,roughness:.76,side:T.DoubleSide,bumpMap:m,bumpScale:.0028})
   }
   return {upper:panel(1.11,1.16),skirt:panel(1.81,1.23),sleeve:panel(.97,.57),collar:panel(2.26,.42)}
 }
@@ -56,17 +74,82 @@ function surface(g,point,cloth,cols=28,rows=12){
   geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));geo.computeVertexNormals()
   return mesh(g,geo,cloth)
 }
-function trim(g,curve,radius,thread=seam){
-  tube(g,Array.from({length:17},(_,i)=>curve(i/16)),radius,thread,25,6)
+// One shared thread material batches the dark braid, binding and stitches
+// together at each joint, including the skinned tails of the frock coat.
+const thread=new T.MeshStandardMaterial({vertexColors:true,roughness:.71})
+function embroider(g,geometry,tint){
+  const c=rgb(tint),data=new Float32Array(geometry.attributes.position.count*3)
+  for(let i=0;i<data.length;i+=3)c.toArray(data,i)
+  geometry.setAttribute('color',new T.BufferAttribute(data,3))
+  mesh(g,geometry,thread)
 }
+function trim(g,curve,radius,tint=seam){
+  const path=new T.CatmullRomCurve3(Array.from({length:17},(_,i)=>curve(i/16)))
+  embroider(g,new T.TubeGeometry(path,25,radius,6),tint)
+}
+// Catch a thin line of moonlight along the binding at regular stitches.
+function stitch(g,curve,count){
+  const pos=[],uv=[],indices=[]
+  const d=v(),across=v(),normal=v(),up=v(0,1,0)
+  for(let i=0;i<count;i++){
+    const p=curve((i+.17)/count),q=curve((i+.8)/count)
+    d.subVectors(q,p).normalize()
+    across.crossVectors(Math.abs(d.y)>.96?v(0,0,1):up,d).normalize()
+    normal.crossVectors(d,across)
+    const base=pos.length/3
+    for(const point of [p,q])for(let k=0;k<4;k++){
+      const angle=k*Math.PI*.5
+      pos.push(...point.clone().addScaledVector(normal,.00185*Math.cos(angle)).addScaledVector(across,.00185*Math.sin(angle)).toArray())
+      uv.push(0,0)
+    }
+    for(let k=0;k<4;k++){
+      const a=base+k,b=base+(k+1)%4
+      indices.push(a,a+4,b,b,a+4,b+4)
+    }
+  }
+  const gStitch=new T.BufferGeometry()
+  gStitch.setAttribute('position',new T.Float32BufferAttribute(pos,3))
+  gStitch.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
+  gStitch.setIndex(indices);gStitch.computeVertexNormals()
+  embroider(g,gStitch,stitching)
+}
+// A stamped dome with a rolled rim, a recessed enamel well and an eight-point
+// raised compass rose. One die supplies every clasp, down to the tiny cuff pins.
+function buttonDie(){
+  const pos=[],colors=[],index=[],segments=24
+  function add(x,y,z,color){
+    pos.push(x,y,z);colors.push(...rgb(color).toArray())
+  }
+  for(const [r,z,c] of [[.003,-.18,0x604759],[.86,-.055,0x695267],[1,.139,0xbaa4bb],
+    [.936,.272,0xffdad0],[.77,.401,0x82637c],[.713,.53,0xf8d8ca],[.631,.464,0xb69faf],
+    [.571,.348,0x594455],[.002,.368,0x4e4057]]){
+    const o=pos.length/3
+    for(let i=0;i<segments;i++){
+      const a=tau*i/segments
+      add(r*Math.cos(a),r*Math.sin(a),z,c)
+      if(o){
+        const j=o+i,k=o+(i+1)%segments
+        index.push(j-segments,k-segments,j,k-segments,k,j)
+      }
+    }
+  }
+  const o=pos.length/3
+  add(0,0,.658,0xfff9cf)
+  for(let i=0;i<16;i++){
+    const a=i*tau/16,r=i%2?.168:i%4?.41:.604
+    add(r*Math.cos(a),r*Math.sin(a),.408,i%2?0xb294ae:0xffe7cb)
+    index.push(o,o+1+i,o+1+(i+1)%16)
+  }
+  const g=new T.BufferGeometry()
+  g.setIndex(index)
+  g.setAttribute('position',new T.Float32BufferAttribute(pos,3))
+  g.setAttribute('color',new T.Float32BufferAttribute(colors,3))
+  g.computeVertexNormals()
+  return g
+}
+const die=buttonDie()
 function button(g,at,angle=0,size=.024){
-  const pin=mesh(g,'orb',silver,...at.toArray(),size,size,size*.46)
-  pin.rotation.y=angle
-  mesh(pin,'orb',etching,0,0,.67,.77,.77,.42)
-  mesh(pin,'hoop',silver,0,0,.96,.737)
-  for(let i=0;i<4;i++)
-    mesh(pin,'bud',silver,0,0,1.07,.112,.579,.148).rotation.z=i*Math.PI/4
-  mesh(pin,'bud',silver,-.33,.48,1.1,.167)
+  mesh(g,die,engraving,...at.toArray(),size).rotation.y=angle
 }
 function sleeve(g,cloth,s,length,width,cuff){
   const fabric=(u,t)=>{
@@ -86,7 +169,12 @@ function sleeve(g,cloth,s,length,width,cuff){
   }
   surface(g,band,cloth)
   for(const h of [0,.07,.94,1])trim(g,u=>band(u,h),.004,h===0||h===1?braid:seam)
-  button(g,band(.17*s,.47),s*1.07,.025)
+  stitch(g,u=>band(u,.155),30)
+  for(const side of [-1,1]){
+    trim(g,t=>band(.17*s+.166*side*t,.5+.147*Math.sin(t*tau)),.0043,braid)
+    trim(g,t=>band(.17*s+.11*side*t,.5+.208*Math.sin(t*Math.PI)),.0026)
+  }
+  button(g,band(.17*s,.47),s*1.07,.026)
 }
 function limb(g,y,xr,yr,zr,col,tip,count){
   const fur=latitudes(17,24,(t,a)=>{
@@ -94,6 +182,22 @@ function limb(g,y,xr,yr,zr,col,tip,count){
     return [v(xr*f*Math.sin(a),y-yr*Math.cos(t*Math.PI),zr*f*Math.cos(a)),rgb(tip).lerp(rgb(col),t)]
   })
   comb(mesh(g,fur,velvet),count,658,(d,p)=>{d.set(.3*p.x,-1,-.27);return .023})
+}
+// Round the toes into the ankle, with short fur swept over the forward edge.
+// The underside pad is part of the toe so the nap can stop at its seam.
+function pawFur(g,x,y,z,width,height,depth,seed){
+  const heel=seed===0
+  const fur=latitudes(heel?14:10,heel?18:14,(t,a)=>{
+    const b=Math.sin(t*Math.PI),u=Math.sin(a)*b,h=-Math.cos(t*Math.PI),w=Math.cos(a)*b
+    const point=v(x+width*u,y+height*h,z+depth*w)
+    const coat=rgb(0x211629).lerp(rgb(heel?0x362a3e:0x463445),.48+.45*h+.07*w)
+    coat.lerp(rgb(0x986079),1-T.MathUtils.smoothstep(h,-.84,-.7))
+    return [point,coat]
+  })
+  comb(mesh(g,fur,velvet),heel?649:212,67+seed,(d,p,t)=>{
+    d.set((p.x-x)*2.33,-.52,1)
+    return t<.24?0:heel?.016:.009
+  })
 }
 export function legRig(body,s){
   const leg=joint(body,s*.142,.597,0),shin=joint(leg,0,-.279,0)
@@ -104,8 +208,8 @@ export function limbs(body,cloth,s){
   const {leg,shin,paw}=legRig(body,s)
   limb(leg,-.143,.126,.225,.136,0x35283c,0x21192b,1311)
   limb(shin,-.139,.104,.19,.107,0x211729,0x362739,1503)
-  mesh(paw,'orb',0x2d2235,0,.009,.036,.117,.088,.156)
-  for(let j=-1;j<=1;j++)mesh(paw,'orb',0x36283a,j*.059,-.013,.137-.026*j*j,.056,.06,.077)
+  pawFur(paw,0,.009,.029,.119,.087,.142,0)
+  for(let j=-1;j<=1;j++)pawFur(paw,j*.061,-.013,.141-.022*j*j,.055,.061,.077,j+2)
   const arm=joint(body,s*.246,1.241,0),elbow=joint(arm,0,-.278,0)
   sleeve(arm,cloth.sleeve,s,.278,.099,false)
   mesh(elbow,'orb',cloth.sleeve,0,-.016,0,.106,.109,.105)
@@ -116,8 +220,12 @@ export function limbs(body,cloth,s){
   const fingers=[]
   for(let i=-1;i<=1;i++){
     const finger=joint(wrist,i*.044,-.115+.014*i*i,.015)
-    mesh(finger,'orb',0x342439,0,-.035,0,.029,.061,.033)
-    mesh(finger,'bud',0x8d587a,0,-.061,.026,.016,.019,.007)
+    const digit=latitudes(13,16,(t,a)=>{
+      const b=Math.sin(t*Math.PI),h=-Math.cos(Math.PI*t),u=b*Math.sin(a),front=b*Math.cos(a)
+      const pad=T.MathUtils.smoothstep(front-.45*h,.883,1.02)
+      return [v(.029*u,-.035+.061*h,.033*front+.004*pad),rgb(0x352537).lerp(rgb(0xa67287),pad)]
+    })
+    mesh(finger,digit,velvet)
     fingers.push(finger)
   }
   mesh(wrist,'orb',0x3a2b40,-s*.063,-.076,.037,.035,.064,.038).rotation.z=-s*.61
@@ -146,42 +254,73 @@ export function tailoring(body){
   for(const s of [-1,1]){
     for(let i=0;i<5;i++){
       const y=.68+i*.135,[w,r]=profile(measure,y),x=.053*s
-      button(body,v(x,y,r*Math.sqrt(1-(x/w)**2)+.006))
+      button(body,v(x,y,r*Math.sqrt(1-(x/w)**2)+.006),s*.175)
     }
-    // A high folded collar stands clear of the chin.
+    // The folded collar rises beside the cheeks, dipping beneath the chin.
     const collar=(u,t)=>{
-      const a=.48+u*2.661,r=.202+.148*(1-t)**1.58
-      return v(s*r*Math.sin(a),1.478-.266*t+.021*Math.cos(a),r*.86*Math.cos(a)-.023)
+      const a=.48+u*2.661
+      const point=.045*(1-T.MathUtils.smoothstep(u,0,.095))
+      const rise=.061*T.MathUtils.smoothstep(u,0,.3)-.043*T.MathUtils.smoothstep(u,.45,1)
+      const r=.202+(.174+point)*(1-t)**1.73
+      return v(s*r*Math.sin(a),1.212+(.235+rise+.013*Math.cos(a))*(1-t),r*.86*Math.cos(a)-.023)
     }
-    surface(body,collar,cloth.collar)
-    for(const h of [0,.048])trim(body,u=>collar(u,h),.004)
+    surface(body,collar,cloth.collar,36)
+    // Turn the collar cloth over its rounded top edge, leaving a bound lip.
+    surface(body,(u,t)=>{
+      const p=collar(u,0)
+      const k=1-.068*Math.sin(t*Math.PI/2)
+      p.x*=k;p.z=(p.z+.023)*k-.023;p.y+=.006*Math.sin(t*Math.PI)-.01*t*t
+      return p
+    },cloth.collar,36,4)
+    trim(body,u=>collar(u,0),.005)
+    trim(body,u=>collar(u,.057),.004,braid)
+    stitch(body,u=>collar(u,.108),44)
     trim(body,t=>collar(0,t),.006)
+    trim(body,t=>collar(.018+.041*Math.sin(t*Math.PI),.041+.83*t),.003)
     const front=(u,t)=>{
       const y=1.35-.49*t,[w,r]=profile(measure,y)
       const a=.355+.082*(1-t)+u*(Math.PI-.355-.082*(1-t))
-      const lapel=.079*(1-t)**3*(1-u)
+      const lapel=.079*(1-t)**3*(1-u)+.009*Math.sin(34*u+4*t)*Math.sin(Math.PI*t)
       return v(s*(w+.015+lapel)*Math.sin(a),y,(r+.012+lapel)*Math.cos(a))
     }
     surface(body,front,cloth.upper,32,20)
     trim(body,t=>front(0,t),.007)
     trim(body,t=>front(.025,t),.003,braid)
     trim(body,t=>front(.825-.055*Math.sin(t*Math.PI),t),.005,braid)
+    stitch(body,t=>front(.791-.055*Math.sin(t*Math.PI),t),23)
+    // Contour the back yoke toward a jewelled clasp and the tiny belt tab.
+    trim(body,t=>front(.64+.36*t,.224+.192*Math.sin(t*1.55)),.0049)
+    trim(body,t=>front(.66+.34*t,.241+.227*Math.sin(t*1.55)),.0035,braid)
+    for(const side of [-1,1]){
+      trim(body,t=>front(.713+.287*t,.901+.036*side+.055*Math.sin(t*2.13)),.0048)
+    }
+    button(body,front(.819,.956),s*2.68,.018)
     for(let i=0;i<5;i++){
       const f=.242+.159*i
-      for(const sign of [-1,1])trim(body,u=>front(.022+.241*u,f+.02*sign*Math.sin(u*Math.PI)-.025*u),.0058,braid)
-      button(body,front(.037,f),s*.42,.012)
+      for(const sign of [-1,1]){
+        trim(body,u=>front(.022+.22*u,f+.024*sign*Math.sin(u*Math.PI)-.032*u),.0065,braid)
+      }
+      button(body,front(.037,f),s*.42,.014)
     }
     const side=joint(body,s*.134,.876,0)
     const hem=(u,f)=>{
       const a=.355+u*2.78+f*f*(.185-.32*u)
       const drop=.606+.081*Math.cos(a)**2-.092*Math.max(0,Math.cos(a))**3
-      const fold=f*f*(.018*Math.sin(19*u+1.4*f)+.012*Math.cos(34*u))
+      const fold=f*f*(.023*Math.sin(19*u+1.4*f)+.015*Math.cos(34*u-.36*f))
       const w=.239+.333*f**1.58+fold,r=.19+.295*f**1.67+fold
       return v(s*(w*Math.sin(a)-.134),-drop*f,r*Math.cos(a)-.097*f*f)
     }
     surface(side,hem,cloth.skirt,48,18)
     for(const f of [.966,1])trim(side,u=>hem(u,f),.0049)
+    stitch(side,u=>hem(u,.942),63)
+    stitch(side,f=>hem(.034,f),23)
     for(const u of [0,.015,.992])trim(side,f=>hem(u,f),.005)
+    // Embroidered scrolls turn up from the bound hem. The same panel bones
+    // also drive the trim, even when the coat flares out in a Koi Leap.
+    trim(side,t=>hem(.017+.136*t,.964-.125*Math.sin(t*Math.PI)-.006*t),.0046,braid)
+    trim(side,t=>hem(.03+.083*t,.952-.083*Math.sin(t*Math.PI)),.003)
+    trim(side,t=>hem(.024+.034*Math.sin(t*Math.PI),.933-.31*t),.0038)
+    trim(side,t=>hem(1-.26*t,.968-.149*(1-t)**2),.0038,braid)
     // A piped pocket flap and a matching vent at the rear.
     const pocket=(u,f)=>{
       const p=hem(.075+u*.283,.24+f*(.128+.038*Math.sin(u*Math.PI))-.055*u)
@@ -193,8 +332,10 @@ export function tailoring(body){
     button(side,pocket(.42,.65),s*.96,.021)
     tails.push(side)
   }
-  mesh(body,'hoop',silver,0,1.119,-.211,.073)
-  mesh(body,'gem',lit(0xffd49f),0,1.119,-.211,.038,.075,.024)
-  mesh(body,'gem',lit(0xffd49f),0,1.119,-.211,.07,.026,.024)
+  // Rosette set on a convex base to clear the fabric at every heading.
+  mesh(body,die,engraving,0,1.119,-.214,.087,.087,.027).rotation.y=Math.PI
+  mesh(body,'hoop',silver,0,1.119,-.231,.07)
+  mesh(body,'gem',lit(0xffd49f),0,1.119,-.234,.032,.061,.013)
+  mesh(body,'gem',lit(0xffd49f),0,1.119,-.234,.055,.024,.013)
   return {tails,cloth}
 }

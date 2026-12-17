@@ -85,17 +85,17 @@ function bindings(batch){
       put(shape,tint,x+X*Math.cos(angle)+Z*Math.sin(angle),y+Y,z-X*Math.sin(angle)+Z*Math.cos(angle),a,b,c,rx,angle,rz)
     }
     bind('cube',0xffd499,0,0,0,.591,.105,.438)
-    for(const s of [-1,1])bind('cube',col,0,s*.057,0,.638,.017,.464)
-    bind('post',col,0,0,.219,.065,.641,.059,0,tau/4)
-    for(const X of [-.262,-.229,.229,.262])bind('post',0xf8b965,X,0,.22,.068,.013,.061,0,tau/4)
+    for(const s of [-1,1])bind('binding',col,0,s*.057,0,.638,.017,.464)
+    bind('enamel',col,0,0,.219,.065,.641,.059,0,tau/4)
+    for(const X of [-.262,-.229,.229,.262])bind('giltPost',0xf8b965,X,0,.22,.068,.013,.061,0,tau/4)
     bind('cube',0x4a2730,0,0,.277,.287,.069,.014)
-    bind('cube',0xfab862,0,.024,.286,.251,.009,.009)
-    bind('cube',0xfab862,0,-.024,.286,.251,.009,.009)
+    bind('gilt',0xfab862,0,.024,.286,.251,.009,.009)
+    bind('gilt',0xfab862,0,-.024,.286,.251,.009,.009)
     for(let k=-4;k<=4;k++)bind('cube',0xfed687,k*.022,0,.291,.009,.021+(k%2)*.007,.007)
     for(const X of [-.296,.296])for(const h of [-.02,.011,.029])bind('cube',0xbe804b,X,h,0,.003,.002,.398)
     if(i===2){
       for(const X of [-.266,.266])for(const Z of [-.19,.19]){
-        bind('cube',0xfab763,X,.068,Z,.082,.009,.063)
+        bind('gilt',0xfab763,X,.068,Z,.082,.009,.063)
         bind('bud',0x5b2645,X,.077,Z,.012)
       }
       bind('hoop',0xffd582,0,.071,0,.144,.12,.124,tau/4)

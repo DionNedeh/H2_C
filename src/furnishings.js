@@ -70,15 +70,15 @@ function garland(put,x,y,z,rnd,width=2.71){
 function counter(root,batch,lamps){
   const put=frame(batch,0,0,-3.2)
   shadow(root,0,.007,-3.21,6.14,2.31,.9)
-  put('cube',ebony,0,.428,0,4.24,.763,1.08)
+  put('walnut',ebony,0,.428,0,4.24,.763,1.08)
   for(const [y,h,col] of [[.068,.122,brass],[.188,.091,walnut],[.681,.052,gold],[.777,.13,cherry],[.855,.032,gold]]){
-    put('cube',col,0,y,0,y>.7?4.61:4.4,h,y>.7?1.26:1.153)
+    put('walnut',col,0,y,0,y>.7?4.61:4.4,h,y>.7?1.26:1.153)
   }
   for(let i=-3;i<=3;i++){
     const x=i*.576
-    put('cube',brass,x,.445,.546,.527,.414,.048)
-    put('cube',walnut,x,.445,.569,.474,.384,.046)
-    put('cube',ebony,x,.445,.58,.413,.311,.036)
+    put('gilt',brass,x,.445,.546,.527,.414,.048)
+    put('walnut',walnut,x,.445,.569,.474,.384,.046)
+    put('walnut',ebony,x,.445,.58,.413,.311,.036)
     put('bud',brass,x,.442,.604,.092,.101,.022)
     put('gem',cream,x,.442,.633,.061,.103,.029)
     for(const side of [-1,1]){
@@ -86,13 +86,13 @@ function counter(root,batch,lamps){
       put('bud',brass,x+.179*side,.324,.61,.019)
     }
   }
-  put('post',gold,0,.167,.684,.032,4.29,.032,0,0,pi/2)
-  for(const x of [-2.04,-.91,.91,2.04])put('pole',brass,x,.172,.595,.021,.215,.023,pi/2)
+  put('giltPost',gold,0,.167,.684,.032,4.29,.032,0,0,pi/2)
+  for(const x of [-2.04,-.91,.91,2.04])put('copper',brass,x,.172,.595,.021,.215,.023,pi/2)
   for(const s of [-1,1]){
-    put('post',gold,2.192*s,.414,0,.134,.797,.468)
-    put('post',brass,2.192*s,.173,0,.162,.163,.491)
-    put('post',ebony,1.944*s,.917,0,.168,.087,.166)
-    put('post',gold,1.944*s,1.104,0,.045,.334,.042)
+    put('giltPost',gold,2.192*s,.414,0,.134,.797,.468)
+    put('giltPost',brass,2.192*s,.173,0,.162,.163,.491)
+    put('enamel',ebony,1.944*s,.917,0,.168,.087,.166)
+    put('giltPost',gold,1.944*s,1.104,0,.045,.334,.042)
     put('bud',gold,1.944*s,1.267,0,.119,.068,.117)
     put('post',cream,1.944*s,1.46,0,.074,.314,.074)
     put('bud',0xffde8b,1.944*s,1.714,0,.053,.126,.056,0,0,0,true)
@@ -101,26 +101,26 @@ function counter(root,batch,lamps){
     lamps.push(Object.assign(v(1.944*s,1.819,-3.15),{color:0xffb876,power:4.65}))
   }
   desktop(root,batch)
-  put('cube',walnut,-1.287,.932,-.046,.677,.118,.678)
-  put('cube',ebony,-1.287,1.091,-.144,.575,.312,.359)
-  put('cube',brass,-1.287,1.044,.198,.572,.117,.337,.332)
-  put('cube',brass,-1.287,1.273,-.083,.594,.169,.171)
-  put('cube',ebony,-1.287,1.276,.009,.429,.116,.027)
-  put('cube',brass,-1.287,.929,.303,.488,.077,.023)
-  put('cube',ebony,-1.287,.929,.316,.446,.052,.019)
-  put('pole',gold,-1.287,.929,.353,.012,.202,.013,0,0,pi/2)
+  put('walnut',walnut,-1.287,.932,-.046,.677,.118,.678)
+  put('walnut',ebony,-1.287,1.091,-.144,.575,.312,.359)
+  put('gilt',brass,-1.287,1.044,.198,.572,.117,.337,.332)
+  put('gilt',brass,-1.287,1.273,-.083,.594,.169,.171)
+  put('walnut',ebony,-1.287,1.276,.009,.429,.116,.027)
+  put('gilt',brass,-1.287,.929,.303,.488,.077,.023)
+  put('walnut',ebony,-1.287,.929,.316,.446,.052,.019)
+  put('copper',gold,-1.287,.929,.353,.012,.202,.013,0,0,pi/2)
   for(const s of [-1,1]){
-    put('pole',brass,-1.287+s*.091,.929,.332,.015,.054,.017,pi/2)
-    put('post',gold,-1.287+s*.303,1.218,-.094,.099,.079,.099,0,0,pi/2)
-    put('post',ebony,-1.287+s*.349,1.218,-.094,.067,.031,.068,0,0,pi/2)
+    put('copper',brass,-1.287+s*.091,.929,.332,.015,.054,.017,pi/2)
+    put('giltPost',gold,-1.287+s*.303,1.218,-.094,.099,.079,.099,0,0,pi/2)
+    put('enamel',ebony,-1.287+s*.349,1.218,-.094,.067,.031,.068,0,0,pi/2)
     put('gem',cream,-1.287+s*.258,1.271,.011,.027,.041,.014)
   }
   for(let j=-2;j<=2;j++){
     put('gem',cream,-1.287+j*.081,1.271,.033,.018,.038,.019,0,0,0,true)
     for(let k=0;k<3;k++){
       const x=-1.287+j*.096,y=1.154-k*.033,z=.081+k*.099
-      put('pole',gold,x,y,z,.012,.062,.012,.332)
-      put('post',ebony,x,y+.028,z+.009,.035,.027,.035,.332)
+      put('copper',gold,x,y,z,.012,.062,.012,.332)
+      put('enamel',ebony,x,y+.028,z+.009,.035,.027,.035,.332)
       put('post',cream,x,y+.042,z+.013,.03,.006,.03,.332)
       put('gem',walnut,x,y+.046,z+.016,.008,.005,.014,.332,0,0)
     }
@@ -128,28 +128,28 @@ function counter(root,batch,lamps){
 }
 
 function casework(put,width,height,rnd){
-  put('cube',0x261628,0,height*.5,0,width,height,.166)
+  put('walnut',0x261628,0,height*.5,0,width,height,.166)
   for(const side of [-1,1]){
     const x=side*(width*.5-.049)
-    put('cube',walnut,x,height*.5,.261,.108,height,.524)
-    put('pole',brass,x,height*.5,.53,.044,height,.046)
-    for(const y of [.34,1.16,height-.381,height])put('post',gold,x,y,.535,.068,.103,.071)
+    put('walnut',walnut,x,height*.5,.261,.108,height,.524)
+    put('copper',brass,x,height*.5,.53,.044,height,.046)
+    for(const y of [.34,1.16,height-.381,height])put('giltPost',gold,x,y,.535,.068,.103,.071)
   }
   for(let i=0;i<4;i++){
     const x=(i-1.5)*width/4.5
-    put('cube',walnut,x,.43,.286,width*.216,.698,.392)
-    put('cube',brass,x,.418,.473,width*.186,.591,.057)
-    put('cube',ebony,x,.418,.507,width*.159,.525,.046)
+    put('walnut',walnut,x,.43,.286,width*.216,.698,.392)
+    put('gilt',brass,x,.418,.473,width*.186,.591,.057)
+    put('walnut',ebony,x,.418,.507,width*.159,.525,.046)
     put('bud',gold,x,.499,.553,.055,.053,.043)
   }
   for(let i=0;i<6;i++){
     const y=.837+i*(height-.839)/5
-    put('cube',walnut,0,y,.347,width,.104,.596)
-    put('cube',brass,0,y+.039,.648,width,.031,.047)
+    put('walnut',walnut,0,y,.347,width,.104,.596)
+    put('gilt',brass,0,y+.039,.648,width,.031,.047)
     put('cube',0xffb85d,0,y-.056,.517,width-.126,.027,.026,0,0,0,true)
   }
-  put('cube',ebony,0,height+.07,.253,width+.141,.112,.758)
-  put('cube',gold,0,height+.147,.255,width+.096,.038,.74)
+  put('walnut',ebony,0,height+.07,.253,width+.141,.112,.758)
+  put('gilt',gold,0,height+.147,.255,width+.096,.038,.74)
   garland(put,0,height+.123,.543,rnd,width*.911)
 }
 
@@ -158,9 +158,9 @@ function shelf(put,x,y,z,trade,row,rnd){
   if(trade==='library'||trade==='inn'&&row===2){
     for(let j=-1;j<=1;j++){
       const h=.37+rnd()*.212,X=x+.169*j
-      put('cube',spines[Math.floor(rnd()*6)],X,y+h*.5,z,.15,h,.273)
-      put('cube',gold,X,y+.064,z+.136,.14,.028,.012)
-      put('cube',gold,X,y+h-.058,z+.136,.139,.018,.013)
+      put('binding',spines[Math.floor(rnd()*6)],X,y+h*.5,z,.15,h,.273)
+      put('gilt',gold,X,y+.064,z+.136,.14,.028,.012)
+      put('gilt',gold,X,y+h-.058,z+.136,.139,.018,.013)
       put('gem',brass,X,y+h*.618,z+.137,.031,.058,.012)
     }
   }else if(trade==='apothecary'||trade==='inn'&&row%2===1){
@@ -173,17 +173,17 @@ function shelf(put,x,y,z,trade,row,rnd){
   }else if(trade==='teahouse'){
     if(row%2===1)cup(put,x,y,z,.146,color)
     else{
-      put('bud',color,x,y+.217,z,.189,.214,.183)
-      put('post',gold,x,y+.42,z,.117,.044,.121)
+      put('ceramic',color,x,y+.217,z,.189,.214,.183)
+      put('giltPost',gold,x,y+.42,z,.117,.044,.121)
       put('bud',brass,x,y+.487,z,.043)
       put('hoop',gold,x,y+.317,z,.209,.216,.452)
     }
   }else{
-    put('cube',color,x,y+.207,z,.339,.417,.182)
+    put('casing',color,x,y+.207,z,.339,.417,.182)
     put('bud',color,x,y+.392,z,.179,.177,.093)
     put('post',cream,x,y+.343,z+.084,.14,.039,.14,pi/2)
     put('hoop',gold,x,y+.343,z+.107,.14,.14,.316)
-    put('cube',ebony,x,y+.343,z+.112,.028,.191,.023,0,0,rnd()*2.97)
+    put('walnut',ebony,x,y+.343,z+.112,.028,.191,.023,0,0,rnd()*2.97)
     put('bud',brass,x,y+.116,z+.115,.039)
   }
 }
@@ -199,7 +199,7 @@ export function stock(root,trade){
         const x=(j-(n-1)*.5)*.505,z=.337+rnd()*.076
         if((j===0||j===n-1)&&rnd()<.35){
           put('bud',spines[i],x,y+.153,z,.174,.223,.163)
-          put('post',gold,x,y+.299,z,.132,.054,.13)
+          put('giltPost',gold,x,y+.299,z,.132,.054,.13)
           for(let k=-1;k<=1;k++){
             put('leaf',fern,x+k*.083,y+.409,z,.074,.157,.075,.047*k,0,-k*.513)
             rosette(put,x+k*.091,y+.512-.087*Math.abs(k),z+.136,.075,blossoms[(i+j)%4])
@@ -267,9 +267,9 @@ function artFrame(root,batch,x,y,z,a,width,map){
 }
 
 function fernery(put,rnd,sign){
-  put('post',brass,0,.062,.477,.343,.123,.341)
+  put('giltPost',brass,0,.062,.477,.343,.123,.341)
   put('orb',0x276579,0,.431,.462,.429,.42,.421)
-  put('post',gold,0,.703,.457,.347,.109,.35)
+  put('giltPost',gold,0,.703,.457,.347,.109,.35)
   for(const [r,y] of [[.343,.137],[.406,.31],[.437,.406],[.416,.536],[.394,.579]])put('ring',gold,0,y,.462,r,r,.391,pi/2)
   for(let k=-4;k<=4;k++){
     const a=k*pi/9
@@ -287,7 +287,7 @@ function fernery(put,rnd,sign){
     rosette(put,x,y+h,.83,.115,blossoms[(j+4)%4])
     put('bud',0xffb158,x,y+h,.866,.029,.029,.031,0,0,0,true)
   }
-  put('pole',brass,sign*.055,1.707,.428,.042,2.101,.044,0,0,-.052*sign)
+  put('copper',brass,sign*.055,1.707,.428,.042,2.101,.044,0,0,-.052*sign)
   for(let k=0;k<11;k++){
     const y=1.516+.123*k,x=sign*(.123+Math.sin(k*.739)*.154)
     put('leaf',k%2?fern:0x447751,x,y,.531,.207,.126,.113,0,.308,k)
@@ -297,7 +297,7 @@ function fernery(put,rnd,sign){
 }
 
 function seats(put){
-  put('cube',ebony,0,.29,.35,2.494,.29,.746)
+  put('walnut',ebony,0,.29,.35,2.494,.29,.746)
   put('cube',0x8f4659,0,.778,.161,2.415,.894,.224,-.123)
   for(let i=-1;i<=1;i++){
     put('orb',0x9e4d64,i*.753,.494,.47,.509,.133,.413)
@@ -306,7 +306,7 @@ function seats(put){
   }
   for(const s of [-1,1]){
     put('orb',0x603d67,s*1.172,.623,.466,.142,.259,.423)
-    put('post',gold,s*1.111,.167,.559,.055,.313,.055)
+    put('giltPost',gold,s*1.111,.167,.559,.055,.313,.055)
     put('cube',s<0?0x3d6972:0xde864d,s*.843,.871,.521,.517,.486,.201,.221,0,s*-.369)
     put('gem',cream,s*.843,.861,.635,.104,.152,.027,0,0,s*-.369)
   }
@@ -332,7 +332,7 @@ function porthole(firmament,maps){
         clamp(.536+asin(clamp(ray.y,-1.,1.))*.448,.003,.998))).rgb;
     }`
   return new T.ShaderMaterial({
-    uniforms:{panorama:{value:firmament.map||firmament},west:{value:.32}},
+    uniforms:{...firmament.common,panorama:{value:firmament.map||firmament},west:{value:.32}},
     vertexShader:`
       varying vec3 ray;
       varying vec2 pane;

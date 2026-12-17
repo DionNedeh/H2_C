@@ -1,35 +1,51 @@
 import * as T from 'three'
 import {v,tau,obstacles,natural} from './motion.js'
-import {mesh,lit,geo,halo,shadow,taper,tube,texture,random,batcher,joint,sweep,rgb} from './art.js'
+import {mesh,lit,halo,random,batcher,joint,sweep,rgb} from './art.js'
 import {elevation,tide} from './land.js'
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
+import {botany,weatherStone} from './herbarium.js'
+import {weather} from './noise.js'
+import {lanternField} from './lanterns.js'
+import {prepareScenery} from './distance.js'
 import {terrain} from './terrain.js'
 import {meadow} from './meadow.js'
 import {skyAndWater} from './sky.js'
 import {citizens} from './citizens.js'
+import {outerLands} from './outerlands.js'
 import {nightMail} from './postbird.js'
 import {town} from './town.js'
-const warm=0xffce92,trim=0xcf8866
-const choose=(r,items)=>items[Math.floor(r()*items.length)]
 import {grove} from './grove.js'
 import {harbor} from './harbor.js'
+import {installFinishes} from './finishes.js'
+const warm=0xffce92,trim=0xcf8866
+const choose=(r,items)=>items[Math.floor(r()*items.length)]
 export function createGarden(scene){
+  installFinishes()
+  const lamps=lanternField(scene)
   const rnd=random(738),pick=items=>choose(rnd,items)
-  const {put,flush}=batcher(scene),updates=[skyAndWater(scene)],foliage=grove(scene)
+  const {put,flush}=batcher(scene),updates=[skyAndWater(scene)],foliage=grove(scene),garden=botany(scene)
   obstacles.length=0
   scene.userData.lanterns=[]
+  scene.userData.movingFacades=[]
   const glow=(type,col,x,y,z,a,b=a,c=a,rx=0,ry=0,rz=0)=>put(type,col,x,y,z,a,b,c,rx,ry,rz,true)
-  const solid=(x,y,z,r,h)=>obstacles.push({x,y,z,r,h})
+  const solid=(x,y,z,r,h,facade)=>obstacles.push({x,y,z,r,h,facade})
   function lamp(x,y,z,s=1){
     scene.userData.lanterns.push(v(x,y+.61*s,z))
-    put('post',0x65425a,x,y+.17*s,z,.212*s,.33*s,.21*s)
-    put('post',trim,x,y+.33*s,z,.249*s,.052*s,.249*s)
+    put('enamel',0x65425a,x,y+.17*s,z,.212*s,.33*s,.21*s)
+    put('giltPost',trim,x,y+.33*s,z,.249*s,.052*s,.249*s)
+    for(let j=0;j<9;j++){
+      const a=j*tau/9
+      put('gem',j%3?0xc17c48:0xffc066,x+.214*s*Math.sin(a),y+.183*s,z+.214*s*Math.cos(a),.04*s,.093*s,.016*s,0,a)
+    }
+    put('giltPost',0xe2a360,x,y+.038*s,z,.24*s,.069*s,.24*s)
     put('ring',0xecbd78,x,y+.52*s,z,.247*s,.247*s,.321*s,.05,x,.38)
-    glow('bud',0xffe8b9,x,y+.52*s,z,.196*s)
-    halo(scene,x,y+.55*s,z,s*1.85,0xff923c,.84)
-    shadow(scene,x,y,z,2.7*s,2.7*s,.29,0xff8c49)
+    glow('orb',0xffe8b9,x,y+.52*s,z,.196*s)
+    lamps.light(x,y+.55*s,z,s*1.85,0xff923c,.84)
+    lamps.pool(x,y,z,2.7*s,2.7*s,.29,0xff8c49)
   }
   function plants(x,y,z,s=1,n=10){
     foliage.bush(x,y,z,s)
+    if(y>-.08)garden.rosette(x,y,z,s*1.03)
     const base=pick([0x194d60,0x18444f,0x184049,0x223e58,0x393363])
     put('rock',base,x,y-.08*s,z,s*.617,.265*s,.62*s,.1,rnd()*3)
     for(let j=0;j<7;j++){
@@ -54,23 +70,29 @@ export function createGarden(scene){
   const goldWake=natural.curve.getSpacedPoints(98)
   function tree(x,y,z,s,sign=1){
     solid(x,y,z,.53*s,3.3*s)
-    shadow(scene,x,y,z,4.6*s,4.2*s)
+    lamps.pool(x,y,z,4.6*s,4.2*s)
     const point=(dx,h,dz)=>v(x+sign*s*dx,y+s*h,z+s*dz)
     const trunk=[point(0,-.35,0),point(-.14,1.43,.08),point(.14,2.7,0),point(.88,3.55,-.05),point(2.18,4.09,0)]
+    const limbs=[]
     const bark=new T.MeshStandardMaterial({vertexColors:true,roughness:.83})
     bark.onBeforeCompile=shader=>{
+      shader.uniforms.barkField={value:weather()}
       shader.vertexShader='varying vec2 trunkUV;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\ntrunkUV=uv;')
-      shader.fragmentShader='varying vec2 trunkUV;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+      shader.fragmentShader='uniform sampler2D barkField; varying vec2 trunkUV;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
         #include <color_fragment>
         float v=trunkUV.y;
-        float grain=trunkUV.x*6.283+0.056*sin(v*8.)+.02*sin(v*19.);
+        vec3 swirl=texture2D(barkField,trunkUV*vec2(.96,.316)).rgb-.5;
+        float grain=trunkUV.x*6.283+0.062*sin(v*8.)+.041*sin(v*19.)+.077*swirl.x;
         float ridge=.45*sin(26.*grain)+.26*cos(87.*grain+sin(v*6.))+.19*sin(grain*169.);
-        diffuseColor.rgb*=1.+ridge*.88;
+        float fade=1.-smoothstep(6.,22.,length(vViewPosition));
+        diffuseColor.rgb*=1.+ridge*.58*fade+swirl.g*.32;
+        diffuseColor.rgb+=vec3(.044,.02,.017)*pow(.5+.5*cos(grain*17.),9.)*fade;
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.033,.071,.055),
+          .73*(1.-smoothstep(.04,.17,v+.19*swirl.z)));
       `)
     }
     const b=(pts,rs)=>{
-      const m=mesh(scene,sweep(pts,rs.map(v=>v*s),1,16,18,(t,a)=>rgb(0x24142d).lerp(rgb(0x995757),.21+.187*Math.cos(a*6+t)+t*.165)),bark)
-      m.castShadow=m.receiveShadow=true
+      limbs.push(sweep(pts,rs.map(v=>v*s),1,16,18,(t,a)=>rgb(0x24142d).lerp(rgb(0x995757),.21+.187*Math.cos(a*6+t)+t*.165)))
     }
     b(trunk,[.55,.35,.24,.164,.04])
     for(let k=0;k<5;k++){
@@ -94,25 +116,24 @@ export function createGarden(scene){
       b([trunk[2],point(.64+dx*.21,3.18,dz*.35),point(.55+dx*.65,h-.4,dz*.7),tip],[.192,.149,.094,.016])
       for(let j=0;j<9;j++){
         const a=rnd()*tau,l=rnd()*1.16,xx=tip.x+s*Math.cos(a)*l,zz=tip.z+s*Math.sin(a)*l
-        put('rock',pick([0x243452,0x542251,0x263151,0x633467,0x14363c]),xx,tip.y+s*rnd()*.45,zz,.51*s,.34*s,.51*s,rnd(),a,.14)
+        put('crown',pick([0x243452,0x542251,0x263151,0x633467,0x14363c]),xx,tip.y+s*rnd()*.45,zz,.51*s,.34*s,.51*s,rnd(),a,.14)
         const len=8+Math.floor(rnd()*10)
         foliage.bough(xx,tip.y-.079*s,zz,s,len*.114)
         if(rnd()<.28)glow('bud',0xffbfe1,xx,tip.y-s*len*.11,zz,.011*s)
       }
     }
+    const timber=mesh(scene,mergeGeometries(limbs),bark)
+    timber.castShadow=timber.receiveShadow=true
     for(let i=0;i<6;i++)plants(x+Math.cos(i)*s,y,z+Math.sin(i)*s,s*.85)
   }
   function lotus(x,y,z,s){
-    put('post',0x2e7a78,x,y+.04,z,.52*s,.05,.52*s)
-    for(let i=0;i<16;i++){
-      const a=i*tau/16
-      put('bud',i%2?0xec94cf:0xffdcee,x+.14*s*Math.sin(a),y+.147*s,z+.14*s*Math.cos(a),.066*s,.24*s,.081*s,i%2?.62:1.03,a)
-    }
+    garden.lotus(x,y,z,s,put)
     glow('bud',warm,x,y+.22*s,z,.102*s)
-    halo(scene,x,y+.26*s,z,1.17*s,0xff9ad6,.8)
+    lamps.light(x,y+.26*s,z,1.17*s,0xff9ad6,.8)
   }
   const context={scene,put,glow,solid,lamp,plants,rnd,pick,updates,foliage,tree}
-  updates.push(meadow(scene,terrain(context)))
+  const roadAt=terrain(context)
+  updates.push(meadow(scene,roadAt))
   tree(-4.62,0,9.15,1.46);tree(6.12,0,7.9,1.17,-1);tree(-9,elevation(-9,.6),.6,1.26)
   tree(-.36,2,-35,.91);tree(-23,3,-53,1.12);tree(8.8,6,-63,.96)
   tree(32,1,-14,1.05,-1);tree(22,1,-9,.91)
@@ -142,8 +163,11 @@ export function createGarden(scene){
   town(context)
   updates.push(nightMail(context))
   citizens(context)
-  updates.push(highTide(scene),foliage.build())
+  updates.push(highTide(scene),foliage.build(),garden.build(roadAt))
   flush()
+  weatherStone(scene)
+  roadAt.groundContacts()
+  updates.push(lamps.finish(),prepareScenery(scene))
   return (t,camera,s)=>updates.forEach(update=>update(t,camera,s))
 }
 function architecture({scene,put,glow,solid,lamp,plants,rnd,pick,updates,foliage}){
@@ -152,12 +176,12 @@ function architecture({scene,put,glow,solid,lamp,plants,rnd,pick,updates,foliage
   port.details()
   function tower(x,y,z,r,h,near=false){
     if(near)solid(x,y,z,r,h+r*1.8)
-    put('post',pick([0xae879b,0x696083,0x967f99]),x,y+h/2,z,r,h,r)
+    put('limestone',pick([0xae879b,0x696083,0x967f99]),x,y+h/2,z,r,h,r)
     if(near){
       port.balcony(x,y,z,r,h)
       for(let i=0;i<9;i++){
         const a=(i+.5)*tau/9,xx=x+Math.sin(a)*r,zz=z+Math.cos(a)*r
-        put('pole',trim,xx,y+h*.51,zz,.06,h,.06)
+        put('copper',trim,xx,y+h*.51,zz,.06,h,.06)
         const len=4+Math.floor(rnd()*12)
         for(let k=0;k<len;k++){
           put('leaf',k%2?0x256668:0x407056,xx+Math.sin(a)*.113,y+h-.146*k,zz+Math.cos(a)*.113,.19-k*.007,.189,.055,.35,a,.75*Math.sin(k*3))
@@ -169,7 +193,7 @@ function architecture({scene,put,glow,solid,lamp,plants,rnd,pick,updates,foliage
       }
     }
     for(const k of [.04,.7,.91,1]){
-      put('post',stone,x,y+h*k,z,r*1.1,.25,r*1.1)
+      put('limestone',stone,x,y+h*k,z,r*1.1,.25,r*1.1)
       glow('post',0xffb678,x,y+h*k+.13,z,r*1.08,.056,r*1.08)
     }
     for(let j=0;j<9;j++){
@@ -177,11 +201,11 @@ function architecture({scene,put,glow,solid,lamp,plants,rnd,pick,updates,foliage
       for(let w=.15;w<.98;w+=.21){
         if(rnd()<.22)continue
         const pane=pick([0xffcc7c,0xffe9a1,0xf7a480])
-        glow('cube',pane,x+dx,y+h*w,z+dz,r*.186,h*.103,.085,0,a)
+        glow('pane',pane,x+dx,y+h*w,z+dz,r*.186,h*.103,.085,0,a)
         glow('bud',pane,x+dx,y+h*(w+.052),z+dz,r*.095,r*.108,.048,0,a)
       }
     }
-    put('orb',blue,x,y+h,z,r*1.05,r*1.14,r*1.05)
+    put('lustre',blue,x,y+h,z,r*1.05,r*1.14,r*1.05)
     for(let j=0;j<6;j++)put('ring',trim,x,y+h,z,r*1.058,1.145*r,1.05*r,0,j*tau/12)
     put('spike',trim,x,y+h+r*1.57,z,.192*r,r*1.27,.192*r)
     glow('bud',warm,x,y+h+r*2.23,z,.137*r)
@@ -196,8 +220,8 @@ function architecture({scene,put,glow,solid,lamp,plants,rnd,pick,updates,foliage
       const a=j*tau/10,xx=x+Math.cos(a)*r,zz=z+Math.sin(a)*r
       solid(xx,y,zz,.16,4)
       foliage.vine(xx,y+4.13,zz,1.57-a,.87)
-      put('post',stone,xx,y+2,zz,.152,4,.152)
-      for(const h of [.23,3.75])put('post',trim,xx,y+h,zz,.22,.24,.22)
+      put('limestone',stone,xx,y+2,zz,.152,4,.152)
+      for(const h of [.23,3.75])put('giltPost',trim,xx,y+h,zz,.22,.24,.22)
       glow('bud',warm,xx,y+3.3,zz,.21)
       halo(scene,xx,y+3.3,zz,1.6,0xff8744)
     }
@@ -219,53 +243,18 @@ function architecture({scene,put,glow,solid,lamp,plants,rnd,pick,updates,foliage
   tower(15,6,-68,1.76,8.3,true);gazebo(17,6,-65,2.31)
   for(const [x,y,z] of [[-16,3,-48],[-23,3,-57],[-15,3,-60],[20,6,-59]]){
     for(let i=-4;i<=4;i++){
-      put('cube',i%2?0xa22f62:0xffce98,x+i*.316,y+2.35,z,.327,.16,2.28,.13)
+      put('printed',i%2?0xa22f62:0xffce98,x+i*.316,y+2.35,z,.327,.16,2.28,.13)
       put('bud',i%2?0x902452:0xffb477,x+i*.316,y+2.16,z+1.11,.158,.242,.104)
     }
-    for(let i of [-1,1])put('pole',trim,x+i*1.25,y+1.18,z,.061,2.37,.061)
-    put('cube',0x9b5b59,x,y+.38,z,2.45,.86,1.33)
+    for(let i of [-1,1])put('copper',trim,x+i*1.25,y+1.18,z,.061,2.37,.061)
+    put('walnut',0x9b5b59,x,y+.38,z,2.45,.86,1.33)
     solid(x,y,z,1,1)
     obstacles.push({x,y:y+2.15,z,r:1.34,h:.43,koiOnly:true})
     for(let i=-1;i<=1;i++)plants(x+i*.67,y+.73,z,.64)
     lamp(x+1.88,y,z)
   }
-  // A built-up eastern skyline. Leave the lake horizon open to the sunset.
-  for(let j=0;j<12;j++){
-    const a=j*tau/12,x=92*Math.sin(a),z=-25+90*Math.cos(a),b=-6+rnd()*10
-    if(x< -38)continue
-    for(let i=0;i<16;i++){
-      const theta=i*tau/16
-      put('rock',pick([0x4a4172,0x574968,0x453554]),x+8.7*Math.cos(theta),b-9,z+8.7*Math.sin(theta),5.48,6.2+rnd()*2.69,5.38,0,-theta,-.32)
-    }
-    put('rock',0x463254,x,b-11,z,9,12,9)
-    put('rock',0x433860,x,b-6.78,z,24,8.1,24)
-    put('post',stone,x,b,z,14.5,.82,14.5)
-    glow('post',warm,x,b+.39,z,14.56,.125,14.56)
-    port.district(x,b,z,12.29)
-    if(j%3===1)port.lighthouse(x,b,z)
-    for(let i=j%3===1?2:0;i<6;i++)tower(x+Math.cos(i*2.4)*i*1.65,b,z+Math.sin(i*2.4)*i*1.65,1.36+rnd()*1.37,3+rnd()*9+(i===0?6:0))
-    for(let k=0;k<5;k++){
-      const m=a+(k+.5)*tau/60,xx=92*Math.sin(m),zz=-25+90*Math.cos(m)
-      put('cube',0x7c6c8e,xx,-3.6,zz,10.46,1.17,3,0,m)
-      glow('cube',warm,xx,-3.23,zz,10.47,.084,3.2,0,m)
-      put('post',0x887795,xx,-14,zz,1.26,21,1.26)
-      put('hoop',0x8d789c,92*Math.sin(m+.052),-12,-25+90*Math.cos(m+.052),4.8,8.27,9,0,m+.052)
-    }
-  }
-  // Receding cloud banks hide the bases of the hanging districts.
-  const mist=texture(256,(ctx,n)=>{
-    const grad=ctx.createRadialGradient(128,128,0,128,128,128)
-    grad.addColorStop(0,'#ffe0fd')
-    grad.addColorStop(.52,'#ffdfeda2');grad.addColorStop(1,'#ffe0f300')
-    ctx.fillStyle=grad;ctx.fillRect(0,0,n,n)
-  })
-  const sprites=[0x7252a2,0xbc75bc,0x6756a8,0xe59abb].map(color=>new T.SpriteMaterial({map:mist,color,opacity:.68,fog:false,transparent:true,depthWrite:false}))
-  for(let i=0;i<127;i++){
-    const a=tau*i/127,d=40+rnd()*64
-    const c=new T.Sprite(pick(sprites));c.position.set(d*Math.sin(a),-12-rnd()*13,d*Math.cos(a)-25)
-    c.scale.set(33+rnd()*30,17+rnd()*21,1)
-    scene.add(c)
-  }
+  scene.userData.harbors=port.archipelago()
+  updates.push(outerLands(scene))
   port.lighthouse(-10,elevation(-10,-44),-44)
   solid(-10,elevation(-10,-44),-44,1.87,12)
 }
@@ -275,7 +264,7 @@ function architecture({scene,put,glow,solid,lamp,plants,rnd,pick,updates,foliage
 function highTide(scene){
   const clock={value:0},crest={value:0}
   const sheet=new T.ShaderMaterial({
-    uniforms:{time:clock,rise:crest},side:T.DoubleSide,transparent:true,depthWrite:false,
+    uniforms:{time:clock,rise:crest,currents:{value:weather()}},side:T.DoubleSide,transparent:true,depthWrite:false,forceSinglePass:true,
     vertexShader:`uniform float time;varying vec2 coord;
       void main(){
         vec3 p=position;
@@ -283,12 +272,14 @@ function highTide(scene){
         p.y+=.46*sin(p.x*.45+time)+.32*sin(p.z*.61+time*.76+p.x*.38);
         gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
       }`,
-    fragmentShader:`varying vec2 coord;uniform float time;uniform float rise;
+    fragmentShader:`varying vec2 coord;uniform float time;uniform float rise;uniform sampler2D currents;
       void main(){
         float d=length(coord);
+        vec3 eddy=texture2D(currents,coord*.026+vec2(.014,-.009)*time).rgb-.5;
+        vec3 wave=texture2D(currents,coord*.135+.114*eddy.rg-vec2(.029,.011)*time).rgb-.5;
         float f=sin(coord.x*.73+cos(coord.y*.43-time*.38)*3.+.28*time);
         float g=cos(coord.y*.75+cos(coord.x*.216+time*.59)*5.);
-        float r=sin(d*2.-time*2.+.7*f+.55*g);
+        float r=sin(d*2.-time*2.+.7*f+.55*g+1.3*eddy.r);
         float crest=pow(.5+.5*r,7.);
         vec3 color=mix(vec3(.018,.057,.215),vec3(.026,.54,.7),.5+.26*f+.24*g);
         color+=vec3(.06,.42,.58)*crest;
@@ -296,7 +287,14 @@ function highTide(scene){
         color+=vec3(.26,.62,.81)*pow(max(0.,foam*.5),5.)*(.25+.7*rise);
         color+=rise*vec3(.04,.28,.26)*smoothstep(.21,1.,crest);
         color+=vec3(.27,.79,.83)*pow(max(0.,1.-d/8.),3.);
-        gl_FragColor=vec4(color,.83*(1.-smoothstep(22.,34.,d+f+g)));
+        float sheets=abs(wave.r*.94+sin(f+g*.43+eddy.b)*.4);
+        float lace=1.-smoothstep(.006,.084,sheets);
+        float pores=pow(smoothstep(.12,.51,wave.g+eddy.g*.44),4.);
+        color*=.864+.482*eddy.g+.31*wave.r;
+        color+=vec3(.064,.29,.33)*(lace+pores)*(.366+.38*rise+.52*crest);
+        color=mix(color,vec3(.251,.167,.55),smoothstep(9.,36.,d)*(.48+.25*eddy.r));
+        float dissolve=1.-smoothstep(17.,34.,d+f+g+4.*eddy.r+2.*wave.g);
+        gl_FragColor=vec4(color,(.761+.136*eddy.b)*dissolve);
         #include <colorspace_fragment>
       }`
   })
@@ -304,27 +302,68 @@ function highTide(scene){
   geometry.rotateX(Math.PI/2)
   const ocean=mesh(scene,geometry,sheet,37,24,-14)
   const spray=new T.ShaderMaterial({
-    uniforms:{time:clock},transparent:true,depthWrite:false,side:T.DoubleSide,blending:T.AdditiveBlending,
+    uniforms:{time:clock,rise:crest,currents:{value:weather()}},transparent:true,depthWrite:false,side:T.DoubleSide,blending:T.AdditiveBlending,forceSinglePass:true,
     vertexShader:`varying vec2 coord;uniform float time;
       void main(){
         coord=uv;
         vec3 p=position;
         float h=uv.y;
-        float width=.54+2.*pow(h,6.)+.31*sin(uv.x*18.85+time+h*7.);
+        float width=.525+2.2*pow(h,6.)+.137*pow(1.-h,12.);
+        width+=.209*sin(uv.x*18.84956+time+h*7.)+.071*cos(uv.x*50.26548+h*19.-time*3.);
+        p.x+=.121*sin(h*14.-time*1.42);
+        p.z+=.165*cos(h*11.-time*1.16);
         p.xz*=width;
         p.x-=11.*pow(1.-h,2.);
         p.z+=3.*pow(1.-h,2.);
         gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
       }`,
-    fragmentShader:`varying vec2 coord;uniform float time;
+    fragmentShader:`varying vec2 coord;uniform float time,rise;uniform sampler2D currents;
       void main(){
+        vec2 uv=vec2(coord.x+sin(13.*coord.y-time)*.014,coord.y*1.19-.273*time);
+        vec3 stream=texture2D(currents,uv).rgb;
+        float trace=texture2D(currents,uv*vec2(3.,2.)+.049*stream.gb).r;
         float s=sin(75.4*coord.x+1.56*cos(coord.y*10.-time))+cos(coord.x*169.65+sin(coord.y*15.-time*2.));
         float v=cos(148.*coord.y-14.*time+sin(coord.x*18.85)*5.);
-        gl_FragColor=vec4(.18,.71,1.,(.195+.106*s+.068*v)*(1.-smoothstep(.94,1.,coord.y)));
+        float stripe=pow(max(0.,trace*.766+stream.g*.58),3.);
+        float thread=.047+.062*s+.036*v+.147*stripe+.106*stream.r;
+        float opacity=(1.-smoothstep(.923,1.,coord.y))*(.68+.32*rise);
+        vec3 shade=mix(vec3(.282,.34,.913),vec3(.153,.813,1.),stream.g);
+        gl_FragColor=vec4(shade,max(.0,thread)*opacity);
         #include <colorspace_fragment>
       }`
   })
-  mesh(scene,new T.CylinderGeometry(1,1,23,40,60,true),spray,37,12.5,-14)
+  const plume=mesh(scene,new T.CylinderGeometry(1,1,23,40,60,true),spray,37,12.5,-14)
+  // Its foot and spray drift outside the undeformed cylinder's bounds.
+  plume.geometry.boundingSphere=new T.Sphere(v(-4.5,0,1.5),17.2)
+  const spraySeed=random(8727),foam=new T.BufferGeometry()
+  const seeds=Float32Array.from({length:294*3},spraySeed)
+  foam.setAttribute('position',new T.BufferAttribute(seeds,3))
+  foam.boundingSphere=new T.Sphere(v(31,12.5,-12.5),17.5)
+  const dew=new T.Points(foam,new T.ShaderMaterial({
+    transparent:true,depthWrite:false,blending:T.AdditiveBlending,
+    uniforms:{time:clock,rise:crest},vertexShader:`
+      uniform float time,rise;
+      varying float opacity;
+      void main(){
+        float h=fract(position.y+time*(.13+.11*position.x));
+        float angle=6.283*position.z+7.*h-time*.63;
+        float r=(.439+position.x*1.061)*(1.+1.45*pow(h,6.)+.53*pow(1.-h,9.));
+        vec3 drop=vec3(37.,1.,-14.)+vec3(-11.,0.,3.)*(1.-h)*(1.-h);
+        drop+=vec3(r*sin(angle),23.*h,r*cos(angle));
+        vec4 view=modelViewMatrix*vec4(drop,1.);
+        gl_Position=projectionMatrix*view;
+        gl_PointSize=clamp(72.*(.36+position.x)/-view.z,1.,21.);
+        opacity=(.443+.331*rise)*(.727+.26*sin(7.*time+angle))*smoothstep(.0,.061,h)*(1.-smoothstep(.91,1.,h));
+      }`,
+    fragmentShader:`
+      varying float opacity;
+      void main(){
+        vec2 d=(gl_PointCoord-.5)*vec2(1.369,.956);
+        gl_FragColor=vec4(.452,1.,1.,opacity*(1.-smoothstep(.039,.45,length(d))));
+        #include <colorspace_fragment>
+      }`
+  }))
+  scene.add(dew)
   halo(scene,37,23,-14,16,0x6deafa,.74)
   let last=0
   return (t,camera,s)=>{

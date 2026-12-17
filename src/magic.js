@@ -1,32 +1,69 @@
 import * as T from 'three'
+import {batchRig} from './groom.js'
 import {v,up,tau,natural,surface,clamp} from './motion.js'
 import {mesh,lit,halo,joint,random,shadow,rgb,sweep,texture} from './art.js'
 
-const scales=texture(256,(ctx,n)=>{
+const scales=texture(512,(ctx,n)=>{
+  const rand=random(627)
+  ctx.scale(2,2);n/=2
   const grad=ctx.createLinearGradient(0,0,0,n)
   ;['#ffe5ad','#ff810c','#ff5810','#ff9635','#ffedbf'].forEach((col,i)=>grad.addColorStop(i/4,col))
   ctx.fillStyle=grad;ctx.fillRect(0,0,n,n)
+  for(let k=0;k<420;k++){
+    ctx.beginPath();ctx.arc(rand()*n,rand()*n,rand()*1.7+.38,0,tau)
+    ctx.fillStyle=k%2?'#eb3d1d4f':'#ffe4a040';ctx.fill()
+  }
   ctx.fillStyle='#ffedca'
   for(const [x,y] of [[60,58],[194,69],[131,156],[39,180]]){
     ctx.beginPath();ctx.ellipse(x,y,23,28,.3,0,tau);ctx.fill()
   }
   ctx.lineWidth=1.5;ctx.strokeStyle='#fff5ac9f'
   for(let j=-1;j<20;j++)for(let k=0;k<11;k++){
-    ctx.beginPath();ctx.arc(25*k+(j%2)*12,14*j,13,.08,3.07);ctx.stroke()
+    const x=25*k+(j%2)*12,y=14*j
+    ctx.beginPath();ctx.arc(x,y,13,.08,3.07);ctx.stroke()
+    ctx.strokeStyle='#fff4ba62';ctx.lineWidth=.7
+    ctx.beginPath();ctx.arc(x-.5,y+1,9,.54,2.58);ctx.stroke()
+    ctx.strokeStyle='#ffcb81be';ctx.lineWidth=1.19
+    ctx.fillStyle='#fffac8aa';ctx.beginPath();ctx.arc(x+5,y+8,1,0,tau);ctx.fill()
   }
 })
 function fish(scene,scale){
   const root=joint(scene)
   root.scale.setScalar(scale)
   const silk=new T.MeshStandardMaterial({map:scales,emissiveMap:scales,emissive:0xffb952,emissiveIntensity:.79,roughness:.29})
-  const gradient=new T.MeshBasicMaterial({vertexColors:true})
-  const body=mesh(root,sweep([v(0,0,-.76),v(0,.036,-.23),v(0,0,.26),v(0,0,.54)],[.05,.18,.202,.037],1.2,28,28),silk)
+  // Flex the spine behind the gills. Synchronized fin joints carry the
+  // same traveling wave a little farther into the two-lobed veil tail.
+  const beat={value:0},gradient=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide})
+  const axis=joint(root)
+  const body=mesh(axis,sweep([v(0,0,-.76),v(0,.036,-.23),v(0,0,.26),v(0,0,.54)],[.05,.18,.202,.037],1.2,28,28),silk)
+  body.geometry.computeBoundingSphere()
+  silk.onBeforeCompile=shader=>{
+    shader.uniforms.beat=beat
+    shader.vertexShader='uniform float beat;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+      #include <begin_vertex>
+      float wave=1.-smoothstep(-.676,.114,position.z);
+      transformed.x+=.091*wave*sin(beat+position.z*2.24);
+    `)
+    shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+      float gleam=pow(1.-clamp(abs(dot(normal,normalize(vViewPosition))),0.,1.),2.);
+      outgoingLight+=vec3(.59,.34,.131)*gleam;
+      #include <opaque_fragment>
+    `)
+  }
+  const flippers=[]
   const tail=joint(root,0,0,-.673)
   const fin=(g,path,widths,aspect)=>mesh(g,sweep(path,widths,aspect,12,14,(t,a)=>rgb(0xff851a).lerp(rgb(0xffefb9),Math.min(1,t+.2+.11*Math.cos(a*7)))),gradient)
   for(const s of [-1,1]){
+    const flipper=joint(root,s*.16,-.061,.186)
+    flippers.push({flipper,s})
+    mesh(root,'orb',lit(0xf9d798),s*.128,.035,.383,.066)
     mesh(root,'orb',0x260d38,s*.135,.036,.389,.056)
     mesh(root,'bud',lit(0xffffea),s*.169,.061,.412,.017)
-    fin(root,[v(s*.16,-.061,.186),v(s*.29,-.124,.03),v(s*.4,-.17,-.24),v(s*.38,-.117,-.37)],[.022,.109,.047,.002],.184)
+    fin(flipper,[v(),v(s*.13,-.063,-.156),v(s*.24,-.109,-.426),v(s*.22,-.056,-.556)],[.022,.109,.047,.002],.184)
+    for(let k=0;k<3;k++){
+      const h=.036*k
+      fin(flipper,[v(),v(s*(.14-h),-.06,-.156),v(s*(.214-h),-.088,-.39-.032*k)],[.006,.006,.001],.57)
+    }
     for(let i=0;i<4;i++){
       fin(tail,[v(),v(.024*i,s*(.127-i*.024),-.21),v(.066,s*(.304-i*.056),-.513),v(.04,s*(.463-i*.081),-.91+i*.104)],[.011,.072,.062,.001],.33)
     }
@@ -34,9 +71,22 @@ function fish(scene,scale){
   }
   fin(root,[v(0,.137,.21),v(0,.25,-.055),v(0,.264,-.421),v(0,.179,-.641)],[.012,.072,.057,.002],.31)
   halo(root,0,0,-.18,2.16,0xff862e,.42)
+  batchRig(root)
+  const face=new T.Object3D()
+  let last=null
   return (point,dir,t)=>{
-    root.position.copy(point);root.lookAt(point.clone().add(dir));root.rotateZ(.14*Math.sin(t*4))
-    tail.rotation.y=.55*Math.sin(t*8);body.rotation.y=.06*Math.sin(t*8)
+    const dt=last===null?1:Math.min(.125,Math.max(0,t-last));last=t
+    root.position.copy(point)
+    face.lookAt(dir);face.rotateZ(.119*Math.sin(t*4))
+    root.quaternion.slerp(face.quaternion,1-Math.exp(-15*dt))
+    beat.value=t*7.3+.263*Math.sin(3.2*t)
+    tail.position.x=.091*Math.sin(beat.value-1.51)
+    tail.rotation.y=-.6*Math.sin(beat.value-2.17)
+    tail.rotation.x=.079*Math.cos(beat.value*.68)
+    for(const {s,flipper} of flippers){
+      flipper.rotation.z=s*.243*Math.sin(beat.value*.7+s*.142)
+      flipper.rotation.x=.241*Math.cos(beat.value*.7)
+    }
   }
 }
 function ribbon(scene,curve,first){
@@ -203,8 +253,8 @@ export function magic(scene){
       scene.remove(obj.g)
       obj.g.traverse(m=>{
         if(m.geometry?.type==='TubeGeometry'){m.geometry.dispose();m.material.dispose()}
-        if(m.geometry?.type==='BufferGeometry')m.geometry.dispose()
-        if(m.isSprite||m.isPoints||m.material?.isMeshStandardMaterial||m.material?.vertexColors)m.material.dispose()
+        if(m.geometry&&m.geometry.type!=='TubeGeometry'&&!m.isSprite)m.geometry.dispose()
+        if(m.isSprite||m.isPoints||m.material?.map===scales||m.material?.vertexColors)m.material.dispose()
       })
       lines.delete(line)
     }

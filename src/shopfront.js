@@ -6,22 +6,22 @@ import {tau,v} from './motion.js'
 const gold=0xd79a57,ink=0x301f32,wood=0x733c46,glow=0xffdc92
 // A recessed double door, fluted jambs, etched brass panels and round transom.
 export function doorway(put,color){
-  put('cube',ink,0,.99,1.705,1.28,1.967,.172)
-  put('cube',gold,0,1.852,1.798,1.307,.087,.077)
+  put('walnut',ink,0,.99,1.705,1.28,1.967,.172)
+  put('gilt',gold,0,1.852,1.798,1.307,.087,.077)
   for(const sign of [-1,1]){
     const x=sign*.249
-    put('cube',wood,x,.963,1.832,.47,1.754,.073)
+    put('walnut',wood,x,.963,1.832,.47,1.754,.073)
     for(const y of [.52,1.31]){
-      put('cube',gold,x,y,1.872,.39,.684,.021)
-      put('cube',color,x,y,1.889,.346,.636,.019)
+      put('gilt',gold,x,y,1.872,.39,.684,.021)
+      put('walnut',color,x,y,1.889,.346,.636,.019)
       put('cube',y>1?glow:ink,x,y,1.904,.188,.188,.028,0,0,.785,y>1)
     }
-    put('pole',gold,sign*.585,.998,1.835,.052,1.79,.052)
+    put('copper',gold,sign*.585,.998,1.835,.052,1.79,.052)
     put('bud',gold,sign*.108,.861,1.958,.055,.055,.085)
     for(const y of [.235,1.703])put('post',ink,sign*.585,y,1.835,.076,.18,.076)
   }
-  put('cube',ink,0,.147,1.911,1.432,.184,.715)
-  put('cube',gold,0,.223,2.25,1.436,.046,.062)
+  put('walnut',ink,0,.147,1.911,1.432,.184,.715)
+  put('gilt',gold,0,.223,2.25,1.436,.046,.062)
   put('cube',glow,0,.126,2.28,1.331,.026,.048,0,0,0,true)
   put('ring',gold,0,1.34,1.946,.374,.374,.879)
   for(let k=0;k<8;k++){
@@ -59,12 +59,12 @@ export function highStreet(scene,updates){
   function hang(shop,g,put){
     doorway(put,shop.tint)
     const i=shops.indexOf(shop),l=i%2*.5,t=1-Math.floor(i/2)*112/1024
-    put('cube',gold,0,2.447,2.382,2.979,.666,.083)
+    put('gilt',gold,0,2.447,2.382,2.979,.666,.083)
     for(const sign of [-1,1]){
       put('bud',gold,sign*1.518,2.45,2.38,.088,.107,.105)
-      put('pole',gold,sign*1.364,2.026,2.355,.043,.718,.043)
+      put('copper',gold,sign*1.364,2.026,2.355,.043,.718,.043)
       put('bud',glow,sign*1.364,1.679,2.355,.089,.136,.089,0,0,0,true)
-      put('cube',ink,sign*1.077,.4,1.754,.928,.413,.461)
+      put('walnut',ink,sign*1.077,.4,1.754,.928,.413,.461)
       for(let j=-2;j<=2;j++){
         put('bud',j%2?0x337670:0x488a61,sign*1.077+j*.155,.653,1.839,.186,.132,.163)
         put('bud',j%2?0xffb490:0xe490bc,sign*1.077+j*.165,.727+.043*Math.sin(j*4),1.976,.098,.084,.081)
@@ -115,7 +115,7 @@ export function highStreet(scene,updates){
 export function platform(scene,updates){
   const deck=joint(scene,11.8,6.01,-58.65)
   const {put,flush}=batcher(deck)
-  put('post',ink,0,0,0,1.106,.045,1.106)
+  put('enamel',ink,0,0,0,1.106,.045,1.106)
   for(const r of [.31,.81,1,1.11])put('ring',gold,0,.034,0,r,r,.5,Math.PI/2)
   for(let i=0;i<24;i++){
     const a=i*tau/24

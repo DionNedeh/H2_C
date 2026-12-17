@@ -1,0 +1,127 @@
+import * as T from 'three'
+import {seaLevel,globe} from './world.js'
+import {mesh,random,rgb} from './art.js'
+import {tau} from './motion.js'
+import {cloudBanks} from './clouds.js'
+import {weather} from './noise.js'
+
+// The two outer ranges sit beyond the outlying towns. A closer crescent of
+// broken foothills backs the open western lake. Every seam is periodic.
+const {smoothstep:fade,lerp}=T.MathUtils
+function mountains(scene){
+  const pos=[],ind=[],col=[],rnd=random(275)
+  // Sample a continuous 2-D landscape. Crests fork at different depths
+  // instead of extruding one jagged silhouette straight to sea level.
+  const grid=Float32Array.from({length:16384},()=>rnd())
+  const cell=(x,z)=>grid[(x&127)+((z&127)<<7)]
+  function hill(x,z){
+    const i=Math.floor(x),j=Math.floor(z),a=fade(x-i,0,1),b=fade(z-j,0,1)
+    return lerp(lerp(cell(i,j),cell(i+1,j),a),lerp(cell(i,j+1),cell(i+1,j+1),a),b)
+  }
+  function range(distance,resolution,depth,base,amplitude,i){
+    const span=pos.length/3,rows=13,offset=i*81.3
+    for(let n=0;n<resolution;n++){
+      const a=n*tau/resolution,dx=Math.sin(a),dz=Math.cos(a)
+      const sun=fade(-dx-.24*dz,.842,1.024)
+      const west=fade(-dx-.132*dz,.39,.88)
+      const gap=hill(dx*6+offset,dz*6)
+      const crest=1-Math.abs(.78*Math.sin(a*6+offset)+.173*Math.sin(a*11-i))
+      const shoulder=.042*Math.sin(a*5+offset)+.053*Math.cos(a*13+i)
+      const shade=rgb([0x7464a9,0x42396e,0x322f59][i]).lerp(rgb([0xe0939f,0x9f597d,0x5b3866][i]),west)
+      const high=rgb(0xbdbcf6).lerp(rgb(0xffc790),west)
+      const low=rgb(0x8b79be).lerp(rgb(0xf39c99),west)
+      const thickness=i===2?fade(-dx,.593,.862):1.
+      for(let k=0;k<=rows;k++){
+        const f=k/rows
+        const r=distance*(1+shoulder)+depth*(f-1)
+        const x=globe.x+dx*r,z=globe.z+dz*r
+        const u=x*.043+offset,w=z*.043
+        const big=hill(u,w),grain=hill(u*2.93,w*2.93)
+        const vein=hill(u*7.97,w*7.97)
+        const peak=.68*crest+.5*gap+.41*big+.244*grain+.116*vein-.6
+        const height=base+amplitude*(peak-.56*sun)
+        const stratum=Math.pow(Math.sin(f*Math.PI*.8),1.37)
+        const bottom=seaLevel(x,z)-2.1
+        const y=lerp(bottom,Math.max(bottom,height),stratum*thickness)
+        pos.push(x,y,z)
+        const air=1-fade(y,-4.6,6.1+i*.35)
+        const facing=fade(grain+.52*big+.19*vein,.45,1.4)
+        const top=fade(y,2,base+.84*amplitude)
+        const tint=shade.clone().lerp(high,top*(.08+.48*facing))
+          .multiplyScalar(.74+.16*big+.3*facing+.075*vein)
+          .lerp(low,air*(i===2?.68:.882))
+        col.push(tint.r,tint.g,tint.b)
+        if(k){
+          const u=span+n*(rows+1)+k,w=span+((n+1)%resolution)*(rows+1)+k
+          ind.push(u-1,w-1,u,w-1,w,u)
+        }
+      }
+    }
+  }
+  range(266,1024,46,4.85,19.6,0)
+  range(206,880,40,.23,9.5,1)
+  range(137,608,31,.32,5.3,2)
+  const g=new T.BufferGeometry()
+  g.setAttribute('position',new T.Float32BufferAttribute(pos,3))
+  g.setAttribute('color',new T.Float32BufferAttribute(col,3))
+  g.setIndex(ind)
+  const m=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,fog:false})
+  m.onBeforeCompile=program=>{
+    program.uniforms.stoneField={value:weather()}
+    program.vertexShader='varying vec3 ridge;\n'+program.vertexShader.replace('#include <begin_vertex>',`
+      #include <begin_vertex>
+      ridge=position;`)
+    program.fragmentShader='uniform sampler2D stoneField; varying vec3 ridge;\n'+program.fragmentShader.replace('#include <opaque_fragment>',`
+      vec2 slope=ridge.xz*.121+vec2(ridge.y*.04,ridge.y*.17);
+      vec3 fleck=texture2D(stoneField,slope*.184).rgb-.5;
+      vec3 normal=normalize(cross(dFdx(ridge),dFdy(ridge)));
+      float bevel=smoothstep(.106,.24,fleck.x+.31*fleck.y+.14*normal.x);
+      float exposure=dot(vec3(.65,.66,.35),normal);
+      outgoingLight*=1.+.34*exposure*smoothstep(-2.,8.,ridge.y);
+      outgoingLight*=1.+.17*fleck.x+.115*bevel*smoothstep(4.,14.,ridge.y);
+      #include <opaque_fragment>`)
+  }
+  mesh(scene,g,m)
+}
+
+function seaMist(scene,clock){
+  const g=new T.CylinderGeometry(1,1,1,144,1,true)
+  const m=new T.ShaderMaterial({
+    uniforms:{clock,eddy:{value:weather()}},side:T.BackSide,transparent:true,depthWrite:false,
+    vertexShader:`
+      varying float height;
+      varying vec3 place;
+      void main(){
+        height=position.y+.5;
+        place=(modelMatrix*vec4(position,1.)).xyz;
+        gl_Position=projectionMatrix*viewMatrix*vec4(place,1.);
+      }`,
+    fragmentShader:`
+      uniform float clock;
+      uniform sampler2D eddy;
+      varying float height;
+      varying vec3 place;
+      void main(){
+        vec2 p=(place.xz+vec2(2.,29.))*.009;
+        vec3 billow=texture2D(eddy,p+vec2(.0013*clock,.23*height)).rgb;
+        float cover=texture2D(eddy,p*3.3+vec2(.0022*clock,.51*height)+.063*billow.gb).r;
+        float west=smoothstep(.37,.88,-normalize(p).x);
+        float limit=height-.49*billow.r-.22*cover;
+        float haze=(1.-smoothstep(-.13,.548,limit))*smoothstep(0.,.27,height);
+        vec3 tint=mix(vec3(.244,.194,.437),vec3(.972,.533,.488),west);
+        gl_FragColor=vec4(tint*(.85+.36*cover),haze*(.154+.156*west+.145*billow.g));
+        #include <colorspace_fragment>
+      }`
+  })
+  for(const [r,y,h] of [[179,4,24],[98,5.72,13]]){
+    const veil=mesh(scene,g,m,globe.x,y,globe.z,r,h,r)
+    veil.renderOrder=-10
+  }
+}
+export function outerLands(scene){
+  mountains(scene)
+  const clock={value:0}
+  seaMist(scene,clock)
+  const clouds=cloudBanks(scene)
+  return t=>{clock.value=t;clouds(t)}
+}

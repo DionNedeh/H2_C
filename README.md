@@ -15,7 +15,11 @@ Open [docs/index.html](docs/index.html) from disk in a desktop browser with WebG
 5. Walk your own route through the western shallows. The inn follows your footprints. At the gold mooring circle, press **E** to open the festival. You can speak to Orla again to move it.
 6. After docking, visit Cato at the High Belfry for a trip on the midnight express. Stay aboard for a full circuit or jump off at any time after boarding. Nell at Lotus Lagoon can change the tide overhead.
 
-All districts are connected by land or shallow water. Koi Leap is optional. A completed cast between districts leaves a two-way shortcut. Turn to steer the landing and bend the middle through a ring for a speed boost. A red preview marks a collision. Turn or bend until the route clears. A train or house crossing a route can interrupt the ride. Recast between those districts to replace the route.
+All playable districts are connected by land or shallow water. Koi Leap is optional. A completed cast between districts leaves a two-way shortcut. Turn to steer the landing and bend the middle through a ring for a speed boost. A red preview marks a collision. Turn or bend until the route clears. A train or house crossing a route can interrupt the ride. Recast between those districts to replace the route.
+
+## Views from the train
+
+On the southern bend, turn toward the water to see the clock towers, hanging gardens and passing trams. Look west from the salt lake for the ringed planet and the sky whales. The outer harbors and airships are scenery beyond the wading boundary. The route, landing points and places Nyx can visit remain the same.
 
 ## Open doors
 
@@ -59,12 +63,14 @@ Developed with Node 24 and npm. From the repository root, run `npm ci`, then `np
 - `src/places.js`, `src/visits.js` and `src/service-ui.js` share the address book, dialogue, indoor navigation, orders and map controls. `src/post.js` and `src/postbird.js` handle delivery routes, the swallow and the postbox.
 - `src/interiors.js` caches rooms by trade. `src/parlour.js`, `src/furnishings.js`, `src/desktop.js`, `src/mobiles.js` and `src/workshop.js` build the architecture, fittings, ornaments and animated workstations.
 - `src/nyx.js` animates the rig, solves paw placement and bends the coat and tail. `src/portrait.js` builds the face, eyes, hair and ears. `src/tailoring.js` builds the clothing and limbs. `src/groom.js` distributes strands over the skin and batches static detail per joint.
-- `src/garden.js`, `src/terrain.js`, `src/meadow.js` and `src/grove.js` build roads and vegetation. `src/sky.js` renders the sky, pools and lake.
+- `src/garden.js`, `src/terrain.js`, `src/herbarium.js`, `src/meadow.js` and `src/grove.js` build roads and vegetation. `src/distance.js` groups plants into districts and switches their level of detail.
+- `src/world.js` defines the sea profile for the horizon, islands and reflections. `src/sky.js`, `src/firmament.js`, `src/clouds.js`, `src/outerlands.js`, `src/water.js` and `src/tidepools.js` draw the layered sky, ridges and water.
+- `src/archipelago.js` and the `src/harbor-*.js` modules build the outer harbors and their traffic. `src/express.js` adds the moving wheelsets and painted carriage roofs. `src/sight.js` keeps the camera clear of nearby buildings.
 - `src/town.js`, `src/shopfront.js`, `src/harbor.js` and `src/citizens.js` create buildings, walkers, rail cars, residents and festivals.
-- `src/light.js`, `src/art.js`, `src/creatures.js` and `src/magic.js` handle lighting, materials, the moon, sky whales, particles and koi.
+- `src/light.js`, `src/lanterns.js`, `src/finishes.js` and `src/art.js` handle lighting and materials. `src/creatures.js`, `src/skywhales.js` and `src/magic.js` animate the moon, sky whales, particles and koi.
 - `src/main.js`, `src/look.js` and `src/page.html` handle keyboard and mouse input, the camera, generated sound cues and the interface.
-- `tests/movement.test.mjs` exercises the movement simulation. `tests/rig.test.mjs` checks paw placement and coat deformation. `tests/visits.test.mjs` and `tests/post.test.mjs` cover the indoor activities, input and courier progression. These tests run without WebGL or scenery.
-- The generated textures in `assets/` supply the panoramic sky (`vesper.png`), planting (`botanical.png`), paving (`slate.png`) and interior fabrics, stained glass and artwork (`parlour.png`). Geometry, shaders, additional textures and sounds are constructed at runtime. Three.js is bundled under the MIT license. Its notice is included in the built file.
+- `tests/movement.test.mjs` exercises the movement simulation. `tests/rig.test.mjs` checks paw placement and coat deformation. `tests/visits.test.mjs` and `tests/post.test.mjs` cover the indoor activities, input and courier progression. The avatar, resident and horizon suites check model clearances, the curved sea, camera obstructions and foliage detail levels. All tests run without WebGL.
+- The generated textures in `assets/` supply the panoramic sky (`vesper.png`), planting (`botanical.png`), paving (`slate.png`), twilight clouds (`dawn.png`), architectural surfaces (`gilt.png`) and interior fabrics, stained glass and artwork (`parlour.png`). Geometry, shaders, additional textures and sounds are constructed at runtime. Three.js is bundled under the MIT license. Its notice is included in the built file.
 
 ## Scope
 

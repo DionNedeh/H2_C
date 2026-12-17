@@ -4,6 +4,8 @@ import {mesh,joint,lit,halo,shadow,taper,random,sweep,rgb,texture} from './art.j
 import {elevation} from './land.js'
 import {pip,chimes,nursery,conductor,berths} from './journey.js'
 import {batchRig,comb,latitudes,profile} from './groom.js'
+import {goggles} from './resident-optics.js'
+import {wingLobes} from './resident-silk.js'
 
 const gold=0xe4a65a,silk=0xffddae,night=0x28192e,ivory=0xffecd1
 const smooth=T.MathUtils.smoothstep
@@ -28,7 +30,7 @@ for(const mat of [skin,fibres]){
       normal*=gl_FrontFacing?1.:-1.;
     `)
     shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
-      float edge=pow(1.-abs(dot(normal,normalize(vViewPosition))),2.65);
+      float edge=pow(max(0.,1.-abs(dot(normal,normalize(vViewPosition)))),2.65);
       vec3 sheen=mix(vec3(.31,.079,.62),vec3(1.,.49,.71),smoothstep(-.06,.88,normal.y));
       outgoingLight+=edge*sheen*${mat===fibres?'1.09':'.58'};
       #include <opaque_fragment>`)
@@ -42,7 +44,10 @@ function part(parent,name,...position){
 }
 // All details on a joint share a small palette of materials. Batch by
 // surface, keeping just the articulated joints and the eyes independent.
+const pearl=new T.SphereGeometry(1,5,3),button=new T.SphereGeometry(1,7,5)
+const smallRims={hoop:new T.TorusGeometry(1,.05,5,23),ring:new T.TorusGeometry(1,.018,5,23)}
 function piece(parent,shape,color,x,y,z,w,h=w,d=w,mat=skin){
+  if((shape==='hoop'||shape==='ring')&&Math.max(w,h)<.117)shape=smallRims[shape]
   const m=mesh(parent,shape,mat,x,y,z,w,h,d)
   const geometry=m.geometry=m.geometry.clone()
   const c=rgb(color),n=geometry.attributes.position.count,colors=new Float32Array(n*3)
@@ -52,10 +57,20 @@ function piece(parent,shape,color,x,y,z,w,h=w,d=w,mat=skin){
   geometry.setAttribute('color',new T.BufferAttribute(colors,3))
   return m
 }
-const bead=(parent,c,x,y,z,w,h=w,d=w,mat=skin)=>piece(parent,Math.max(w,h,d)<.022?'leaf':'bud',c,x,y,z,w,h,d,mat)
-function line(parent,points,radii,color,aspect=1,mat=skin,steps=11){
+function bead(parent,c,x,y,z,w,h=w,d=w,mat=skin){
+  const size=Math.max(w,h,d)
+  return piece(parent,size<.015?pearl:size<.063?button:'bud',c,x,y,z,w,h,d,mat)
+}
+function line(parent,points,radii,color,aspect=1,mat=skin,steps=11,closed=null){
   const tint=typeof color==='number'?rgb(color):null
-  const geom=sweep(points.map(p=>v(...p)),radii,aspect,7,steps,tint?()=>tint:color)
+  const width=Math.max(...radii)
+  const sides=width<=.004?4:width<=.012?5:7
+  const segments=width<=.009?Math.min(steps,points.length*3):steps
+  const geom=sweep(points.map(p=>v(...p)),radii,aspect,sides,segments,tint?()=>tint:color)
+  if(closed){
+    const target=sweep(closed.map(p=>v(...p)),radii,aspect,sides,segments)
+    geom.morphAttributes.position=[target.attributes.position]
+  }
   return mesh(parent,geom,mat)
 }
 function fluff(parent,points,radii,color,tip,count){
@@ -85,14 +100,21 @@ function brocade(){
   if(cloth.map)return
   // One nearly monochrome jacquard tile lets the keepers dye their
   // waistcoats independently without allocating another set of textures.
-  const fabric=texture(256,(c,n)=>{
+  const fabric=texture(512,(c,n)=>{
+    const rnd=random(143)
     c.fillStyle='#e3dbe7';c.fillRect(0,0,n,n)
+    for(let i=0;i<n;i+=2){
+      c.strokeStyle=i%4?'#fff4df30':'#44324b1b';c.lineWidth=.68
+      c.beginPath();c.moveTo(i,0);c.lineTo(i,n);c.stroke()
+      c.beginPath();c.moveTo(0,i);c.lineTo(n,i);c.stroke()
+    }
+    c.scale(2,2)
     c.lineWidth=1.7;c.lineJoin='round'
     for(let i=0;i<4;i++)for(let j=0;j<4;j++){
       c.save()
       c.translate(i*64+32,j*64+32)
       if((i+j)%2)c.rotate(Math.PI)
-      c.fillStyle='#fffdfa';c.strokeStyle='#ac98aa'
+      c.fillStyle='#fffdfa';c.strokeStyle='#a58aa5'
       c.beginPath();c.moveTo(0,-32);c.bezierCurveTo(7,-9,9,-6,32,0)
       c.bezierCurveTo(10,4,6,9,0,32);c.bezierCurveTo(-6,9,-10,4,-32,0)
       c.bezierCurveTo(-9,-6,-7,-9,0,-32);c.closePath();c.stroke()
@@ -104,6 +126,13 @@ function brocade(){
         c.bezierCurveTo(18,11,8,13,3,12);c.fill();c.restore()
       }
       c.beginPath();c.moveTo(0,-17);c.lineTo(4,-3);c.lineTo(0,9);c.lineTo(-4,-3);c.closePath();c.fill()
+      c.lineWidth=.65;c.strokeStyle='#faefe0'
+      c.beginPath();c.arc(0,0,9.45,0,tau);c.stroke()
+      for(let k=0;k<26;k++){
+        const a=k*tau/26,r=24.21+1.06*rnd()
+        c.fillStyle=k%2?'#a68a9c':'#fffdfa'
+        c.beginPath();c.arc(Math.sin(a)*r,Math.cos(a)*r,.53+rnd()*.5,0,tau);c.fill()
+      }
       c.restore()
     }
   })
@@ -136,15 +165,30 @@ function undercoat(){
   pelt.customProgramCacheKey=()=>'resident-undercoat'
   return pelt
 }
-function wrapFur(part){
-  // Put the texture seam behind the ears, preserving shared normals.
-  const fixed=part.geometry.toNonIndexed(),uv=fixed.attributes.uv
-  for(let i=0;i<uv.count;i+=3){
-    for(let j=i;j<i+3;j++)uv.setX(j,(uv.getX(j)+.5)%1)
-    if(Math.max(uv.getX(i),uv.getX(i+1),uv.getX(i+2))>.91)
-      for(let j=i;j<i+3;j++)if(uv.getX(j)<.12)uv.setX(j,uv.getX(j)+1)
+function rearSeam(part){
+  // Keep shared normals and vertices. Only the one UV seam behind the
+  // ears needs two copies. A whole unindexed head costs ~6x as much.
+  const g=part.geometry,attrs=g.attributes,uv=attrs.uv,ids=g.index.array
+  const seam=new Map()
+  for(let i=0;i<uv.count;i++)uv.setX(i,(uv.getX(i)+.5)%1)
+  for(let i=0;i<ids.length;i+=3){
+    if(Math.max(uv.getX(ids[i]),uv.getX(ids[i+1]),uv.getX(ids[i+2]))<.91)continue
+    for(let j=i;j<i+3;j++){
+      const id=ids[j]
+      if(uv.getX(id)>=.12)continue
+      if(!seam.has(id))seam.set(id,uv.count+seam.size)
+      ids[j]=seam.get(id)
+    }
   }
-  part.geometry=fixed;part.material=undercoat()
+  for(const [name,attr] of Object.entries(attrs)){
+    const n=attr.itemSize,data=new Float32Array((attr.count+seam.size)*n)
+    data.set(attr.array)
+    for(const [from,to] of seam){
+      data.set(attr.array.subarray(from*n,from*n+n),to*n)
+      if(name==='uv')data[to*n]++
+    }
+    g.setAttribute(name,new T.BufferAttribute(data,n))
+  }
 }
 function glass(kind){
   if(eyes.has(kind))return eyes.get(kind)
@@ -156,7 +200,7 @@ function glass(kind){
     c.fillStyle=wash;c.fillRect(0,0,n,n)
     circle(128,119,97,117,'#211329')
     const iris=c.createLinearGradient(0,30,0,239)
-    iris.addColorStop(0,'#170c23');iris.addColorStop(.35,'#2f1d50')
+    iris.addColorStop(0,'#100c1b');iris.addColorStop(.33,'#2f1d50')
     iris.addColorStop(.826,'#'+rgb(pelts[kind][4]).getHexString());iris.addColorStop(1,'#ffe2cd')
     circle(128,119,88,109,iris)
     for(let i=0;i<590;i++){
@@ -166,7 +210,17 @@ function glass(kind){
       c.beginPath();c.moveTo(128+88*r*Math.cos(a),119+109*r*Math.sin(a))
       c.lineTo(128+52*Math.cos(a),119+63*Math.sin(a));c.stroke()
     }
-    circle(128,110,kind==='cat'?36:54,78,'#110b1c')
+    // Fine, irregular pigment bands around the pupil keep paired irises
+    // rich in the close dialogue shots without separate specular shells.
+    for(let i=0;i<52;i++){
+      const a=rnd()*tau,r=.65+rnd()*.26
+      c.strokeStyle=i%3?'#e2ccfb44':'#110c2448'
+      c.lineWidth=.5+rnd()*.95
+      c.beginPath();c.ellipse(128,119,r*88,r*109,0,a,a+.146*rnd());c.stroke()
+    }
+    const pupil=c.createLinearGradient(0,46,0,190)
+    pupil.addColorStop(0,'#1d142d');pupil.addColorStop(.54,'#0b0611');pupil.addColorStop(1,'#190d2b')
+    circle(128,110,kind==='cat'?35:54,78,pupil)
     c.strokeStyle='#fff6ce85';c.lineWidth=1.9
     c.beginPath();c.ellipse(128,119,81,99,0,.83,1.92);c.stroke()
     for(let i=0;i<18;i++){
@@ -174,6 +228,11 @@ function glass(kind){
       circle(128+r*89*Math.cos(a),119+r*112*Math.sin(a),w,w,'#fff2c7aa')
     }
     circle(103,58,51,27,'#bca3e72e')
+    const shine=c.createRadialGradient(93,86,8,93,86,42)
+    shine.addColorStop(0,'#fffde8ac');shine.addColorStop(1,'#dca5eb00')
+    circle(93,86,42,42,shine)
+    c.strokeStyle='#fffbe067';c.lineWidth=1.6
+    c.beginPath();c.moveTo(102,66);c.bezierCurveTo(122,41,168,41,179,66);c.stroke()
     circle(93,86,20,22,'#fffafb');circle(124,63,9,8,'#ffe5da');circle(178,159,10,10,'#edffff')
   })
   const mat=new T.MeshBasicMaterial({map:image,side:T.DoubleSide})
@@ -192,7 +251,18 @@ function eye(head,kind,s,front,detail){
     const z=front(s*x0+x,y0+y)+.009+.041*(1-u*u)*(1-f*f)
     return [x,y,z]
   }
-  const geom=new T.BufferGeometry(),pos=[],uv=[],index=[]
+  // Project both arcs onto one seam. The lash cross sections retain
+  // their thickness all the way through a blink, including at the corners.
+  const closing=(x,offset=0,depth=.012)=>{
+    const a=T.MathUtils.clamp(s*x/w,-1,1)
+    const y=(cat?.025:.009)*a-.017*(1-a*a)+offset
+    return [x,y,front(s*x0+x,y0+y)+depth]
+  }
+  const lash=(points,radii,color,steps,offset=0,curl=0)=>{
+    const closed=points.map(([x],i)=>closing(x,offset+curl*(i/(points.length-1))**2))
+    line(g,points,radii,color,1,skin,steps,closed)
+  }
+  const geom=new T.BufferGeometry(),pos=[],rest=[],uv=[],index=[]
   const cols=detail?22:13,rows=detail?8:5
   for(let i=0;i<=cols;i++){
     const u=2*i/cols-1
@@ -200,51 +270,76 @@ function eye(head,kind,s,front,detail){
       const k=i*(rows+1)+j
       if(i&&j)index.push(k-rows-2,k-1,k,k-rows-2,k,k-rows-1)
       const p=surface(u,j*2/rows-1)
-      pos.push(...p);uv.push(.5+s*(u*.49+.036),.5+p[1]/h*.49)
+      pos.push(...p);rest.push(...closing(p[0],0,.006))
+      uv.push(.5+s*(u*.49+.036),.5+p[1]/h*.49)
     }
   }
   geom.setIndex(index)
   geom.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
   geom.setAttribute('position',new T.Float32BufferAttribute(pos,3))
+  geom.morphAttributes.position=[new T.Float32BufferAttribute(rest,3)]
   const cornea=mesh(g,geom,glass(kind))
   cornea.name='cornea'+s;cornea.userData.dynamic=true
   for(const j of [-1,1]){
     const arc=[-1,-.77,-.42,0,.42,.77,1].map(u=>surface(u,j))
     const r=j===1?.014:.006
-    line(g,arc,[.002,r*.62,r*.96,r,r,r*.77,.003],0x221326,1,skin,18)
+    lash(arc,[.002,r*.62,r*.96,r,r,r*.77,.003],0x221326,18,j*.001)
     if(j===1&&detail){
       const [x,y,z]=arc[5]
-      line(g,[[x,y,z],[x+s*.027,y+.004,z-.008],[x+s*.048,y+.031,z-.023]],[.011,.008,.0001],night)
+      lash([[x,y,z],[x+s*.027,y+.004,z-.008],[x+s*.048,y+.031,z-.023]],[.011,.008,.0001],night,11,0,.024)
+      const [u,h,d]=arc[4]
+      lash([[u,h,d],[u+s*.016,h+.007,d-.004],[u+s*.03,h+.026,d-.013]],[.006,.005,.0001],night,11,0,.015)
+      const edge=arc.map(([px,py,pz])=>[px,py+.009,pz+.001])
+      lash(edge,[0,.002,.003,.003,.002,.001,0],0x57334f,17,.01)
     }
   }
 }
 function face(head,kind,detail){
   const [root,fur,,,,cream]=pelts[kind]
   const owl=kind==='owl',cat=kind==='cat',mouse=kind==='mouse',otter=kind==='otter'
-  const projection=owl?.018:mouse?.142:otter?.099:.077
+  const rabbit=kind==='rabbit',moth=kind==='moth'
+  const projection=owl?.018:mouse?.142:otter?.099:rabbit?.088:moth?.051:.077
+  // Slightly different silhouettes below the cheekbone. Keep the upper
+  // cranium unchanged so crowns and sunglass straps share one stable form.
+  const jawScale=owl?.023:cat?-.112:otter?.039:mouse?-.108:rabbit?-.048:-.035
+  const width=(w,y)=>w*(1+jawScale*(1-smooth(y,-.267,-.039)))
   function front(x,y){
     const [r,,forehead]=profile(skull,y)
     const nose=Math.exp(-((x/.132)**2+((y+.098)/.099)**2))
-    return Math.sqrt(Math.max(0,1-(x/r)**2))*(forehead+projection*nose)
+    const pads=owl?0:Math.exp(-(((Math.abs(x)-.085)/.06)**2+((y+.119)/.057)**2))
+    return Math.sqrt(Math.max(0,1-(x/width(r,y))**2))*(forehead+projection*nose+pads*(rabbit?.038:otter?.021:.016))
   }
-  const geom=latitudes(detail?35:19,detail?53:30,(t,a)=>{
+  const geom=latitudes(detail?39:21,detail?58:32,(t,a)=>{
     const y=-.341+.742*t,[w,d]=profile(skull,y)
-    const x=w*Math.sin(a),u=Math.abs(x),f=Math.cos(a)
+    const x=width(w,y)*Math.sin(a),u=Math.abs(x),f=Math.cos(a)
     const z=f<0?f*d:front(x,y)
     const mask=Math.sqrt(((u-.189)/.235)**2+((y-.02)/.248)**2)
     const jaw=-.077+.062*Math.exp(-((u/.108)**2))-.057*u
     let bib=1-smooth(y-jaw,-.016,.018)
-    if(owl)bib=Math.max(bib*.65,1-smooth(mask,.84,1.01))
+    if(owl)bib=Math.max(bib*.65,1-smooth(mask+.022*Math.cos(28*a+5*y),.84,1.01))
+    if(rabbit||mouse)bib=Math.max(bib,.61*Math.exp(-((x/(rabbit?.067:.045))**2))*smooth(y,-.136,.013)*(1-smooth(y,.07,.207)))
+    if(otter)bib=Math.max(bib,.39*Math.exp(-(((u-.074)/.123)**2+((y+.111)/.083)**2)))
     const color=rgb(root).lerp(rgb(fur),smooth(f,-.58,1)*.79)
     if(cat)color.lerp(rgb(root),Math.max(0,Math.cos(a*22))**3*smooth(y,.117,.218))
     color.lerp(rgb(cream),bib*smooth(f,.02,.49))
+    // A brushed face disc, tabby side stripes, or the iridescent mask
+    // of a moth all follow the same surface as the groom.
+    if(owl)color.multiplyScalar(1-.127*Math.abs(Math.cos(28*a+8*y))**3*smooth(mask,.69,1))
+    if(cat){
+      const stripe=Math.cos(y*83+a*2.48+5.5)
+      color.lerp(rgb(root),.76*smooth(stripe,.46,.9)*smooth(u,.292,.392)*(1-smooth(y,.079,.202)))
+    }
+    if(moth)color.lerp(rgb(0xec8fd2),.38*(1-smooth(mask,.67,1.07))*smooth(f,.11,.63))
     color.lerp(rgb(night),.61*smooth(f,.28,.81)*(1-smooth(mask,.31,.774)))
     // Warm orbital fringe, a pale nose bridge and naturally darker roots
     // at the hairline keep the facial planes readable in warm interiors.
     const shine=Math.exp(-(((mask-.765)/.119)**2))
     color.lerp(rgb(cream),.294*shine*smooth(f,.45,.84))
     color.lerp(rgb(cream),.244*Math.exp(-((x/.073)**2))*smooth(f,.61,1)*(1-smooth(y,-.018,.208)))
-    color.multiplyScalar(1-.25*smooth(y,.214,.369))
+    color.multiplyScalar(1-.32*smooth(y,.214,.369))
+    const browShade=Math.exp(-(((u-.176)/.143)**2+((y-.154-(owl?.047:0))/.036)**2))
+    const noseShade=Math.exp(-((x/.087)**2+((y+.087)/.049)**2))
+    color.multiplyScalar(1-(.226*browShade+.194*noseShade)*smooth(f,.5,.87))
     const blush=Math.exp(-(((u-.309)/.068)**2+((y+.082)/.042)**2))
     color.lerp(rgb(0xff818e),blush*smooth(f,0,.71)*.61)
     return [v(x,y,z),color.multiplyScalar(.716+.284*smooth(y,-.34,-.114))]
@@ -255,7 +350,8 @@ function face(head,kind,detail){
       d.set(Math.sign(p.x)*(.55+Math.abs(p.x)),p.y*1.5-.14,-.79)
       return p.z<.17?.05:p.y>-.16&&p.y<.13?.009:.026
     },fibres)
-    wrapFur(model)
+    rearSeam(model)
+    model.material=undercoat()
   }
   for(const s of [-1,1]){
     eye(head,kind,s,front,detail)
@@ -268,19 +364,29 @@ function face(head,kind,detail){
     else line(brow,arc,[.007,.021,.016,.001],root,.86)
     const tufts=detail?6:3
     for(let k=0;k<tufts;k++){
-      const y=-.185+.207*k/tufts
-      const hue=k<tufts*.48?cream:fur,tip=k<tufts*.48?ivory:cream
-      fluff(head,[[s*.272,y+.031,.151],[s*.381,y,.146],[s*.437,y-.012,.086],
-        [s*(.499+.028*Math.sin(k*5)),y+.039+.019*Math.sin(5*k),-.018]],[.066,.061,.043,.001],hue,tip,detail?79:0)
+      const frac=k/tufts,y=-.185+.207*frac
+      const hue=frac<.48?cream:fur,tip=frac<.48?ivory:cream
+      const length=cat?.549:owl?.526:mouse?.473:otter?.507:.482
+      const curl=.034*Math.sin(k*3.87+s*.72)
+      fluff(head,[[s*.255,y+.027,.167],[s*.361,y,.179-.042*frac],[s*.433,y-.025,.109],
+        [s*(length+curl),y-.014+frac*.086+curl,.032+curl]],[.064,.058,.034,.001],hue,tip,detail?105:0)
     }
     if(owl){
-      bead(head,0x9e543d,.022*s,-.039,.52,.008,.013,.006).rotation.z=-s*.44
+      bead(head,0x844128,.024*s,-.036,.524,.008,.012,.006).rotation.z=-s*.44
+      if(detail)for(let i=0;i<7;i++){
+        const a=i/6,x=.052+a*.21,y=.249+.033*Math.sin(a*4)
+        const z=front(x,y)
+        line(head,[[s*x,y+.04,z-.023],[s*(x-.01),y,z+.005],[s*(x-.012),y-.021,z+.011]],
+          [.002,.008,.0002],i%2?fur:cream,.58,skin,7)
+      }
       continue
     }
     for(let i=0;i<(detail?3:2);i++){
       const x=.249+.011*i,y=-.111-i*.023
       const z=front(x,y)
-      line(head,[[s*x,y,z],[s*.377,y+.015,z-.011],[s*.553,y+.057-i*.036,z-.071]],[.0036,.0026,.0001],silk,.87,skin,7)
+      const span=cat?.672:mouse?.613:moth?.481:.576
+      line(head,[[s*x,y,z],[s*.377,y+.014,z-.011],[s*.461,y+.02-i*.017,z-.026],
+        [s*(span-.019*i),y+.066-i*.046,z-.071]],[.0031,.0023,.0018,.0001],silk,.87,skin,9)
       if(detail)for(let j=0;j<2;j++){
         const px=.119+i*.025,py=-.089-j*.02+.006*(i%2)
         bead(head,root,s*px,py,front(px,py),.0052)
@@ -290,12 +396,29 @@ function face(head,kind,detail){
   const mouth=part(head,'smile',0,-.153,front(0,-.153)+.004)
   if(owl){
     // The lower mandible is separate from the hooked upper bill.
-    line(head,[[0,.006,.387],[0,-.041,.466],[0,-.115,.478],[0,-.127,.461]],[.042,.063,.019,.001],gold)
+    line(head,[[0,.006,.387],[0,-.041,.466],[0,-.115,.478],[0,-.127,.461]],
+      [.042,.063,.019,.001],t=>rgb(0xffba5c).lerp(rgb(0xa45242),t*t),1,enamel,18)
     bead(mouth,0xd58041,0,.057,.05,.047,.039,.042)
   }else{
-    piece(head,detail?'orb':'bud',mouse?0xb8546d:night,0,-.066,front(0,-.066),otter?.079:.056,.037,.037,enamel)
-    if(detail)for(const s of [-1,1])bead(head,0x130c1f,s*.026,-.067,front(0,-.066)+.032,.009,.006,.005)
-    bead(head,0xe9b0c6,-.017,-.046,front(0,-.066)+.027,.012,.005,.004)
+    // Rounded upper nose and a narrow, attached lower tip.
+    const noseY=-.066,noseZ=front(0,noseY)+.007
+    const noseTone=mouse?0xbd5565:rabbit?0x8d4454:cat?0x492439:night
+    const shape=latitudes(detail?13:8,detail?25:13,(t,a)=>{
+      const y=-Math.cos(Math.PI*t),r=Math.sin(Math.PI*t)
+      const w=otter?.08:moth?.044:.056
+      const taper=otter?.12:rabbit?.37:.257
+      const x=Math.sin(a)*r*w*(1+taper*y),z=Math.cos(a)*r*.036
+      const tone=rgb(noseTone).lerp(rgb(0x160e26),.54*(1-t))
+      return [v(x,noseY+.036*y,noseZ+z),tone]
+    })
+    mesh(head,shape,enamel)
+    if(detail)for(const s of [-1,1]){
+      const x=otter?.037:moth?.018:.023
+      bead(head,0x160f1e,x*s,noseY-.003,noseZ+.031,.009,.005,.004).rotation.z=.34*s
+    }
+    bead(head,0xe9b0c6,-.012,noseY+.018,noseZ+.031,.011,.004,.003)
+    line(head,[[0,-.086,noseZ+.007],[0,-.108,front(0,-.108)+.002],[0,-.127,front(0,-.127)+.004]],
+      [.003,.002,.003],0x6d3346)
     for(const s of [-1,1]){
       const path=[0,.029,.081,.122].map((a,i)=>{
         const y=[-.127,-.146,-.146,-.124][i]+(cat&&s===1?.004*i:0)
@@ -318,13 +441,30 @@ function ears(head,kind,detail){
   for(const s of [-1,1]){
     const ear=part(head,'ear'+s,s*(moth?.161:.28),moth?.309:.184,-.04)
     if(moth){
-      line(ear,[[0,0,0],[s*.066,.206,.03],[s*.151,.314,.092],[s*.218,.297,.141],[s*.204,.243,.158]],
-        [.021,.017,.013,.012,.019],night,1,skin,18)
-      bead(ear,gold,.204*s,.243,.158,.039)
-      bead(ear,0xffceae,.204*s,.243,.189,.028,.026,.012,luminous)
-      if(detail)for(let i=0;i<6;i++){
-        const u=i/6
-        bead(ear,cream,s*(.025+.073*u),.064+.21*u,.015+.051*u,.009,.048,.017).rotation.z=s*(.78-.59*u)
+      // The downy comb, stalk and glowing seed grow from the same
+      // arched antenna. Leave a gap above the swirls of the forelock.
+      const arc=[[0,0,0],[s*.108,.193,.048],[s*.198,.288,.116],[s*.276,.277,.155],
+        [s*.298,.224,.172],[s*.271,.182,.183]]
+      line(ear,arc,[.023,.018,.014,.012,.011,.016],
+        t=>rgb(night).lerp(rgb(0xb65b98),t).lerp(rgb(gold),smooth(t,.69,1)),1,skin,22)
+      bead(ear,0x6a386a,s*.271,.182,.183,.039,.052,.039)
+      bead(ear,gold,s*.271,.182,.194,.032,.043,.034)
+      bead(ear,0xa0eeff,s*.271,.182,.209,.027,.035,.023,luminous)
+      if(detail){
+        const path=new T.CatmullRomCurve3(arc.map(p=>v(...p)))
+        for(let i=0;i<10;i++){
+          const u=i/10,b=path.getPoint(.103+.358*u)
+          const w=.052*Math.sin((u+.097)*2.785)
+          const to=b.clone().add(v(-s*(.011+.78*w),w,.006))
+          const mid=b.clone().lerp(to,.5).add(v(-s*.004,.009,0))
+          line(ear,[b.toArray(),mid.toArray(),to.toArray()],[.005,.01,.0001],
+            i%3===1?0xe08aba:cream,.65,skin,5)
+        }
+        bead(ear,0xfff9f2,s*.265,.191,.23,.009,.011,.008,luminous)
+        for(let i=0;i<6;i++){
+          const p=path.getPoint(.43+.082*i)
+          bead(ear,i===4?0xbef6ff:gold,p.x,p.y,p.z+.011,.005,.007,.005,luminous)
+        }
       }
     }else if(owl){
       for(let i=0;i<4;i++){
@@ -355,10 +495,112 @@ function ears(head,kind,detail){
         const col=rgb(root).lerp(rgb(fur),smooth(f,-.25,.48)).lerp(rgb(m?0xf4a1a4:0xd87572),inner)
         return [v(s*.105+x*r,y*r+.104,.034+f*a0*.106-inner*.065),col]
       })
-      mesh(ear,bowl,skin)
+      const outer=mesh(ear,bowl,skin)
+      if(detail){
+        comb(outer,m?536:364,824,(d,p)=>{
+          d.set(s*.36,1,-.33)
+          return p.z>.073?.004:.021
+        },fibres)
+        for(let j=0;j<4;j++){
+          const q=j*.093
+          const x=s*(.114+.27*r*(1-j*.43)),y=.106-r*.56
+          fluff(ear,[[x,y,.083],[x+s*q*r,y+r*.39,.092],[x+s*.026,y+r*(.41+q),.093]],
+            [.015,.018,.0005],fur,cream,38)
+        }
+      }
     }
   }
 }
+// Center the monocle and spectacles over the sculpted sockets. Every
+// glint, hinge and bridge is a projection onto the same tilted frame.
+function readingFrames(head,owl,detail){
+  const bridge=[]
+  for(const s of owl?[-1,1]:[1]){
+    const rotation=s*(owl?.321:.34)
+    const x=s*(owl?.195:.183),y=owl?.031:.026,z=owl?.421:.414
+    const w=owl?.169:.161,h=owl?.18:.151
+    const around=(a,depth=0,r=1)=>{
+      const u=s*w*r*Math.cos(a)
+      return [x+u*Math.cos(rotation)+depth*Math.sin(rotation),y+h*r*Math.sin(a),
+        z-u*Math.sin(rotation)+depth*Math.cos(rotation)]
+    }
+    piece(head,'hoop',gold,x,y,z,w,h,.198,enamel).rotation.y=rotation
+    const stud=around(.088,.007)
+    bridge.push(around(Math.PI,.004))
+    bead(head,gold,...stud,.013,.018,.015,enamel)
+    if(detail){
+      piece(head,'ring',0xffdb95,...around(0,.002,0),w*.938,h*.938,.283,enamel).rotation.y=rotation
+      // A narrow pale reflection along the rim, outside the dark iris.
+      const reflection=[.764,1,1.27,1.56,1.83,2.15].map(a=>around(a,.004,.871))
+      line(head,reflection,[.0001,.0019,.0027,.003,.002,.0001],0xffedce,1,luminous,16)
+      const lower=[-1.179,-.953,-.688,-.535].map(a=>around(a,.002,.878))
+      line(head,lower,[.0001,.002,.0014,.0001],0xa9d4ed,1,luminous,8)
+      for(let j=0;j<8;j++){
+        const a=-1.05+j*.271
+        bead(head,j%2?silk:0xe4b976,...around(a,.008),.005)
+      }
+    }
+    if(owl){
+      line(head,[stud,[s*.414,.027,.292],[s*.465,.032,.171],[s*.473,.014,.067],[s*.467,-.013,.019]],
+        [.011,.009,.008,.007,.005],gold,1,enamel)
+      jewel(head,stud[0]+s*.005,stud[1],stud[2]+.008,.014,.022,0xffddab)
+    }else{
+      const chain=[stud,[.39,-.04,.351],[.426,-.137,.298],[.459,-.163,.216],[.484,-.056,.062],[.461,.051,.023]]
+      line(head,chain,[.005,.003,.003,.003,.004,.003],gold,1,enamel,23)
+      jewel(head,.464,-.16,.215,.015,.035,0x90edff)
+      if(detail){
+        const curve=new T.CatmullRomCurve3(chain.map(p=>v(...p)))
+        for(let i=1;i<21;i++)bead(head,i%2?gold:silk,...curve.getPointAt(i/21).toArray(),.0053)
+      }
+    }
+  }
+  if(owl)line(head,[bridge[0],[0,.054,.49],bridge[1]],[.009,.01,.009],gold,1,enamel)
+}
+
+function forelock(head,kind,detail){
+  const [root,fur,,,,cream]=pelts[kind]
+  const moth=kind==='moth',rnd=random(moth?85:56)
+  // Sweep full tapered curls and comb each along its own spine. The
+  // mouse wears a side part, the moth has two little antenna-shaped swirls.
+  const hair=(control,radii,warm)=>{
+    const spine=new T.CatmullRomCurve3(control.map(p=>v(...p)))
+    const brush=(t,a)=>{
+      const stripe=.097*Math.cos(7*a-3*t)+.066*Math.sin(a*4+4*t)
+      return rgb(root).lerp(rgb(fur),(.5+.33*t)*warm)
+        .lerp(rgb(cream),smooth(t,.53,1)*.37)
+        .multiplyScalar(.74+.24*Math.sin(t*Math.PI)+stripe)
+    }
+    const tuft=mesh(head,sweep(spine.points,radii,.789,detail?13:9,detail?24:14,brush),skin)
+    if(!detail)return
+    const tangents=Array.from({length:32},(_,i)=>spine.getTangent(i/31))
+    comb(tuft,298,Math.floor(1559*rnd()),(d,p,t)=>{
+      d.copy(tangents[Math.round(t*31)])
+      return .026+.023*t
+    },fibres)
+  }
+  const sign=moth?-1:1
+  hair([[-.251*sign,.281,.157],[-.192*sign,.37,.11],[-.071*sign,.389,.182],
+    [.066*sign,.338,.248],[.22*sign,.312,.228],[.275*sign,.352,.104]],
+    [.022,.071,.083,.076,.046,.001],.73)
+  hair([[-.264*sign,.29,.123],[-.169*sign,.342,.212],[-.108*sign,.299,.295],
+    [.017*sign,.287,.329],[.126*sign,.375,.233],[.084*sign,.477,.085]],
+    [.019,.059,.051,.052,.033,.001],1)
+  hair([[.083*sign,.386,.048],[.199*sign,.331,.127],[.214*sign,.264,.266],
+    [.181*sign,.27,.281],[.119*sign,.314,.318]],
+    [.039,.062,.032,.021,.001],.97)
+  hair([[-.11*sign,.352,.179],[-.048*sign,.417,.144],[.052*sign,.408,.209],
+    [.167*sign,.438,.108],[.157*sign,.504,.01]],
+    [.023,.063,.047,.027,.0001],.81)
+  if(moth)hair([[-.152,.35,.15],[-.068,.398,.142],[.066,.435,.177],[.087,.508,.113],[.042,.531,.068]],
+    [.018,.039,.036,.024,.0001],1.05)
+  if(detail)for(let j=0;j<5;j++){
+    const a=.009*j
+    line(head,[[-.177*sign,.349+a,.254],[-.118*sign,.287+a,.338],[-.033*sign,.25+a,.35],
+      [.064*sign,.283+a,.345],[.127*sign,.376+a,.262],[.108*sign,.453+a,.139]],
+      [.0001,.0015,.002,.0018,.001,.0001],j%2?fur:cream,.67,skin,24)
+  }
+}
+
 function headwear(head,kind,trade,detail){
   const [root,fur,coat,tie,,cream]=pelts[kind]
   const band=(y,r,h,c,m=skin)=>piece(head,'post',c,0,y,0,r,h,r*.889,m)
@@ -371,41 +613,45 @@ function headwear(head,kind,trade,detail){
     }
   }
   if(kind==='otter'){
-    band(.253,.409,.081,0x542735)
-    if(detail)stitch(.273,.413,9)
-    line(head,[[-.161,.29,.307],[0,.32,.326],[.161,.29,.307]],[.011,.016,.011],gold,1,enamel)
-    for(const s of [-1,1]){
-      const x=s*.151
-      bead(head,0x204861,x,.295,.262,.135,.129,.055,enamel).rotation.x=-.41
-      piece(head,'hoop',gold,x,.294,.267,.138,.134,.357,enamel).rotation.x=-.41
-      bead(head,0x99d2e9,x-.03,.314,.308,.052,.014,.009).rotation.set(-.41,0,.4)
-      if(detail)for(let i=0;i<8;i++){
-        const a=i*tau/8
-        bead(head,silk,x+.135*Math.cos(a),.294+.123*Math.sin(a),.283-.054*Math.sin(a),.009)
-      }
-      if(detail){
-        line(head,[[x-.099,.319,.291],[x-.067,.351,.283],[x-.019,.375,.276],[x+.026,.372,.272]],
-          [.001,.005,.004,.001],0xc2effa,.91,luminous)
-        bead(head,gold,s*.309,.297,.222,.036,.037,.061,enamel).rotation.y=s*.51
-        bead(head,0x473b40,s*.322,.297,.264,.016,.015,.017)
-        for(let j=0;j<3;j++){
-          const u=.013*j
-          bead(head,silk,x+.018+.023*j,.246+u,.327-u*.32,.004)
-        }
-      }
-    }
+    goggles(head,skull,detail,{line,bead,skin,enamel,luminous})
   }else if(kind==='cat'){
     const clock=trade==='clockworks'
-    band(.391,clock?.284:.368,clock?.212:.163,clock?0x392238:0x192644)
-    band(.474,clock?.306:.387,.043,clock?0x512d3b:0x1e2c56)
+    const leather=clock?0x4a2537:0x202445
+    const crown=latitudes(detail?12:7,detail?42:24,(t,a)=>{
+      const r=(clock?.282:.366)+.013*t*t
+      const fold=.003*Math.sin(18*a+2*t)
+      const y=.294+t*.195+.017*t*Math.cos(a+.085)
+      const c=rgb(leather).multiplyScalar(.61+.47*t+fold*42)
+      return [v(Math.sin(a)*(r+fold),y,.889*Math.cos(a)*(r+fold)),c]
+    })
+    rearSeam(mesh(head,crown,cloth))
+    piece(head,'orb',clock?0x643747:0x27305a,0,.48,-.003,clock?.318:.395,.041,clock?.289:.357,cloth)
+    band(.474,clock?.306:.387,.023,clock?0x512d3b:0x1e2c56)
     band(.354,clock?.292:.37,.053,gold,enamel)
-    if(detail)stitch(.453,clock?.289:.371,9)
+    if(detail){
+      stitch(.45,clock?.298:.381,10)
+      for(const y of [.331,.381]){
+        const r=clock?.294:.373
+        piece(head,'ring',silk,0,y,0,r,r*.891,.157,enamel).rotation.x=Math.PI/2
+      }
+    }
     piece(head,'orb',night,0,.313,.201,.335,.029,.23).rotation.x=.083
     line(head,[[-.292,.308,.297],[-.188,.295,.394],[0,.291,.43],[.188,.295,.394],[.292,.308,.297]],
       [.002,.008,.008,.008,.002],gold,1,enamel)
     const z=clock?.263:.337
     bead(head,0xa3673f,0,.402,z,.071,.076,.019,enamel)
     jewel(head,0,.408,z+.019,.033,.057,0x90ffff)
+    if(detail&&!clock){
+      for(const s of [-1,1]){
+        for(let j=0;j<4;j++){
+          const base=.052+j*.008
+          line(head,[[s*base,.416-j*.008,z],[s*.095,.411-j*.009,z+.005],
+            [s*(.184-j*.027),.455-j*.016,z-.029+j*.008]],
+          [.009,.009,.001],j%2?gold:silk,.52,enamel,10)
+        }
+        bead(head,gold,.274*s,.317,.306,.021,.013,.019,enamel)
+      }
+    }
     for(const s of [-1,1])for(let j=0;j<3;j++){
       bead(head,gold,s*(.07+.024*j),.36+.013*j,z+.019-.017*j,.043,.009,.008,enamel).rotation.z=s*.33
     }
@@ -414,30 +660,33 @@ function headwear(head,kind,trade,detail){
         const a=tau*i/10
         piece(head,'cube',gold,.075*Math.sin(a),.402+.075*Math.cos(a),z+.01,.018,.026,.014,enamel).rotation.z=-a
       }
-      piece(head,'hoop',gold,.202,.021,.408,.141,.142,.195,enamel).rotation.y=.314
-      line(head,[[.337,.055,.361],[.391,-.064,.329],[.465,-.139,.187],[.472,-.056,.012]],
-        [.005,.006,.006,.004],gold,1,enamel)
+      if(detail){
+        piece(head,'hoop',0xedba61,0,.402,z+.023,.069,.069,.175,enamel)
+        for(let i=0;i<12;i++){
+          const a=tau*i/12
+          bead(head,i%3===0?ivory:gold,.052*Math.sin(a),.402+.052*Math.cos(a),z+.024,.004,.004,.005)
+        }
+      }
+      readingFrames(head,false,detail)
     }
   }else if(kind==='owl'){
-    // Fine reading spectacles and a tipped racing feather.
-    for(const s of [-1,1]){
-      piece(head,'hoop',gold,s*.201,.024,.401,.167,.178,.182,enamel).rotation.y=s*.324
-      if(detail)for(let j=0;j<6;j++){
-        const a=-.93+j*.291
-        bead(head,silk,s*(.201+.16*Math.cos(a)),.024+.183*Math.sin(a),.409-.052*Math.cos(a),.0075)
-      }
-      if(detail){
-        const arm=[[s*.358,.04,.349],[s*.414,.027,.292],[s*.465,.032,.171],[s*.473,.014,.067],[s*.467,-.013,.019]]
-        line(head,arm,[.011,.009,.008,.007,.005],gold,1,enamel)
-        jewel(head,s*.36,.051,.354,.014,.022,0xffddab)
-        line(head,[[s*.096,.161,.449],[s*.166,.201,.423],[s*.247,.192,.393]],
-          [.001,.003,.001],0xffffdb,1,luminous)
-      }
-    }
-    line(head,[[-.043,.021,.456],[0,.043,.468],[.043,.021,.456]],[.009,.01,.009],gold,1,enamel)
+    readingFrames(head,true,detail)
     band(.363,.296,.083,coat)
     band(.344,.306,.024,gold,enamel)
-    piece(head,'orb',coat,-.047,.421,-.048,.334,.113,.287).rotation.z=.169
+    piece(head,'orb',coat,-.047,.421,-.048,.334,.113,.287,cloth).rotation.z=.169
+    if(detail){
+      for(let i=-3;i<=3;i++){
+        const a=.341*i
+        const seam=[]
+        for(let k=0;k<6;k++){
+          const u=.19+.247*k
+          const x=.334*Math.sin(u)*Math.sin(a),y=.114*Math.cos(u)
+          seam.push([-.047+x-.168*y,.421+y+.168*x,-.048+.29*Math.sin(u)*Math.cos(a)])
+        }
+        line(head,seam,[.001,.003,.003,.003,.002,.0001],0xae6264,.8,skin,9)
+      }
+      bead(head,gold,-.072,.538,-.053,.027,.015,.024,enamel)
+    }
     if(detail){
       stitch(.377,.301,9)
       for(let i=-3;i<=3;i++){
@@ -466,19 +715,24 @@ function headwear(head,kind,trade,detail){
   }else if(kind==='rabbit'){
     const hat=part(head,'toque',-.084,.324,.054)
     hat.rotation.z=.181
-    piece(hat,'post',ivory,0,.067,0,.229,.137,.201)
+    piece(hat,'post',ivory,0,.067,0,.229,.137,.201,cloth)
     piece(hat,'post',tie,0,.044,0,.232,.023,.204)
     for(let i=0;i<7;i++){
       const a=i*tau/7
       const x=.151*Math.cos(a),z=.112*Math.sin(a)
       const puff=latitudes(detail?12:7,detail?16:9,(t,u)=>{
-        const f=Math.sin(t*Math.PI),r=.129*f*(1+.032*Math.cos(6*u))
-        const color=rgb(i%2?ivory:0xfff0df).multiplyScalar(.65+.31*t+.047*Math.cos(6*u+t))
+        const f=Math.sin(t*Math.PI),r=.129*f*(1+.067*Math.cos(6*u+t))
+        const color=rgb(i%2?ivory:0xfff0df).multiplyScalar(.49+.48*t+.092*Math.cos(6*u+t))
         return [v(x+r*Math.sin(u),.18-.139*Math.cos(t*Math.PI),z+r*1.045*Math.cos(u)),color]
       })
       mesh(hat,puff,skin)
     }
-    bead(hat,ivory,0,.225,0,.161,.137,.153)
+    piece(hat,detail?'orb':'bud',ivory,0,.225,0,.161,.137,.153,cloth)
+    if(detail)for(let i=-6;i<=6;i++){
+      const a=i*.227
+      line(hat,[[.23*Math.sin(a),.05,.204*Math.cos(a)],[.235*Math.sin(a),.128,.209*Math.cos(a)],
+        [.256*Math.sin(a),.191,.223*Math.cos(a)]],[.002,.004,.0001],0xb98372,1,skin,5)
+    }
     for(let j=0;j<4;j++)bead(hat,gold,.015+.036*j,.037+.021*j,.212-.015*j,.011,.027,.009,enamel).rotation.z=.45-.52*j
     if(detail){
       for(let i=0;i<13;i++){
@@ -499,24 +753,19 @@ function headwear(head,kind,trade,detail){
       }
     }
   }else{
-    // Soft layered forelocks with a sprig of gold leaves at the temple.
-    const wave=random(53)
-    for(let i=-1;i<4;i++){
-      const x=i*.047,y=.04*wave(),curl=.019*i
-      const path=[[x-.192,.273,.085],[x-.096,.35+y,.16],[x+.047,.306+y,.23-curl*.21],
-        [x+.107,.379+y,.19],[x+.064+curl,.453+y,.082]]
-      fluff(head,path,[.033,.078,.068,.041,.001],root,cream,detail?204:0)
-      if(detail)for(let j=0;j<5;j++){
-        const f=.051*wave()
-        const g=path.map(([x,y,z],k)=>[x+.018*wave(),y+f*(.57+wave()),z+.076*Math.sin(k*.794)])
-        line(head,g,[.0002,.0016,.002,.0014,.0001],j===3?cream:fur,.75,skin,18)
-      }
-    }
+    forelock(head,kind,detail)
     for(let i=0;i<6;i++){
       const a=tau*i/6
       bead(head,i%2?tie:cream,-.284+.06*Math.cos(a),.257+.056*Math.sin(a),.235,.028,.05,.024).rotation.z=a-Math.PI/2
     }
     bead(head,gold,-.284,.257,.256,.04,.038,.024,enamel)
+    if(detail)for(let i=0;i<6;i++){
+      const a=tau*(i+.5)/6
+      const x=-.284+.035*Math.cos(a),y=.257+.035*Math.sin(a)
+      bead(head,0xfbd297,x,y,.269,.009,.01,.008)
+      bead(head,i%2?cream:0xffb477,x,y,.258,.016,.04,.011).rotation.z=a-Math.PI/2
+    }
+    jewel(head,-.284,.257,.28,.016,.023,kind==='moth'?0x8bfbfa:0xfbc472)
     if(detail&&kind==='moth'){
       // A crescent of tiny opaline scales above the eyes.
       jewel(head,0,.167,.362,.019,.036,0xbaefff)
@@ -535,52 +784,10 @@ function headwear(head,kind,trade,detail){
   }
 }
 
-const irisScale=new T.SphereGeometry(1,18,4).rotateX(Math.PI/2)
 function wingPair(body,detail){
   for(const s of [-1,1]){
     const wing=part(body,'wing'+s,s*.194,.665,-.204)
-    for(let j=0;j<2;j++){
-      const lobe=part(wing,'lobe'+s+j)
-      lobe.rotation.z=j?-s*.686:s*.632
-      const width=j?.674:.881,height=j?.221:.293
-      // Folded gradients and lighter radial scales around the eye spots.
-      const shape=latitudes(detail?21:12,detail?24:16,(t,a)=>{
-        const u=Math.sin(a),f=Math.cos(a),r=Math.sin(t*Math.PI)**.69
-        const y=u*height*r*(.72+.62*t)
-        const edge=smooth(Math.abs(u),.69,.983)*.67+.21*Math.cos(t*44+u)
-        const col=rgb(j?0x6a46b5:0xa454ba).lerp(rgb(j?0x5bbada:0xe096cf),t)
-          .lerp(rgb(0xffd5be),smooth(t,.81,1)).lerp(rgb(0x382956),edge)
-        return [v(s*width*t,y,f*r*.044),col]
-      })
-      // The profile runs along x, so orient its parametric rings consistently.
-      shape.scale(1,-s,1)
-      shape.computeVertexNormals()
-      mesh(lobe,shape,skin)
-      for(const sign of [-1,1]){
-        const dot=(x,y,z,w,h,d,col,m)=>piece(lobe,detail&&w>.032?irisScale:'leaf',col,s*width*x,y,sign*z,w,h,d,m)
-        dot(.716,0,.042,.113,.126,.009,0x37245c)
-        dot(.716,0,.052,.078,.093,.007,0xfcb684,enamel)
-        dot(.716,0,.059,.067,.081,.006,0x6d348a)
-        dot(.716,0,.064,.038,.048,.005,j?0x9ae4ef:0xffd2fd,luminous)
-        for(let k=-2;k<=2;k++){
-          const shift=k*.323
-          dot(.568-.031*k*k,height*shift,.044,.022,.017,.005,0xfcd7c3,luminous)
-          if(detail){
-            const path=[[.043,0,.018],[.193,.24*shift,.035],[.348,.663*shift,.047],[.485,.98*shift,.044]]
-            line(lobe,path.map(([x,y,z])=>[s*x*width,height*y,z*sign]),[.004,.006,.005,.001],0xfec99b,.8)
-          }
-        }
-        if(detail)for(let k=-3;k<=3;k++){
-          const a=.737*k
-          const x=.716+.134*Math.cos(a)
-          dot(x,.146*Math.sin(a),.049,.006,.009,.005,0xffd399)
-          if(k===0){
-            dot(.716,0,.071,.016,.028,.006,ivory,luminous)
-            dot(.716,0,.071,.028,.011,.006,ivory,luminous)
-          }
-        }
-      }
-    }
+    wingLobes(wing,s,detail?'portrait':'street')
   }
 }
 
@@ -605,7 +812,7 @@ function dress(body,kind,trade,detail){
     const col=rgb(dye).multiplyScalar(.57+.51*Math.sin(t*Math.PI)+.063*Math.cos(a*18+3*t))
     return [v(...fit(y,a)),col]
   })
-  mesh(body,jacket,cloth)
+  rearSeam(mesh(body,jacket,cloth))
   const bib=latitudes(detail?18:10,detail?24:16,(t,a)=>{
     const y=(apron?.201:.264)+(apron?.622:.559)*t
     const r=Math.sin(t*Math.PI)
@@ -613,10 +820,12 @@ function dress(body,kind,trade,detail){
     const x=wide*Math.sin(a)*Math.min(1,r**.37*1.3)
     const [width,depth]=profile(pattern,y)
     const z=(depth+.014)*Math.sqrt(Math.max(0,1-(x/width)**2))
-    const color=rgb(apron?ivory:silk).lerp(rgb(0x9e5966),.088*(1-Math.cos(14*Math.sin(a)+t)))
+    const fold=1-Math.cos(14*Math.sin(a)+t)
+    const color=rgb(apron?ivory:silk).lerp(rgb(0x9e5966),.082*fold)
+      .multiplyScalar(.8+.22*Math.sin(t*Math.PI)-.15*smooth(t,.773,1))
     return [v(x,y,z+.022*Math.cos(a)),color]
   })
-  mesh(body,bib,skin)
+  rearSeam(mesh(body,bib,cloth))
   const low=apron?.214:.256
   // Hand-sewn hem that follows the scalloped silhouette on the back.
   for(const y of [low,low+.041]){
@@ -659,12 +868,44 @@ function dress(body,kind,trade,detail){
           [.002,.004,.004,.004,.002],0xbc8153,.8,skin,12)
       }
     }
-    // Silk bow, split ribbon and centre brooch.
-    bead(body,ribbon,s*.073,.736,.323,.093,.063,.039).rotation.z=s*.293
+    // Gathered silk. Each loop narrows by the brooch, expands into
+    // three folds, then turns in on itself at the piped outer seam.
+    const bow=latitudes(detail?16:8,detail?20:12,(t,a)=>{
+      const q=Math.sin(a)
+      const fullness=Math.sin(t*Math.PI)**.49*(.61+.63*t)
+      const fold=Math.cos(q*7.97-.46)*.35*(1-t)
+      const y=.723+.036*t-s*.067*q*fullness
+      const z=.32+Math.cos(a)*.041*fullness*(1+fold)
+      const shade=.62+.45*Math.sin(t*Math.PI)+fold-.23*smooth(t,.79,1)
+      return [v(s*(.013+.155*t),y,z),rgb(ribbon).multiplyScalar(shade)]
+    })
+    mesh(body,bow,skin)
     line(body,[[s*.023,.727,.312],[s*.041,.668,.327],[s*.081,.609,.336]],
       [.012,.027,.018],ribbon,.51)
-    if(detail)line(body,[[s*.036,.729,.353],[s*.081,.743,.363],[s*.137,.751,.35]],
-      [.003,.007,.001],0xffc4a5)
+    if(detail){
+      line(body,[[s*.019,.726,.343],[s*.079,.739,.367],[s*.143,.751,.356],[s*.163,.756,.337]],
+        [.002,.003,.002,.0001],0xffcd9c)
+      for(const j of [-1,1]){
+        const rim=[]
+        for(let k=0;k<=9;k++){
+          const t=k/9
+          const f=Math.sin(t*Math.PI)**.49*(.61+.63*t)
+          rim.push([s*(.013+.155*t),.723+.036*t+.061*j*f,.32+.02*f])
+        }
+        line(body,rim,rim.map(()=>.0026),gold,.87,enamel,14)
+      }
+      if(apron){
+        // Small stitched scallops along the edge of the bib.
+        for(let k=0;k<9;k++){
+          const y=.281+k*.043
+          const [w,d]=profile(pattern,y)
+          const x=.238*Math.min(1,Math.sin((y-.201)/.622*Math.PI)**.37*1.3)
+          const z=(d+.014)*Math.sqrt(1-(x/w)**2)+.016
+          line(body,[[x*s,y-.018,z],[(x-.008)*s,y,z+.007],[x*s,y+.018,z]],
+            [.001,.0036,.001],ribbon,.84,skin,4)
+        }
+      }
+    }
   }
   for(let j=0;j<3;j++){
     const y=.353+.098*j
@@ -679,31 +920,141 @@ function dress(body,kind,trade,detail){
       [.005,.005,.005,.004],gold,1,enamel)
     bead(body,gold,.214,.422,.261,.068,.071,.016,enamel).rotation.y=.467
     bead(body,ivory,.223,.422,.274,.055,.053,.009).rotation.y=.467
-    line(body,[[.228,.462,.282],[.228,.422,.282],[.248,.417,.274]],[.003,.005,.003],night)
+    line(body,[[.228,.462,.286],[.228,.422,.286],[.248,.417,.278]],[.003,.005,.003],night)
+    if(detail){
+      piece(body,'hoop',gold,.225,.422,.278,.055,.054,.077,enamel).rotation.y=.467
+      for(let i=0;i<12;i++){
+        const a=tau*i/12
+        const x=.037*Math.sin(a),y=.043*Math.cos(a)
+        bead(body,0x743a38,.228+x,.422+y,.284-.47*x,i%3?.0026:.004)
+      }
+      bead(body,0x85404b,.226,.423,.289,.006,.006,.003,enamel)
+      const chain=new T.CatmullRomCurve3([[.014,.453,.337],[.079,.404,.349],[.158,.383,.331],[.211,.444,.283]].map(p=>v(...p)))
+      for(let i=1;i<13;i++)bead(body,i%2?ivory:gold,...chain.getPointAt(i/13).toArray(),.006)
+    }
   }
 }
-function accessories(arm,kind,s){
+const vapour=new T.MeshBasicMaterial({vertexColors:true,transparent:true,opacity:.254,depthWrite:false})
+// Spin the actual cross section around the handle axis so ceramics and
+// polished trim have a lip, thickness and a base when seen from above.
+function turn(parent,x,y,z,rows,material,segments=24){
+  const surface=latitudes(rows.length-1,segments,(t,a)=>{
+    const [h,r,col]=rows[Math.round(t*(rows.length-1))]
+    const tint=rgb(col).multiplyScalar(.946+.054*Math.cos(a*9))
+    return [v(x+r*Math.sin(a),y+h,z+r*Math.cos(a)),tint]
+  })
+  return mesh(parent,surface,material)
+}
+function accessories(arm,kind,s,detail){
   if(kind==='otter'&&s===1){
     const pole=part(arm,'lantern',0,-.316,.133)
-    piece(pole,'pole',gold,0,.294,.004,.017,1.375,.017,enamel)
-    piece(pole,'post',0xffb566,0,.901,0,.122,.328,.122,luminous)
-    for(let i=0;i<5;i++){
-      const a=i*tau/5
-      piece(pole,'pole',gold,.122*Math.cos(a),.905,.122*Math.sin(a),.01,.321,.01,enamel)
+    // A shepherd's crook carries the light beside the ears. Its lower
+    // shaft slides through the grip, keeping the gold ferrule on the floor.
+    const shaft=part(pole,'shaft')
+    piece(shaft,'pole',0x733a43,0,-.494,0,.019,.988,.019,enamel)
+    piece(shaft,'post',gold,0,-.93,0,.027,.115,.027,enamel)
+    piece(shaft,'post',night,0,-.988,0,.029,.024,.029,enamel)
+    const hook=[[0,-.021,0],[0,.217,0],[.058,.346,-.017],[.245,.485,-.05],
+      [.306,.616,-.057],[.343,.802,-.064]]
+    line(pole,hook,[.017,.019,.019,.017,.014,.021],gold,1,enamel,23)
+    piece(pole,'post',0x552d3c,0,.001,0,.025,.168,.025)
+    for(const y of [-.094,.086,.119,.207])piece(pole,'post',gold,0,y,0,.029,.017,.029,enamel)
+    const x=.343,y=.897,z=-.064
+    // Ribbed honey glass, amber at the seams and white at the flame.
+    const frame=[[-.147,.094],[-.077,.114],[0,.128],[.094,.115],[.146,.094]]
+    const pane=latitudes(detail?14:7,detail?36:12,(t,a)=>{
+      const h=t*.293-.147,[r]=profile(frame,h)
+      const hot=Math.sin(Math.PI*t)**.78*(.76-.24*Math.cos(a*6))
+      const c=rgb(0xe9764f).lerp(rgb(0xffcf78),smooth(hot,0,.56)).lerp(rgb(0xfff8c7),smooth(hot,.46,1))
+      return [v(x+r*Math.sin(a),y+h,z+r*Math.cos(a)),c]
+    })
+    mesh(pole,pane,luminous)
+    if(detail){
+      piece(pole,'hoop',gold,x,y+.299,z,.049,.066,.132,enamel)
+      const cord=new T.CatmullRomCurve3(hook.map(p=>v(...p)))
+      for(let j=0;j<3;j++){
+        const p=cord.getPoint(.651+.061*j)
+        bead(pole,0x79e5ea,p.x,p.y,p.z,.019,.022,.02,luminous)
+      }
     }
-    for(const h of [.748,1.063])piece(pole,'post',gold,0,h,0,.153,.039,.153,enamel)
-    piece(pole,'spike',gold,0,1.166,0,.185,.188,.185,enamel)
-    bead(pole,gold,0,1.256,0,.035,.041,.035,enamel)
-    halo(pole,0,.9,0,1.19,0xff9244,.69)
+    for(let i=0;i<6;i++){
+      const a=i*tau/6
+      const rib=frame.map(([h,r])=>[x+r*Math.sin(a),y+h,z+r*Math.cos(a)])
+      line(pole,rib,[.007,.006,.0048,.006,.007],gold,1,enamel,8)
+      if(detail){
+        piece(pole,'gem',gold,x+.13*Math.sin(a),y,z+.13*Math.cos(a),.022,.046,.014,enamel).rotation.y=a
+        bead(pole,0xffedcb,x+.142*Math.sin(a),y,z+.142*Math.cos(a),.005,.009,.005,luminous)
+      }
+    }
+    for(const k of [-1,1]){
+      const mount=[[-.023,.109,0x744130],[-.018,.13,gold],[-.011,.133,0xffde92],
+        [-.008,.122,0x905235],[.006,.119,0x673341],[.009,.127,gold],[.016,.125,gold],[.021,.087,0x6c3942]]
+      if(k<0)mount.reverse()
+      turn(pole,x,y+.157*k,z,mount.map(([h,r,c])=>[h*k,r,c]),enamel,detail?24:12)
+    }
+    turn(pole,x,y,z,[[.146,.001,0x492439],[.163,.095,0x854438],[.169,.145,gold],
+      [.179,.139,0xffdb94],[.202,.098,0xc67543],[.242,.049,0xa05b42],[.262,.021,gold]],enamel,detail?24:12)
+    turn(pole,x,y,z,[[-.205,.014,0x773b2c],[-.191,.05,gold],[-.17,.095,0xa65a3d]],enamel,16)
+    bead(pole,0xffce7b,x,y+.263,z,.029,.036,.029,enamel)
+    piece(pole,'hoop',0xd9904a,x-.054,y-.235,z-.016,.042,.071,.187,enamel).rotation.z=-.43
+    halo(pole,x,y+.019,z,1.04,0xff9244,.69).name='lamp-light'
   }
   if(kind==='mouse'&&s===1){
     // Porcelain, a bent gold handle and a meniscus of tea.
     const cup=part(arm,'tea',0,-.282,.218)
-    bead(cup,silk,0,0,0,.146,.017,.13)
-    piece(cup,'post',ivory,0,.051,0,.085,.096,.086)
-    piece(cup,'post',gold,0,.1,0,.088,.014,.089,enamel)
-    piece(cup,'post',0x793932,0,.108,0,.079,.007,.08)
-    piece(cup,'hoop',gold,.079,.056,0,.059,.042,.111,enamel)
+    turn(cup,0,0,0,[[-.015,.001,0x91524c],[-.012,.074,0xca896a],[-.006,.11,0xffd7aa],
+      [.011,.14,silk],[.016,.14,gold],[.019,.137,gold],[.019,.132,ivory],
+      [.004,.085,0xf8d2b0],[.005,.001,0xd38968]],enamel)
+    turn(cup,0,0,0,[[.004,.001,0x7c3337],[.006,.052,gold],[.015,.054,gold],
+      [.017,.046,0xae6859],[.025,.061,0xe9aa8f],[.046,.079,silk],
+      [.069,.087,ivory],[.089,.085,ivory],[.1,.089,gold],[.106,.091,gold],
+      [.11,.089,0xffe9a9],[.11,.084,gold],[.103,.082,ivory],[.099,.08,ivory],
+      [.101,.079,0x953a36],[.1,.071,0xc3683c],[.1,.025,0x733337],[.1,.001,0x542239]],enamel,detail?36:18)
+    piece(cup,'hoop',gold,.087,.063,0,.046,.032,.126,enamel)
+    if(detail){
+      for(let i=0;i<9;i++){
+        const a=tau*i/9
+        piece(cup,'gem',0x257569,.087*Math.sin(a),.071,.087*Math.cos(a),.013,.021,.005).rotation.y=a
+        bead(cup,gold,.087*Math.sin(a),.038,.087*Math.cos(a),.006)
+      }
+      // Two leaves float just at the brim.
+      for(const j of [-1,1])bead(cup,0x498958,.022*j,.102,.019,.026,.004,.013).rotation.y=j*.359
+      const steam=part(cup,'steam',0,.103,0)
+      for(const k of [-1,1]){
+        const curl=Array.from({length:8},(_,i)=>{
+          const a=i*1.25+.9*k
+          return [k*.018+.019*Math.cos(a),.024*i,.014*Math.sin(a)]
+        })
+        line(steam,curl,[.001,.003,.004,.005,.006,.004,.002,.0001],0xffe8db,1,vapour,20)
+      }
+    }
+  }
+}
+// A single sculpted paw has three soft knuckles and a flattened pad. The
+// little valleys are part of the surface, so there are no intersecting toes.
+function paw(foot,kind,detail){
+  const [root,fur]=pelts[kind]
+  const owl=kind==='owl',heel=owl?0xb16a37:root,tip=owl?gold:fur
+  const sections=[
+    [-.168,.003,.003,.009],[-.131,.089,.078,.012],[-.067,.12,.106,.009],
+    [.016,.131,.108,.005],[.104,.131,.091,-.003],[.174,.108,.068,-.009],
+    [.207,.071,.042,-.011],[.222,.002,.002,-.012]
+  ]
+  const shape=latitudes(detail?15:11,detail?32:20,(t,a)=>{
+    const z=-.168+.39*t,[w,h,y]=profile(sections,z)
+    const u=Math.sin(a),f=-Math.cos(a)
+    const toes=smooth(z,.055,.193)
+    const valley=(.5-.5*Math.cos(3*Math.PI*u))**2*toes
+    const pad=Math.max(-.104,y+h*f*(1-.183*valley))
+    const c=rgb(night).lerp(rgb(heel),smooth(z,-.141,-.014))
+      .lerp(rgb(tip),(.24+.73*toes)*smooth(f,-1,-.24))
+      .multiplyScalar(.61+.39*smooth(f,-.93,.37)-.267*valley)
+    return [v(u*w,pad,z-.019*valley),c]
+  })
+  mesh(foot,shape,skin)
+  if(owl)for(let j=-1;j<=1;j++){
+    line(foot,[[j*.057,0,.161],[j*.059,-.016,.196],[j*.051,-.062,.244-.02*j*j]],
+      [.021,.022,.001],silk,1,skin,6)
   }
 }
 function limbs(body,kind,detail){
@@ -733,10 +1084,10 @@ function limbs(body,kind,detail){
       for(let j=-1;j<=1;j++)bead(arm,cream,j*.043,-.351+.009*j*j,.157-.014*j*j,.039,.049,.048)
       bead(arm,fur,-s*.083,-.291,.15,.043,.064,.047)
     }
-    bead(foot,night,0,.013,-.014,.126,.117,.15)
-    bead(foot,kind==='owl'?gold:root,0,.004,.047,.134,.094,.17)
-    for(let j=-1;j<=1;j++)bead(foot,kind==='owl'?silk:fur,.062*j,-.013,.143-.029*j*j,.063,.068,.078)
-    accessories(arm,kind,s)
+    bead(body,night,s*.157,.18,.011,.131,.092,.137)
+    bead(foot,root,0,.085,-.048,.098,.112,.089)
+    paw(foot,kind,detail)
+    accessories(arm,kind,s,detail)
   }
 }
 function tail(body,kind,detail){
@@ -819,8 +1170,10 @@ function tailor(root,variant,kind){
   }else{
     left.scale.set(1.03,.89,1);right.scale.set(1,1.059,1)
   }
-  const pin=part(root.getObjectByName('head'),'pin',-.342,.139,.249)
-  pin.rotation.y=-.52
+  // Keep the second adornment clear of the flower worn on the left.
+  const flower=kind==='mouse'||kind==='moth'
+  const pin=part(root.getObjectByName('head'),'pin',flower?.345:-.338,flower?.149:.156,.248)
+  pin.rotation.y=flower?.56:-.52
   if(variant===1){
     for(let i=0;i<6;i++){
       const a=i*tau/6
@@ -863,25 +1216,27 @@ function distanceRig(kind){
       bead(g,ivory,s*.188-.027,1.168,.444,.021)
       if(moth){
         const wing=part(g,'wing'+s,s*.194,.665,-.204)
-        for(let j=0;j<2;j++){
-          bead(wing,j?0x7f60c7:0xd67bd1,s*.317,j?-.241:.265,0,j?.342:.448,j?.209:.268,.04).rotation.z=j?-s*.686:s*.632
-          bead(wing,j?0xa3e9ff:0xffcdee,s*(j?.375:.519),j?-.319:.366,.042,.071,.095,.013)
-        }
-        piece(g,'pole',night,s*.23,1.559,0,.022,.346,.02).rotation.z=-s*.51
-        bead(g,silk,s*.32,1.713,.065,.048)
+        wingLobes(wing,s,'far')
+        line(g,[[.168*s,1.437,0],[.351*s,1.694,.055],[.439*s,1.699,.124],[.434*s,1.608,.156]],
+          [.021,.016,.014,.018],night,1,skin,8)
+        bead(g,0xa0eeff,s*.434,1.608,.156,.038,.044,.038,luminous)
       }else if(cat||owl){
         piece(g,'spike',fur,s*.375,1.487,-.045,.161,.443,.119).rotation.z=-s*.504
       }else{
         bead(g,root,s*.382,1.39,0,.136,.14,.087)
-        bead(g,0x7fa6b4,s*.151,1.419,.285,.12,.121,.038)
+        bead(g,gold,s*.161,1.472,.276,.139,.139,.044).rotation.set(-.612,.263*s,0,'YXZ')
+        bead(g,0x376181,s*.167,1.491,.299,.119,.119,.041).rotation.set(-.612,.263*s,0,'YXZ')
+        bead(g,ivory,s*.156-.041,1.54,.301,.019)
       }
     }
     if(otter){
+      bead(g,gold,0,1.491,.348,.044,.011,.011)
       bead(g,root,0,.241,-.443,.151,.132,.381)
-      piece(g,'pole',gold,.476,.837,.216,.019,1.366,.019)
-      piece(g,'pole',0xffb566,.476,1.298,.216,.119,.317,.119,luminous)
-      piece(g,'spike',gold,.476,1.554,.216,.197,.19,.188)
-      halo(g,.476,1.3,.216,1.19,0xff9244,.69)
+      piece(g,'pole',gold,.45,.289,.214,.019,.574,.019)
+      line(g,[[.45,.572,.214],[.68,.868,.16],[.783,1.101,.157]],[.017,.019,.014],gold,1,skin,6)
+      piece(g,'pole',0xffb566,.783,1.341,.157,.119,.317,.119,luminous)
+      piece(g,'spike',gold,.783,1.551,.157,.143,.118,.143)
+      halo(g,.783,1.34,.157,1.19,0xff9244,.69)
     }
     if(cat||owl){
       piece(g,'post',dye,0,1.496,0,.35,.164,.321,cloth)
@@ -918,12 +1273,15 @@ export function resident(parent,kind,x,y,z,size=1,{trade='',variant=0,detail=tru
     far.visible=false
     if(moth)for(const side of sides)side.fold=far.getObjectByName('wing'+side.s)
   }
+  const shaft=part('shaft'),hand=v(),upright=new T.Quaternion()
+  const steam=part('steam'),light=part('lamp-light')
+  if(light)light.material=light.material.clone()
   const phase=x*.317+z+variant*2.755
   const hairs=[]
   root.traverse(m=>{if(m.userData.fibres)hairs.push(m)})
   let last=null,talk=0,attention=0,walk=0,hover=1,carry=0
-  let lookX=0,lookY=0,voice=0
-  return (t,p,angle=0,talking=false,pace=0,gift=null)=>{
+  let lookX=0,lookY=0,voice=0,swing=0
+  return (t,p,angle=0,talking=false,pace=0,gift=null,step=0)=>{
     const dt=last===null?0:Math.min(.099,Math.max(0,t-last))
     if(p)root.rotation.y+=angleDiff(root.rotation.y,angle)*(last===null||talking&&p.portrait&&!voice?1:1-Math.exp(-dt*8.6))
     last=t
@@ -935,7 +1293,7 @@ export function resident(parent,kind,x,y,z,size=1,{trade='',variant=0,detail=tru
       far.visible=!talking&&!p?.room&&d2>(far.visible?300:365)
       body.visible=!far.visible
       if(far.visible){
-        far.position.y=.013*breath+(moth?.34+.11*Math.sin(time*2.53):.04*Math.abs(pace))
+        far.position.y=moth?.34+.11*Math.sin(time*2.53):.007*breath+.023*step*step
         far.rotation.z=.055*pace
         if(moth)for(const side of sides)side.fold.rotation.y=side.s*(.55+.391*Math.sin(time*8.07))
         return root
@@ -946,7 +1304,8 @@ export function resident(parent,kind,x,y,z,size=1,{trade='',variant=0,detail=tru
     const phrase=smooth(pause,0,.248)*(1-smooth(pause,2.08,2.41))*(1-smooth(voice,4.18,5.15))
     talk=damp(talk,talking?phrase:0,13,dt)
     attention=damp(attention,talking||p?.p&&d2<17?1:0,5,dt)
-    walk=damp(walk,pace,16,dt)
+    walk=damp(walk,pace,24,dt)
+    swing=damp(swing,step,24,dt)
     hover=damp(hover,p?.portrait?.32:1,6,dt)
     const syllable=.51+.31*Math.sin(time*17.7)+.179*Math.sin(time*27.31)
     const lift=moth?.34+.11*hover*Math.sin(time*2.53):0
@@ -959,9 +1318,9 @@ export function resident(parent,kind,x,y,z,size=1,{trade='',variant=0,detail=tru
       gift.rotation.z=.042*Math.sin(time*2.41)
       gift.scale.setScalar(.25+.75*carry)
     }
-    body.position.y=lift+.013*breath+.012*talk*Math.sin(time*6.57)
+    body.position.y=lift+.013*breath+.012*talk*Math.sin(time*6.57)+(moth?0:.023*swing*swing)
     body.rotation.y=.037*Math.sin(time*1.9)-.092*walk
-    body.rotation.z=.038*walk+.025*talk*Math.sin(time*4.16)
+    body.rotation.z=.045*swing+.025*talk*Math.sin(time*4.16)
     head.rotation.set(.057*Math.cos(time*1.86)-.093*attention+.093*talk*Math.sin(time*6.33),
       .185*Math.sin(time)*(1-.79*attention)+.082*talk*Math.sin(time*4.19),
       .066*Math.cos(time*1.52)+.071*attention*Math.sin(time*1.9))
@@ -975,35 +1334,61 @@ export function resident(parent,kind,x,y,z,size=1,{trade='',variant=0,detail=tru
     lookX=damp(lookX,.039*glance*(1-.52*attention)+head.rotation.y*.32,21,dt)
     lookY=damp(lookY,.018*glance-.035*attention,15,dt)
     gaze.repeat.set(1,aperture)
-    gaze.offset.set(lookX,.5*(1-aperture)+lookY)
+    gaze.offset.set(lookX,.43*(1-aperture)+lookY)
     mouth.scale.y=owl?1:.075+.93*talk*syllable
     mouth.position.y=-.153-(owl?.036:.006)*talk*syllable
     for(const {s,eye,brow,arm,shoe,ear,wing} of sides){
-      eye.scale.y=aperture
+      for(const lid of eye.children)lid.morphTargetInfluences[0]=1-aperture
       if(brow){
         brow.position.y=.006*breath+.011*attention+.014*talk*Math.sin(time*6.4+s)-.008*(1-blink)
         brow.rotation.z=s*(.014+.031*talk*Math.sin(time*4.18))+.034*glance
       }
       const twitch=Math.max(0,Math.cos(time*2.17+s*1.26))**33
       ear.rotation.z=-s*(.033*breath+.181*twitch+.062*attention)
-      ear.rotation.x=.071*Math.cos(time*2.5+s)+.19*talk*twitch
+      ear.rotation.x=.071*Math.cos(time*2.5+s)+.19*talk*twitch+.057*s*swing
       const free=s<0||!(otter||kind==='mouse')
       const gesture=s<0?1:.19
       const beckon=(.41+.15*Math.sin(time*4.82))*talk+.078*attention
       arm.rotation.z=s*(.245+.03*breath+(free?beckon*gesture:.069))
       arm.rotation.x=free?-.232+.454*s*walk-.033*breath-gesture*(.78*beckon+.156*talk*Math.sin(time*6.1)):-.173
+      if(otter&&s===1)arm.rotation.z+=.159
       arm.rotation.z=T.MathUtils.lerp(arm.rotation.z,s*.057,carry)
       arm.rotation.x=T.MathUtils.lerp(arm.rotation.x,-.762-.059*breath,carry)
       arm.position.z=.019+.098*carry
-      shoe.position.z=.072+(moth?-.089:.102*s*walk)
-      shoe.position.y=.095+.076*Math.max(0,s*walk)
-      shoe.rotation.x=moth?.61+.154*Math.sin(time*2+s):.27*s*walk
-      if(wing)wing.rotation.y=s*(.55+.391*Math.sin(time*8.07))
+      if(moth){
+        shoe.position.z=-.017+.026*s*walk
+        shoe.position.y=.095+.023*Math.sin(time*2.5+s)
+        shoe.rotation.x=.61+.154*Math.sin(time*2+s)
+        wing.rotation.y=s*(.55+.391*Math.sin(time*8.07))
+        wing.rotation.z=s*(.04*Math.cos(time*8.07)+.066*talk)
+      }else{
+        // A foot swings up as it passes the planted foot. The sole clears
+        // the floor even when the shoulders rock or the character nods.
+        const forward=s*walk,passing=Math.max(0,s*swing)
+        const pitch=-.237*forward
+        shoe.position.z=.063+.166*forward
+        shoe.rotation.x=pitch
+        const level=.104+.084*passing+.051*Math.max(0,pitch)-.011*pitch
+        shoe.position.y=level-body.position.y-shoe.position.x*body.rotation.z
+      }
     }
     if(tail)tail.rotation.set(.065*breath,.261*Math.sin(time*2.21)+.33*walk,.095*Math.cos(time*1.77))
     if(prop){
       prop.visible=!gift
-      prop.quaternion.copy(sides[1].arm.quaternion).invert()
+      if(steam){
+        steam.rotation.y=time*1.7
+        steam.scale.y=1+.14*Math.sin(time*2.93)
+      }
+      if(light)light.material.opacity=.68+.062*Math.sin(4.3*time)+.027*Math.sin(13.7*time)
+      // Counter the shoulder and torso rotations to keep tea level and
+      // the street lantern upright even through the walking cycle.
+      const arm=sides[1].arm
+      prop.quaternion.copy(arm.quaternion).invert().multiply(upright.copy(body.quaternion).invert())
+      if(shaft){
+        hand.copy(prop.position).applyQuaternion(arm.quaternion).add(arm.position)
+          .applyQuaternion(body.quaternion).add(body.position)
+        shaft.scale.y=Math.max(.05,hand.y)
+      }
     }
     return root
   }
@@ -1046,8 +1431,15 @@ export function citizens(context){
     })
   }
   // Port residents stroll between shop fronts, independent of the quest.
-  const walks=[[-18,-52,4,'cat'],[-16,-53,3.15,'otter'],[19,-61,2.9,'moth'],[12,-31,1.83,'cat'],[6,3,2.64,'moth'],[-5,-13,3,'moth']]
-  walks.forEach(([x,z,a,kind],i)=>{
+  // Keep these in the same order as residents() in places.js. Each has
+  // enough clearance for wings, a tail or Skiff's lantern, even if a
+  // neighbour stops to talk in the middle of a walk.
+  const walks=[
+    [-18,-51.54,3.6,.64,'cat'],[-17.8,-54.49,2.8,.68,'otter'],
+    [16.45,-60.42,1.82,.91,'moth'],[9.2,-28.27,1.76,.74,'cat'],
+    [6.5,4.88,2.64,.96,'moth'],[-5,-13,3,1,'moth']
+  ]
+  walks.forEach(([x,z,a,b,kind],i)=>{
     const animate=resident(scene,kind,x,0,z,.83,{detail:false,variant:1+i%2})
     let phase=x,last=0,gait=0
     updates.push((t,camera,s)=>{
@@ -1055,13 +1447,12 @@ export function citizens(context){
       const speaking=local&&s.visits.speaking===local
       const dt=Math.min(.1,t-last)
       last=t
-      if(!speaking){
-        phase+=dt*.56
-        gait+=dt*.56*5.14*Math.hypot(a*Math.cos(phase),Math.sin(phase))
-      }
-      const xx=x+a*Math.sin(phase),zz=z+Math.cos(phase)
-      const facing=speaking?Math.atan2(s.p.x-xx,s.p.z-zz):Math.atan2(a*Math.cos(phase),-Math.sin(phase))
-      const root=animate(t,s,facing,!!speaking,speaking?0:Math.sin(gait))
+      if(!speaking)phase+=dt*.56
+      const u=Math.sin(phase),v=Math.cos(phase)
+      const xx=x+a*u,zz=z+b*v
+      const facing=speaking?Math.atan2(s.p.x-xx,s.p.z-zz):Math.atan2(a*v,-b*u)
+      if(!speaking)gait+=dt*.56*6.83*Math.hypot(a*v,b*u)
+      const root=animate(t,s,facing,!!speaking,speaking?0:Math.sin(gait),null,speaking?0:Math.cos(gait))
       root.position.set(xx,elevation(xx,zz),zz)
       local?.p.copy(root.position)
     })

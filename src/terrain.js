@@ -1,10 +1,12 @@
 import * as T from 'three'
-import {v,tau} from './motion.js'
+import {tidepools} from './tidepools.js'
+import {weather} from './noise.js'
+import {v,tau,obstacles} from './motion.js'
 import {paving} from './grove.js'
 import {elevation,here,roads,shore,tide} from './land.js'
 import {mesh,lit,random,rgb} from './art.js'
 
-export function terrain({scene,foliage,put,lamp,plants,glow,tree}){
+export function terrain({scene,foliage,put,lamp,plants,glow,tree,updates}){
   const rnd=random(437),fade=T.MathUtils.smoothstep
   const map=paving(),paths=[]
   const land=new T.PlaneGeometry(136,130,340,325)
@@ -26,7 +28,7 @@ export function terrain({scene,foliage,put,lamp,plants,glow,tree}){
   }
   const roadAt=(x,z)=>field[Math.round((z+94)*2.5)*341+Math.round((x+70)*2.5)]
   const plazas=[[7.6,-1.2,4],[3,-32,6],[-17,-53,7],[15,-62,6],[28,-11,6],[0,11,1.7]]
-  const colors=[],edges=[]
+  const colors=[],edges=[],depth=new Uint8Array(p.count)
   for(let i=0;i<p.count;i++){
     const x=p.getX(i),z=p.getZ(i),h=elevation(x,z)
     let d=field[i]
@@ -39,26 +41,53 @@ export function terrain({scene,foliage,put,lamp,plants,glow,tree}){
     const col=rgb(0xb5acc1).lerp(grass,f).multiplyScalar(.95+.12*rnd())
     if(h<tide+.09)col.lerp(rgb(0x60758c),.6)
     colors.push(col.r,col.g,col.b)
-    p.setY(i,h+f*fade(h,-.13,.02)*.054*noise)
+    // Sink only the non-walkable skirt. It must stay below the curved sea
+    // even in the corners of the rectangular height field.
+    const y=h+f*fade(h,-.13,.02)*.054*noise-3*fade(shore(x,z),1.021,1.1)
+    p.setY(i,y)
+    const water=(x-27)**2+(z+11)**2<4.15**2?.934:tide
+    depth[i]=255*T.MathUtils.clamp((water-y+.09)/.58,0,1)
     uv.setXY(i,x/6.9,z/6.9)
   }
+  const contour=new T.DataTexture(depth,341,326,T.RedFormat)
+  contour.magFilter=contour.minFilter=T.LinearFilter
+  contour.needsUpdate=true
+  scene.userData.contour=contour
   land.setAttribute('color',new T.Float32BufferAttribute(colors,3))
   land.computeVertexNormals()
   const ground=mesh(scene,land,new T.MeshStandardMaterial({map,bumpMap:map,bumpScale:.071,vertexColors:true,
     roughnessMap:map,roughness:.77,metalness:.14}))
   land.setAttribute('edge',new T.Float32BufferAttribute(edges,1))
   ground.material.onBeforeCompile=shader=>{
+    shader.uniforms.loam={value:weather()}
     shader.vertexShader='attribute float edge;varying float turf;varying vec2 site;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
       turf=edge;site=position.xz;
     `)
-    shader.fragmentShader='varying float turf;varying vec2 site;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+    shader.fragmentShader='uniform sampler2D loam;varying float turf;varying vec2 site;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
       vec4 tint=diffuseColor;
       #include <map_fragment>
-      float detail=sin(site.x*24.6+cos(site.y*23.))*cos(site.y*26.);
-      float value=.43+.066*detail+.069*sin(site.x*3.9+sin(site.y*3.2));
-      diffuseColor=mix(diffuseColor,tint*value,turf);
+      vec4 motes=texture2D(loam,site*.27);
+      vec4 loamMap=texture2D(loam,site*.067+.031*motes.gb);
+      float clarity=1.-smoothstep(5.,18.,length(vViewPosition));
+      float pollen=smoothstep(.836,.96,motes.a)*clarity;
+      float tuft=smoothstep(.35,.74,loamMap.r+.126*motes.g-.071*motes.b);
+      float value=.24+.212*tuft+.306*motes.r+.134*(motes.b-.5);
+      vec3 dirt=tint.rgb*mix(vec3(1.065,.812,1.02),vec3(.79,1.18,1.14),tuft)*value;
+      dirt+=vec3(.047,.075,.054)*pollen;
+      float worn=1.-.135*loamMap.g+.104*motes.b;
+      diffuseColor.rgb=mix(diffuseColor.rgb*worn,dirt,turf);
+      diffuseColor.rgb+=vec3(.04,.031,.03)*(1.-turf)*pollen;
     `)
+    shader.fragmentShader=shader.fragmentShader
+      .replace('#include <roughnessmap_fragment>',`
+        #include <roughnessmap_fragment>
+        roughnessFactor=mix(clamp(roughnessFactor+.068*loamMap.g,.27,.65),.852,turf);
+      `)
+      .replace('#include <metalnessmap_fragment>',`
+        #include <metalnessmap_fragment>
+        metalnessFactor*=1.-turf;
+      `)
   }
   ground.receiveShadow=true
   for(const [i,{width,route}] of paths.entries()){
@@ -124,13 +153,15 @@ export function terrain({scene,foliage,put,lamp,plants,glow,tree}){
     put('bud',0x4e1d34,x,h+.025,z,.049*size)
     glow('bud',0xffc432,x,h+.061,z,.025*size)
   }
+  const fringe=tidepools({scene,put,glow})
   for(const i of [2,4]){
     const route=paths[i].route
     for(let j=0;j<route.length;j+=6){
       const {x,z}=route[j],y=elevation(x,z)
-      if(y<-.115)put('rock',0x51465e,x,tide-.061,z,.77,.11,.66,.01,rnd()*tau,.012)
+      if(y<-.115)fringe.ford(x,z,rnd()*tau,j/6)
     }
   }
+  updates.push(fringe.build())
   for(const [x,z] of [[-36,-10],[-26,-44]]){
     const y=elevation(x,z)
     for(const s of [-1,1]){
@@ -139,6 +170,24 @@ export function terrain({scene,foliage,put,lamp,plants,glow,tree}){
     }
     put('ring',0xf8d295,x,y+.042,z,2.63,2.63,1.17,Math.PI/2)
     glow('ring',0xffdb93,x,y+.059,z,2.45,2.45,.73,Math.PI/2)
+  }
+  // Apply a small diffuse contact shadow around static foundations, even
+  // outside the live shadow map and in the light graphics preset.
+  roadAt.groundContacts=()=>{
+    const color=land.getAttribute('color')
+    for(const {x,y,z,r,h,koiOnly} of obstacles){
+      if(koiOnly||y>elevation(x,z)+.44||h<.54)continue
+      const range=r+Math.min(1.17,.34+r*.56)
+      const a=(x+70)*2.5,b=(z+94)*2.5,w=range*2.5
+      for(let i=Math.max(0,Math.floor(a-w));i<=Math.min(340,a+w);i++){
+        for(let j=Math.max(0,Math.floor(b-w));j<=Math.min(325,b+w);j++){
+          const v=j*341+i
+          const k=.412+.588*fade(Math.hypot(i-a,j-b)*.4,r*.62,range)
+          if(k<1)color.setXYZ(v,color.getX(v)*k,color.getY(v)*k,color.getZ(v)*(.29+.71*k))
+        }
+      }
+    }
+    color.needsUpdate=true
   }
   return roadAt
 }

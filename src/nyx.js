@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {mesh,joint,sweep,halo,rgb} from './art.js'
 import {v,clamp,damp,angleDiff} from './motion.js'
 import {portrait} from './portrait.js'
@@ -10,18 +11,53 @@ import {batchRig,comb} from './groom.js'
 function makeTail(body){
   const root=joint(body,0,.674,-.157)
   const path=[v(),v(.034,-.107,-.32),v(.059,-.063,-.651),v(.02,.113,-.909),
-    v(-.07,.405,-1.043),v(-.17,.706,-1.114),v(-.22,.905,-1.229),v(-.297,.95,-1.449)]
-  const colors=(t,a)=>rgb(0x21182b).lerp(rgb(0x45334f),t)
-    .lerp(rgb(0xba41f7),T.MathUtils.smoothstep(t+.026*Math.sin(7*a),.614,.836))
-    .lerp(rgb(0xffadff),T.MathUtils.smoothstep(t,.792,1))
-    .multiplyScalar(.87+.08*Math.sin(a*8-t*11)+.108*Math.sin(5*a+t*7))
+    v(-.07,.405,-1.043),v(-.17,.707,-1.114),v(-.212,.927,-1.235),v(-.281,.979,-1.401),
+    v(-.382,.936,-1.563)]
+  const lock=(t,a)=>Math.cos(6*a-4.3*t)+.72*Math.sin(11*a-6.53*t)
+  const colors=(t,a)=>{
+    const ridge=lock(t,a),tip=t+.041*ridge
+    return rgb(0x21192a).lerp(rgb(0x4b3853),t)
+      .lerp(rgb(0x9824ea),T.MathUtils.smoothstep(tip,.561,.808))
+      .lerp(rgb(0xef82ff),T.MathUtils.smoothstep(tip,.748,.952))
+      .multiplyScalar(.89+.104*ridge+.085*Math.sin(a*8-t*11)+.082*Math.sin(5*a+t*7))
+  }
   const coat=new T.MeshStandardMaterial({vertexColors:true,roughness:.91})
   const fibres=coat.clone();fibres.side=T.DoubleSide
-  const tail=mesh(root,sweep(path,[.104,.218,.331,.392,.356,.237,.101,.002],1.04,36,49,colors),coat)
+  const geometry=sweep(path,[.104,.218,.336,.382,.348,.247,.147,.071,.001],1.04,38,48,colors)
   const spine=new T.CatmullRomCurve3(path)
+  const {position,uv}=geometry.attributes,spinePoint=v(),delta=v()
+  for(let i=0;i<position.count;i++){
+    const t=uv.getY(i),a=Math.PI*2*uv.getX(i)
+    spine.getPoint(t,spinePoint)
+    delta.fromBufferAttribute(position,i).sub(spinePoint)
+    const amount=.033+.035*T.MathUtils.smoothstep(t,.46,.82)
+    delta.multiplyScalar(1+amount*lock(t,a)).add(spinePoint)
+    position.setXYZ(i,delta.x,delta.y,delta.z)
+  }
+  geometry.computeVertexNormals()
+  // Break up the edge of the luminous brush with curved locks. Parameterize
+  // them along the same backbone as the guard hairs and their shadow pass.
+  const brush=[geometry]
+  function curl(start,points,widths){
+    const lock=sweep(points,widths,.8,10,16,(t,a)=>colors(start+(1-start)*t,a))
+    const uv=lock.attributes.uv
+    for(let i=0;i<uv.count;i++)uv.setY(i,start+(1-start)*uv.getY(i))
+    brush.push(lock)
+  }
+  curl(.66,[v(-.169,.701,-1.123),v(-.213,.929,-1.218),v(-.266,1.037,-1.342),
+    v(-.336,1.082,-1.511),v(-.389,1.041,-1.608)],[.06,.084,.048,.017,.001])
+  curl(.64,[v(-.211,.697,-1.124),v(-.313,.848,-1.218),v(-.397,.917,-1.357),
+    v(-.487,.922,-1.507),v(-.526,.874,-1.564)],[.066,.081,.052,.022,.001])
+  curl(.69,[v(-.143,.747,-1.143),v(-.118,.896,-1.264),v(-.178,1.013,-1.429),
+    v(-.231,1.041,-1.538),v(-.258,1.017,-1.635)],[.072,.061,.04,.013,.001])
+  const tail=mesh(root,mergeGeometries(brush),coat)
   const tangents=Array.from({length:64},(_,i)=>spine.getTangent(i/63))
-  const layer=comb(tail,24900,844,(d,p,t)=>{
-    d.copy(tangents[Math.floor(t*63)]);return .095+.034*Math.sin(t*8)
+  const layer=comb(tail,28100,844,(d,p,t)=>{
+    d.copy(tangents[Math.floor(t*63)])
+    const wind=T.MathUtils.smoothstep(t,.43,.81)
+    d.x+=wind*.266*Math.sin(27*p.x-4*t)
+    d.y+=wind*.183*Math.sin(33*p.z+8*t)
+    return (.089+.031*Math.sin(t*9))*(1-.38*T.MathUtils.smoothstep(t,.76,1))
   },fibres)
   const bend={value:new T.Vector2()}
   function deform(shader){
@@ -55,10 +91,11 @@ function makeTail(body){
   return {root,glow,wave(t,amount){
     bend.value.set(t,amount)
     const angle=amount*.86*Math.sin(t*3.2-1.806)
-    glow.position.set(-.283+.104*Math.sin(t*2.1),.855+1.17*angle,-1.17+.855*angle)
+    const c=Math.cos(angle),s=Math.sin(angle)
+    glow.position.set(-.276+.104*Math.sin(t*2.1),.974*c+1.387*s,-1.387*c+.974*s)
   }}
 }
-function shade(root){
+function shade(root,moonLight){
   // Share one shader per surface type. Small fibres use the unflipped skin
   // normal on both sides, so the face stays soft as the camera orbits.
   const materials=new Map()
@@ -71,19 +108,28 @@ function shade(root){
       const next=old.clone()
       next.onBeforeCompile=shader=>{
         old.onBeforeCompile(shader)
+        // A local, warm bounce from the floating companion. It affects only
+        // Nyx and fades before the other side of his body.
+        shader.uniforms.nyxCrescentLight={value:moonLight}
+        shader.fragmentShader='uniform vec3 nyxCrescentLight;\n'+shader.fragmentShader
         if(hair)shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_maps>',`
           #include <normal_fragment_maps>
           normal*=gl_FrontFacing?1.:-1.;
         `)
         shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
           vec3 eyeDir=normalize(vViewPosition);
-          float fresnel=pow(1.-abs(dot(normal,eyeDir)),${hair?'2.7':'3.7'});
+          float edge=clamp(1.-abs(dot(normal,eyeDir)),0.,1.);
+          float fresnel=pow(edge,${hair?'2.7':'3.7'});
           float gate=.21+.79*smoothstep(-.51,.42,normal.y-.22*normal.x);
           vec3 sheen=mix(vec3(.217,.052,.59),vec3(.98,.325,.89),smoothstep(.0,.91,normal.y));
           float rim=smoothstep(.09,.87,abs(normal.x+.24*normal.y));
-          float scatter=pow(1.-abs(dot(normal,eyeDir)),1.6);
-          outgoingLight+=vec3(.39,.072,.72)*rim*scatter*${hair?'1.68':'.64'};
+          float scatter=pow(edge,1.6);
+          outgoingLight+=vec3(.39,.072,.72)*rim*scatter*${hair?'1.42':'.57'};
           outgoingLight+=fresnel*sheen*gate*${hair?'1.26':'.56'};
+          vec3 toMoon=nyxCrescentLight+vViewPosition;
+          float d2Moon=dot(toMoon,toMoon);
+          float gold=(1.-smoothstep(.03,.62,d2Moon))*max(0.,dot(normal,toMoon))*inversesqrt(d2Moon+.0025);
+          outgoingLight+=gold*(vec3(.069,.024,.005)+diffuseColor.rgb*vec3(.39,.17,.044));
           #include <opaque_fragment>`)
       }
       next.customProgramCacheKey=()=>'nyx-'+Number(hair)+Number(plume)
@@ -146,10 +192,12 @@ export function createNyx(scene){
   const plant=footSolver(body)
   batchRig(root)
   const tails=panels.map(bindHem)
-  shade(root)
+  const moonLight=v(25,25,25)
+  shade(root,moonLight)
   let phase=0,run=0,fly=0,skate=0,lean=0,swish=0,lift=0,turn=0,focus=0,compression=0,heading=null
-  const hand=v()
+  const hand=v(),tailTip=v()
   let idle=0,relax=1,earLag=0,hairLag=0,skirtLag=0,transfer=0,aboard=0,listen=0,working=0,toolAngle=0
+  let attend=0,lookUp=0,trail=0
   function animate(dt,t,state){
     if(heading===null)heading=state.yaw
     heading+=angleDiff(heading,state.yaw)*(1-Math.exp(-25*dt))
@@ -188,7 +236,13 @@ export function createNyx(scene){
     // At rest one ear catches a sound, then the head turns to listen. The
     // magician's outstretched palm belongs exclusively to the opening shot.
     const curious=idle%10.76
-    listen=damp(listen,rest&&!active&&!pose&&curious>3.7&&curious<5.36?1:0,6,dt)
+    const speaker=state.visits?.speaking?.p
+    const targetAngle=speaker?angleDiff(heading,Math.atan2(speaker.x-state.p.x,speaker.z-state.p.z)):0
+    const train=state.quest?.trip?.phase
+    const stargaze=rest&&!active&&!pose&&!speaker&&curious>7.85&&curious<9.63
+    lookUp=damp(lookUp,train==='approach'&&!pose?.29:stargaze?.16:0,4.8,dt)
+    attend=damp(attend,rest&&speaker?clamp(targetAngle,-.72,.72):0,7,dt)
+    listen=damp(listen,rest&&!active&&!pose&&!speaker&&curious>3.7&&curious<5.36?1:0,6,dt)
     const sway=relax*(1-pose)*Math.sin(idle*1.3)
     const offer=pose*(.92+.08*Math.cos(idle*1.17))
     const dip=.039*run+settle*.104+skate*.082+lean*.023+focus*.05+aboard*.055
@@ -198,17 +252,19 @@ export function createNyx(scene){
       -beat*run*(.104+.058*lean)-skate*.82+focus*.37-.31*aboard+.067*sway+.165*transfer,
       -turn*.15+.055*skate-.039*relax+.029*sway+.116*transfer+.04*aboard*Math.sin(t*2.4))
     body.scale.y=1-.051*settle+.032*fly
-    head.rotation.y=-body.rotation.y*.77+Math.sin(t*.89)*.063*drift+turn*.13+.044*pose+.36*listen
-    head.rotation.x=.186*working+.029*breath-body.rotation.x*.81-.18*lift-.065*pose-.096*listen
+    head.position.x=-.033*pose
+    head.rotation.y=-body.rotation.y*.77+Math.sin(t*.89)*.063*drift+turn*.13+.044*pose+.36*listen+attend-.49*lookUp
+    head.rotation.x=.186*working+.029*breath-body.rotation.x*.81-.18*lift-.065*pose-.096*listen-lookUp
     head.rotation.z=.041*Math.sin(t*1.27)*drift-turn*.083+.124*pose-.129*listen
     hairLag=damp(hairLag,run*.123*Math.sin(phase*2)-lean*.21-skate*.109+.29*settle-.12*lift,24,dt)
     locks.rotation.x=hairLag
+    locks.rotation.z=damp(locks.rotation.z,.057*turn-.032*run*Math.sin(phase-.96)+.008*drift*breath,13,dt)
     earLag=damp(earLag,-.18*run-.18*fly-.32*skate-.46*lean+.096*bounce*run+.22*settle-.26*aboard,19,dt)
     skirtLag=damp(skirtLag,run*.22+fly*(.31-.117*lift)+skate*.34+lean*.27+.105*settle+aboard*.29,12,dt)
-    expression(dt,t,focus,lean,fly,drift,turn,pose)
+    expression(dt,t,focus,lean,fly,drift,turn,pose,attend,lookUp,working)
     for(let i=0;i<2;i++){
       const {s,arm,elbow,wrist,fingers}=components[i],cycle=s*beat*run
-      ears[i].rotation.x=earLag+.151*Math.pow(Math.max(0,Math.cos(3*t+s)),24)*drift
+      ears[i].rotation.x=earLag+.151*Math.pow(Math.max(0,Math.cos(3*t+s)),24)*drift-.14*lookUp+.068*attend*s
       ears[i].rotation.z=-s*(.051+.041*breath+.09*turn*s+(i?.39:.05)*listen)
       // While a pad bears weight, its ankle travels back by exactly the
       // distance covered by the hips. Blend to a curved recovery on lift.
@@ -222,14 +278,15 @@ export function createNyx(scene){
       plant(components[i],stride,raise,.094*relax+.046*focus+.11*aboard,fly,skate,lean,lift,relax,turn)
       arm.rotation.z=s*(.263+.039*breath+.123*run+fly*(1.03-lift*.42)+skate*(1.19+.15*s)+focus*.61+.61*aboard)
         +.38*transfer+.083*sway
-        +(s<0?-.616*pose:.69*offer)
+        +(s<0?-.616*pose:.884*offer)
       arm.rotation.x=cycle*(.961+.229*lean)+.044+run*.36+fly*(.48+.32*s)-skate*s*.46-.44*focus
-        -(s<0?.519:.133)*pose+.094*sway*s+.278*aboard*s-.51*s*transfer
+        -(s<0?.519:.263)*pose+.094*sway*s+.278*aboard*s-.51*s*transfer
       elbow.rotation.x=-.22-run*(.82+.237*lean)-fly*.37-.23*skate-.35*focus-.086*sway*s-.091*cycle
-      elbow.rotation.z=s<0?1.666*pose:1.035*offer
+      // Open the elbow for a clean silhouette between spirit and cheek.
+      elbow.rotation.z=s<0?1.666*pose:.695*offer
       wrist.rotation.x=.117*s*Math.sin(phase-.64)*run+.042*sway
-      wrist.rotation.y=s<0?1.39*pose:1.11*offer
-      wrist.rotation.z=s<0?.31*pose:.109*offer
+      wrist.rotation.y=s<0?1.39*pose:1.28*offer
+      wrist.rotation.z=s<0?.31*pose:.032*offer
       const reachTool=working*(s>0?1:.71)
       arm.rotation.x-=reachTool*(.79+.12*Math.cos(4.2*t+s))
       elbow.rotation.x-=reachTool*.723
@@ -244,11 +301,13 @@ export function createNyx(scene){
       tails[i].hem.rotation.x=.036*Math.sin(3*t+s)+skirtLag*.33-.079*run*s*Math.sin(phase-.82)
     }
     swish=damp(swish,-turn*.72,5.3,dt)
+    trail=damp(trail,run*.117*beat+working*.22-lean*.085,8.6,dt)
     tail.root.rotation.set(.013+.045*breath+run*(-.179+.095*Math.sin(phase-1))-skate*.18-fly*.21-lean*.26,
-      swish*(1-.68*skate)+.355-.139*relax+.144*Math.sin(t*1.92)+run*.12*Math.sin(phase*.5)+.62*skate+.17*lean+.21*listen,.13*Math.cos(t*2))
+      swish*(1-.68*skate)+.396-.139*relax+.144*Math.sin(t*1.92)+run*.12*Math.sin(phase*.5)+.62*skate+.17*lean+.21*listen+trail,.13*Math.cos(t*2))
     tail.wave(t,.093+.084*run+.048*fly)
-    tail.glow.material.opacity=.58+.114*breath+.41*focus
+    tail.glow.material.opacity=.435+.093*breath+.31*focus
+    tail.glow.getWorldPosition(tailTip)
     if(pose>0)components[1].wrist.localToWorld(hand.set(0,-.091,.048))
   }
-  return {root,animate,hand}
+  return {root,animate,hand,moonLight,tailTip}
 }

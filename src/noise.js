@@ -1,0 +1,39 @@
+import * as T from 'three'
+import {random} from './art.js'
+
+// One periodic field for the sea, the atmosphere and small-scale weathering.
+// Red holds six octaves, green and blue are smooth independent eddies. Alpha
+// supplies fine grain. Mipmaps keep distant waves from turning into glitter.
+let field
+export function weather(){
+  if(field)return field
+  const rnd=random(1137209),size=256,data=new Uint8Array(size*size*4)
+  const layers=[]
+  for(const grid of [5,10,20,40,80,160,17,23]){
+    const dots=Float32Array.from({length:grid*grid},rnd)
+    const w=grid/size
+    layers.push((i,j)=>{
+      const x=i*w,y=j*w
+      const x0=Math.floor(x),y0=Math.floor(y)
+      const x1=(x0+1)%grid,y1=(y0+1)%grid
+      const a=x-x0,b=y-y0
+      const u=a*a*(3-2*a),v=b*b*(3-2*b)
+      return ((1-u)*dots[y0*grid+x0]+u*dots[y0*grid+x1])*(1-v)
+        +((1-u)*dots[y1*grid+x0]+u*dots[y1*grid+x1])*v
+    })
+  }
+  let at=0
+  for(let j=0;j<size;j++)for(let i=0;i<size;i++){
+    let f=0,g=.455
+    for(let k=0;k<6;k++){f+=layers[k](i,j)*g;g*=.56}
+    data[at++]=255*f
+    data[at++]=255*layers[6](i,j)
+    data[at++]=255*layers[7](i,j)
+    data[at++]=255*rnd()
+  }
+  field=new T.DataTexture(data,size,size,T.RGBAFormat)
+  field.magFilter=T.LinearFilter;field.minFilter=T.LinearMipMapLinearFilter
+  field.wrapS=field.wrapT=T.RepeatWrapping
+  field.generateMipmaps=field.needsUpdate=true
+  return field
+}

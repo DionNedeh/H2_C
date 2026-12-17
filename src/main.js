@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {createPlayer, v, forward, angleDiff, heading, clamp, damp, obstacles} from './motion.js'
+import {cameraRange} from './sight.js'
 import {createNyx} from './nyx.js'
 import {createGarden} from './garden.js'
 import {lighting} from './light.js'
@@ -28,8 +29,8 @@ try{
 renderer.setClearColor(0x150f2a)
 renderer.domElement.setAttribute('aria-label','Nyx and the Borrowed Sky — 3D game')
 document.body.append(renderer.domElement)
-const scene=new T.Scene(),camera=new T.PerspectiveCamera(56,1,.065,295)
-scene.fog=new T.FogExp2(0x4f4383,.0103)
+const scene=new T.Scene(),camera=new T.PerspectiveCamera(56,1,.075,418)
+scene.fog=new T.FogExp2(0x67558d,.0073)
 const lights=lighting(renderer,scene)
 const outside=new T.Group()
 scene.add(outside)
@@ -267,19 +268,16 @@ function follow(dt,player){
   const target=v(p.x,focusY-.094*framing+vista*1.73,p.z)
   const elevation=viewPitch-.186*track-previewLift-.165*framing-.272*vista
   const offset=f.clone().multiplyScalar(-Math.cos(elevation)).setY(Math.sin(elevation))
-  let limit=distance+boost*1.12+station*1.58+(player.aim ? .78:0)-1.55*framing+.49*track+3.24*vista
-  for(const o of obstacles){
-    if(o.koiOnly)continue
-    const along=(o.x-p.x)*offset.x+(o.z-p.z)*offset.z
-    const y=focusY+along*offset.y
-    if(along<.5||along>limit+o.r||y>o.y+o.h+.35||y<o.y)continue
-    const cross=Math.abs((o.x-p.x)*f.z-(o.z-p.z)*f.x)
-    if(cross<o.r+.32)limit=Math.min(limit,Math.max(1.69,along-o.r-.25))
-  }
-  zoom=damp(zoom,limit,zoom>limit?24:6,dt)
+  const desired=distance+boost*1.12+station*1.58+(player.aim ? .78 : 0)-1.55*framing+.49*track+3.24*vista
+  const limit=cameraRange(target,offset,desired,obstacles,outside.userData.movingFacades)
+  // Approach softly, clamp immediately if a fast turn crosses a surface,
+  // then ease back out. Lift the lens when Nyx backs against a building.
+  zoom=Math.min(limit,damp(zoom,limit,zoom>limit?24:6,dt))
+  const close=Math.max(0,1.91-zoom)
   camera.position.copy(target).addScaledVector(offset,zoom)
+  camera.position.y+=close*1.13
   if(player.ground)camera.position.y=Math.max(p.y+.49,camera.position.y,terrainY(camera.position.x,camera.position.z)+.51)
-  camera.lookAt(target.clone().addScaledVector(forward(viewYaw),1.61-.97*framing+.11*track))
+  camera.lookAt(target.clone().addScaledVector(forward(viewYaw),(1.61-.97*framing+.11*track)*(1-.56*close)))
   camera.fov=56+boost*8+previewLift*18-5*framing+9.5*vista;camera.updateProjectionMatrix();camera.updateMatrixWorld()
 
 }
@@ -364,6 +362,7 @@ function frame(now){
     renderPose.yaw=priorYaw+angleDiff(priorYaw,player.yaw)*f
     const time=t+debt
     outside.visible=!player.room
+    outside.userData.reduced=!high
     if(player.room&&outside.parent)scene.remove(outside)
     if(!player.room&&!outside.parent)scene.add(outside)
     renderPose.portrait=['host','guest'].includes(player.visits.dialog?.target)
@@ -383,5 +382,9 @@ function frame(now){
   }
   requestAnimationFrame(frame)
 }
-if(__QA__)window.debugNyx={player,visits,addresses,obstacles,look,camera,scene,renderer,keys:key,press:pressed,warp:(x,y,z,a)=>{player.p.set(x,y,z);player.vel.set(0,0,0);yaw=viewYaw=a;focusY=y+1.22},time:()=>t}
+if(__QA__)window.debugNyx={
+  player,visits,addresses,obstacles,look,camera,scene,renderer,keys:key,press:pressed,time:()=>t,
+  warp:(x,y,z,a)=>{player.p.set(x,y,z);player.vel.set(0,0,0);yaw=viewYaw=a;focusY=y+1.22},
+  orbit:(a,b,d)=>{yaw=viewYaw=a;pitch=viewPitch=b;distance=zoom=d;intro=framing=0;turnTime=t;focusY=player.p.y+1.22}
+}
 T.DefaultLoadingManager.onLoad=()=>{T.DefaultLoadingManager.onLoad=undefined;requestAnimationFrame(frame)}

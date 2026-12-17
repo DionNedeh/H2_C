@@ -1,0 +1,90 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import * as T from 'three'
+import {createNyx} from '../src/nyx.js'
+import {moon,whales} from '../src/creatures.js'
+import {createPlayer,v,forward,tau} from '../src/motion.js'
+import {rail} from '../src/land.js'
+
+// Only the texture painters are stubbed. Measure the posed meshes without a
+// renderer or a browser, so the checks can run alongside the movement tests.
+function sceneFor(t){
+  const paint=new Proxy({}, {get:(target,key)=>target[key]??(()=>paint)})
+  const original=Object.getOwnPropertyDescriptor(globalThis,'document')
+  t.after(()=>{
+    if(original)Object.defineProperty(globalThis,'document',original)
+    else delete globalThis.document
+  })
+  globalThis.document={createElement:()=>({getContext:()=>paint})}
+  return new T.Scene()
+}
+
+function sampleSurface(root,visit,step){
+  const point=v()
+  root.traverseVisible(mesh=>{
+    if(!mesh.isMesh||mesh.userData.fibres)return
+    const pos=mesh.geometry.attributes.position
+    for(let i=0;i<pos.count;i+=step)visit(point.fromBufferAttribute(pos,i).applyMatrix4(mesh.matrixWorld))
+  })
+}
+
+test('the crescent clears the cheek on the palm, then rises over the swishing tail',t=>{
+  const scene=sceneFor(t),p=createPlayer(),nyx=createNyx(scene),update=moon(scene,nyx)
+  const face=nyx.root.getObjectByName('Nyx head'),crescent=scene.getObjectByName('Crescent')
+  // Opening shot at default zoom.
+  p.title=1;p.yaw=.477
+  const camera=new T.PerspectiveCamera(51,1.6,.03,240),center=p.p.clone().add(v(0,1.126,0))
+  camera.position.copy(center).addScaledVector(forward(.105).multiplyScalar(Math.cos(.08)).setY(Math.sin(.08)),3.82)
+  camera.lookAt(center.clone().addScaledVector(forward(Math.PI),.64))
+  camera.updateMatrixWorld()
+  for(let i=0;i<24;i++){
+    const time=i*.31
+    nyx.animate(.05,time,p);update(time,.05,p,camera);scene.updateMatrixWorld()
+    const gap=crescent.position.clone().sub(nyx.hand)
+    assert.ok(Math.hypot(gap.x,gap.z)<1e-5&&gap.y>.22&&gap.y<.34)
+    let cheek=-Infinity,edge=Infinity
+    sampleSurface(face,point=>{cheek=Math.max(cheek,point.project(camera).x)},9)
+    sampleSurface(crescent,point=>{edge=Math.min(edge,point.project(camera).x)},3)
+    assert.ok(cheek<edge,'The crescent crossed Nyx’s silhouette at '+time)
+  }
+  p.portrait=true;p.title=0
+  update(8,.05,p,camera)
+  assert.equal(crescent.visible,false)
+  // Default follow camera after returning to the garden.
+  p.portrait=false;p.yaw=Math.PI
+  center.y=p.p.y+1.22
+  camera.position.copy(center).addScaledVector(v(0,Math.sin(.245),Math.cos(.245)),5.37)
+  camera.lookAt(center.clone().add(v(0,0,-1.61)))
+  camera.fov=56;camera.updateProjectionMatrix();camera.updateMatrixWorld()
+  const spirit=crescent.getObjectByName('Crescent face'),pixels=v(480,300,0)
+  for(let i=0;i<120;i++){
+    const time=8+i*.05
+    nyx.animate(.05,time,p);update(time,.05,p,camera)
+    const glow=nyx.moonLight.clone().applyMatrix4(camera.matrixWorld)
+    assert.ok(glow.distanceTo(crescent.position)<1e-5)
+    if(i<20)continue
+    const eyes=spirit.localToWorld(v(-.132,0,.106)).project(camera).multiply(pixels)
+    const tip=nyx.tailTip.clone().project(camera).multiply(pixels)
+    assert.ok(eyes.distanceTo(tip)>36,'The tail eclipsed the moon at '+time)
+  }
+})
+
+test('sky whales have clearance from the train, belfry and floating lagoon',t=>{
+  const scene=sceneFor(t),update=whales(scene),player=createPlayer()
+  const track=rail.getSpacedPoints(260)
+  let gap=Infinity,bell=Infinity,highest=-Infinity
+  for(let i=0;i<84;i++){
+    update(tau/.062*i/84,player);scene.updateMatrixWorld()
+    for(const body of scene.children){
+      const near=track.filter(node=>node.distanceToSquared(body.position)<26**2)
+      sampleSurface(body,q=>{
+        if((q.x-37)**2+(q.z+14)**2<36**2)highest=Math.max(highest,q.y)
+        bell=Math.min(bell,(q.x-15)**2+(q.z+68)**2)
+        for(const node of near)gap=Math.min(gap,(q.x-node.x)**2+(q.z-node.z)**2)
+      },2)
+    }
+  }
+  assert.ok(Number.isFinite(gap)&&gap>2.5**2,'An appendage crossed the railway')
+  assert.ok(bell>5**2,'A whale flew into the belfry')
+  assert.ok(Number.isFinite(highest)&&highest<22.5,'A whale brushed the floating water')
+})

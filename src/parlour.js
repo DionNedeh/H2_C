@@ -130,38 +130,38 @@ function lunette(root,batch,maps){
 function timber(batch){
   for(let j=0;j<4;j++){
     const put=frame(batch,-7*Math.sin(j*pi/2),0,-7*Math.cos(j*pi/2),j*pi/2)
-    put('cube',ebony,0,.61,0,14,1.22,.155)
+    put('walnut',ebony,0,.61,0,14,1.22,.155)
     for(const y of [.102,1.19,5.83,6.21]){
-      put('cube',oak,0,y,.09,14,.17,.23)
-      put('cube',gold,0,y+.07,.21,14,.032,.039)
+      put('walnut',oak,0,y,.09,14,.17,.23)
+      put('gilt',gold,0,y+.07,.21,14,.032,.039)
     }
     for(let i=-6;i<=6;i++){
-      put('cube',oak,i,.624,.096,.903,.786,.061)
-      put('cube',brass,i,.624,.14,.704,.571,.041)
-      put('cube',ebony,i,.624,.166,.65,.53,.045)
+      put('walnut',oak,i,.624,.096,.903,.786,.061)
+      put('gilt',brass,i,.624,.14,.704,.571,.041)
+      put('walnut',ebony,i,.624,.166,.65,.53,.045)
       put('gem',gold,i,.624,.201,.074,.145,.034)
-      put('cube',gold,i,6.05,.13,.118,.115,.059,0,0,.785)
+      put('gilt',gold,i,6.05,.13,.118,.115,.059,0,0,.785)
     }
     for(const x of [-6.7,-3.39,3.39,6.7]){
-      put('post',ebony,x,3.17,.17,.209,6.34,.199)
+      put('enamel',ebony,x,3.17,.17,.209,6.34,.199)
       for(const y of [.34,1.14,4.9,5.04,5.54,6]){
         put('post',y===5.54?oak:brass,x,y,.17,.261,.093,.258)
-        put('post',gold,x,y+.069,.17,.228,.049,.229)
+        put('giltPost',gold,x,y+.069,.17,.228,.049,.229)
       }
-      put('pole',brass,x,3,.37,.036,3.57,.026)
+      put('copper',brass,x,3,.37,.036,3.57,.026)
     }
   }
   for(const z of [-6.62,-3.35,0,3.35,6.62]){
-    batch.put('cube',oak,0,6.17,z,13.98,.366,.25)
-    batch.put('cube',brass,0,5.99,z,13.98,.044,.181)
+    batch.put('walnut',oak,0,6.17,z,13.98,.366,.25)
+    batch.put('gilt',brass,0,5.99,z,13.98,.044,.181)
     for(const side of [-1,1]){
       for(let i=0;i<9;i++){
         const a=pi/18*(i+.5)
         const x=(4.59+2.13*Math.cos(a))*side,y=3.99+2*Math.sin(a)
-        batch.put('cube',oak,x,y,z,.259,.422,.243,0,0,side*a)
-        batch.put('cube',brass,x-.112*Math.cos(a)*side,y-.112*Math.sin(a),z,.042,.413,.257,0,0,side*a)
+        batch.put('walnut',oak,x,y,z,.259,.422,.243,0,0,side*a)
+        batch.put('gilt',brass,x-.112*Math.cos(a)*side,y-.112*Math.sin(a),z,.042,.413,.257,0,0,side*a)
       }
-      batch.put('pole',brass,side*5.9,5.79,z,.044,.71,.044)
+      batch.put('copper',brass,side*5.9,5.79,z,.044,.71,.044)
       batch.put('bud',gold,side*5.9,5.58,z,.075)
     }
   }
@@ -169,7 +169,7 @@ function timber(batch){
 
 function transom(root,batch,maps){
   const put=frame(batch,0,0,7,pi)
-  put('cube',ebony,0,1.49,.19,2.84,2.98,.36)
+  put('walnut',ebony,0,1.49,.19,2.84,2.98,.36)
   put('bud',ebony,0,2.97,.185,1.59,1.58,.182)
   const arch=mesh(root,new T.CircleGeometry(1.25,48,0,pi),new T.MeshBasicMaterial({map:maps.sky}),0,2.98,6.595)
   arch.rotation.y=pi
@@ -179,14 +179,14 @@ function transom(root,batch,maps){
   }
   for(let i=1;i<8;i++){
     const a=i*pi/8
-    put('pole',brass,.613*Math.cos(a),2.98+.613*Math.sin(a),.46,.019,1.23,.019,0,0,a-pi/2)
+    put('copper',brass,.613*Math.cos(a),2.98+.613*Math.sin(a),.46,.019,1.23,.019,0,0,a-pi/2)
   }
   for(const s of [-1,1]){
     const x=s*.625
-    put('cube',oak,x,1.5,.331,1.206,2.92,.096)
-    put('post',gold,s*1.378,1.51,.391,.103,3.02,.116)
-    put('cube',gold,x,1.078,.39,.955,1.62,.038)
-    put('cube',ebony,x,1.078,.41,.856,1.511,.037)
+    put('walnut',oak,x,1.5,.331,1.206,2.92,.096)
+    put('giltPost',gold,s*1.378,1.51,.391,.103,3.02,.116)
+    put('gilt',gold,x,1.078,.39,.955,1.62,.038)
+    put('walnut',ebony,x,1.078,.41,.856,1.511,.037)
     put('gem',brass,x,1.078,.454,.318,.55,.041)
     put('gem',gold,x,1.078,.488,.198,.361,.03)
     put('gem',cream,x,1.078,.521,.061,.119,.03,0,0,0,true)
@@ -198,7 +198,7 @@ function transom(root,batch,maps){
     put('bud',cream,x,2.46,.472,.069,.069,.058,0,0,0,true)
     put('orb',gold,s*.173,1.123,.492,.074,.074,.126)
     for(const y of [.21,1.99,2.87]){
-      put('cube',brass,x,y,.448,1.146,.055,.04)
+      put('gilt',brass,x,y,.448,1.146,.055,.04)
       put('bud',cream,s*1.091,y,.473,.047)
     }
   }
@@ -206,11 +206,11 @@ function transom(root,batch,maps){
   put('cube',0xffbd64,0,1.49,.38,.018,2.98,.016,0,0,0,true)
   for(const s of [-1,1]){
     const x=s*2.34
-    put('pole',gold,x,3.42,.387,.025,2.26,.019)
-    put('pole',brass,x,4.52,.2,.044,.486,.056,pi/2)
+    put('copper',gold,x,3.42,.387,.025,2.26,.019)
+    put('copper',brass,x,4.52,.2,.044,.486,.056,pi/2)
     put('bud',gold,x,4.53,.457,.078)
     put('gem',cream,x,2.38,.387,.121,.279,.121,0,0,0,true)
-    for(const y of [2.08,2.67])put('post',brass,x,y,.387,.137,.106,.137)
+    for(const y of [2.08,2.67])put('giltPost',brass,x,y,.387,.137,.106,.137)
     put('spike',gold,x,2.84,.387,.178,.314,.178)
     put('gem',gold,x,1.852,.387,.069,.333,.069)
     halo(root,x,2.37,6.55,2.52,0xff9a38,.63)
@@ -221,10 +221,10 @@ function lights(root,batch,lamps){
   function sconce(x,z,angle,dye){
     const put=frame(batch,x,0,z,angle),y=2.66
     put('bud',brass,0,y,.453,.2,.33,.142)
-    put('pole',gold,0,y-.228,.527,.044,.33,.045,pi/2)
-    put('post',brass,0,y-.175,.68,.139,.165,.139)
+    put('copper',gold,0,y-.228,.527,.044,.33,.045,pi/2)
+    put('giltPost',brass,0,y-.175,.68,.139,.165,.139)
     for(const h of [-.084,.27]){
-      put('post',gold,0,y+h,.68,.164,.049,.163)
+      put('giltPost',gold,0,y+h,.68,.164,.049,.163)
       put('bud',brass,0,y+h*1.48,.68,.093,.072,.091)
     }
     put('orb',dye,0,y+.1,.68,.147,.229,.147,0,0,0,true)
@@ -232,7 +232,7 @@ function lights(root,batch,lamps){
     put('bud',gold,0,y+.51,.68,.044)
     for(let i=0;i<4;i++){
       const a=i*tau/4
-      put('pole',gold,.116*Math.cos(a),y+.1,.68+.116*Math.sin(a),.014,.344,.014)
+      put('copper',gold,.116*Math.cos(a),y+.1,.68+.116*Math.sin(a),.014,.344,.014)
     }
     const p=v(x+.943*Math.sin(angle),y+.1,z+.943*Math.cos(angle))
     halo(root,...p.toArray(),2.36,dye,.69)
@@ -249,13 +249,13 @@ function lights(root,batch,lamps){
 function chandlery(root){
   const chain=joint(root,0,5.37,0),wheel=joint(chain)
   const {put,flush}=batcher(wheel)
-  put('post',brass,0,.71,0,.076,1.47,.076)
+  put('giltPost',brass,0,.71,0,.076,1.47,.076)
   put('bud',gold,0,0,0,.276,.225,.276)
   put('gem',0xffcd88,0,-.274,0,.126,.251,.127,0,0,0,true)
   for(const r of [.66,1.63,1.75])put('ring',gold,0,0,0,r,r,1.5,pi/2)
   for(let i=0;i<12;i++){
     const a=tau*i/12,x=Math.sin(a),z=Math.cos(a)
-    put('pole',brass,x*.839,.01,z*.839,.022,1.7,.021,pi/2,a)
+    put('copper',brass,x*.839,.01,z*.839,.022,1.7,.021,pi/2,a)
     put('gem',gold,x*.7,-.132,z*.7,.038,.159,.038)
     put('bud',brass,x*1.63,0,z*1.63,.114,.114,.114)
     if(i%2===0){
@@ -264,10 +264,10 @@ function chandlery(root){
       put('bud',0xffffcb,x*1.63,.397,z*1.63,.064,.057,.067,0,0,0,true)
       halo(wheel,x*1.63,.443,z*1.63,1.181,0xff9a43,.74)
     }else{
-      put('pole',gold,x*1.63,-.155,z*1.63,.016,.281,.017)
+      put('copper',gold,x*1.63,-.155,z*1.63,.016,.281,.017)
       put('gem',i===3?0xff99df:0x96c7ff,x*1.63,-.313,z*1.63,.093,.174,.093,0,0,0,true)
       put('ring',brass,x*1.63,-.317,z*1.63,.209,.209,.58,.35,a,.25)
-      put('pole',gold,x*.815,.552,z*.815,.018,1.99,.018,-.976,a)
+      put('copper',gold,x*.815,.552,z*.815,.018,1.99,.018,-.976,a)
     }
   }
   flush()
@@ -326,18 +326,18 @@ export function parlour(root,maps,lamps){
     }
     shadow(root,-6.8*s,.001,-6.8*c,j%2?3:18,j%2?18:3,.81)
   }
-  put('cube',ebony,0,6.44,0,14,.1,14)
+  put('walnut',ebony,0,6.44,0,14,.1,14)
   timber(batch)
   transom(root,batch,maps)
   lights(root,batch,lamps)
   const velvet=new T.MeshLambertMaterial({side:T.DoubleSide,vertexColors:true})
   for(const side of [-1,1]){
     mesh(root,drapery(side),velvet)
-    put('post',gold,2.67*side,2.32,-6.38,.331,.094,.322)
-    put('pole',gold,2.49*side,2.043,-6.102,.029,.537,.03)
+    put('giltPost',gold,2.67*side,2.32,-6.38,.331,.094,.322)
+    put('copper',gold,2.49*side,2.043,-6.102,.029,.537,.03)
     put('spike',gold,2.49*side,1.683,-6.102,.098,.352,.097)
   }
-  put('post',brass,0,6.081,-6.31,.079,6.626,.079,0,0,pi/2)
+  put('giltPost',brass,0,6.081,-6.31,.079,6.626,.079,0,0,pi/2)
   for(const side of [-1,1])put('bud',gold,3.177*side,6.081,-6.313,.126)
   const orbit=lunette(root,batch,maps),sparkle=atmosphere(root),chandelier=chandlery(root)
   batch.flush()
