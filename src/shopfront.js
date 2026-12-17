@@ -1,0 +1,138 @@
+import * as T from 'three'
+import {shops} from './places.js'
+import {mesh,texture,joint,lit,halo,batcher} from './art.js'
+import {tau,v} from './motion.js'
+
+const gold=0xd79a57,ink=0x301f32,wood=0x733c46,glow=0xffdc92
+// A recessed double door, fluted jambs, etched brass panels and round transom.
+export function doorway(put,color){
+  put('cube',ink,0,.99,1.705,1.28,1.967,.172)
+  put('cube',gold,0,1.852,1.798,1.307,.087,.077)
+  for(const sign of [-1,1]){
+    const x=sign*.249
+    put('cube',wood,x,.963,1.832,.47,1.754,.073)
+    for(const y of [.52,1.31]){
+      put('cube',gold,x,y,1.872,.39,.684,.021)
+      put('cube',color,x,y,1.889,.346,.636,.019)
+      put('cube',y>1?glow:ink,x,y,1.904,.188,.188,.028,0,0,.785,y>1)
+    }
+    put('pole',gold,sign*.585,.998,1.835,.052,1.79,.052)
+    put('bud',gold,sign*.108,.861,1.958,.055,.055,.085)
+    for(const y of [.235,1.703])put('post',ink,sign*.585,y,1.835,.076,.18,.076)
+  }
+  put('cube',ink,0,.147,1.911,1.432,.184,.715)
+  put('cube',gold,0,.223,2.25,1.436,.046,.062)
+  put('cube',glow,0,.126,2.28,1.331,.026,.048,0,0,0,true)
+  put('ring',gold,0,1.34,1.946,.374,.374,.879)
+  for(let k=0;k<8;k++){
+    const a=k*tau/8
+    put('gem',glow,.382*Math.sin(a),1.34+.382*Math.cos(a),1.954,.032,.051,.028,0,0,-a,true)
+  }
+}
+
+// Pack the entire high street's hand-lettered fascia into one canvas and mesh.
+export function highStreet(scene,updates){
+  const signs=texture(1024,c=>{
+    c.textAlign='center';c.textBaseline='middle'
+    shops.forEach((shop,i)=>{
+      c.save();c.translate(i%2*512,Math.floor(i/2)*112)
+      const color='#'+shop.tint.toString(16).padStart(6,'0')
+      const grad=c.createLinearGradient(0,0,0,112)
+      grad.addColorStop(0,'#65404a');grad.addColorStop(.3,'#362237');grad.addColorStop(1,'#181329')
+      c.fillStyle=grad;c.fillRect(0,0,512,112)
+      c.lineWidth=4;c.strokeStyle='#ebb26d';c.strokeRect(5,5,502,102)
+      c.lineWidth=2;c.strokeStyle=color;c.strokeRect(12,12,488,88)
+      c.shadowColor='#e98e52';c.shadowBlur=8
+      c.fillStyle='#ffecc4';c.font='italic 43px Georgia'
+      c.fillText(shop.name,256,44,400)
+      c.shadowBlur=0;c.fillStyle='#edbe95';c.font='bold 16px Georgia'
+      c.fillText(shop.label.toUpperCase().split('').join('  '),256,81,360)
+      for(const x of [36,476]){
+        c.fillStyle=color;c.beginPath();c.arc(x,56,14,0,tau);c.fill()
+        c.fillStyle='#fff2bf';c.font='27px Georgia';c.fillText('✦',x,55)
+      }
+      c.restore()
+    })
+  })
+  signs.anisotropy=4
+  const positions=[],uv=[],indices=[],rewards=[]
+  function hang(shop,g,put){
+    doorway(put,shop.tint)
+    const i=shops.indexOf(shop),l=i%2*.5,t=1-Math.floor(i/2)*112/1024
+    put('cube',gold,0,2.447,2.382,2.979,.666,.083)
+    for(const sign of [-1,1]){
+      put('bud',gold,sign*1.518,2.45,2.38,.088,.107,.105)
+      put('pole',gold,sign*1.364,2.026,2.355,.043,.718,.043)
+      put('bud',glow,sign*1.364,1.679,2.355,.089,.136,.089,0,0,0,true)
+      put('cube',ink,sign*1.077,.4,1.754,.928,.413,.461)
+      for(let j=-2;j<=2;j++){
+        put('bud',j%2?0x337670:0x488a61,sign*1.077+j*.155,.653,1.839,.186,.132,.163)
+        put('bud',j%2?0xffb490:0xe490bc,sign*1.077+j*.165,.727+.043*Math.sin(j*4),1.976,.098,.084,.081)
+      }
+    }
+    for(const [u,w] of [[0,0],[1,0],[1,1],[0,1]]){
+      const p=v((u-.5)*2.936,2.447+(w-.5)*.626,2.427).applyMatrix4(g.matrix)
+      positions.push(p.x,p.y,p.z);uv.push(l+.002+u*.496,t-.106+w*.104)
+    }
+    const j=i*4
+    indices.push(j,j+1,j+2,j,j+2,j+3)
+    rewards.push([shop.id,v(0,3.151,2.013).applyMatrix4(g.matrix)])
+  }
+  function finish(){
+    const board=new T.BufferGeometry()
+    board.setAttribute('position',new T.Float32BufferAttribute(positions,3))
+    board.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
+    board.setIndex(indices)
+    mesh(scene,board,new T.MeshBasicMaterial({map:signs}))
+    const star=new T.Shape()
+    for(let k=0;k<16;k++){
+      const a=k*tau/16,r=k%2?.125:k%4?.226:.346
+      if(k)star.lineTo(Math.sin(a)*r,Math.cos(a)*r)
+      else star.moveTo(0,r)
+    }
+    star.closePath()
+    const earned=new T.InstancedMesh(new T.ExtrudeGeometry(star,{depth:.037,bevelSize:.015,bevelThickness:.018,bevelSegments:2}),lit(0xffdc8c),19)
+    earned.frustumCulled=false;scene.add(earned)
+    const dummy=new T.Object3D()
+    const add=(p,i,t)=>{
+      dummy.position.copy(p);dummy.position.y+=.123*Math.sin(2.14*t+i)
+      dummy.rotation.set(.086*Math.sin(2*t),t*1.65+i,.12*Math.cos(t+i));dummy.updateMatrix()
+      earned.setMatrixAt(i,dummy.matrix)
+    }
+    updates.push((t,camera,s)=>{
+      const done=s.visits.done
+      let n=0
+      for(const [id,p] of rewards)if(done.has(id))add(p,n++,t)
+      if(done.has('inn'))add(s.quest.inn.clone().add(v(0,s.quest.stage==='open'?9.96:11.95,0)),n++,t)
+      earned.count=n
+      if(n)earned.instanceMatrix.needsUpdate=true
+    })
+  }
+  return {hang,finish}
+}
+
+// A brass boarding plate responds to the approaching train with a flight of sparks.
+export function platform(scene,updates){
+  const deck=joint(scene,11.8,6.01,-58.65)
+  const {put,flush}=batcher(deck)
+  put('post',ink,0,0,0,1.106,.045,1.106)
+  for(const r of [.31,.81,1,1.11])put('ring',gold,0,.034,0,r,r,.5,Math.PI/2)
+  for(let i=0;i<24;i++){
+    const a=i*tau/24
+    put('gem',i%3?gold:glow,.898*Math.sin(a),.032,.898*Math.cos(a),.046,.029,.081,0,a,0,!(i%3))
+    if(i%3===0)put('gem',gold,.39*Math.sin(a),.036,.39*Math.cos(a),.1,.022,.331,0,a)
+  }
+  flush()
+  const beam=halo(deck,0,.1,0,3.8,0xffb769),sparks=joint(deck),batch=batcher(sparks)
+  for(let i=0;i<26;i++){
+    const a=i*tau/26
+    batch.put('gem',glow,.994*Math.sin(a),.5+.47*Math.cos(7*a),.994*Math.cos(a),.028,.08,.024,0,0,0,true)
+  }
+  batch.flush()
+  updates.push((t,camera,s)=>{
+    const phase=s.quest.trip?.phase,active=phase&&phase!=='cruise'
+    sparks.visible=!!active
+    sparks.position.y=.15+.136*Math.sin(t*4);sparks.rotation.y=t*1.63
+    beam.material.opacity=(active?.76:.18)+.086*Math.sin(t*2)
+  })
+}

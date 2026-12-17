@@ -1,5 +1,7 @@
 import * as T from 'three'
-import {v,tau,damp} from './motion.js'
+import {shops} from './places.js'
+import {doorway,highStreet,platform} from './shopfront.js'
+import {v,tau,damp,obstacles} from './motion.js'
 import {elevation,tide,rail,carriageGap} from './land.js'
 import {mesh,lit,halo,batcher,joint,geo,random,tube} from './art.js'
 import {resident} from './citizens.js'
@@ -94,8 +96,11 @@ function walker({scene},color,scale,offset,main){
   const group=joint(scene),house=joint(group),body=joint(house)
   group.scale.setScalar(scale)
   townhouse(body,color,offset===1?0x524380:teal,main)
+  const shell={r:2.09*scale,h:11.4*scale,koiOnly:true,x:0,y:-30,z:0}
+  if(!main)obstacles.push(shell)
   const keeper=main?resident(house,'owl',0,2.67,1.94,.88):null
   const {put,flush}=batcher(house)
+  if(main)doorway(put,0x754158)
   put('cube',lead,0,-.11,0,3.62,.32,3.19)
   put('cube',brass,0,-.268,0,3.41,.077,3)
   for(let i=-3;i<=3;i++){
@@ -103,6 +108,7 @@ function walker({scene},color,scale,offset,main){
     put('bud',honey,i*.455,-.56,1.21,.065,.095,.067,0,0,0,true)
   }
   flush()
+  const invitation=main?foldingSteps(group):null
   const legs=[]
   for(const s of [-1,1]){
     const leg=joint(group),foot=joint(leg),knee=joint(leg)
@@ -135,6 +141,7 @@ function walker({scene},color,scale,offset,main){
     stride=damp(stride,move?1:0,6,dt)
     const phase=(main?q.steps/5.8:t*.31+offset)*tau
     group.position.set(x,Math.max(elevation(x,z),tide),z)
+    if(!main){shell.x=x;shell.y=group.position.y;shell.z=z}
     const look=main&&!move?Math.atan2(player.p.x-x,player.p.z-z):q.direction
     const a=look-group.rotation.y
     group.rotation.y=main?group.rotation.y+Math.atan2(Math.sin(a),Math.cos(a))*(1-Math.exp(-dt*4)):Math.atan2(-4*Math.sin(t*.18+offset),7*Math.cos(t*.18+offset))
@@ -144,7 +151,8 @@ function walker({scene},color,scale,offset,main){
     const lift=house.position.y+.117*stride*Math.cos(phase*2)
     house.rotation.z=.039*stride*Math.sin(phase)
     body.position.y=lift-house.position.y
-    keeper?.(t)
+    keeper?.(t,player,0,q.stage==='choose')
+    invitation?.(lift,!move,Math.hypot(x-player.p.x,z-player.p.z),dt)
     for(let i=0;i<2;i++){
       const {s,thigh,shin,foot,knee,ripples}=legs[i]
       const phaseU=((phase/tau+i*.5)%1)
@@ -169,8 +177,32 @@ function walker({scene},color,scale,offset,main){
     }
   }
 }
+// Telescope a little gangway from the inn's front door when a visitor approaches.
+function foldingSteps(parent){
+  const steps=joint(parent,0,0,1.93),{put,flush}=batcher(steps)
+  for(let i=0;i<9;i++){
+    const z=.152*i,y=-.11*i
+    put('cube',lead,0,y,z,1.12,.088,.184)
+    put('cube',0xa53147,0,y+.047,z,.781,.02,.177)
+    put('cube',brass,0,y-.013,z+.084,1.141,.084,.036)
+    for(const side of [-1,1]){
+      put('bud',honey,side*.513,y+.053,z+.065,.041,.027,.041,0,0,0,true)
+      put('pole',brass,side*.54,y+.112,z,.029,.288,.029)
+    }
+  }
+  flush()
+  let slide=0
+  return (h,open,distance,dt)=>{
+    slide=damp(slide,open&&distance<7.1?1:0,5,dt)
+    steps.visible=slide>.025
+    steps.position.y=h+.096
+    steps.position.z=1.71+.41*slide
+    steps.scale.set(1,h*1.136*slide,slide*T.MathUtils.clamp((distance-2.55)/1.22,.07,1))
+  }
+}
 function ease(t){return t*t*(3-2*t)}
-function railway({scene,put,glow,updates}){
+function railway({scene,put,glow,updates,solid}){
+  platform(scene,updates)
   const line=rail
   const n=132,ds=line.getLength()/n
   for(let i=0;i<n;i++){
@@ -179,6 +211,7 @@ function railway({scene,put,glow,updates}){
     for(const s of [-1,1])glow('cube',0xf4af62,p.x+s*.51*d.z,p.y+.129,p.z-s*.51*d.x,.042,.068,ds+.07,-Math.asin(d.y),a)
     if(i%7===0&&!(p.x< -11&&p.z< -1&&p.z> -44)){
       const h=p.y-elevation(p.x,p.z)
+      solid(p.x,p.y-h,p.z,.35,h)
       put('post',0x836579,p.x,p.y-h*.5-.08,p.z,.286,h,.286)
       put('post',brass,p.x,p.y-h+.28,p.z,.549,.56,.549)
       for(const side of [-1,1]){
@@ -188,17 +221,43 @@ function railway({scene,put,glow,updates}){
       for(let r=0;r<3;r++)put('post',brass,p.x,p.y-.18-r*.32,p.z,.92-.18*r,.33,.92-.18*r)
     }
   }
-  const cars=[]
+  const cars=[],steam=[]
   for(let i=0;i<5;i++){
     const g=joint(scene),{put,flush}=batcher(g)
     put('cube',0x532a4b,0,.49,0,1.51,.51,3.18)
     put('cube',i?0x833348:teal,0,1.178,0,1.47,1.29,3.096)
     put('cube',brass,0,1.883,0,1.58,.14,3.32)
     put('post',teal,0,1.974,0,.803,3.3,.38,Math.PI/2)
+    // Gilded roof ribs flank a non-slip passenger step above the axle.
+    for(const z of [-1.59,-1.34,1.34,1.59]){
+      put('ring',brass,0,1.974,z,.811,.391,1.46)
+    }
+    if(i===1){
+      put('cube',0x733848,0,2.342,0,.792,.052,2.17)
+      for(const side of [-1,1]){
+        put('cube',brass,.397*side,2.359,0,.045,.044,2.22)
+        put('cube',honey,.294*side,2.372,0,.013,.012,2.09,0,0,0,true)
+      }
+      for(const z of [-.935,.935])put('gem',honey,0,2.382,z,.223,.022,.092,0,0,0,true)
+    }
     for(const side of [-1,1]){
+      put('cube',brass,side*.762,.749,0,.054,.056,3.087)
+      put('cube',honey,side*.768,1.806,0,.051,.025,3.074,0,0,0,true)
+      for(const z of [-1.449,-.481,.481,1.449]){
+        put('pole',brass,side*.766,1.27,z,.047,1.15,.047)
+        put('gem',ivory,side*.795,1.394,z,.044,.144,.085)
+      }
       for(let k=-1;k<=1;k++){
         put('cube',honey,side*.745,1.26,.97*k,.068,.82,.689,0,0,0,true)
+        put('cube',lead,side*.784,1.24,.97*k,.029,.817,.032)
+        put('cube',brass,side*.786,1.436,.97*k,.034,.035,.728)
+        for(const j of [-1,1]){
+          put('cube',0x933944,side*.779,1.561,.97*k+j*.279,.024,.267,.145,0,0,0)
+          put('bud',ivory,side*.801,.863,.97*k+j*.279,.04,.037,.037)
+        }
         put('post',brass,side*.69,.391,.95*k,.262,.15,.262,0,0,Math.PI/2)
+        put('post',lead,side*.768,.391,.95*k,.175,.038,.175,0,0,Math.PI/2)
+        put('post',honey,side*.796,.391,.95*k,.068,.047,.068,0,0,Math.PI/2,true)
       }
     }
     if(!i){
@@ -206,10 +265,21 @@ function railway({scene,put,glow,updates}){
       put('post',brass,0,3.01,1,.304,.224,.304)
       put('orb',honey,0,1.1,1.59,.23,.235,.124,0,0,0,true)
       halo(g,0,1.1,1.71,2.96,0xffb04c)
+      for(let j=0;j<9;j++)steam.push(halo(g,0,3.31,1,.4,0xffc294))
+      for(let j=0;j<4;j++)put('post',brass,0,2.381+.152*j,1,.196,.032,.196)
+      put('bud',brass,0,2.34,-.934,.371,.312,.311)
+      put('hoop',brass,0,1.1,1.595,.35,.35,.896)
+      for(const side of [-1,1])put('post',honey,side*.599,1.63,1.574,.069,.106,.069,Math.PI/2,0,0,true)
     }
     flush();cars.push(g)
   }
   updates.push((t,camera,s)=>{
+    steam.forEach((glow,j)=>{
+      const phase=(t*.721+j/steam.length)%1
+      glow.position.set(.237*Math.sin(j+t*2)*phase,3.09+phase*2.12,1-phase*(s.quest.train?3.34:.31))
+      glow.scale.setScalar(.932+phase*1.53)
+      glow.material.opacity=(1-phase)**1.5*.243
+    })
     cars.forEach((g,i)=>{
       const u=(s.quest.engine+1-i*carriageGap)%1
       g.position.copy(line.getPointAt(u))
@@ -225,22 +295,25 @@ export function town(context){
   updates.push(walker(context,0xaf3544,1,0,true),walker(context,0x72456c,.69,1,false),walker(context,0x218079,.65,2,false))
   const rnd=random(947)
   // Fixed houses share draw calls. Keep each walking house in its own frame.
-  const facades=batcher(scene)
-  for(const [x,z,angle] of [[-27,-56,1.3],[-22,-62,.2],[-17,-64,.2],[-7,-57,-.3],[-6,-46,2.89],
-    [1,-46,2.88],[7,-58,.88],[4,-61,.6],[23,-57,-1.3],[22,-50,-1.65],[19,-39,-.99],
-    [-2,-38,.184],[11,-24,2.72],[12,-32,-1.66],[15,-34,-2],[37,-9,-1.7],[36,-20,-1.18],[18,-8,-.46]]){
+  const facades=batcher(scene),street=highStreet(scene,updates)
+  for(const shop of shops){
+    const {x,z,angle}=shop
     const y=elevation(x,z),g=new T.Object3D()
-    g.position.set(x,y-.12,z);g.rotation.y=angle;g.scale.set(.97,.64+rnd()*.62,.97);g.updateMatrix()
+    g.position.set(x,y-.12,z);g.rotation.y=angle;g.scale.set(.97,.971+rnd()*.276,.97);g.updateMatrix()
     townhouse(g,[0x88506b,0xb05951,0x547285,0xb08268][Math.floor(rnd()*4)],rnd()>.46?teal:0x453864,false,{put:facades.inFrame(g.matrix),flush:()=>{}})
-    solid(x,y,z,2,8)
+    street.hang(shop,g,facades.inFrame(g.matrix))
+    solid(x,y-.54,z,2,7.34*g.scale.y+.46)
     const a=x+2.39*Math.sin(angle),b=z+2.39*Math.cos(angle)
-    foliage.bush(a,y,b,1.2);foliage.vine(a,y+3.12,b,angle,.85)
-    lamp(a+1.33*Math.cos(angle),y,b-1.33*Math.sin(angle),.96)
+    const ax=a-1.63*Math.cos(angle),bz=b+1.63*Math.sin(angle)
+    foliage.bush(ax,elevation(ax,bz),bz,.95)
+    foliage.vine(ax,y+3.62,bz,angle,.72)
+    lamp(a+1.33*Math.cos(angle),elevation(a+1.33*Math.cos(angle),b-1.33*Math.sin(angle)),b-1.33*Math.sin(angle),.96)
   }
-  facades.flush()
+  facades.flush();street.finish()
   // Low upholstered seats and a brass floor-to-ceiling library at the orrery.
   for(let i=0;i<7;i++){
     const a=i*.435+.11,x=7.6+Math.sin(a)*3.18,z=-1.2+Math.cos(a)*3.18
+    solid(x,0,z,.56,3.5)
     put('cube',0x392638,x,1.78,z,1.436,3.57,.24,0,a)
     for(let j=0;j<5;j++){
       const h=.37+j*.666
@@ -256,6 +329,7 @@ export function town(context){
     put('cube',0x705575,7.6+s*1.73,.362,-1.2,.743,.736,2.239)
     put('cube',0x60486c,7.6+s*2,.781,-1.2,.279,.793,2.227)
   }
+  solid(7.6,0,-1.2,1.02,2.25)
   put('post',brass,7.6,.53,-1.2,.216,1.06,.216)
   put('post',0x534053,7.6,1.067,-1.2,1.07,.119,1.07)
   glow('post',honey,7.6,1.121,-1.2,1.082,.043,1.082)

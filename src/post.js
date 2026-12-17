@@ -1,0 +1,43 @@
+import {here} from './land.js'
+
+export const box=here(5.07,2.18)
+const regions={
+  lake:[[-20,-27],[-14,-21],[-11.8,-13.7],[-5.6,-10.9],[0,-6.2]],
+  quay:[[-12,-51],[-8,-39.3],[-5.71,-32.4],[4.15,-24],[-.31,-11]],
+  belfry:[[15.11,-56.1],[13.8,-45.6],[7.46,-38.26],[4.93,-27.3],[.64,-14]],
+  pier:[[18.32,-24.2],[26.4,-20.56],[32.32,-12.47],[21.15,-5.24],[13.83,-2.19]],
+  lagoon:[[31.84,-12.74],[27.9,-6.05],[21.22,-5.27],[14.65,-2.21],[7.11,3.54]]
+}
+for(const id in regions)regions[id]=[...regions[id].map(p=>here(...p)),box]
+export function postalRun(place){
+  const {x,z}=place
+  const region=place.trade==='inn'?'lake':z<=-45?(x<2?'quay':'belfry'):z< -22?'pier':'lagoon'
+  return {id:place.id,from:place.guest,route:regions[region],index:0,elapsed:0,region}
+}
+export function postalGoal(post){
+  const p=post.route[post.index]
+  return {p,label:p===box?'Garden postbox':'Wind chime '+(post.index+1)+' / '+(post.route.length-1)}
+}
+export function startPost(s,origin,signal){
+  const a=s.visits
+  a.post=postalRun(origin)
+  a.pin=null
+  signal('say',origin.guest+'  ·  Follow the chimes to the garden postbox. My letter knows the way!')
+}
+export function tickPost(s,dt,keys,signal){
+  const a=s.visits,post=a.post
+  if(!post||s.room||s.quest.trip||['music','choose'].includes(s.quest.stage))return
+  if(keys.cancel&&!s.aim){
+    a.post=null;signal('hint','Letter returned. Press P in the shop to try again.');return
+  }
+  post.elapsed+=dt
+  const point=post.route[post.index]
+  const close=Math.hypot(s.p.x-point.x,s.p.z-point.z)<(point===box?2.23:1.95)
+  if(!close||Math.abs(s.p.y-point.y)>(point===box?2.7:5.6))return
+  post.index++
+  if(post.index<post.route.length){signal('chime',post.index);return}
+  const best=a.best.get(post.id)??Infinity
+  a.best.set(post.id,Math.min(best,post.elapsed))
+  a.post=null
+  signal('posted',{post,best})
+}

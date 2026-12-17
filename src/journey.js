@@ -12,7 +12,7 @@ export const conductor=here(13,-60),nursery=here(24,-14)
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z)
 const toward=(a,b,d)=>a.lerp(b,Math.min(1,d/Math.max(.0001,dist(a,b))))
 
-// A trail is measured by distance so a pause, a dash and a koi leap can
+// A trail is measured by distance so a pause, a sprint and a koi leap can
 // all be echoed at the followers' own speeds.
 export class Trail{
   constructor(){this.reset()}
@@ -39,11 +39,48 @@ export class Trail{
     return out.lerpVectors(path[i].p,path[j].p,(d-path[i].s)/(path[j].s-path[i].s))
   }
 }
+
+// At the belfry the first passenger car stops over the same mooring at
+// both ends of the loop. The step on the promenade sits clear of the track.
+const step=here(11.8,-58.65),roof=rail.getPointAt(0)
+roof.y+=2.396
+const heading=rail.getTangentAt(0).setY(0).normalize()
+const cruiseSpeed=.053,ramp=1.28,loopTime=1/cruiseSpeed+ramp
+const prepare=.16,flight=1.27,transferTime=prepare+flight+.17
+const {smoothstep,smootherstep,lerp}=MathUtils
+const shortest=a=>Math.atan2(Math.sin(a),Math.cos(a))
+// Integral of smoothstep velocity. Acceleration and braking each cover
+// exactly half a ramp at cruise speed, so the carriage returns to its mark.
+function distanceAt(t){
+  if(t<ramp){
+    const x=t/ramp
+    return cruiseSpeed*ramp*x*x*x*(1-x*.5)
+  }
+  if(t>loopTime-ramp)return 1-distanceAt(loopTime-t)
+  return cruiseSpeed*(t-ramp*.5)
+}
+function face(s,x,z,dt){
+  s.yaw+=shortest(Math.atan2(x,z)-s.yaw)*(1-Math.exp(-9*dt))
+}
+// Walk around Cato and the rail support to line up the leap, even if Nyx
+// approached from the far side. The train brakes to a complete stop.
+const pivot=here(13,-60.6)
+const bearing=p=>Math.atan2(p.x-pivot.x,p.z-pivot.z)
+function callTrain(p,engine){
+  const angle=bearing(p),delta=shortest(bearing(step)-angle)
+  const r=dist(p,pivot),end=dist(step,pivot)
+  const walk=.4+.214*Math.hypot(r-end,delta*(r+end)*.5)
+  const gap=(carriageGap-engine+1)%1
+  const wait=Math.max(walk+.12,gap/.172+.64)
+  return {phase:'approach',time:-wait,wait,gap,angle,delta,r,end,walk}
+}
+
 export function journey(signal){
   const school=new Trail(),road=new Trail()
   const inn=here(-29,-24)
   const q={stage:'intro',school,road,inn,direction:1.86,steps:0,walking:false,berth:0,
     round:0,progress:0,beat:-1,playing:false,callTime:0,travel:0,finale:0,train:false,nursery:false,engine:carriageGap,trip:null}
+  let departure=0
   const near=(p,goal,r=3)=>dist(p,goal)<r&&Math.abs(p.y-goal.y)<3
   function goal(){
     switch(q.stage){
@@ -81,8 +118,7 @@ export function journey(signal){
       }else signal('say',q.stage==='open'?'Pip  ·  The fry still swim the very first road you showed them.':'Pip  ·  Press T to face the next stop. The bells carry sound across the lake.')
     }else if(near(p,conductor)){
       if(q.finale){
-        const approach=(carriageGap-q.engine+1)%1
-        q.trip={time:-approach/.216,from:p.clone()}
+        q.trip=callTrain(p,q.engine)
         signal('say','Cato  ·  One loop of Vesper. Jump off wherever you like!')
       }else signal('say','Cato  ·  The inn is lost! I’ll sound the whistle once it’s safe in port.')
     }else if(near(p,nursery)){
@@ -128,7 +164,10 @@ export function journey(signal){
   }
   const target=new Vector3()
   function tick(s,dt){
-    if(q.train)q.engine=(q.engine+(q.trip?.time<0 ? .216 : .053)*dt)%1
+    if(q.train&&!q.trip){
+      departure+=dt
+      q.engine=(q.engine+cruiseSpeed*smoothstep(departure,0,ramp)*dt)%1
+    }
     if(q.stage==='shoal')school.add(s.p)
     if(q.stage==='music'&&q.playing){
       q.callTime+=dt
@@ -158,28 +197,69 @@ export function journey(signal){
       signal('complete',berths[q.berth].effect)
     }
   }
+  function transfer(s,dt,t,out){
+    const f=MathUtils.clamp((t-prepare)/flight,0,1),u=out?1-f:f
+    const lift=Math.sin(Math.PI*f)
+    q.engine=carriageGap
+    // Rise alongside the carriage before crossing the eaves. On the way
+    // out the reverse curve puts both feet beyond the roof before descent.
+    target.lerpVectors(step,roof,smootherstep(u,.43,1))
+    target.y=lerp(step.y,roof.y,smootherstep(u,0,1))+2.86*lift*lift
+    target.addScaledVector(heading,(out?.48:-.32)*lift*lift)
+    s.vel.subVectors(target,s.p).divideScalar(dt);s.p.copy(target)
+    const sign=out?-1:1
+    if(!out&&u>.73)face(s,heading.x,heading.z,dt)
+    else face(s,sign*(roof.x-step.x),sign*(roof.z-step.z),dt)
+    const flying=f>0&&f<1
+    if(t<prepare)s.impact=.57*Math.sin(Math.PI*t/prepare)
+    if(flying&&s.ground)signal('jump')
+    if(!flying&&!s.ground){s.impact=out?.68:.42;signal('land')}
+    s.transfer=flying?sign*lift:0
+    s.ground=!flying
+  }
   function passenger(s,dt,jump){
-    if(!q.trip)return false
     const trip=q.trip
+    if(!trip)return false
     trip.time+=dt
-    if(trip.time<0){s.vel.set(0,0,0);return true}
-    const u=(q.engine+1-carriageGap)%1
-    rail.getPointAt(u,target);target.y+=2.396
-    const tangent=rail.getTangentAt(u)
-    s.yaw=Math.atan2(tangent.x,tangent.z)
-    if(jump&&trip.time>.72){
-      q.trip=null;s.vel.copy(tangent).multiplyScalar(8);s.vel.y=5
-      s.ground=false;s.airDash=true;signal('jump')
-      return true
-    }
-    const cycle=1/.053
-    const f=MathUtils.smootherstep(trip.time,0,1.54)
-    const out=MathUtils.smootherstep(trip.time,cycle,cycle+1.54)
-    s.p.lerpVectors(trip.from,target,f).lerp(trip.from,out)
-    s.p.y+=3.1*Math.sin(Math.PI*(f-out))
-    s.vel.set(0,0,0)
-    if(out===1){
-      q.trip=null;s.p.copy(trip.from);signal('say','Moon  ·  Look at that! They can follow your light now. Can we stay out a little longer?')
+    s.bank=MathUtils.damp(s.bank,0,8,dt)
+    const t=trip.time
+    if(t<0){
+      const f=(t+trip.wait)/trip.wait
+      const v=Math.min(trip.gap*2,trip.wait*cruiseSpeed)
+      q.engine=(1+carriageGap-trip.gap*(1-smoothstep(f,0,1))+v*f*(1-f)**2)%1
+      const w=smootherstep(t+trip.wait,0,trip.walk)
+      const angle=trip.angle+trip.delta*w,r=lerp(trip.r,trip.end,w)
+      target.set(pivot.x+Math.sin(angle)*r,step.y,pivot.z+Math.cos(angle)*r)
+      s.vel.subVectors(target,s.p).divideScalar(dt);s.p.copy(target)
+      if(w<.93)face(s,s.vel.x,s.vel.z,dt)
+      else face(s,roof.x-step.x,roof.z-step.z,dt)
+    }else if(t<transferTime){
+      trip.phase='board'
+      transfer(s,dt,t,false)
+    }else if(t<transferTime+loopTime){
+      trip.phase='cruise'
+      const u=distanceAt(t-transferTime)
+      q.engine=(u+carriageGap)%1
+      rail.getPointAt(u,s.p);s.p.y+=2.396
+      const tangent=rail.getTangentAt(u)
+      face(s,tangent.x,tangent.z,dt)
+      s.vel.set(0,0,0)
+      if(jump){
+        // Step toward the inside of the loop, clear of the following cars.
+        q.trip=null;s.ground=false
+        departure=Math.min(t-transferTime,loopTime-(t-transferTime))
+        s.vel.set(7*tangent.x-8.5*tangent.z,8.1,7*tangent.z+8.5*tangent.x)
+        signal('jump')
+      }
+    }else{
+      trip.phase='exit'
+      const time=t-transferTime-loopTime
+      transfer(s,dt,time,true)
+      if(time>=transferTime){
+        q.trip=null;departure=0
+        s.p.copy(step);s.vel.set(0,0,0)
+        signal('say','Moon  ·  Look at that! They can follow your light now. Can we stay out a little longer?')
+      }
     }
     return true
   }

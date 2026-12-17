@@ -1,11 +1,12 @@
 import * as T from 'three'
-import {v,tau,obstacles} from './motion.js'
+import {v,tau,obstacles,natural} from './motion.js'
 import {mesh,lit,geo,halo,shadow,taper,tube,texture,random,batcher,joint,sweep,rgb} from './art.js'
 import {elevation,tide} from './land.js'
 import {terrain} from './terrain.js'
 import {meadow} from './meadow.js'
 import {skyAndWater} from './sky.js'
 import {citizens} from './citizens.js'
+import {nightMail} from './postbird.js'
 import {town} from './town.js'
 const warm=0xffce92,trim=0xcf8866
 const choose=(r,items)=>items[Math.floor(r()*items.length)]
@@ -50,6 +51,7 @@ export function createGarden(scene){
       }
     }
   }
+  const goldWake=natural.curve.getSpacedPoints(98)
   function tree(x,y,z,s,sign=1){
     solid(x,y,z,.53*s,3.3*s)
     shadow(scene,x,y,z,4.6*s,4.2*s)
@@ -78,6 +80,17 @@ export function createGarden(scene){
     for(let i=0;i<8;i++){
       const angle=i*2.4, dx=1+Math.sin(angle)*2.27,dz=Math.cos(angle)*1.76,h=3.64+rnd()*.98
       const tip=point(dx,h,dz)
+      // Shape the crown around the beginner's route before placing the
+      // hanging flowers and the solid bough. The collision matches the art.
+      for(const p of goldWake){
+        if(Math.abs(tip.y-p.y)>2.7)continue
+        const width=(.82*s+.62)**2-(tip.z-p.z)**2
+        if(width<=0)continue
+        const limit=Math.sqrt(width)
+        if(x<p.x)tip.x=Math.min(tip.x,p.x-limit)
+        else tip.x=Math.max(tip.x,p.x+limit)
+      }
+      obstacles.push({x:tip.x,y:tip.y-.41*s,z:tip.z,r:.82*s,h:1.05*s,koiOnly:true})
       b([trunk[2],point(.64+dx*.21,3.18,dz*.35),point(.55+dx*.65,h-.4,dz*.7),tip],[.192,.149,.094,.016])
       for(let j=0;j<9;j++){
         const a=rnd()*tau,l=rnd()*1.16,xx=tip.x+s*Math.cos(a)*l,zz=tip.z+s*Math.sin(a)*l
@@ -101,7 +114,7 @@ export function createGarden(scene){
   const context={scene,put,glow,solid,lamp,plants,rnd,pick,updates,foliage,tree}
   updates.push(meadow(scene,terrain(context)))
   tree(-4.62,0,9.15,1.46);tree(6.12,0,7.9,1.17,-1);tree(-9,elevation(-9,.6),.6,1.26)
-  tree(-1,2,-35,.91);tree(-23,3,-53,1.12);tree(8.8,6,-63,.96)
+  tree(-.36,2,-35,.91);tree(-23,3,-53,1.12);tree(8.8,6,-63,.96)
   tree(32,1,-14,1.05,-1);tree(22,1,-9,.91)
   function pond(x,y,z,r){
     for(let i=0;i<43;i++){
@@ -127,6 +140,7 @@ export function createGarden(scene){
   }
   architecture(context)
   town(context)
+  updates.push(nightMail(context))
   citizens(context)
   updates.push(highTide(scene),foliage.build())
   flush()
@@ -174,6 +188,10 @@ function architecture({scene,put,glow,solid,lamp,plants,rnd,pick,updates,foliage
     if(near)halo(scene,x,y+h+r*2.23,z,3,0xffab54)
   }
   function gazebo(x,y,z,r){
+    for(let i=0;i<18;i++){
+      const angle=tau*i/18
+      obstacles.push({x:x+.96*r*Math.cos(angle),y:y+3.86,z:z+.96*r*Math.sin(angle),r:r*.241,h:.63,koiOnly:true})
+    }
     for(let j=0;j<10;j++){
       const a=j*tau/10,xx=x+Math.cos(a)*r,zz=z+Math.sin(a)*r
       solid(xx,y,zz,.16,4)
@@ -207,6 +225,7 @@ function architecture({scene,put,glow,solid,lamp,plants,rnd,pick,updates,foliage
     for(let i of [-1,1])put('pole',trim,x+i*1.25,y+1.18,z,.061,2.37,.061)
     put('cube',0x9b5b59,x,y+.38,z,2.45,.86,1.33)
     solid(x,y,z,1,1)
+    obstacles.push({x,y:y+2.15,z,r:1.34,h:.43,koiOnly:true})
     for(let i=-1;i<=1;i++)plants(x+i*.67,y+.73,z,.64)
     lamp(x+1.88,y,z)
   }

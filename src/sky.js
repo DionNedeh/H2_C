@@ -65,6 +65,7 @@ vec3 heavens(vec3 ray){
 }`
 export function skyAndWater(scene){
   const map=new T.TextureLoader().load(skyURL)
+  scene.userData.firmament={map,dusk}
   map.colorSpace=T.SRGBColorSpace;map.wrapS=T.RepeatWrapping
   const common={panorama:{value:map},clock:{value:0},west:{value:0}}
   const sky=mesh(scene,new T.SphereGeometry(215,64,40),new T.ShaderMaterial({
@@ -166,7 +167,7 @@ export function skyAndWater(scene){
     const alpha=renderer.getClearAlpha(),shadow=renderer.shadowMap.autoUpdate
     renderer.shadowMap.autoUpdate=false
     renderer.setRenderTarget(reflection);renderer.setClearColor(0,0)
-    renderer.render(scene,mirror)
+    renderer.render(scene.parent||scene,mirror)
     renderer.setRenderTarget(null);renderer.setClearColor(clear,alpha);renderer.shadowMap.autoUpdate=shadow
     enabled.value=1
   }

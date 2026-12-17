@@ -52,24 +52,50 @@ export function lighting(renderer,scene){
     bloom.setSize(Math.floor(size.x*.67),Math.floor(size.y*.67))
     sun.castShadow=high
   }
+  let lastRoom=false
   function render(camera,player,high){
     const p=player.p
-    const west=T.MathUtils.smoothstep(-p.x,5,29)
-    hemi.intensity=.63+.244*west
-    sun.intensity=2.46+.56*west
-    rim.intensity=.76+.22*west
+    const inside=!!player.room
+    const west=inside?0:T.MathUtils.smoothstep(-p.x,5,29)
+    if(lastRoom!==inside){
+      hemi.color.set(inside?0xffdbbe:0xbad3ff)
+      hemi.groundColor.set(inside?0xb58ca5:0x825097)
+      sun.color.set(inside?0xc0c9ff:0xffc6ae)
+      rim.color.set(inside?0xffc083:0x758aff)
+      const span=inside?9.3:19
+      Object.assign(sun.shadow.camera,{left:-span,right:span,top:span,bottom:-span})
+      sun.shadow.camera.updateProjectionMatrix()
+      lastRoom=inside
+    }
+    hemi.intensity=inside?.66:.63+.244*west
+    sun.intensity=inside?1.63:2.46+.56*west
+    rim.intensity=inside?.5:.76+.22*west
     const sources=scene.userData.lanterns
     sources.sort((a,b)=>a.distanceToSquared(p)-b.distanceToSquared(p))
     const far=sources[lamps.length]?.distanceTo(p)??13
     lamps.forEach((light,i)=>{
-      light.position.copy(sources[i])
+      const src=sources[i]
+      if(!src){light.intensity=0;return}
+      light.position.copy(src)
+      light.color.set(src.color??0xff9948)
+      light.distance=inside?6.8:4.8
       const d=light.position.distanceTo(p)
-      light.intensity=high?3.7*(1-T.MathUtils.smoothstep(d,6,12))*T.MathUtils.smoothstep(far-d,0,2):0
+      const strength=(src.power??3.7)*(1-T.MathUtils.smoothstep(d,6,12))
+      light.intensity=high||inside&&i<3?strength*T.MathUtils.smoothstep(far-d,0,inside?1.25:2):0
     })
     sun.target.position.copy(p).multiplyScalar(32).round().multiplyScalar(1/32)
     sun.position.copy(sun.target.position);sun.position.x-=14+13*west;sun.position.y+=18-9*west;sun.position.z-=18-12*west
+    if(inside){sun.position.x+=9;sun.position.y-=4}
+    aura.intensity=player.portrait?2.06:inside?3.27:4.1
     aura.position.lerpVectors(p,camera.position,.28);aura.position.y=p.y+1.96;aura.position.x-=.6
     back.position.copy(p);back.position.y+=2;back.position.z-=1.45
+    if(player.portrait){
+      const subject=player.visits.dialog.target==='guest'?new T.Vector3(3.65,1.19,2.6):new T.Vector3(0,1.34,-4.4)
+      const side=camera.getWorldDirection(new T.Vector3()).cross(camera.up)
+      aura.position.lerpVectors(camera.position,subject,.41).addScaledVector(side,-1.05);aura.position.y+=.68
+      back.position.lerpVectors(camera.position,subject,1.43).addScaledVector(side,.64)
+      back.position.y+=.76
+    }
     if(!high){scene.userData.reflect?.(renderer,camera,p,high);renderer.render(scene,camera);return}
     scene.userData.reflect?.(renderer,camera,p,high)
     renderer.setRenderTarget(target)

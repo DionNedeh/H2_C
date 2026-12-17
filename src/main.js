@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {createPlayer, v, forward, angleDiff, heading, guidance, clamp, damp, obstacles} from './motion.js'
+import {createPlayer, v, forward, angleDiff, heading, clamp, damp, obstacles} from './motion.js'
 import {createNyx} from './nyx.js'
 import {createGarden} from './garden.js'
 import {lighting} from './light.js'
@@ -8,11 +8,16 @@ import {moon,whales} from './creatures.js'
 import {notes,phrases,berths,landing} from './journey.js'
 import {elevation as terrainY} from './land.js'
 import {atlas} from './atlas.js'
+import {addresses,inn,furniture} from './places.js'
+import {installVisits,visitGoal,outsidePrompt,roomTask} from './visits.js'
+import {interiors} from './interiors.js'
+import {mapChoices,serviceUI} from './service-ui.js'
+import {lookControls} from './look.js'
 
 const el=id=>document.getElementById(id)
 const key=new Set(),pressed=new Set()
 let pause=false,high=true,steady=false,muted=false,audio,t=0,messageUntil=0,hidden=false
-let yaw=Math.PI,pitch=.245,distance=5.37,drag,turnTime=-10,intro=1,framing=1
+let yaw=Math.PI,pitch=.245,distance=5.37,turnTime=-10,intro=1,framing=1
 let renderer
 try{
   renderer=new T.WebGLRenderer({antialias:true,powerPreference:'high-performance'})
@@ -26,10 +31,15 @@ document.body.append(renderer.domElement)
 const scene=new T.Scene(),camera=new T.PerspectiveCamera(56,1,.065,295)
 scene.fog=new T.FogExp2(0x4f4383,.0103)
 const lights=lighting(renderer,scene)
-const garden=createGarden(scene),fx=magic(scene),nyx=createNyx(scene)
-const companion=moon(scene),pod=whales(scene)
-const player=createPlayer(event)
-const drawMap=atlas(el('atlas'))
+const outside=new T.Group()
+scene.add(outside)
+const garden=createGarden(outside),fx=magic(outside),nyx=createNyx(scene)
+const companion=moon(scene,nyx),pod=whales(outside),rooms=interiors(scene,outside.userData.firmament)
+const player=createPlayer(event),visits=installVisits(player,event)
+const service=serviceUI(el,player)
+let savedView
+const showMap=mapChoices(el,player,atlas(el('atlas')))
+const refreshMap=()=>showMap(viewYaw)
 player.yaw=.477
 function resize(){
   const w=innerWidth,h=innerHeight
@@ -60,9 +70,40 @@ function event(kind,data){
   switch(kind){
     case 'place':el('region').textContent=data;break
     case 'hint':message(data);break
-    case 'jump':sound(440,.25);sound(659,.22,.052);fx.burst(at,12,0xfab4ff,1.5);break
-    case 'land':fx.burst(at,13,0xffc289,1.5);sound(145,.16,0,.022);break
-    case 'dash':sound(246,.35);sound(369,.16,.04);break
+    case 'jump':sound(440,.25);sound(659,.22,.052);if(!player.room)fx.burst(at,12,0xfab4ff,1.5);break
+    case 'land':if(!player.room)fx.burst(at,13,0xffc289,1.5);sound(145,.16,0,.022);break
+    case 'door':{
+      if(data)savedView={yaw,pitch,region:el('region').textContent}
+      el('region').textContent=data?data.name:savedView.region
+      viewYaw=yaw=data?Math.PI:savedView.yaw+Math.PI
+      viewPitch=pitch=data ? .19 : savedView.pitch
+      intro=framing=vista=track=boost=previewLift=0
+      zoom=data?4.66:3.16;focusY=player.p.y+1.22
+      messageUntil=0;turnTime=t
+      el('veil').animate([{opacity:1},{opacity:0}],{duration:510,easing:'ease-in'})
+      ;(data?[311,466,622]:[622,466,311]).forEach((n,i)=>sound(n,.66,.085*i))
+      break
+    }
+    case 'tick':sound(830,.1,0,.03);break
+    case 'greet':sound(445,.35);sound(560,.34,.085);break
+    case 'crafted':sound(330*2**(data/6),.54);sound(660*2**(data/6),.53,.079);break
+    case 'chime':
+      fx.burst(at.add(v(0,1,0)),58,0x9afeff,4.2)
+      sound(392*2**(data/6),.76);sound(587*2**(data/6),.72,.11)
+      break
+    case 'posted':{
+      const {post,best}=data
+      const score=post.elapsed.toFixed(1)+' s'
+      const result=best===Infinity?'First delivery':best>post.elapsed?'New best!':'Best '+best.toFixed(1)+' s'
+      message(post.from+'’s letter arrived in '+score+'  ·  '+result,5)
+      fx.burst(at.add(v(0,1,0)),135,0xffd477,6.6)
+      ;[294,440,587,740,880].forEach((n,i)=>sound(n,.8,.085*i))
+      break
+    }
+    case 'served':
+      messageUntil=0
+      ;[392,494,587,784,987].forEach((n,i)=>sound(n,.82,i*.093))
+      break
     case 'ride':[330,494,659].forEach((n,i)=>sound(n,.72,.066*i));break
     case 'learn':message('Koi Leap learned',3);break
     case 'weave':message('A new shortcut shimmers',1.75);break
@@ -90,12 +131,12 @@ function event(kind,data){
   }
 }
 function clearKeys(){
-  key.clear();pressed.clear();drag=null;player.aim=null
+  key.clear();pressed.clear();player.aim=null
 }
 function togglePause(value=!pause){
   pause=value;clearKeys()
   el('overlay').hidden=!pause
-  if(pause){drawMap(player,viewYaw);el('resume').focus()}
+  if(pause){look.release();refreshMap();el('resume').focus()}
   else document.activeElement.blur()
 }
 function toggleAudio(){
@@ -105,74 +146,115 @@ function toggleAudio(){
 }
 el('pause').onclick=()=>togglePause()
 el('resume').onclick=()=>togglePause(false)
-el('home').onclick=()=>{player.rescue(true);togglePause(false)}
+el('home').onclick=()=>{visits.exit();player.rescue(true);togglePause(false)}
 el('sound').onclick=()=>{toggleAudio();el('sound').blur()}
 el('quality').onclick=()=>{high=!high;resize();el('quality').textContent='Detail · '+(high?'High':'Light')}
 el('steady').onclick=()=>{steady=!steady;el('steady').textContent='Camera · '+(steady?'Steady':'Flow')}
 window.addEventListener('keydown',e=>{
+  if(e.code==='Escape'&&look.escape()){e.preventDefault();return}
   if((e.code==='Escape'||e.code==='KeyG')&&!e.repeat){togglePause();return}
-  if(pause||e.metaKey||e.altKey)return
+  if(pause||e.metaKey||e.altKey||e.ctrlKey)return
   if(e.code.startsWith('Arrow')||e.code==='Space')e.preventDefault()
   if(e.repeat)return
   intro=0
   unlock()
   if(e.code==='KeyH'){hidden=!hidden;el('hud').classList.toggle('hide',hidden)}
-  if(e.code==='KeyT'){
-    const goal=guidance(player)
+  if(e.code==='KeyT'&&!player.visits.dialog){
+    const goal=visitGoal(player)
     yaw=heading((goal.aim||goal.p).clone().sub(player.p))
     pitch=.253;turnTime=t
   }
-  if(e.code==='KeyF'){yaw=player.yaw;pitch=.245}
+  if(e.code==='KeyF'&&!player.visits.dialog){yaw=player.yaw;pitch=.245}
   if(e.code==='KeyM')toggleAudio()
   key.add(e.code);pressed.add(e.code)
 })
 window.addEventListener('keyup',e=>key.delete(e.code))
 window.addEventListener('blur',()=>{clearKeys();if(t>1)togglePause(true)})
 const canvas=renderer.domElement
-canvas.onpointerdown=e=>{
-  if(pause)return
-  intro=0;unlock();drag={x:e.clientX,y:e.clientY};canvas.setPointerCapture(e.pointerId)
-}
-canvas.onpointermove=e=>{
-  if(!drag)return
-  yaw-=(e.clientX-drag.x)*.0055
-  pitch=clamp(pitch+(e.clientY-drag.y)*.004,-.16,1.005)
-  drag={x:e.clientX,y:e.clientY};turnTime=t
-}
-canvas.onpointercancel=canvas.onlostpointercapture=canvas.onpointerup=()=>drag=null
+const look=lookControls(canvas,()=>pause,()=>{intro=0;unlock()},(dx,dy)=>{
+  if(player.visits.dialog)return
+  yaw-=dx*.00345
+  pitch=clamp(pitch+dy*.0031,-.16,1.005)
+  turnTime=t
+})
 canvas.onwheel=e=>{intro=0;distance=clamp(distance+e.deltaY*.004,2.94,9.4)}
 function keys(dt){
   const axis=(a,b)=>Number(key.has(a))-Number(key.has(b))
   const x=axis('KeyD','KeyA'),z=axis('KeyW','KeyS')
   const turn=axis('ArrowLeft','ArrowRight'),tilt=axis('ArrowDown','ArrowUp')
-  if(turn||tilt){yaw+=turn*dt*2.58;pitch=clamp(pitch+tilt*dt*1.39,-.16,1.005);turnTime=t}
+  if(!player.visits.dialog&&(turn||tilt)){yaw+=turn*dt*2.58;pitch=clamp(pitch+tilt*dt*1.39,-.16,1.005);turnTime=t}
   const ahead=forward(yaw),move=ahead.clone().multiplyScalar(z).addScaledVector(forward(yaw-Math.PI/2),x).normalize()
   const note=['KeyA','KeyS','KeyD'].findIndex(code=>pressed.has(code))
   const choice=pressed.has('KeyA')?0:pressed.has('KeyD')?1:null
   const out={move,aim:ahead,bend:x,choice,note:note===-1?null:note,catch:pressed.has('KeyE')||pressed.has('KeyQ'),cast:pressed.has('KeyQ'),hold:key.has('KeyE')||key.has('KeyQ'),cancel:pressed.has('KeyX'),
-    jump:pressed.has('Space'),up:key.has('Space'),dash:pressed.has('ShiftLeft')||pressed.has('ShiftRight'),slow:key.has('KeyC'),reset:pressed.has('KeyR')}
+    jump:pressed.has('Space'),up:key.has('Space'),door:pressed.has('KeyB'),post:pressed.has('KeyP'),sprint:key.has('ShiftLeft')||key.has('ShiftRight'),slow:key.has('KeyC'),reset:pressed.has('KeyR')}
   pressed.clear()
   return out
 }
-let vista=0
+// Indoor cameras orbit between the trim and the ceiling. At a wall the
+// view rises a little, preserving the line of sight down to Nyx's feet.
+function indoorCamera(dt,s){
+  const p=s.p,who=s.visits.dialog?.target
+  if(s.portrait){
+    const guest=who==='guest',point=furniture[who]
+    const moth=!guest&&s.room.kind==='moth'
+    const up=guest?1.08:moth?1.52:1.24
+    const from=p.clone().sub(point).setY(0).normalize()
+    const dist=guest?2.46:moth?2.93:s.room.kind==='rabbit'?2.91:2.72
+    camera.position.copy(point).addScaledVector(from,dist)
+    camera.position.setY(up+.33)
+    camera.lookAt(point.clone().setY(up-.155))
+    camera.fov=51;camera.updateProjectionMatrix();camera.updateMatrixWorld()
+    return
+  }
+  viewYaw+=angleDiff(viewYaw,yaw)*(1-Math.exp(-18*dt))
+  viewPitch=damp(viewPitch,pitch,18,dt)
+  focusY=damp(focusY,p.y+1.14,s.ground?17:8.7,dt)
+  const f=forward(viewYaw),center=v(p.x,focusY,p.z)
+  let extent=clamp(distance*.94,2.75,5.76)
+  // Offset the shoulder line so Nyx never masks a keeper directly ahead.
+  const across=forward(viewYaw-Math.PI/2)
+  const shoulder=clamp(.69-.28*Math.max(0,Math.abs(p.x)-3.7),.092,.69)
+  center.addScaledVector(across,shoulder)
+  const incline=clamp(viewPitch,-.079,1.004)
+  const offset=f.clone().multiplyScalar(-Math.cos(incline)).setY(Math.sin(incline))
+  for(const axis of ['x','z']){
+    const d=offset[axis]
+    if(Math.abs(d)>.0001)extent=Math.min(extent,((d>0?6.04:-6.04)-center[axis])/d)
+  }
+  extent=Math.max(.18,extent)
+  zoom=Math.min(extent,damp(zoom,extent,6.4,dt))
+  camera.position.copy(center).addScaledVector(offset,zoom)
+  camera.position.y=clamp(camera.position.y+Math.max(0,2.97-zoom)*1.05,.85,5.44)
+  camera.lookAt(center.addScaledVector(f,clamp(zoom*.235,.25,1.15)))
+  camera.fov=62+Math.max(0,2.54-zoom)*5
+  camera.updateProjectionMatrix();camera.updateMatrixWorld()
+}
+let vista=0,station=0
 let viewYaw=yaw,viewPitch=pitch,focusY=1.25,zoom=distance,boost=0,track=0,previewLift=0
 function follow(dt,player){
   framing=damp(framing,steady?0:intro,3.32,dt)
-  if(player.quest.trip?.time>0&&!drag&&t-turnTime>1.2&&!steady){
-    yaw+=angleDiff(yaw,player.yaw)*(1-Math.exp(-3.4*dt))
-    pitch=damp(pitch,.296,3,dt)
+  if(player.room){indoorCamera(dt,player);return}
+  const trip=player.quest.trip
+  const direct=!!trip&&t-turnTime>1.2&&!steady
+  const crossing=direct&&trip.phase!=='cruise'
+  station=damp(station,crossing?1:0,4,dt)
+  if(direct){
+    const shot=crossing?1.02:player.yaw
+    yaw+=angleDiff(yaw,shot)*(1-Math.exp(-3.4*dt))
+    pitch=damp(pitch,crossing?.18:.296,3,dt)
   }
-  if(player.ride&&!drag&&t-turnTime>1.2&&!steady){
+  if(player.ride&&t-turnTime>1.2&&!steady){
     yaw+=angleDiff(yaw,player.yaw)*(1-Math.exp(-3*dt))
     pitch=damp(pitch,.31,3,dt)
   }
   viewYaw+=angleDiff(viewYaw,yaw)*(1-Math.exp(-17*dt));viewPitch=damp(viewPitch,pitch,17,dt)
-  const speed=steady?0:player.dash?1:player.ride ? .71:Math.min(.35,player.vel.length()/23)
+  const speed=steady?0:player.ride ? .71:Math.min(.35,player.vel.length()/23)+.26*player.sprint
   boost=damp(boost,speed,5.2,dt)
   const p=player.p
   focusY=damp(focusY,p.y+1.22,player.ride||player.ground?18:8.7,dt)
   // Bank out to a tracking shot mid-flight, then look into the landing.
-  const cinematic=player.ride&&!steady&&!drag&&t-turnTime>.3
+  const cinematic=player.ride&&!steady&&t-turnTime>.3
   track=damp(track,cinematic?Math.sin(Math.PI*player.ride.u)**2:0,10,dt)
   previewLift=damp(previewLift,player.aim?.hoop ? .165 : 0,9,dt)
   const f=forward(viewYaw+.105*framing+(1.53+clamp(angleDiff(viewYaw,player.yaw),-.56,.56))*track)
@@ -181,12 +263,13 @@ function follow(dt,player){
   const range=Math.hypot(dx,dz)
   const viewing=T.MathUtils.smoothstep((dx*f.x+dz*f.z)/Math.max(1,range),.31,.83)
   const shoreView=(1-T.MathUtils.smoothstep(range,11,34))*viewing
-  vista=damp(vista,steady||player.ride||q.trip||drag?0:shoreView,3.7,dt)
+  vista=damp(vista,steady||player.ride||q.trip||t-turnTime<.62?0:shoreView,3.7,dt)
   const target=v(p.x,focusY-.094*framing+vista*1.73,p.z)
   const elevation=viewPitch-.186*track-previewLift-.165*framing-.272*vista
   const offset=f.clone().multiplyScalar(-Math.cos(elevation)).setY(Math.sin(elevation))
-  let limit=distance+boost*1.12+(player.aim ? .78:0)-1.55*framing+.49*track+3.24*vista
+  let limit=distance+boost*1.12+station*1.58+(player.aim ? .78:0)-1.55*framing+.49*track+3.24*vista
   for(const o of obstacles){
+    if(o.koiOnly)continue
     const along=(o.x-p.x)*offset.x+(o.z-p.z)*offset.z
     const y=focusY+along*offset.y
     if(along<.5||along>limit+o.r||y>o.y+o.h+.35||y<o.y)continue
@@ -203,8 +286,9 @@ function follow(dt,player){
 function ui(){
   const s=player,tag=el('tag'),q=s.quest
   el('note').style.opacity=t<messageUntil?1:0
-  const next=guidance(s),goal=next.p,label=next.label
-  const nearby=q.prompt(s)
+  const next=visitGoal(s),goal=next.p,label=next.label
+  const option=s.room?null:outsidePrompt(s)
+  const nearby=s.room?'':q.prompt(s)
   const choosing=q.stage==='choose',playing=q.stage==='music'
   const guide={
     intro:'The moon missed its train. Find Pip by the pond.',
@@ -217,12 +301,18 @@ function ui(){
   let task=nearby||guide[q.stage]||''
   if(s.near&&!nearby&&!playing&&!choosing&&!s.aim&&(q.stage==='open'||q.stage==='shoal'&&!s.unlocked))task='E to ride the wake'+(s.unlocked?'   ·   Hold Q to draw a shortcut':'')
   if(q.stage==='lead'&&!nearby&&(s.p.x>-9||s.p.z< -46||s.p.z> -4||s.p.x< -45))task='Return to the western shallows to continue your road'
-  if(q.trip)task=q.trip.time<0?'Cato is calling the train to the belfry…':'Midnight express  ·  Space to leap off  ·  Stay aboard to return'
+  if(s.visits.pin&&!nearby)task='Follow the marker to '+s.visits.pin.name+'   ·   G to change destination'
+  if(option)task=nearby?nearby+'   ·   B  '+option.action:(option.place===inn?'B':'E')+'  ·  '+option.action
+  if(s.visits.post&&!s.room)task='Night Post   ·   '+s.visits.post.elapsed.toFixed(1)+' s   ·   '+(s.visits.post.index===s.visits.post.route.length-1?'Reach the postbox':'Run through the chimes')+'   ·   X to stop'
+  if(q.trip)task={approach:'Cato is calling the train to the belfry…',board:'All aboard the midnight express',cruise:'Midnight express  ·  Space to leap off  ·  Stay aboard to return',exit:'Arriving at the High Belfry'}[q.trip.phase]
   if(s.ride)task=s.unlocked?'Space to leap off early':'Ride to the pier to learn Koi Leap'
   if(s.aim){
     const bend=s.aim.aligned?'Ring aligned  ✦  Release Q':s.aim.hoop?'A / D bend through ring':'A / D bend'
-    task=(s.aim.b>=0?'To '+s.aim.bName:'Free leap')+'   ·   '+bend+'   ·   Arrows aim   ·   X cancel'
+    task=(s.aim.b>=0?'To '+s.aim.bName:'Free leap')+'   ·   '+bend+'   ·   Turn to aim   ·   X cancel'
   }
+  if(s.aim?.blocked)task='Path blocked   ·   A / D to bend   ·   Turn to aim   ·   X to cancel'
+  if(s.room)task=roomTask(s)
+  service()
   const modal=el('encounter')
   modal.hidden=!choosing&&!playing
   if(playing||choosing){
@@ -244,8 +334,8 @@ function ui(){
     task=playing?'E to hear it again  ·  X to leave':'A or D to choose  ·  E to lead  ·  X to leave'
   }
   if(el('task').textContent!==task)el('task').textContent=task
-  const dest=goal.clone().add(v(0,q.stage==='arrival'?2.05:2.51,0)).project(camera)
-  tag.hidden=!!(framing>.23||q.trip||playing||choosing||s.ride||s.aim||nearby||q.stage==='docking')
+  const dest=goal.clone().add(v(0,s.room?(s.visits.target==='host'?2.47:1.93):q.stage==='arrival'?2.05:2.51,0)).project(camera)
+  tag.hidden=!!(framing>.23||q.trip||playing||choosing||s.ride||s.aim||(!s.room&&!s.visits.post&&(nearby||option||q.stage==='docking'))||s.visits.dialog||s.room&&task.startsWith('E  ·'))
   if(!tag.hidden){
     const back=dest.z>1
     const x=clamp(back?(dest.x>0?-1:1):dest.x,-.81,.81)
@@ -266,19 +356,32 @@ function frame(now){
     while(debt>=1/120){
       const step=1/120
       previous.copy(player.p);priorYaw=player.yaw
-      player.step(step,keys(step));t+=step;debt-=step
+      visits.step(step,keys(step));t+=step;debt-=step
     }
     // Blend the two simulation poses for displays above or below 120 Hz.
     const f=previous.distanceToSquared(player.p)>4?1:debt*120
     renderPose.p.lerpVectors(previous,player.p,f)
     renderPose.yaw=priorYaw+angleDiff(priorYaw,player.yaw)*f
     const time=t+debt
-    follow(dt,renderPose);nyx.animate(dt,time,renderPose);garden(time,camera,renderPose);fx.update(time,dt,renderPose)
-    companion(time,dt,renderPose,camera);pod(time,renderPose)
+    outside.visible=!player.room
+    if(player.room&&outside.parent)scene.remove(outside)
+    if(!player.room&&!outside.parent)scene.add(outside)
+    renderPose.portrait=['host','guest'].includes(player.visits.dialog?.target)
+    nyx.root.visible=!renderPose.portrait
+    follow(dt,renderPose)
+    renderPose.title=framing<.001?0:framing
+    nyx.animate(dt,time,renderPose)
+    const lamps=rooms(time,dt,renderPose,camera)
+    scene.userData.lanterns=player.room?lamps:outside.userData.lanterns
+    scene.userData.reflect=player.room?null:outside.userData.reflect
+    if(outside.visible){
+      garden(time,camera,renderPose);fx.update(time,dt,renderPose);pod(time,renderPose)
+    }
+    companion(time,dt,renderPose,camera)
     ui();lights.render(camera,renderPose,high)
     el('loading').hidden=true
   }
   requestAnimationFrame(frame)
 }
-if(__QA__)window.debugNyx={player,camera,scene,renderer,keys:key,press:pressed,warp:(x,y,z,a)=>{player.p.set(x,y,z);player.vel.set(0,0,0);yaw=viewYaw=a;focusY=y+1.22},time:()=>t}
-T.DefaultLoadingManager.onLoad=()=>requestAnimationFrame(frame)
+if(__QA__)window.debugNyx={player,visits,addresses,obstacles,look,camera,scene,renderer,keys:key,press:pressed,warp:(x,y,z,a)=>{player.p.set(x,y,z);player.vel.set(0,0,0);yaw=viewYaw=a;focusY=y+1.22},time:()=>t}
+T.DefaultLoadingManager.onLoad=()=>{T.DefaultLoadingManager.onLoad=undefined;requestAnimationFrame(frame)}

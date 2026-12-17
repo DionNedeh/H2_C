@@ -158,6 +158,11 @@ export function magic(scene){
   const shade=shadow(scene,0,0,0,1.52,1.01,.68)
   const preview=new T.InstancedMesh(new T.OctahedronGeometry(.09),lit(0xccfdff),42)
   const guide=mesh(scene,'ring',lit(0x9ffaff),0,0,0,.77)
+  const warning=joint(scene)
+  mesh(warning,'hoop',lit(0xff645b),0,0,0,.55)
+  for(const side of [-1,1])mesh(warning,'cube',lit(0xffc3a1),0,0,.013,.064,.683,.04).rotation.z=side*Math.PI/4
+  halo(warning,0,0,.022,2.28,0xff3c46,.71)
+  const stepLight=halo(scene,0,0,0,1.62,0xffc168,.0)
   const hoop=joint(scene)
   mesh(hoop,'hoop',lit(0xffbc51),0,0,0,1.21)
   const aligned=mesh(hoop,'ring',lit(0xbaffff),0,0,0,1.42)
@@ -171,6 +176,7 @@ export function magic(scene){
   const specks=new T.InstancedMesh(new T.OctahedronGeometry(1),lit(0xffffff),160)
   specks.frustumCulled=false;scene.add(specks)
   const sparks=[]
+  let flecks=0
   function burst(p,n=30,color=0xffd66f,force=3){
     for(let i=0;i<n;i++)sparks.push({
       p:p.clone(),v:v((Math.random()-.5)*force,Math.random()*force,(Math.random()-.5)*force),
@@ -182,7 +188,7 @@ export function magic(scene){
     dust(t)
     const active=s.ride?.cast?[...s.links,s.ride.line]:s.links
     const arc=s.aim||s.ride?.line
-    hoop.visible=!!arc?.hoop&&!s.ride?.bonus
+    hoop.visible=!!arc?.hoop&&!arc.blocked&&!s.ride?.bonus
     if(hoop.visible){
       hoop.position.copy(arc.hoop).addScaledVector(up,.89)
       hoop.lookAt(hoop.position.clone().add(arc.curve.getTangent(.5)))
@@ -205,22 +211,54 @@ export function magic(scene){
     school(t,dt,s.quest)
     const floor=surface(s.p)
     shade.visible=!!floor
-    if(floor){
+    if(s.quest.trip&&s.ground&&s.p.y>10){
+      shade.position.set(s.p.x,s.p.y-.016,s.p.z)
+      shade.material.opacity=.65
+    }else if(floor){
       shade.position.set(s.p.x,Math.max(floor.p.y,-.12)+.067,s.p.z)
       shade.material.opacity=.74*clamp(1-(s.p.y-floor.p.y)*.29,0,1)
     }
-    preview.visible=guide.visible=!!s.aim
+    preview.visible=!!s.aim
+    guide.visible=!!s.aim&&!s.aim.blocked
+    warning.visible=!!s.aim?.blocked
     if(s.aim){
-      const curve=s.aim.curve
-      for(let i=0;i<42;i++){
-        dummy.position.copy(curve.getPoint((i+t*10%1)/42))
+      const {curve,blocked}=s.aim
+      const stop=blocked?.t??1
+      preview.count=Math.ceil(42*stop)
+      preview.material=lit(blocked?0xff775d:0xccfdff)
+      for(let i=0;i<preview.count;i++){
+        curve.getPoint((i+t*10%1)*stop/preview.count,dummy.position)
         dummy.scale.setScalar(i%3===0?1.39:.65)
         dummy.updateMatrix();preview.setMatrixAt(i,dummy.matrix)
       }
       preview.instanceMatrix.needsUpdate=true
-      guide.position.copy(curve.getPoint(1))
+      if(blocked){
+        warning.position.copy(blocked.point).addScaledVector(up,.68)
+        warning.lookAt(s.p.x,warning.position.y,s.p.z)
+        warning.scale.setScalar(.94+.063*Math.cos(t*6))
+      }else curve.getPoint(1,guide.position)
     }
-    if(s.dash||s.ride)burst(s.p.clone().addScaledVector(up,.09),Math.max(1,Math.round(160*dt)),s.dash?0xe393ff:0xffcb62,2.35)
+    // A pair of little gold and lilac currents trace the sideways train leap.
+    stepLight.visible=!!s.transfer
+    if(stepLight.visible){
+      const lift=Math.abs(s.transfer)
+      stepLight.position.copy(s.p).y+=.14
+      stepLight.material.opacity=.81*lift
+      for(const side of [-1,1]){
+        const angle=t*8,d=side*(.19+.28*lift)
+        const point=s.p.clone().add(v(Math.cos(angle)*d,.18,Math.sin(angle)*d))
+        burst(point,Math.ceil(74*dt*lift),side===1?0xffd688:0xefabff,1.13)
+      }
+    }
+    if(s.ride)burst(s.p.clone().addScaledVector(up,.09),Math.max(1,Math.round(160*dt)),0xffcb62,2.35)
+    else if(s.ground&&s.sprint>.13&&s.vel.lengthSq()>48){
+      flecks+=dt*44*s.sprint
+      if(flecks>=1){
+        const point=s.p.clone().addScaledVector(s.vel,-.024).addScaledVector(up,.057)
+        burst(point,Math.floor(flecks),0xe393ff,1.42)
+        flecks%=1
+      }
+    }
     for(let i=sparks.length-1;i>=0;i--){
       const b=sparks[i];b.age+=dt
       if(b.age>=b.max){sparks.splice(i,1);continue}

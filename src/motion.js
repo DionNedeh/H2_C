@@ -1,4 +1,4 @@
-import {districts,here,elevation,shore,districtAt} from './land.js'
+import {districts,here,elevation,shore,districtAt,rail,carriageGap} from './land.js'
 import {journey} from './journey.js'
 import { Vector3, CatmullRomCurve3, MathUtils } from 'three'
 export const v=(x=0,y=0,z=0)=>new Vector3(x,y,z)
@@ -11,6 +11,65 @@ export const obstacles=[]
 export const home=v(0,0,10)
 export const passage=(a,b,points)=>({a,b,curve:new CatmullRomCurve3(points)})
 export const natural=passage(0,1,[v(0,.12,-4.7),v(-2,2,-10),v(-1,6,-16),v(4,6,-21),v(5,2.12,-28)])
+
+// Sweep Nyx's whole body, including the vertical span from paws to ears.
+// Both the preview and the live ride use this test, even at ring boost speed.
+const radius=.32,height=1.48
+function contact(a,b,o){
+  const r=o.r+radius,low=o.y-height,high=o.y+o.h
+  if(Math.max(a.y,b.y)<low||Math.min(a.y,b.y)>high)return Infinity
+  const x=a.x-o.x,z=a.z-o.z,dx=b.x-a.x,dz=b.z-a.z,dy=b.y-a.y
+  if(Math.abs(x)>r+Math.abs(dx)||Math.abs(z)>r+Math.abs(dz))return Infinity
+  let enter=0,leave=1
+  if(dy!==0){
+    const y0=(low-a.y)/dy,y1=(high-a.y)/dy
+    enter=Math.max(enter,Math.min(y0,y1))
+    leave=Math.min(leave,Math.max(y0,y1))
+  }
+  const c=x*x+z*z-r*r,dot=dx*x+dz*z,len=dx*dx+dz*dz
+  // A leap away from a wall Nyx is already touching must stay possible.
+  if(c<=1e-7&&dot>=0&&enter===0)return Infinity
+  if(len>0){
+    const delta=dot*dot-len*c
+    if(delta<0)return Infinity
+    const root=Math.sqrt(delta)
+    enter=Math.max(enter,(-dot-root)/len)
+    leave=Math.min(leave,(-dot+root)/len)
+  }else if(c>0)return Infinity
+  return enter<=leave?enter:Infinity
+}
+const track=rail.getSpacedPoints(262).map(({x,y,z})=>({x,y:y-.12,z,r:.63,h:.32}))
+const cars=Array.from({length:10},()=>({r:.99,h:2.44}))
+let lastEngine=-1
+function obstruction(a,b,q){
+  let first=Infinity
+  for(const o of obstacles)first=Math.min(first,contact(a,b,o))
+  const {x,y,z}=q.inn
+  first=Math.min(first,contact(a,b,{x,y,z,r:2.08,h:q.stage==='open'?9.25:11.24}))
+  if(Math.max(a.y,b.y)+height<9.6)return first
+  for(const o of track)first=Math.min(first,contact(a,b,o))
+  if(lastEngine!==q.engine){
+    for(let i=0;i<cars.length;i++){
+      const u=q.engine-Math.floor(i/2)*carriageGap+(i%2?1:-1)*carriageGap*.234
+      const {x,y,z}=rail.getPointAt((1+u)%1)
+      Object.assign(cars[i],{x,y,z})
+    }
+    lastEngine=q.engine
+  }
+  for(const o of cars)first=Math.min(first,contact(a,b,o))
+  return first
+}
+function previewContact(curve,q){
+  let a=curve.getPoint(0),b=v()
+  const slices=56
+  for(let i=1;i<=slices;i++){
+    curve.getPoint(i/slices,b)
+    const part=obstruction(a,b,q)
+    if(part<=1)return {point:a.lerp(b,part),t:(i-1+part)/slices}
+    const swap=a;a=b;b=swap
+  }
+  return null
+}
 export function surface(p){
   if(shore(p.x,p.z)>1.02)return
   const id=districtAt(p.x,p.z)
@@ -33,7 +92,17 @@ export const guidance=s=>s.quest.goal()
 function makeArc(p,dir,from,bend){
   const island=curveTarget(p,dir,from)
   const start=p.clone().addScaledVector(up,.08)
-  const end=island?island.p.clone().addScaledVector(p.clone().sub(island.p).setY(0).normalize(),island.r*.53):p.clone().addScaledVector(dir,13)
+  const end=p.clone()
+  if(island){
+    // Keep the district snap and the same reach. Turning the camera nudges
+    // the landing sideways, while the bend keys steer the middle of the arc.
+    const range=flat(island.p,p)-island.r*.53
+    const toward=island.p.clone().sub(p).setY(0).normalize()
+    const right=toward.clone().cross(up)
+    const aim=dir.dot(right)
+    const side=Math.sign(aim)*MathUtils.smoothstep(Math.abs(aim),.035,.395)*Math.min(island.r*.51,range*.5)
+    end.addScaledVector(toward,Math.sqrt(range*range-side*side)).addScaledVector(right,side)
+  }else end.addScaledVector(dir,13)
   end.y=elevation(end.x,end.z)+.09
   const normal=end.clone().sub(start).setY(0).normalize().cross(up)
   const points=[start]
@@ -54,8 +123,8 @@ function makeArc(p,dir,from,bend){
 export function createPlayer(signal=()=>{}){
   const p=home.clone(),vel=v(),safe=home.clone()
   const state={p,vel,yaw:Math.PI,floor:districts[0],last:0,ground:true,ride:null,aim:null,unlocked:false,canCast:true,
-    links:[natural],quest:journey(signal),finished:false,dash:0,cooldown:0,airDash:true,impact:0,bank:0,rings:0}
-  let coyote=.12,jumpBuffer=0,rideTime=0,bend=0,airTime=0
+    links:[natural],quest:journey(signal),finished:false,sprint:0,transfer:0,impact:0,bank:0,rings:0}
+  let coyote=.12,jumpBuffer=0,rideTime=0,bend=0,airTime=0,departure=0
   function nearRail(){
     let best=2.9,hit=null
     for(const line of state.links){
@@ -71,13 +140,13 @@ export function createPlayer(signal=()=>{}){
     const length=line.curve.getLength()
     const speed=line===natural&&!state.unlocked?10.45:clamp(10+length*.16,11,17)
     state.ride={line,reverse,u,cast,length,start:p.clone(),speed}
-    state.aim=null;state.near=null;state.dash=0;state.ground=false;state.airDash=true
-    rideTime=0;coyote=0;state.canCast=!cast
+    state.aim=null;state.near=null;state.sprint=0;state.ground=false
+    rideTime=0;coyote=0;departure=state.transfer=0;state.canCast=!cast
     signal('ride')
   }
   function land(floor,hard){
     if(hard) {state.impact=clamp(-vel.y/16,.2,1);signal('land')}
-    p.y=floor.p.y;vel.y=0;state.ground=true;state.floor=floor;state.airDash=true;state.canCast=true
+    p.y=floor.p.y;vel.y=0;state.ground=true;state.floor=floor;state.canCast=true
     if(floor.id>=0){
       if(floor.id!==state.last)signal('place',floor.name)
       state.last=floor.id
@@ -89,23 +158,30 @@ export function createPlayer(signal=()=>{}){
     state.quest.trip=null
     state.quest.menu({cancel:true})
     p.copy(homeward?home:safe);vel.set(0,0,0)
-    state.ride=null;state.dash=0;state.aim=null;state.yaw=Math.PI
+    state.ride=null;state.sprint=state.transfer=0;state.aim=null;state.yaw=Math.PI
+    state.near=null;jumpBuffer=departure=0
     land(surface(p),false);signal('rescue')
   }
   function integrate(dt,k){
     const {move}=k
-    state.cooldown=Math.max(0,state.cooldown-dt)
-    state.dash=Math.max(0,state.dash-dt)
     state.impact=damp(state.impact,0,10,dt)
     jumpBuffer=k.jump ? .15:Math.max(0,jumpBuffer-dt)
     coyote=Math.max(0,coyote-dt)
-    if(state.quest.menu(k)){vel.set(0,0,0);state.dash=0;return}
+    if(state.quest.menu(k)){vel.set(0,0,0);state.sprint=0;return}
     if(k.reset){rescue(false);return}
-    if(state.quest.passenger(state,dt,k.jump)){jumpBuffer=0;coyote=0;return}
+    if(state.quest.passenger(state,dt,k.jump)){
+      jumpBuffer=coyote=0
+      if(!state.quest.trip&&!state.ground)departure=.46
+      return
+    }
+    if(departure>0){
+      departure=Math.max(0,departure-dt)
+      state.transfer=departure?-Math.sin(Math.PI*departure/.46):0
+    }
     if(!state.ride){
       state.near=nearRail()
       if(k.catch&&!state.aim){
-        if(!k.cast&&state.quest.interact(state)){vel.set(0,0,0);return}
+        if(!k.cast&&state.quest.interact(state)){vel.set(0,0,0);state.sprint=0;state.near=null;return}
         if(state.near&&(!k.cast||!state.unlocked))ride(state.near.line,state.near.reverse,state.near.u)
         else if(state.unlocked&&!k.cast)signal('hint','Move closer to a trail or hold Q to aim')
         else if(state.unlocked&&state.canCast){state.aim={};bend=0}
@@ -114,8 +190,14 @@ export function createPlayer(signal=()=>{}){
       if(state.aim){
         bend=clamp(bend+k.bend*dt*7,-6,6)
         state.aim=makeArc(p,k.aim,state.last,bend)
+        state.aim.blocked=previewContact(state.aim.curve,state.quest)
         if(k.cancel||k.jump)state.aim=null
-        else if(!k.hold)ride(state.aim,false,0,true)
+        else if(!k.hold){
+          if(state.aim.blocked){
+            state.aim=null
+            signal('hint','Path blocked · Bend with A / D or try a different angle')
+          }else ride(state.aim,false,0,true)
+        }
       }
     }
     if(state.ride){
@@ -125,7 +207,16 @@ export function createPlayer(signal=()=>{}){
       r.u=clamp(r.u+dt*r.speed*sign/r.length,0,1)
       const tangent=r.line.curve.getTangentAt(r.u).multiplyScalar(sign)
       const dest=r.line.curve.getPointAt(r.u)
-      p.lerpVectors(r.start,dest,MathUtils.smoothstep(rideTime,0,.16))
+      dest.lerp(r.start,1-MathUtils.smoothstep(rideTime,0,.16))
+      // A walking house or train can cross an otherwise clear shortcut.
+      const hit=obstruction(p,dest,state.quest)
+      if(hit<=1){
+        p.lerp(dest,Math.max(0,hit-.08))
+        state.ride=null;state.canCast=true;vel.set(0,-1,0)
+        signal('hint','The path is blocked · Try a different bend')
+        return
+      }
+      p.copy(dest)
       if(!r.bonus&&r.line.hoop&&r.line.hoop.distanceTo(p)<1.06){
         state.rings++;r.bonus=true;r.speed*=1.54;signal('ring')
       }
@@ -156,25 +247,24 @@ export function createPlayer(signal=()=>{}){
     const turn=angleDiff(state.yaw,dir)
     state.yaw+=turn*(1-Math.exp(-dt*(state.ground?20:12)))
     state.bank=damp(state.bank,clamp(turn,-1,1),10,dt)
-    if(k.dash&&state.cooldown<=0&&state.airDash&&!state.aim){
-      if(!state.ground)state.airDash=false
-      state.dash=.185;state.cooldown=.62;vel.copy(forward(dir)).multiplyScalar(18)
-      signal('dash')
-    }
+    const sprinting=hasMove&&k.sprint&&!k.slow
+    // Build speed underfoot. Keep the takeoff pace when the key stays held.
+    const pace=sprinting?(state.ground?1:state.sprint):0
+    state.sprint=damp(state.sprint,pace,sprinting?6.4:10.5,dt)
     if(jumpBuffer>0&&coyote>0){
-      jumpBuffer=coyote=0;state.ground=false;state.dash=0;vel.y=10.6;signal('jump')
+      jumpBuffer=coyote=0;state.ground=false;vel.y=10.6;signal('jump')
     }
-    if(!state.dash){
-      const speed=k.slow?3.25:7.8
-      const response=state.ground?(hasMove?14:19):(hasMove?4.9:.68)
-      for(const axis of ['x','z'])vel[axis]=damp(vel[axis],hasMove?move[axis]*speed:0,response,dt)
-      vel.y-=dt*(vel.y>0&&k.up?23:33)*(state.aim ? .22:1)
-    }
+    const speed=k.slow?3.25:7.8+4.7*state.sprint
+    // Fade steering back in after a voluntary leap clears the carriages.
+    const airControl=1-MathUtils.smoothstep(departure,.08,.3)
+    const response=state.ground?(hasMove?14:19):(hasMove?4.9:.68)*airControl
+    for(const axis of ['x','z'])vel[axis]=damp(vel[axis],hasMove?move[axis]*speed:0,response,dt)
+    vel.y-=dt*(vel.y>0&&k.up?23:33)*(state.aim ? .22:1)
     const old=p.y
     p.addScaledVector(vel,dt)
     for(const o of obstacles){
-      if(p.y>o.y+o.h||p.y<o.y-1)continue
-      const x=p.x-o.x,z=p.z-o.z,d=Math.hypot(x,z),r=o.r+.32
+      if(o.koiOnly||p.y>o.y+o.h||p.y<o.y-height)continue
+      const x=p.x-o.x,z=p.z-o.z,d=Math.hypot(x,z),r=o.r+radius
       if(d<r&&d>.00001){p.x=o.x+x*r/d;p.z=o.z+z*r/d}
     }
     const q=state.quest

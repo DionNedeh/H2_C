@@ -3,7 +3,7 @@ import {v,tau} from './motion.js'
 import {joint,mesh,halo,lit,sweep,rgb,random,tube} from './art.js'
 
 // A tiny character that follows with inertia instead of inheriting the camera transform.
-export function moon(scene){
+export function moon(scene,nyx){
   const g=joint(scene,1.17,1.64,9.97),body=joint(g)
   const pts=[v(.217,-.14,0),v(.016,-.19,0),v(-.137,-.075,0),v(-.144,.105,0),v(-.033,.218,0),v(.075,.245,0)]
   const ivory=new T.MeshStandardMaterial({color:0xffdf98,emissive:0xff9331,emissiveIntensity:.54})
@@ -17,12 +17,25 @@ export function moon(scene){
   halo(g,0,0,0,1.66,0xffb750,.58)
   const gems=[]
   for(let i=0;i<3;i++)gems.push(mesh(g,'gem',lit(0xffdb70),0,0,0,.034,.068,.034))
+  const d=v(),target=v(),free=v(),overPalm=v()
+  let room,wasHidden=false
   return (t,dt,p,camera)=>{
-    const d=camera.position.clone().sub(p.p).setY(0).normalize()
-    const target=p.p.clone().add(v(1.13*d.z,1.67+.092*Math.sin(t*2.81),-1.13*d.x)).addScaledVector(d,-.47)
+    g.visible=!p.portrait
+    d.copy(camera.position).sub(p.p).setY(0).normalize()
+    const width=p.room?-1.03:1.13
+    target.set(width*d.z,1.67+.092*Math.sin(t*2.81),-width*d.x).add(p.p).addScaledVector(d,-.47)
     if(p.ride)target.y+=.47
-    if(g.position.distanceTo(target)>6)g.position.copy(target)
-    g.position.lerp(target,1-Math.exp(-dt*(p.ride?6:3.9)))
+    // The opening crescent floats directly over the animated palm. Blend to
+    // an independently smoothed shoulder orbit once control passes to Nyx.
+    if(room!==p.room||wasHidden||free.distanceToSquared(target)>25)free.copy(target)
+    room=p.room;wasHidden=!g.visible
+    free.lerp(target,1-Math.exp(-dt*(p.ride||p.quest.trip?10.7:5.1+5*(p.sprint||0))))
+    g.position.copy(free)
+    if(nyx&&p.title>.001){
+      overPalm.copy(nyx.hand)
+      overPalm.y+=.296+.031*Math.sin(2.81*t)
+      g.position.lerp(overPalm,T.MathUtils.smoothstep(p.title,.01,.98))
+    }
     body.lookAt(camera.position)
     body.rotateZ(.13*Math.sin(t*1.71))
     eyes.scale.y=1-.95*Math.pow(Math.max(0,Math.sin(t*1.56)),127)

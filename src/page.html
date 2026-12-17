@@ -5,7 +5,7 @@
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#100c26;color:#fff5df;overflow:hidden;font:15px/1.5 "Segoe UI",sans-serif;user-select:none}
-canvas{display:block;touch-action:none;cursor:grab}canvas:active{cursor:grabbing}
+canvas{display:block;touch-action:none;cursor:pointer}canvas.looking{cursor:none}
 #hud{position:absolute;inset:0;pointer-events:none;text-shadow:0 2px 6px #080320,0 1px 12px #100627;background:linear-gradient(#0b071e88,transparent 19%,transparent 77%,#14092191)}
 #hud.hide,[hidden]{display:none!important}
 header{position:absolute;left:3.2%;top:4%;display:flex;align-items:center;gap:17px}
@@ -25,6 +25,19 @@ button svg{width:20px}
 #note{box-sizing:border-box;padding:0 14%;line-height:1.24;text-wrap:balance;text-shadow:0 1px 6px #000,0 2px 20px #1e0931}
 #guide{position:absolute;bottom:10%;width:100%;display:flex;justify-content:center}
 #task{background:linear-gradient(90deg,#110b2300,#110b23bd 15%,#110b23bd 85%,#110b2300);text-align:center;padding:9px 48px;color:#fff2da;letter-spacing:.014em;font:18px Georgia}
+#veil{pointer-events:none;position:absolute;inset:0;opacity:0;background:radial-gradient(ellipse at 50% 50%,#412652,#130c27 65%)}
+#order{font:italic 15px Georgia;color:#ffdcac;letter-spacing:.025em}
+#service{position:absolute;bottom:20%;left:50%;transform:translateX(-50%);width:min(545px,82vw);text-align:center;line-height:1.4;background:linear-gradient(135deg,#221835f5,#100d24f2);border:1px solid #eac59c99;box-shadow:0 12px 60px #120921ac,inset 0 0 0 5px #160d2da8,inset 0 0 0 6px #ffdba31f;padding:19px 32px 17px;border-radius:8px 27px}
+#service.dialogue{bottom:16.7%}
+#speech{font:clamp(16px,1.44vw,21px)/1.38 Georgia,serif;color:#fff2da;margin-top:7px;text-wrap:balance}
+#serviceTitle{font-size:11px;color:#ffd197}
+#items{display:flex;gap:10px;justify-content:center}#items:not(:empty){margin-top:12px}
+#items span{border-radius:8px;padding:8px 13px;font-weight:550;background:#251f41;border:1px solid #bd9ad780;color:#ffe4bb;white-space:pre}
+#items span.next{border-color:#ffdf88}#items span.done{background:#ffdaa2;color:#3a1835;text-shadow:none}#items span.wrong{color:#ffa198;border-color:#e98c7e}
+#feedback{font-style:italic;color:#ffbda5;margin-top:7px}#feedback:empty{display:none}
+#timing{width:92%;height:10px;position:relative;border-radius:8px;margin:19px auto 9px;background:#514263;box-shadow:0 0 0 1px #9a779d}
+#timing i{position:absolute}#band{height:100%;width:30%;background:#efb65e;box-shadow:0 0 15px #ffaa6570}
+#needle{top:-6px;height:22px;width:4px;margin-left:-2px;background:#fff9e4;box-shadow:0 0 10px #fbd9f9;border-radius:4px}
 #tag{position:absolute;transform:translate(-50%,-50%);text-align:center;white-space:nowrap;color:#ffe7b3;font:600 12px "Segoe UI";letter-spacing:.04em;filter:drop-shadow(0 0 5px #100321);transition:opacity .2s}
 #tag:after{display:block;content:'✧';font:23px Georgia;color:#ffdd97}
 footer{position:absolute;bottom:3.2%;text-align:center;width:100%;font-size:12px;letter-spacing:.02em;display:flex;gap:20px;justify-content:center}
@@ -42,42 +55,64 @@ article p{font-size:14px;color:#ded3ed}article button{padding:9px 21px;margin:4p
 #atlas{width:100%;height:auto;cursor:default;border:1px solid #e8c6975c;border-radius:14px}
 #overlay section{min-width:0}
 #mapInfo{font-size:13px;color:#ded4e9;margin-top:7px;text-align:center}
+#route{background:#221833;color:#ffe3b5;border:1px solid #c8a77c82;border-radius:7px;font:15px Georgia;width:100%;padding:8px 9px;margin:4px 0 6px;cursor:pointer}
+#ledger{text-align:center;color:#ecc59d;font:italic 15px Georgia;margin:6px 0}
 #destination{font-size:19px;color:#ffd68f;margin:6px 0 12px}
-@media(min-width:791px) and (max-height:760px){#overlay article{padding:18px 26px}#overlay dl{line-height:1.67;margin:7px 0}#overlay h2{margin:2px 0 7px}#overlay p{margin:6px 0;line-height:1.4}article button{padding:7px 15px}#atlas{max-height:61vh;object-fit:contain}}
+@media(min-width:791px) and (max-height:760px){ #overlay article{padding:18px 26px}#overlay dl{line-height:1.67;margin:7px 0}#overlay h2{margin:2px 0 7px}#overlay p{margin:6px 0;line-height:1.4}article button{padding:7px 15px}#atlas{max-height:61vh;object-fit:contain}}
 @media(max-width:790px){#overlay article{display:block;max-width:475px}#overview{margin-top:28px}}
 @media(max-width:850px){footer{gap:8px;font-size:11px}#crest{width:29px}header{gap:8px}footer span:nth-last-child(-n+2){display:none}#task{font-size:15px}nav{gap:5px}}
 @media(max-height:520px){#guide{bottom:13%}#task{padding:4px 28px}#crest{width:28px}}
+@media(max-width:1010px){footer{gap:9px;font-size:11px}#task{max-width:95vw;padding:8px 18px}}
+@media(max-height:610px){#service{padding:12px 19px;bottom:22%}#service.dialogue{bottom:20%}#speech{font-size:16px}#items span{padding:5px 10px}}
+@media(min-width:791px) and (max-height:680px){
+  #overlay article{padding:14px 23px;gap:22px;max-height:96vh;align-items:start}
+  #overlay dl{font-size:13px;line-height:1.5}
+  #overlay p{font-size:13px;line-height:1.28}
+  #overlay h2{font-size:28px}
+  #overlay button{font-size:13px;padding:6px 11px}
+  #atlas{max-height:54vh}#destination{margin:1px 0 7px}
+}
 </style></head><body>
 <div id="loading">Opening the night sky…</div>
+<div id="veil"></div>
 <div id="hud">
-<header><svg id="crest" viewBox="0 0 52 64"><path d="M26 2C25 18 19 28 3 31C19 34 25 45 26 62C28 45 33 34 49 31C33 28 28 18 26 2Z"/><ellipse cx="26" cy="31" rx="19" ry="19" opacity=".7"/><path d="M26 16L30 28L38 31L30 34L26 46L22 34L14 31L22 28Z" fill="currentColor"/></svg><div><small>Nyx &amp; the Borrowed Sky</small><h1 id="region">Celestial Garden</h1></div></header>
+<header><svg id="crest" viewBox="0 0 52 64"><path d="M26 2C25 18 19 28 3 31C19 34 25 45 26 62C28 45 33 34 49 31C33 28 28 18 26 2Z"/><ellipse cx="26" cy="31" rx="19" ry="19" opacity=".7"/><path d="M26 16L30 28L38 31L30 34L26 46L22 34L14 31L22 28Z" fill="currentColor"/></svg><div><small>Nyx &amp; the Borrowed Sky</small><h1 id="region">Celestial Garden</h1><div id="order" hidden></div></div></header>
 <nav>
 <button id="sound" aria-label="Toggle sound" title="Sound (M)"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3z"/><path id="waves" d="M16 8q4 4 0 8M19 5q7 7 0 14"/></svg></button>
 <button id="pause" aria-label="Pause and controls" title="Pause (Esc)"><svg viewBox="0 0 24 24"><path d="M9 5v14M15 5v14" stroke-width="3"/></svg></button></nav>
 <div id="tag"></div><div id="note" aria-live="polite"></div>
 <div id="encounter" hidden><small id="speaker"></small><div id="phrase"></div><div id="phraseKeys"></div></div>
+<section id="service" aria-live="polite" hidden>
+<small id="serviceTitle"></small><div id="speech"></div><div id="items"></div>
+<div id="timing" hidden><i id="band"></i><i id="needle"></i></div><div id="feedback"></div>
+</section>
 <div id="guide"><div id="task"></div></div>
-<footer><span><kbd>WASD</kbd> Move</span><span><kbd>Drag</kbd> Look</span><span><kbd>Space</kbd> Jump</span><span><kbd>Shift</kbd> Dash</span><span><kbd>E</kbd> Interact</span><span><kbd>T</kbd> Face marker</span><span><kbd>Q</kbd> Koi Leap</span><span><kbd>G</kbd> Map · pause</span></footer>
+<footer><span><kbd>WASD</kbd> Move</span><span><kbd id="lookKey">Click</kbd><span> Look</span></span><span><kbd>Space</kbd> Jump</span><span><kbd>Shift</kbd> Sprint</span><span><kbd>E</kbd> Interact</span><span><kbd>T</kbd> Face marker</span><span id="koiKeys"><kbd>Q</kbd> Koi Leap</span><span id="roomKeys" hidden><kbd>B</kbd> Leave</span><span><kbd>G</kbd> Map · pause</span></footer>
 </div>
 <div id="overlay" hidden><article><section>
 <small>Nyx &amp; the Borrowed Sky</small><h2>The Wandering Inn</h2>
 <p>The moon has slipped off the midnight train. Without its light, an inn is wandering the salt lake. Talk to Pip by the pond, lead the fry to the bells and echo the inn’s call. Choose a berth and show the inn the way.</p>
 <dl><dt>Move · walk slowly</dt><dd>WASD · C</dd>
-<dt>Orbit · zoom</dt><dd>Drag / arrows · scroll</dd>
-<dt>Jump · dash</dt><dd>Space · Shift</dd>
+<dt>Look · release · zoom</dt><dd>Click · Esc · wheel</dd>
+<dt>Turn with keys</dt><dd>Arrows</dd>
+<dt>Jump · sprint</dt><dd>Space · Shift</dd>
 <dt>Talk · use · ride</dt><dd>Tap E</dd>
+<dt>Enter inn · step outside</dt><dd>B</dd>
 <dt>Aim a new wake</dt><dd>Hold Q · look around</dd>
 <dt>Bend · cast · cancel</dt><dd>A/D · release Q · X</dd>
 <dt>Face next stop</dt><dd>T</dd>
 <dt>Recenter · return to safety</dt><dd>F · R</dd>
 <dt>Hide HUD · sound</dt><dd>H · M</dd></dl>
-<p>Every district is reachable on foot. At Tideglass you learn Koi Leap. Bend a trail through a sky ring to boost, or jump free in midair. Visit the inn again to move the festival.</p>
+<p>Learn Koi Leap at Tideglass. Bend through a ring for speed. Red marks a blocked path. At a striped awning, press E to enter. Serve a guest, then press P to carry their letter home. X stops a delivery.</p>
 <button id="resume">Resume</button><button id="home">Back to garden</button>
 <button id="quality">Detail · High</button><button id="steady">Camera · Flow</button>
 </section>
 <section id="overview"><small>Vesper · Next stop</small><div id="destination"></div>
 <canvas id="atlas" width="920" height="900" aria-label="Map of Vesper with Nyx, the inn, the current objective and the roads you have taught"></canvas>
-<div id="mapInfo">Violet arrow · Nyx &nbsp; ◯ · Destination &nbsp; Red dot · Inn</div>
+<div id="mapInfo">◆ Shop &nbsp; · &nbsp; Red dot · Inn &nbsp; · &nbsp; Violet arrow · Nyx</div>
+<div id="ledger"></div>
+<label for="route"><small>Track a destination outside</small></label>
+<select id="route"></select>
 </section></article></div>
 <!--game-->
 </body></html>

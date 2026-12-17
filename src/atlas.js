@@ -1,3 +1,5 @@
+import {box,postalGoal} from './post.js'
+import {shops,inn} from './places.js'
 import {roads,rail,shore} from './land.js'
 import {pip,conductor,nursery,chimes,berths} from './journey.js'
 
@@ -19,7 +21,9 @@ export function atlas(canvas){
     c.strokeText(text,x+dx,y+dy);c.fillText(text,x+dx,y+dy)
   }
   return (player,yaw)=>{
-    const q=player.quest,goal=q.goal()
+    const q=player.quest,a=player.visits,point=a.post?postalGoal(a.post).p:a.pin?(a.pin===inn?q.inn:a.pin.door):q.goal().p
+    const pos=a.returnPoint?.p||player.p
+    if(a.returnPoint)yaw=a.returnPoint.yaw
     c.setTransform(2,0,0,2,0,0)
     const night=c.createLinearGradient(0,0,460,430)
     night.addColorStop(0,'#49365e');night.addColorStop(.48,'#182142');night.addColorStop(1,'#3f2c59')
@@ -43,7 +47,20 @@ export function atlas(canvas){
     c.setLineDash([2,4]);line(rail.getSpacedPoints(126),'#efc370',1.6);c.setLineDash([])
     for(const route of player.links)line(route.curve.getSpacedPoints(40),'#94d9e8',1.3)
     for(const path of [q.school,q.road])line(path.keys.map(k=>k.p),'#ffbf66',1.8)
+    if(a.post){
+      const left=a.post.route.slice(a.post.index)
+      c.setLineDash([3,4]);line([pos,...left],'#87eeff',1.65);c.setLineDash([])
+      for(const p of left)dot(p,'#95faff',3)
+    }
+    dot(box,'#ffeea8',3.1)
     c.restore()
+    for(const shop of shops){
+      const p=shop.door
+      dot(p,'#13132d',4.8)
+      c.save();c.translate(xx(p.x),yy(p.z));c.rotate(Math.PI*.25)
+      c.fillStyle=a.done.has(shop.id)?'#ffd369':a.orders.has(shop.id)?'#ee93ce':'#80e1e3'
+      c.fillRect(-2.45,-2.45,4.9,4.9);c.restore()
+    }
     c.font='14px Georgia'
     for(const [point,name,dx,dy] of [[pip,'Pip · Garden',9,21],[chimes,'Tideglass',21,21],
       [conductor,'Cato · Belfry',23,-12],[nursery,'Nell · Lagoon',9,21],
@@ -53,14 +70,14 @@ export function atlas(canvas){
     }
     c.font='italic 13px Georgia';caption(q.inn,'The inn',-26,-12)
     dot(q.inn,'#fa8577',5)
-    c.beginPath();c.arc(xx(goal.p.x),yy(goal.p.z),10,0,Math.PI*2)
+    c.beginPath();c.arc(xx(point.x),yy(point.z),10,0,Math.PI*2)
     c.strokeStyle='#ffdc86';c.lineWidth=2;c.stroke()
-    c.save();c.translate(xx(player.p.x),yy(player.p.z));c.rotate(Math.PI-yaw)
+    c.save();c.translate(xx(pos.x),yy(pos.z));c.rotate(Math.PI-yaw)
     c.beginPath();c.moveTo(0,-11);c.lineTo(7,7);c.lineTo(0,4);c.lineTo(-7,7);c.closePath()
     c.fillStyle='#f2d2ff';c.strokeStyle='#642390';c.lineWidth=2;c.fill();c.stroke();c.restore()
     c.font='12px Georgia';c.fillStyle='#ffc487';c.fillText('N',426,30)
     c.strokeStyle='#ffc487';c.lineWidth=1
     c.beginPath();c.moveTo(426,36);c.lineTo(426,65);c.moveTo(420,45);c.lineTo(426,36);c.lineTo(432,45);c.stroke()
-    document.getElementById('destination').textContent=q.trip?'Riding the midnight express':goal.label
+
   }
 }
