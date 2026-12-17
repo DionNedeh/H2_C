@@ -1,0 +1,5 @@
+node_modules/
+Nyx/
+.qa/
+*.log
+.DS_Store

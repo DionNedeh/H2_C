@@ -1,0 +1,106 @@
+import * as T from 'three'
+import {v,tau} from './motion.js'
+export const rgb=c=>new T.Color(c)
+export const random=seed=>()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296)
+export const geo={
+  orb:new T.SphereGeometry(1,24,16),bud:new T.SphereGeometry(1,9,6),
+  cube:new T.BoxGeometry(),post:new T.CylinderGeometry(1,1,1,16),pole:new T.CylinderGeometry(1,1,1,8),
+  leaf:new T.SphereGeometry(1,6,4),rock:new T.DodecahedronGeometry(1,0),
+  spike:new T.ConeGeometry(1,1,9),ring:new T.TorusGeometry(1,.018,6,64),
+  hoop:new T.TorusGeometry(1,.05,8,48),gem:new T.OctahedronGeometry(1)
+}
+const mats=new Map()
+export function mat(color,basic=false){
+  if(color?.isMaterial)return color
+  const key=color+'-'+basic
+  if(!mats.has(key))mats.set(key,basic?new T.MeshBasicMaterial({color}):new T.MeshStandardMaterial({color,roughness:.7}))
+  return mats.get(key)
+}
+export const lit=c=>mat(c,true)
+export function attach(group,obj,x=0,y=0,z=0){
+  group.add(obj);obj.position.set(x,y,z);return obj
+}
+export const joint=(g,...args)=>attach(g,new T.Group(),...args)
+export function mesh(g,shape,color,x=0,y=0,z=0,a=1,b=a,c=a){
+  const m=attach(g,new T.Mesh(geo[shape]||shape,mat(color)),x,y,z)
+  m.scale.set(a,b,c);return m
+}
+export function taper(g,col,x,y,z,top,bottom,h,n=32){
+  return mesh(g,new T.CylinderGeometry(top,bottom,h,n),col,x,y,z)
+}
+export function tube(g,points,r,col,n=20,rad=8){
+  return mesh(g,new T.TubeGeometry(new T.CatmullRomCurve3(points),n,r,rad),col)
+}
+export function texture(n,paint){
+  const canvas=document.createElement('canvas')
+  canvas.width=canvas.height=n;paint(canvas.getContext('2d'),n)
+  const map=new T.CanvasTexture(canvas)
+  map.colorSpace=T.SRGBColorSpace;return map
+}
+let glowMap,shadeMap
+const radial=sharp=>texture(128,c=>{
+  const grad=c.createRadialGradient(64,64,0,64,64,64)
+  for(const [x,k] of (sharp?[[0,1],[.34,.87],[.68,.25],[1,0]]:[[0,1],[.1,.78],[.25,.37],[.54,.09],[1,0]]))grad.addColorStop(x,'rgba(255,255,255,'+k+')')
+  c.fillStyle=grad;c.fillRect(0,0,128,128)
+})
+export function halo(g,x,y,z,size,color,opacity=.6){
+  glowMap??=radial(false)
+  const s=attach(g,new T.Sprite(new T.SpriteMaterial({color,map:glowMap,transparent:true,opacity,depthWrite:false,blending:T.AdditiveBlending})),x,y,z)
+  s.scale.setScalar(size);return s
+}
+export function shadow(g,x,y,z,a,b,opacity=.68,col=0x110c29){
+  shadeMap??=radial(true)
+  const m=mesh(g,new T.PlaneGeometry(a,b),new T.MeshBasicMaterial({map:shadeMap,color:col,transparent:true,opacity,depthWrite:false}),x,y+.012,z)
+  m.rotation.x=-Math.PI/2
+  return m
+}
+// Sweep an elliptical section over a 3D spine. Per-ring widths give tapered, curved silhouettes.
+export function sweep(points,radii,aspect=1,sides=12,steps=20,gradient=null){
+  const curve=new T.CatmullRomCurve3(points)
+  const positions=[],indices=[],colors=[],uv=[]
+  let axis=v(1,0,0)
+  if(Math.abs(curve.getTangent(0).x)>.9)axis=v(0,0,1)
+  for(let i=0;i<=steps;i++){
+    const t=i/steps,center=curve.getPoint(t),f=t*(radii.length-1),k=Math.floor(f)
+    const radius=T.MathUtils.lerp(radii[k],radii[Math.min(k+1,radii.length-1)],f-k)
+    const normal=curve.getTangent(t)
+    const side=normal.clone().cross(axis).normalize()
+    axis=side.clone().cross(normal).normalize()
+    for(let j=0;j<sides;j++){
+      const a=tau*j/sides
+      positions.push(...center.clone().addScaledVector(axis,radius*Math.cos(a)).addScaledVector(side,radius*aspect*Math.sin(a)).toArray())
+      uv.push(j/sides,t)
+      if(gradient)colors.push(...gradient(t,a).toArray())
+      if(i){
+        const l=i*sides+j,m=i*sides+(j+1)%sides
+        indices.push(l-sides,m-sides,l,m-sides,m,l)
+      }
+    }
+  }
+  const geo=new T.BufferGeometry()
+  geo.setAttribute('position',new T.Float32BufferAttribute(positions,3))
+  geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
+  if(gradient)geo.setAttribute('color',new T.Float32BufferAttribute(colors,3))
+  geo.setIndex(indices);geo.computeVertexNormals();return geo
+}
+// Batch thousands of plant and architectural parts into a small set of draw calls.
+export function batcher(g){
+  const batches=new Map(),dummy=new T.Object3D()
+  function put(type,col,x,y,z,a,b=a,c=a,rx=0,ry=0,rz=0,light=false){
+    const key=type+light
+    if(!batches.has(key))batches.set(key,{shape:geo[type],light,entries:[]})
+    dummy.position.set(x,y,z);dummy.scale.set(a,b,c);dummy.rotation.set(rx,ry,rz,'YXZ');dummy.updateMatrix()
+    batches.get(key).entries.push([dummy.matrix.clone(),rgb(col)])
+  }
+  function flush(){
+    for(const {shape,light,entries} of batches.values()){
+      const m=new T.InstancedMesh(shape,light?lit(0xffffff):new T.MeshLambertMaterial(),entries.length)
+      entries.forEach(([matrix,c],i)=>{m.setMatrixAt(i,matrix);m.setColorAt(i,c)})
+      m.castShadow=!light&&[geo.post,geo.pole,geo.rock,geo.spike,geo.cube].includes(shape)
+      m.receiveShadow=!light&&[geo.rock,geo.bud,geo.leaf,geo.post].includes(shape)
+      g.add(m)
+    }
+    batches.clear()
+  }
+  return {put,flush}
+}
