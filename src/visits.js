@@ -1,3 +1,4 @@
+import {trackedGoal} from './progress.js'
 import {startPost,tickPost,postalGoal} from './post.js'
 import {inn,shops,furniture,stationKeys,residents} from './places.js'
 import {angleDiff,clamp,damp,heading,flat,v} from './motion.js'
@@ -60,8 +61,7 @@ export function visitGoal(s){
   const a=s.visits
   if(s.room)return {p:furniture[a.target],label:label(s.room,a.target)}
   if(a.post)return postalGoal(a.post)
-  if(a.pin)return {p:a.pin===inn?s.quest.inn:a.pin.door,label:a.pin.name}
-  return s.quest.goal()
+  return trackedGoal(s)
 }
 function nearStation(p){
   let key=null,best=Infinity
@@ -125,7 +125,7 @@ function moveInside(s,dt,k,signal){
 // Interior motion and the story operate in separate coordinate spaces.
 // Store a full return point, leaving the outside trail buffers untouched.
 export function installVisits(s,signal=()=>{}){
-  const a=s.visits={target:'host',pin:null,post:null,best:new Map(),locals:residents(),done:new Set(),orders:new Map(),speaking:null,voice:0,dialog:null,active:null}
+  const a=s.visits={target:'host',pin:null,post:null,lastPosted:null,best:new Map(),locals:residents(),done:new Set(),orders:new Map(),speaking:null,voice:0,dialog:null,active:null}
   s.room=null
   const stop=()=>{
     s.vel.set(0,0,0);s.ground=true;s.sprint=s.bank=s.impact=0

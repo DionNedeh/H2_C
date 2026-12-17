@@ -1,4 +1,4 @@
-import {here} from './land.js'
+import {here,districtAt} from './land.js'
 
 export const box=here(5.07,2.18)
 const regions={
@@ -21,6 +21,8 @@ export function postalGoal(post){
 export function startPost(s,origin,signal){
   const a=s.visits
   a.post=postalRun(origin)
+  const door=origin.trade==='inn'?s.quest.inn:origin.door
+  a.post.origin=districtAt(door.x,door.z)
   a.pin=null
   signal('say',origin.guest+'  ·  Follow the chimes to the garden postbox. My letter knows the way!')
 }
@@ -38,6 +40,7 @@ export function tickPost(s,dt,keys,signal){
   if(post.index<post.route.length){signal('chime',post.index);return}
   const best=a.best.get(post.id)??Infinity
   a.best.set(post.id,Math.min(best,post.elapsed))
+  a.lastPosted=post
   a.post=null
   signal('posted',{post,best})
 }

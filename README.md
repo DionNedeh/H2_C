@@ -17,6 +17,22 @@ Open [docs/index.html](docs/index.html) from disk in a desktop browser with WebG
 
 All playable districts are connected by land or shallow water. Koi Leap is optional. A completed cast between districts leaves a two-way shortcut. Turn to steer the landing and bend the middle through a ring for a speed boost. A red preview marks a collision. Turn or bend until the route clears. A train or house crossing a route can interrupt the ride. Recast between those districts to replace the route.
 
+## Nyx’s journal
+
+Press **J** to pause and see what you have done and where. **Story & feats** lists objectives and prerequisites. Use **Open** for unfinished work or **Done** to review it. **Track** sets an outdoor marker, **T** turns toward it and **G** brings up the map. Once the inn is home, the game suggests a next stop whenever you have no marker or delivery.
+
+- Earn **54 stars** by completing 9 story goals and feats, discovering all 7 districts, serving 19 orders and delivering 19 first letters. The garden gives you your first star. Repeat deliveries can improve a time without adding stars.
+- Open **Districts** to see local totals. **Orders** and **Night Post** let you filter by district and show the next workstation or chime and best times. **History** lists each star and where you earned it, newest first.
+- Stars form the Astral Fox in the northern sky. Choose **Look north** in the journal from an open outdoor spot. Move to return to the regular camera.
+- The six ranks begin at 0, 4, 10, 20, 34 and 54 stars. Each unlocks a trail for sprinting and riding. Choose a favorite in **Star trails** to keep it through future promotions.
+- Reach **Level 3** and ride the Skytrain all the way back to Cato to unlock **Travel** in **Districts**. Travel between known districts while on the ground outside, after the inn has docked and with no active delivery.
+
+### Saving
+
+The journal footer shows save status. Milestones, order steps and delivery checkpoints save automatically. The game also saves periodically, when paused and when leaving the page. Reopen the same file in the same browser profile. Nyx returns to the latest outdoor checkpoint, just outside the door if you saved indoors. A train ride, jump or conversation does not resume in motion. A personal best, drawn shortcut, trail choice or unfinished order stays with the adventure.
+
+Each browser profile and hosted location has its own storage. Moving the file, clearing site data or using private browsing can separate you from a save. If the journal reads **Session only**, keep the page open to keep playing. A blocked, unreadable or externally changed save is left alone. Builds from before the journal kept everything in memory, so an adventure still open in one of those builds cannot transfer on reload.
+
 ## Views from the train
 
 On the southern bend, turn toward the water to see the clock towers, hanging gardens and passing trams. Look west from the salt lake for the ringed planet and the sky whales. The outer harbors and airships are scenery beyond the wading boundary. The route, landing points and places Nyx can visit remain the same.
@@ -49,6 +65,7 @@ After serving a guest, press **P** inside their shop or inn to take their letter
 | Hold Q, A / D, release Q | Aim, bend, cast |
 | X | Leave the bells, exit the berth choice, or cancel a preview |
 | R | Return to the last safe position |
+| J | Open or close the journal, track goals, choose a trail or travel |
 | G, or Esc with the mouse already released | Pause, view the map and controls, change graphics or camera, return to the garden |
 | H, M | Toggle interface, toggle sound |
 
@@ -59,6 +76,7 @@ If a browser blocks pointer lock, a click still enables mouse look within the wi
 Developed with Node 24 and npm. From the repository root, run `npm ci`, then `npm test` and `npm run build`. Building produces [docs/index.html](docs/index.html). Open it again or reload to see changes. The first dependency install requires npm access. The checked-in game runs without it.
 
 - `src/motion.js` handles fixed-step movement and wake curves. `src/land.js` shares elevation, district positions and rail geometry between the simulation and renderer.
+- `src/progress.js` awards milestones, suggests goals and controls travel. `src/save.js` serializes and restores browser checkpoints. `src/journal.js`, `src/journal.css` and `src/fox-chart.js` present the journal and constellation. `tests/progress.test.mjs` covers progression, rewards and saves.
 - `src/journey.js` tracks the story, bells, trail history and train. `src/atlas.js` draws the pause map from the world and player state.
 - `src/places.js`, `src/visits.js` and `src/service-ui.js` share the address book, dialogue, indoor navigation, orders and map controls. `src/post.js` and `src/postbird.js` handle delivery routes, the swallow and the postbox.
 - `src/interiors.js` caches rooms by trade. `src/parlour.js`, `src/furnishings.js`, `src/desktop.js`, `src/mobiles.js` and `src/workshop.js` build the architecture, fittings, ornaments and animated workstations.
@@ -76,6 +94,6 @@ Developed with Node 24 and npm. From the repository root, run `npm ci`, then `np
 
 This chapter spans the garden, pier, harbor streets, belfry, lagoon and western shallows. The red inn and 18 shopfronts lead into separate interior scenes. The shops share six trade designs with individual keepers, colors and orders. The two smaller walking houses, market stalls and towers remain exterior scenery. The overhead sea, distant skyline and aqueduct are scenery. Scenery collisions are approximate, so a cast, a moving building or the camera can intersect decorations. Leaving the playable shoreline returns Nyx to safety.
 
-The game keeps the current adventure, orders and delivery records in memory until the page reloads or closes. Combat, controller and touch support and the remaining concept regions are outside this build.
+Combat, controller and touch support and the remaining concept regions are outside this build.
 
 The self-contained `docs/` directory is the proposed static publishing folder for GitHub Pages. Hosting and ChatGPT Sites compatibility need separate tests before release.

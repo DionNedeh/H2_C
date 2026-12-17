@@ -4,6 +4,7 @@ import {tau} from './motion.js'
 import {waters} from './water.js'
 import {weather} from './noise.js'
 import {dusk} from './firmament.js'
+import {foxStars,foxLines} from './fox-chart.js'
 import skyURL from '../assets/vesper.png'
 
 function constellations(root,clock){
@@ -61,6 +62,46 @@ function constellations(root,clock){
   }))
   root.add(stars,chart)
 }
+function astralFox(sky,clock){
+  // Fixed in the north. Project the flat drawing onto the sphere so the
+  // tips don't clip the sky dome and camera travel causes no parallax.
+  const coords=foxStars.map(([x,y])=>new T.Vector3((x-121)*.0027,.53+(56-y)*.0027,-1).setLength(312))
+  const marks=new T.BufferGeometry().setFromPoints(coords)
+  const joints=new T.BufferGeometry().setFromPoints(foxLines.flatMap(([a,b])=>[coords[a],coords[b]]))
+  const drawing=new T.LineSegments(joints,new T.LineBasicMaterial({
+    color:0xffd295,transparent:true,fog:false,opacity:.53,blending:T.AdditiveBlending,depthWrite:false
+  }))
+  const stars=new T.Points(marks,new T.ShaderMaterial({
+    uniforms:{clock},transparent:true,depthWrite:false,blending:T.AdditiveBlending,
+    vertexShader:`uniform float clock; varying float amount;
+      void main(){
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+        amount=.82+.18*cos(clock*2.+position.x);
+        gl_PointSize=(12.+7.*amount)*(mod(float(gl_VertexID),5.)==0.?1.5:1.);
+      }`,
+    fragmentShader:`varying float amount;
+      void main(){
+        vec2 p=2.*abs(gl_PointCoord-.5);
+        float r=length(p);
+        float rays=exp(-23.*min(p.x,p.y))*max(0.,1.-r);
+        gl_FragColor=vec4(vec3(1.,.71,.36),amount*(.84*rays+exp(-4.8*r)+1.-smoothstep(.062,.175,r)));
+        #include <colorspace_fragment>
+      }`
+  }))
+  sky.add(drawing,stars)
+  let last=-1
+  return count=>{
+    if(count===last)return
+    last=count
+    marks.setDrawRange(0,count)
+    let visible=0
+    for(const [a,b] of foxLines){
+      if(a>=count||b>=count)break
+      visible+=2
+    }
+    joints.setDrawRange(0,visible)
+  }
+}
 export function skyAndWater(scene){
   const map=new T.TextureLoader().load(skyURL)
   map.colorSpace=T.SRGBColorSpace;map.wrapS=T.RepeatWrapping
@@ -77,9 +118,10 @@ export function skyAndWater(scene){
   // Draw after opaque scenery to avoid evaluating the atmosphere behind walls.
   sky.renderOrder=16
   constellations(sky,common.clock)
-  const water=waters(scene,common)
+  const water=waters(scene,common),fox=astralFox(sky,common.clock)
   return (t,camera,s)=>{
     sky.position.copy(camera.position)
+    fox(s.journal?.earned.size??0)
     common.clock.value=t;common.west.value=T.MathUtils.smoothstep(-s.p.x,3,28)
     water(s.p)
   }

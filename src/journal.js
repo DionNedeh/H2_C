@@ -1,0 +1,265 @@
+import {districts} from './land.js'
+import {addresses,inn} from './places.js'
+import {activity} from './visits.js'
+import {berths} from './journey.js'
+import {feats,ranks,rankAt,totalStars,describeStar,districtPins,nextFestival,placeOf,sourceOf,chooseTrail,stops,travelStatus} from './progress.js'
+import {engraving} from './fox-chart.js'
+
+const paths={
+  book:'M12 6Q7 3 2 5V19Q7 17 12 20Q17 17 22 19V5Q17 3 12 6V20',
+  star:'M12 1Q13 11 22 12Q13 13 12 23Q11 13 2 12Q11 11 12 1Z',
+  compass:'M12 3A9 9 0 1 1 11.99 3M16 8L13 13L8 16L11 11Z',
+  cup:'M3 8H17V12A7 7 0 0 1 3 12ZM17 9H19A3 3 0 0 1 19 15H17M4 21H17M8 5L7 2M12 5L13 2',
+  mail:'M2 5H22V19H2ZM2 6L12 13L22 6M3 18L9 11M21 18L15 11',
+  comet:'M16 8L2 14M18 12L4 21M12 4L4 6M17 2Q17 7 22 7Q17 8 17 13Q16 8 12 7Q16 7 17 2Z',
+  log:'M4 8A9 9 0 1 1 4 16M4 3V8H9M12 7V12L16 14',
+  pin:'M5 10A7 7 0 1 1 19 10Q19 15 12 22Q5 15 5 10ZM10 10A2 2 0 1 1 14 10A2 2 0 1 1 10 10',
+  lock:'M6 10H18V21H6ZM8 10V7A4 4 0 1 1 16 7V10M12 14V17',
+  check:'M4 12L9 17L20 6'
+}
+const glyph=id=>`<svg aria-hidden="true" viewBox="0 0 24 24"><path d="${paths[id]}"/></svg>`
+const tabs=[
+  ['story','Story & feats','book'],['areas','Districts','compass'],['orders','Orders','cup'],
+  ['post','Night Post','mail'],['trails','Star trails','comet'],['log','History','log']
+]
+const placeName=id=>districts[id].name
+const color=n=>'#'+n.toString(16).padStart(6,'0')
+const starCount=n=>n+' / '+totalStars
+const stop=id=>stops.find(p=>p.id===id)
+const storyPins={pip:stop('pip'),leap:stop('pier'),bells:stop('pier'),moor:inn,rail:stop('rail'),festival:inn,tide:stop('tide'),weave:stop('pier'),ring:stop('pier')}
+
+export function storyRows(s){
+  const q=s.quest,j=s.journal,has=id=>j.earned.has(id)
+  return feats.map(f=>{
+    const done=has(f.id),region=j.earned.get(f.id)??f.region
+    let hint=f.hint,unlock='',pin=storyPins[f.id],current=false
+    switch(f.id){
+      case 'pip':current=!done;break
+      case 'leap':current=has('pip')&&!done;break
+      case 'bells':
+        if(!has('pip'))unlock='Meet Pip first'
+        if(q.stage==='music')hint='Echo the inn’s call · Phrase '+(q.round+1)+' of 2'
+        current=has('pip')&&has('leap')&&!done
+        break
+      case 'moor':case 'festival':{
+        const second=f.id==='festival'
+        if(second&&!has('moor'))unlock='Open the first festival'
+        if(!second&&!has('bells'))unlock='Echo both phrases'
+        current=!second&&has('bells')&&!done
+        if(second&&has('moor'))hint='Ask Orla to open in '+berths[nextFestival(s)].name+'.'
+        if(['lead','docking'].includes(q.stage)&&!done&&!unlock){
+          hint=(q.stage==='lead'?'Guide Orla to ':'Wait for the inn at ')+berths[q.berth].name+'.'
+          pin=null
+        }
+        break
+      }
+      case 'rail':
+        if(!has('moor'))unlock='Moor the inn first'
+        current=!done&&!unlock
+        if(q.trip)hint='Stay aboard until the train returns and Nyx steps off.'
+        break
+      case 'weave':case 'ring':if(!s.unlocked)unlock='Learn Koi Leap';break
+    }
+    const where=done?placeName(region):f.id==='festival'&&has('moor')?berths[nextFestival(s)].name:
+      f.id==='moor'&&['lead','docking'].includes(q.stage)?berths[q.berth].name:placeName(region)
+    // The live story marker follows Orla as she moves. After the story it
+    // selects a new suggestion, so track optional errands independently.
+    return {...f,done,where,unlock:done?'':unlock,hint,current,pin:current?null:pin}
+  })
+}
+export function shopRows(s,post){
+  const a=s.visits
+  return addresses.map(r=>{
+    const order=a.orders.get(r.id),served=a.done.has(r.id),best=a.best.get(r.id)
+    const active=a.post?.id===r.id
+    const where=sourceOf(s,r,post)
+    let detail
+    if(post){
+      if(active)detail='On the way · '+a.post.index+' / 5 chimes · '+a.post.elapsed.toFixed(1)+' s'
+      else if(best)detail='Delivered · Best '+best.toFixed(1)+' s'
+      else detail=served?'Press P inside to take the letter.':'Serve '+r.guest+' to unlock this letter.'
+    }else if(order){
+      const next=order.progress===3?'Bring it to '+r.guest:activity(r,order.progress).title.split('  ·  ')[0]
+      detail=order.progress+' / 3 steps · '+next
+    }else detail=served?'Served to '+r.guest:'Meet '+r.host+' at the counter.'
+    const location=r===inn&&placeOf(s,r)!==where?' · Now in '+placeName(placeOf(s,r)):''
+    return {id:r.id,done:post?!!best:served,current:post?active:!!order,pin:r,region:where,where:placeName(where)+location,
+      title:r.name,hint:(post?r.guest+'’s letter':r.item)+' · '+detail,unlock:''}
+  }).sort((a,b)=>Number(b.current)-Number(a.current)||a.region-b.region||a.title.localeCompare(b.title))
+}
+
+export function journalUI(el,s,{track,travel,save,celebrate,panorama}){
+  const j=s.journal,a=s.visits,body=el('records'),count=()=>j.earned.size
+  let tab='story',filter='all',region='',noticeTime=0
+  const tabButtons=tabs.map(([id,name,icon])=>{
+    const b=document.createElement('button')
+    b.innerHTML=glyph(icon)+'<span>'+name+'</span><em></em>'
+    b.onclick=()=>show(id)
+    el('chapters').append(b)
+    return b
+  })
+  el('foxSky').style.backgroundImage='linear-gradient(0deg,#171331 0%,#19133844 70%),url("'+panorama+'")'
+  el('byDistrict').append(...districts.map(r=>new Option(r.name,r.id)))
+  el('byDistrict').onchange=()=>{region=el('byDistrict').value;renderList()}
+  for(const b of el('stateFilter').children)b.onclick=()=>{filter=b.dataset.mode;renderList()}
+  function hud(){
+    const i=rankAt(count()),rank=ranks[i],next=ranks[i+1]
+    el('level').textContent='Lv. '+(i+1)
+    el('openBook').title='Journal (J) · '+rank.name+' · '+starCount(count())+' stars'
+    el('levelMeter').style.width=(next?(count()-rank.at)/(next.at-rank.at)*100:100)+'%'
+  }
+  function head(){
+    const i=rankAt(count()),rank=ranks[i],next=ranks[i+1]
+    el('foxSky').innerHTML=engraving(count())
+    el('viewStars').hidden=!!(s.room||s.visits.post||s.ride||s.quest.trip||!s.ground||['choose','music'].includes(s.quest.stage))
+    el('rankName').textContent=rank.name
+    el('rankNumber').textContent='Level '+(i+1)
+    el('rankFill').style.width=el('levelMeter').style.width
+    el('rankNext').textContent=next?(next.at-count())+' more to '+next.name:'The Astral Fox shines over Vesper'
+    el('totalStars').textContent=starCount(count())+' stars'
+    el('saveState').textContent=j.status
+    el('saveState').classList.toggle('temporary',j.status.startsWith('Session'))
+    const scores=[feats.filter(f=>j.earned.has(f.id)).length+' / '+feats.length,
+      districtPins.filter(d=>j.earned.has(d.id)).length+' / '+districts.length,a.done.size+' / '+addresses.length,
+      a.best.size+' / '+addresses.length,(i+1)+' / '+ranks.length,'']
+    tabButtons.forEach((b,k)=>{
+      b.setAttribute('aria-pressed',String(tab===tabs[k][0]))
+      b.lastElementChild.textContent=scores[k]
+    })
+  }
+  function row(info,icon){
+    const li=document.createElement('li')
+    li.className=info.done?'lit':info.current?'ongoing':info.unlock?'later':''
+    const stamp=info.done?'star':info.unlock?'lock':icon
+    li.innerHTML='<div class="stamp">'+glyph(stamp)+'</div><div class="entry"><div class="where"></div><h4></h4><div class="detail"></div></div>'
+    li.querySelector('h4').textContent=info.title
+    li.querySelector('.where').textContent=(info.done&&tab!=='areas'?'Complete · ':info.current?'Active · ':'')+info.where
+    li.querySelector('.detail').textContent=(info.unlock?info.unlock+'. ':'')+info.hint
+    body.append(li)
+    return li
+  }
+  function action(li,txt,fn,icon,disabled=false){
+    const b=document.createElement('button')
+    b.innerHTML=(icon?glyph(icon):'')+'<span>'+txt+'</span>'
+    b.onclick=fn;b.disabled=disabled
+    b.setAttribute('aria-label',txt+' · '+li.querySelector('h4').textContent)
+    li.append(b)
+  }
+  function pinRow(info,icon){
+    const li=row(info,icon)
+    if(info.unlock||info.done&&tab==='story')return
+    if(s.room&&s.room===info.pin){
+      action(li,'Here',null,'pin',true);return
+    }
+    if(a.post)return
+    if(tab==='areas'&&info.done&&!travelStatus(s)){
+      action(li,'Travel',()=>travel(info.pin.area),'comet')
+      return
+    }
+    const pinned=!!info.pin&&a.pin===info.pin
+    const label=pinned?'Unpin':info.pin===null?'Story':info.done?'Revisit':'Track'
+    action(li,label,()=>track(pinned?null:info.pin),'pin')
+    if(pinned)li.lastElementChild.classList.add('pinned')
+  }
+  function rewards(){
+    ranks.forEach((rank,i)=>{
+      const selected=j.trail===i,locked=count()<rank.at
+      let hint=locked?'Earn '+(rank.at-count())+' more stars.':selected?'Equipped for sprinting and Koi rides.':'Unlocked at '+rank.at+' stars.'
+      if(i===2)hint+=j.earned.has('rail')&&!locked?' Fast travel unlocked in Districts.':' Finish the Skytrain circuit for fast travel at Level 3.'
+      const li=row({title:rank.trail,where:'Level '+(i+1)+' · '+rank.name,hint},'comet')
+      const badge=li.firstElementChild
+      badge.classList.add('swatch')
+      badge.style.background='linear-gradient(145deg,'+rank.colors.map(color).join(',')+')'
+      action(li,locked?rank.at+' ✦':selected?'Equipped':'Equip',()=>{
+        if(!chooseTrail(j,i))return
+        save();head();renderList(true)
+        body.children[i].querySelector('button').focus()
+      },locked?'lock':selected?'check':null,locked)
+      if(selected)li.lastElementChild.classList.add('pinned')
+    })
+  }
+  function renderList(preserve=false){
+    const scroll=body.scrollTop
+    body.replaceChildren()
+    const shops=tab==='orders'||tab==='post'
+    el('byDistrict').hidden=!shops
+    el('byDistrict').value=region
+    el('stateFilter').hidden=tab==='log'||tab==='trails'
+    for(const b of el('stateFilter').children)b.setAttribute('aria-pressed',String(b.dataset.mode===filter))
+    el('chapterTitle').textContent=tabs.find(x=>x[0]===tab)[1]
+    const captions={
+      story:'Complete each goal once to light a star in the northern sky.',
+      areas:travelStatus(s)||'Travel to any known district. Select Orders to see its guests.',
+      orders:'Each guest awards a star. Unfinished orders keep their place.',
+      post:'Run through five chimes to the garden postbox. Each sender earns one star.',
+      trails:'Stars unlock new colors for your sprint and Koi trails. Choose one to keep it.',
+      log:'Your discoveries and accomplishments, newest first.'
+    }
+    el('chapterHint').textContent=a.post&&!s.room&&tab!=='trails'&&tab!=='log'?'Deliver your letter or press X outside to change the marker.':captions[tab]
+    if(tab==='trails')rewards()
+    else if(tab==='log'){
+      let n=count()
+      for(const [key,region] of [...j.earned].reverse()){
+        const event=describeStar(key,region)
+        row({title:event.title,where:'Star '+n--,hint:event.place},'star')
+      }
+    }else{
+      const records=tab==='story'?storyRows(s):shops?shopRows(s,tab==='post'):districtPins.map(pin=>{
+        const rooms=addresses.filter(r=>sourceOf(s,r)===pin.area)
+        const mail=addresses.filter(r=>sourceOf(s,r,true)===pin.area)
+        const done=j.earned.has(pin.id),summary=[]
+        if(rooms.length)summary.push(rooms.filter(r=>a.done.has(r.id)).length+' / '+rooms.length+' orders')
+        if(mail.length)summary.push(mail.filter(r=>a.best.has(r.id)).length+' / '+mail.length+' letters')
+        return {title:pin.name,where:done?'Discovered':'Unexplored',done,pin,rooms,mail,
+          hint:summary.length?summary.join(' · '):
+            ['Pip’s pond and the Night Post box','Tideglass bells','Lantern market','Skytrain station','The floating sea','The salt lake','The moth dance'][pin.area]}
+      })
+      for(const info of records){
+        if(filter==='done'&&!info.done||filter==='open'&&info.done||shops&&region!==''&&info.region!==Number(region))continue
+        pinRow(info,tabs.find(x=>x[0]===tab)[2])
+        if(tab==='areas'&&(info.rooms.length||info.mail.length)){
+          const orders=info.rooms.length>0
+          action(body.lastElementChild,orders?'Orders':'Post',()=>show(orders?'orders':'post',String(info.pin.area)))
+        }
+      }
+    }
+    if(!body.childElementCount){
+      const empty=document.createElement('li')
+      empty.className='empty'
+      empty.textContent=filter==='done'?'No completed entries here yet.':filter==='open'?'No unfinished entries in this selection.':'No shops in this district.'
+      body.append(empty)
+    }
+    body.scrollTop=preserve?scroll:0
+  }
+  function show(id=tab,area=''){
+    tab=id;filter='all';region=area
+    head();renderList()
+  }
+  const pending=[]
+  j.onAward=(key,where,i,levelUp)=>{
+    hud()
+    pending.push({key,where,i,levelUp})
+  }
+  // Reaching the pier can award a discovery, Koi Leap and a level in
+  // the same frame. Show one legible announcement and play one chime.
+  function announce(){
+    const {i}=pending.at(-1)
+    const levelUp=pending.some(star=>star.levelUp)
+    const stars=pending.map(({key,where})=>describeStar(key,where))
+    const title=stars.map(star=>star.title).join('  ·  ')
+    const travelUnlocked=(pending.some(star=>star.key==='rail')||levelUp&&i===2)&&i>=2&&j.earned.has('rail')
+    el('awardLabel').textContent=levelUp?'Level '+(i+1)+' · '+ranks[i].name:(pending.length>1?pending.length+' stars':'Star earned')+' · '+starCount(count())
+    el('awardTitle').textContent=levelUp?ranks[i].trail+' trail unlocked':title
+    el('awardWhere').textContent=travelUnlocked?'Fast travel unlocked · J → Districts':levelUp?title:stars.at(-1).place
+    el('award').hidden=false;noticeTime=levelUp?5:3.7
+    if(!matchMedia('(prefers-reduced-motion: reduce)').matches)el('award').animate(
+      [{opacity:0,transform:'translateX(20px)'},{opacity:1,transform:'translateX(0)'}],{duration:350,easing:'ease-out'})
+    pending.length=0
+    celebrate(levelUp)
+  }
+  hud()
+  return {show,step(dt){
+    if(pending.length)announce()
+    if(noticeTime>0&&(noticeTime-=dt)<=0)el('award').hidden=true
+  }}
+}

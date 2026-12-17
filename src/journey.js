@@ -79,7 +79,7 @@ export function journey(signal){
   const school=new Trail(),road=new Trail()
   const inn=here(-29,-24)
   const q={stage:'intro',school,road,inn,direction:1.86,steps:0,walking:false,berth:0,
-    round:0,progress:0,beat:-1,playing:false,callTime:0,travel:0,finale:0,train:false,nursery:false,engine:carriageGap,trip:null}
+    round:0,progress:0,beat:-1,playing:false,callTime:0,travel:0,finale:0,docked:null,roundTrip:false,train:false,nursery:false,engine:carriageGap,trip:null}
   let departure=0
   const near=(p,goal,r=3)=>dist(p,goal)<r&&Math.abs(p.y-goal.y)<3
   function goal(){
@@ -141,7 +141,10 @@ export function journey(signal){
       if(k.catch&&!k.cast){
         road.reset();road.add(inn);q.travel=0;q.stage='lead'
         signal('say','Orla  ·  Draw us a road through the shallows. My inn will put its feet where you walked.')
-      }else if(k.cancel)q.stage=q.finale?'open':'arrival'
+      }else if(k.cancel){
+        if(q.finale)q.berth=q.docked
+        q.stage=q.finale?'open':'arrival'
+      }
       return true
     }
     if(q.stage!=='music')return false
@@ -193,7 +196,7 @@ export function journey(signal){
       toward(inn,target,step);q.steps+=step
     }
     if(q.stage==='docking'&&dist(inn,berths[q.berth].p)<.12&&q.travel>=road.length){
-      q.finale++;q.stage='open';s.finished=true;q.train=true
+      q.finale++;q.docked=q.berth;q.stage='open';s.finished=true;q.train=true
       signal('complete',berths[q.berth].effect)
     }
   }
@@ -256,7 +259,7 @@ export function journey(signal){
       const time=t-transferTime-loopTime
       transfer(s,dt,time,true)
       if(time>=transferTime){
-        q.trip=null;departure=0
+        q.trip=null;q.roundTrip=true;departure=0
         s.p.copy(step);s.vel.set(0,0,0)
         signal('say','Moon  ·  Look at that! They can follow your light now. Can we stay out a little longer?')
       }

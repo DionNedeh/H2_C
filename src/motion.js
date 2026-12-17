@@ -294,5 +294,15 @@ export function createPlayer(signal=()=>{}){
       state.unlocked=true;signal('learn')
     }
   }
-  return Object.assign(state,{step,rescue})
+  // Saved checkpoints always refer to outdoor ground, never a seat or a
+  // moving trail. Rebuild the floor cache and the rescue point together.
+  function restore(x,z,angle){
+    p.copy(here(x,z));safe.copy(p);vel.set(0,0,0)
+    state.ground=state.canCast=true
+    state.aim=state.ride=state.near=null
+    state.impact=state.bank=state.transfer=state.sprint=0
+    coyote=.115;jumpBuffer=departure=airTime=rideTime=bend=0
+    state.floor=surface(p);state.last=state.floor.id;state.yaw=angle
+  }
+  return Object.assign(state,{step,rescue,restore})
 }

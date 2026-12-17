@@ -1,0 +1,115 @@
+/* A compact book in the HUD expands into two leaves while play is paused. */
+#openBook{position:relative;display:flex;align-items:center;gap:8px;height:42px;padding:0 14px;overflow:hidden;font:16px Georgia;color:#ffdfac}
+#openBook kbd,#journal kbd{font-size:10px;color:#f4e3ce;background:#ffffff09;margin:0;border-color:#dcc4a84d}
+#levelMeter,#rankFill{height:100%;display:block;background:linear-gradient(90deg,#ec945e,#ffdb91,#fff5c8);box-shadow:0 0 10px #ffb95caf;transition:width .55s}
+#levelMeter{position:absolute;bottom:0;left:0;height:2px}
+#award{position:absolute;right:3.2%;top:calc(4.2% + 55px);display:flex;align-items:center;gap:13px;background:linear-gradient(118deg,#25163bf5,#14132ae8);border:1px solid #e7bc795e;border-radius:18px 6px;padding:13px 20px 14px 15px;max-width:min(330px,45vw);box-shadow:0 7px 24px #09031d40}
+#award>span{font:31px Georgia;color:#ffdc8e;filter:drop-shadow(0 0 9px #ff9320b8)}
+#awardLabel{font-size:10px;letter-spacing:.14em}
+#awardTitle{display:block;font:19px Georgia;margin:2px 0}
+#awardWhere{display:block;color:#e4d8f7;font-size:13px}
+#mapInfo span:nth-child(1){color:#80e1e3}#mapInfo span:nth-child(2){color:#ee93ce}#mapInfo span:nth-child(3){color:#ffd369}
+#journal{--gold:#f4cb91;--paper:#fff0d7;--lilac:#c6bad9;position:fixed;inset:0;z-index:4;display:grid;place-items:center;background:#0906239e;backdrop-filter:blur(11px);color:var(--paper)}
+#folio{width:min(1040px,94vw);height:min(730px,92vh);display:grid;grid-template-rows:auto minmax(0,1fr) auto;background:radial-gradient(105% 140% at 0 5%,#33234c66,transparent 75%),linear-gradient(118deg,#1e1736,#15132c 65%,#18132d);border:1px solid #cfab7e8f;border-radius:23px 9px;box-shadow:0 35px 95px #070317a8,0 0 0 4px #0c071f8a, inset 0 0 0 5px #180e2e,inset 0 0 0 6px #ddb07e2b;padding:6px;overflow:hidden}
+.bookTop,.bookFoot,.chapterHead,#hintRow,#bookCount,#chapters button,#stateFilter,#journalMap,#records li,#records button{display:flex;align-items:center}
+.bookTop{padding:15px 24px;border-bottom:1px solid #e6c59535;gap:14px}
+.bookTop>svg{width:36px;color:var(--gold);filter:drop-shadow(0 0 7px #cb8741a8)}
+#bookTitle{font:clamp(23px,2.4vw,33px) Georgia;margin:0;letter-spacing:-.02em}
+#bookCount{margin-left:auto;gap:8px;color:var(--gold);font:17px Georgia;padding-right:13px;font-variant-numeric:tabular-nums}
+#folio button{background:transparent;backdrop-filter:none;font-size:14px;border-color:#e9cfac49}
+#folio button:hover:not(:disabled),#folio button:focus-visible{background:#59447285;border-color:#f5ca91}
+#folio :focus-visible{outline:2px solid #ffdc9c;outline-offset:1px}
+#journalMap{padding:7px 13px;gap:9px}
+#closeJournal{padding:8px}
+#bookPages{display:grid;grid-template-columns:28.5% minmax(0,1fr);min-height:0}
+#bookPages aside{border-right:1px solid #e7bd8e33;background:#150f2a68;display:flex;flex-direction:column;overflow:auto;scrollbar-width:thin;scrollbar-color:#756080 transparent}
+#constellation{background:#171331;border-bottom:1px solid #ebbe8033;padding-bottom:17px}
+#foxSky{height:clamp(88px,15vh,143px);background-size:cover;background-position:center 38%;display:grid;place-items:center;overflow:hidden}
+#foxSky svg{width:94%;height:100%;min-height:0;filter:drop-shadow(0 0 4px #c9aeffd9)}
+#foxSky svg>path{stroke:#decdffba;stroke-width:1;stroke-dasharray:2 2}
+#foxSky svg>path.lit{stroke:#ffda9d;stroke-dasharray:none}
+#foxSky g{stroke:none;fill:#d0b4f9}
+#foxSky g.lit{fill:#fff2bd;filter:drop-shadow(0 0 4px #ffa031)}
+.levelDetails{text-align:center;margin:-3px 17px 0}
+#rankNumber{color:var(--gold);letter-spacing:.22em}
+#rankName{font:clamp(19px,1.7vw,24px) Georgia;margin:1px 0 11px}
+#rankTrack{height:4px;background:#ffffff24;border-radius:4px;overflow:hidden}
+#rankNext{font-size:12px;margin-top:7px;color:var(--lilac)}
+#chapters{padding:12px;display:grid;gap:4px;flex:1;grid-template-rows:repeat(6,minmax(38px,1fr))}
+#chapters button{gap:11px;color:#dacde8;text-align:left;padding:7px 13px;border:1px solid transparent;border-radius:8px}
+#chapters svg{color:#d9b881;width:19px;flex:none}
+#chapters em{color:#c6b6d3;font:12px "Segoe UI",sans-serif;margin-left:auto;white-space:nowrap;font-variant-numeric:tabular-nums}
+#chapters [aria-pressed=true]{color:#fff0cf;background:linear-gradient(100deg,#754a735c,#694b6345);border:1px solid #d5ab755e;box-shadow:inset 3px 0 #f5c581}
+#chapters [aria-pressed=true] em{color:var(--gold)}
+#chapter{padding:25px 28px 4px;display:flex;flex-direction:column;min-height:0;min-width:0}
+.chapterHead{justify-content:space-between;gap:8px;flex-wrap:wrap}
+#chapterTitle{font:clamp(23px,2.1vw,29px) Georgia;margin:0}
+#stateFilter{gap:3px;background:#0c0a2191;border:1px solid #c1a7e12c;padding:3px;border-radius:24px}
+#stateFilter button{padding:4px 14px;font-size:13px;color:#e0d4ed;border:0}
+#stateFilter [aria-pressed=true],#stateFilter [aria-pressed=true]:hover{background:#ffdb9f;color:#291730}
+#hintRow{padding:9px 0 16px;gap:8px;border-bottom:1px solid #ecca992e}
+#chapterHint{font:14px/1.45 "Segoe UI",sans-serif;color:var(--lilac);margin:0}
+#byDistrict{color:#ffd7a7;background:#1f1936;border:1px solid #edcfa452;padding:6px 7px;border-radius:7px;margin-left:auto;font:13px "Segoe UI";max-width:48%}
+#records{margin:0 -10px 0 -3px;padding:2px 10px 7px 3px;overflow:auto;min-height:0;list-style:none;scrollbar-color:#806385 transparent;scrollbar-width:thin;overscroll-behavior:contain}
+#records li{gap:15px;min-height:86px;padding:16px 4px;border-bottom:1px solid #caa4ea22}
+#records .entry{flex:1;min-width:0}
+#records h4{font:clamp(17px,1.55vw,21px)/1.23 Georgia;margin:2px 0 4px;color:#fff0dc}
+#records .where{font:600 10px/1.36 "Segoe UI",sans-serif;letter-spacing:.13em;text-transform:uppercase;color:#c8afd9}
+#records .detail{font:14px/1.37 "Segoe UI",sans-serif;color:#cebfdd}
+#records .stamp{width:38px;height:38px;display:grid;place-items:center;color:#c5addc;background:#42325957;border:1px solid #ceb2e543;border-radius:50%;flex:none}
+#records .stamp svg{width:20px}
+#records .lit .stamp{background:radial-gradient(#ffce732a,#43273e78);color:#ffda94;border-color:#e6bb765c}
+#records .lit .stamp svg{fill:currentColor;filter:drop-shadow(0 0 6px #ffbd6577)}
+#records .lit .where{color:var(--gold)}
+#records .ongoing .where,#records .ongoing .stamp{color:#90ebda}
+#records .ongoing .stamp{border-color:#98dfc891;background:#204556}
+#records .later .stamp{color:#aa9cbf}
+#records button{gap:5px;font-size:13px;padding:7px 13px;color:#f5cf99;white-space:nowrap}
+#records button svg{width:14px}
+#records button.pinned{background:#f8daab;color:#291933}
+#records button.pinned:hover{color:#fff}
+#records button:disabled{cursor:default;color:#c3b2d0;border-color:#dabbe528}
+#records .empty{color:var(--lilac);font:italic 18px Georgia;justify-content:center}
+#records .swatch{color:#251436;border:2px solid #fff6d388}
+.bookFoot{border-top:1px solid #e7bd8e33;padding:12px 23px;font-size:12px;color:#d5c7e3;justify-content:space-between;gap:6px}
+#folio #viewStars{padding:4px 13px;font-size:13px;color:var(--gold);white-space:nowrap}
+#saveState:before{content:'✧';color:#a7efe0;margin-right:8px}
+#saveState.temporary{color:#ffbd8e}
+#journal .bookFoot kbd{margin:0 4px 0 9px}
+@media(max-width:950px),(max-height:670px){
+  .bookTop{padding:8px 15px;gap:9px}
+  #bookPages{grid-template-columns:230px minmax(0,1fr)}
+  #chapter{padding:14px 18px 3px}
+  #chapters{padding:6px;gap:1px}
+  #chapters button{gap:7px;font-size:13px;padding:6px 8px}
+  #records li{padding:11px 3px;gap:10px;min-height:74px}
+  #records .detail,#chapterHint{font-size:13px}
+  #records button{padding:6px 10px}
+  #hintRow{padding:6px 0 9px}
+  #constellation{padding-bottom:9px}
+  #rankName{margin:1px 0 6px}
+  #rankNext{margin-top:4px}
+  .bookFoot{padding:7px 16px}
+}
+@media(max-height:580px){#foxSky{height:61px}#chapters{grid-template-rows:repeat(6,minmax(32px,1fr))}#folio{height:96vh}}
+@media(max-width:720px){
+  #folio{height:97vh;width:97vw}
+  #bookPages{display:flex;flex-direction:column}
+  #constellation{display:flex;align-items:center;padding-bottom:0}
+  .levelDetails{margin:4px 8px;flex:1}
+  #rankName{font-size:17px}
+  #foxSky{height:72px;width:37%}
+  #chapters{display:flex;flex-wrap:wrap;justify-content:center;gap:2px}
+  #chapters button{font-size:12px;padding:4px 6px}
+  #chapters svg,#chapters em,.bookTop>svg,#records .stamp:not(.swatch),#journalMap kbd,.bookFoot span:last-child{display:none}
+  #chapter{padding:8px 12px 1px;flex:1}
+  #stateFilter button{padding:4px 8px}
+  #records li{flex-wrap:wrap;gap:7px}
+  #records button{padding:6px}
+  #bookTitle{font-size:20px}#bookCount{font-size:14px;padding-right:0}
+  .bookTop{gap:6px;padding:7px 9px}#journalMap{padding:6px 9px}
+  #rankNext{font-size:11px}
+  #award{max-width:75vw}
+  #openBook kbd{display:none}
+  #hud header small{display:none}
+}

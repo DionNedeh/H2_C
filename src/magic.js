@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {ranks} from './progress.js'
 import {batchRig} from './groom.js'
 import {v,up,tau,natural,surface,clamp} from './motion.js'
 import {mesh,lit,halo,joint,random,shadow,rgb,sweep,texture} from './art.js'
@@ -300,12 +301,14 @@ export function magic(scene){
         burst(point,Math.ceil(74*dt*lift),side===1?0xffd688:0xefabff,1.13)
       }
     }
-    if(s.ride)burst(s.p.clone().addScaledVector(up,.09),Math.max(1,Math.round(160*dt)),0xffcb62,2.35)
+    const palette=ranks[s.journal?.trail??0].colors
+    const trailTint=palette.length>2?palette[Math.floor(t*8)%palette.length]:palette[s.ride?1:0]
+    if(s.ride)burst(s.p.clone().addScaledVector(up,.09),Math.max(1,Math.round(160*dt)),trailTint,2.35)
     else if(s.ground&&s.sprint>.13&&s.vel.lengthSq()>48){
       flecks+=dt*44*s.sprint
       if(flecks>=1){
         const point=s.p.clone().addScaledVector(s.vel,-.024).addScaledVector(up,.057)
-        burst(point,Math.floor(flecks),0xe393ff,1.42)
+        burst(point,Math.floor(flecks),trailTint,1.42)
         flecks%=1
       }
     }

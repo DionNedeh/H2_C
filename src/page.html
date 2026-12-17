@@ -72,14 +72,17 @@ article p{font-size:14px;color:#ded3ed}article button{padding:9px 21px;margin:4p
   #overlay button{font-size:13px;padding:6px 11px}
   #atlas{max-height:54vh}#destination{margin:1px 0 7px}
 }
-</style></head><body>
+</style>
+<style>/*journal*/</style></head><body>
 <div id="loading">Opening the night sky…</div>
 <div id="veil"></div>
 <div id="hud">
 <header><svg id="crest" viewBox="0 0 52 64"><path d="M26 2C25 18 19 28 3 31C19 34 25 45 26 62C28 45 33 34 49 31C33 28 28 18 26 2Z"/><ellipse cx="26" cy="31" rx="19" ry="19" opacity=".7"/><path d="M26 16L30 28L38 31L30 34L26 46L22 34L14 31L22 28Z" fill="currentColor"/></svg><div><small>Nyx &amp; the Borrowed Sky</small><h1 id="region">Celestial Garden</h1><div id="order" hidden></div></div></header>
 <nav>
+<button id="openBook" aria-label="Open journal (J)"><svg viewBox="0 0 24 24"><path d="M12 6Q7 3 2 5V19Q7 17 12 20Q17 17 22 19V5Q17 3 12 6V20M6 10L8 10M16 10H18"/></svg><span id="level"></span><kbd>J</kbd><i id="levelMeter"></i></button>
 <button id="sound" aria-label="Toggle sound" title="Sound (M)"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3z"/><path id="waves" d="M16 8q4 4 0 8M19 5q7 7 0 14"/></svg></button>
 <button id="pause" aria-label="Pause and controls" title="Pause (Esc)"><svg viewBox="0 0 24 24"><path d="M9 5v14M15 5v14" stroke-width="3"/></svg></button></nav>
+<div id="award" role="status" hidden><span aria-hidden="true">✦</span><div><small id="awardLabel"></small><strong id="awardTitle"></strong><span id="awardWhere"></span></div></div>
 <div id="tag"></div><div id="note" aria-live="polite"></div>
 <div id="encounter" hidden><small id="speaker"></small><div id="phrase"></div><div id="phraseKeys"></div></div>
 <section id="service" aria-live="polite" hidden>
@@ -104,15 +107,49 @@ article p{font-size:14px;color:#ded3ed}article button{padding:9px 21px;margin:4p
 <dt>Recenter · return to safety</dt><dd>F · R</dd>
 <dt>Hide HUD · sound</dt><dd>H · M</dd></dl>
 <p>Learn Koi Leap at Tideglass. Bend through a ring for speed. Red marks a blocked path. At a striped awning, press E to enter. Serve a guest, then press P to carry their letter home. X stops a delivery.</p>
-<button id="resume">Resume</button><button id="home">Back to garden</button>
+<button id="resume">Resume</button><button id="mapJournal">Journal · J</button><button id="home">Back to garden</button>
 <button id="quality">Detail · High</button><button id="steady">Camera · Flow</button>
 </section>
 <section id="overview"><small>Vesper · Next stop</small><div id="destination"></div>
 <canvas id="atlas" width="920" height="900" aria-label="Map of Vesper with Nyx, the inn, the current objective and the roads you have taught"></canvas>
-<div id="mapInfo">◆ Shop &nbsp; · &nbsp; Red dot · Inn &nbsp; · &nbsp; Violet arrow · Nyx</div>
+<div id="mapInfo"><span>◆ Shop</span> · <span>◆ Started</span> · <span>◆ Served</span> · ✉ Sent<br>✦ Discovered · Red dot · Inn · Violet arrow · Nyx</div>
 <div id="ledger"></div>
 <label for="route"><small>Track a destination outside</small></label>
 <select id="route"></select>
 </section></article></div>
+<div id="journal" role="dialog" aria-modal="true" aria-labelledby="bookTitle" hidden>
+<div id="folio">
+  <div class="bookTop">
+    <svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="14"/><path d="M20 1Q22 18 37 20Q22 22 20 39Q18 22 3 20Q18 18 20 1ZM20 12L23 20L20 28L17 20Z"/></svg>
+    <h2 id="bookTitle">Nyx’s journal</h2>
+    <span id="bookCount">✦ <span id="totalStars"></span></span>
+    <button id="journalMap">Map <kbd>G</kbd></button>
+    <button id="closeJournal" aria-label="Close journal and resume (J)" title="Resume (J)"><svg viewBox="0 0 24 24"><path d="M6 6L18 18M18 6L6 18"/></svg></button>
+  </div>
+  <div id="bookPages">
+    <aside>
+      <div id="constellation">
+        <div id="foxSky"></div>
+        <div class="levelDetails">
+          <small id="rankNumber"></small>
+          <div id="rankName"></div>
+          <div id="rankTrack"><i id="rankFill"></i></div>
+          <div id="rankNext"></div>
+        </div>
+      </div>
+      <div id="chapters" aria-label="Journal chapters"></div>
+    </aside>
+    <section id="chapter">
+      <div class="chapterHead">
+        <h3 id="chapterTitle"></h3>
+        <div id="stateFilter" aria-label="Filter by progress"><button data-mode="all">All</button><button data-mode="open">Open</button><button data-mode="done">Done</button></div>
+      </div>
+      <div id="hintRow"><p id="chapterHint"></p><select id="byDistrict" aria-label="Filter by district"><option value="">All districts</option></select></div>
+      <ol id="records" tabindex="0" aria-labelledby="chapterTitle"></ol>
+    </section>
+  </div>
+  <div class="bookFoot"><span id="saveState"></span><button id="viewStars" title="Face the Astral Fox constellation">✦ &nbsp; Look north</button><span><kbd>T</kbd> Face marker <kbd>J</kbd> Resume</span></div>
+</div>
+</div>
 <!--game-->
 </body></html>

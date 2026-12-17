@@ -1,5 +1,6 @@
 import {notes} from './journey.js'
 import {addresses} from './places.js'
+import {districtPins,nextGoal,stops,destinations} from './progress.js'
 import {visitGoal} from './visits.js'
 
 export function serviceUI(el,s){
@@ -52,8 +53,9 @@ export function mapChoices(el,s,draw){
   const locations=addresses.slice().sort((a,b)=>a.label.localeCompare(b.label)||a.name.localeCompare(b.name))
   function refresh(yaw){
     const item=(label,value)=>new Option(label,value)
-    menu.replaceChildren(item('Story  ·  '+s.quest.goal().label,''),...locations.map(r=>
-      item((a.done.has(r.id)?'✦  ':a.orders.has(r.id)?'◐  ':'')+r.label+'  ·  '+r.name,r.id)))
+    menu.replaceChildren(item('Journey  ·  '+nextGoal(s).label,''),...districtPins.map(p=>
+      item((s.journal.earned.has(p.id)?'✦  ':'')+'District  ·  '+p.name,p.id)),...stops.map(p=>item(p.name,p.id)),...locations.map(r=>
+      item((a.best.has(r.id)?'✉  ':a.done.has(r.id)?'✦  ':a.orders.has(r.id)?'◐  ':'')+r.label+'  ·  '+r.name,r.id)))
     menu.value=a.pin?.id||''
     menu.disabled=!!a.post
     el('ledger').textContent=a.done.size+' / '+addresses.length+' orders served  ·  '+a.orders.size+' in progress  ·  '+a.best.size+' letters sent'
@@ -62,7 +64,7 @@ export function mapChoices(el,s,draw){
   }
   return yaw=>{
     menu.onchange=()=>{
-      a.pin=locations.find(r=>r.id===menu.value)||null
+      a.pin=destinations.find(r=>r.id===menu.value)||null
       refresh(yaw)
     }
     refresh(yaw)

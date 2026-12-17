@@ -1,6 +1,7 @@
 import {box,postalGoal} from './post.js'
-import {shops,inn} from './places.js'
-import {roads,rail,shore} from './land.js'
+import {trackedGoal} from './progress.js'
+import {shops} from './places.js'
+import {roads,rail,shore,districts} from './land.js'
 import {pip,conductor,nursery,chimes,berths} from './journey.js'
 
 // Pause draws a single local map from the same roads, railway and live routes.
@@ -21,7 +22,7 @@ export function atlas(canvas){
     c.strokeText(text,x+dx,y+dy);c.fillText(text,x+dx,y+dy)
   }
   return (player,yaw)=>{
-    const q=player.quest,a=player.visits,point=a.post?postalGoal(a.post).p:a.pin?(a.pin===inn?q.inn:a.pin.door):q.goal().p
+    const q=player.quest,a=player.visits,point=a.post?postalGoal(a.post).p:trackedGoal(player).p
     const pos=a.returnPoint?.p||player.p
     if(a.returnPoint)yaw=a.returnPoint.yaw
     c.setTransform(2,0,0,2,0,0)
@@ -54,22 +55,37 @@ export function atlas(canvas){
     }
     dot(box,'#ffeea8',3.1)
     c.restore()
+    const sent=p=>{
+      const x=xx(p.x)+5,y=yy(p.z)-6
+      c.fillStyle='#ffdd99';c.fillRect(x-4,y-3,8,6)
+      c.strokeStyle='#341e4e';c.lineWidth=1
+      c.strokeRect(x-4,y-3,8,6)
+      c.beginPath();c.moveTo(x-4,y-3);c.lineTo(x,y+.5);c.lineTo(x+4,y-3);c.stroke()
+    }
     for(const shop of shops){
       const p=shop.door
       dot(p,'#13132d',4.8)
       c.save();c.translate(xx(p.x),yy(p.z));c.rotate(Math.PI*.25)
       c.fillStyle=a.done.has(shop.id)?'#ffd369':a.orders.has(shop.id)?'#ee93ce':'#80e1e3'
       c.fillRect(-2.45,-2.45,4.9,4.9);c.restore()
+      if(a.best.has(shop.id))sent(p)
     }
     c.font='14px Georgia'
-    for(const [point,name,dx,dy] of [[pip,'Pip · Garden',9,21],[chimes,'Tideglass',21,21],
-      [conductor,'Cato · Belfry',23,-12],[nursery,'Nell · Lagoon',9,21],
-      [berths[0].p,'Bellwater',0,-11],[berths[1].p,'Poppy Cove',-13,21]]){
-      dot(point,'#ffd18c',3.2)
-      caption(point,name,dx,dy)
-    }
-    c.font='italic 13px Georgia';caption(q.inn,'The inn',-26,-12)
+    const labels=[
+      [pip,'Pip · Garden',9,21],[chimes,'Tideglass',21,21],[berths[0].p,'Bellwater',-13,-14],
+      [conductor,'Cato · Belfry',23,-20],[nursery,'Nell · Lagoon',9,32],
+      [districts[5].p,'Walking Quarter',-62,-18],[berths[1].p,'Poppy Cove',-13,21]
+    ]
+    labels.forEach(([spot,name,dx,dy],id)=>{
+      const known=player.journal?.earned.has('district/'+id)
+      dot(spot,known?'#ffd18c':'#aca2c2',3.2)
+      caption(spot,(known?'✦ ':'')+name,dx,dy)
+    })
+    // Keep the moving label clear of the berth names.
+    const below=q.inn.z< -24
+    c.font='italic 13px Georgia';caption(q.inn,'The inn',-26,below?19:-12)
     dot(q.inn,'#fa8577',5)
+    if(a.best.has('inn'))sent(q.inn)
     c.beginPath();c.arc(xx(point.x),yy(point.z),10,0,Math.PI*2)
     c.strokeStyle='#ffdc86';c.lineWidth=2;c.stroke()
     c.save();c.translate(xx(pos.x),yy(pos.z));c.rotate(Math.PI-yaw)
