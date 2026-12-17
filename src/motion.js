@@ -1,3 +1,5 @@
+import {districts,here,elevation,shore,districtAt} from './land.js'
+import {journey} from './journey.js'
 import { Vector3, CatmullRomCurve3, MathUtils } from 'three'
 export const v=(x=0,y=0,z=0)=>new Vector3(x,y,z)
 export const up=v(0,1,0), tau=Math.PI*2, clamp=MathUtils.clamp, damp=MathUtils.damp
@@ -5,32 +7,20 @@ export const angleDiff=(a,b)=>Math.atan2(Math.sin(b-a),Math.cos(b-a))
 export const flat=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z)
 export const forward=a=>v(Math.sin(a),0,Math.cos(a))
 export const heading=d=>Math.atan2(d.x,d.z)
-export const islands=[
-  ['Celestial Garden',0,0,3,13],
-  ['Tideglass Pier',5,2,-32,8],
-  ['Bellwater Market',-17,3,-53,10],
-  ['The High Belfry',15,6,-62,9],
-  ['Lotus Lagoon',28,1,-10,8]
-].map(([name,x,y,z,r],id)=>({name,id,p:v(x,y,z),r}))
-export const stars=[v(-19,3,-56),v(17,6,-65),v(30,1,-9)]
-export const petals=[
-  [14,.65,0,1.65],[18,1.2,-3,1.68],[21,1.4,-6,1.5],
-  [-5,2.8,-37,1.6],[-9,3.55,-40,1.65],[-12,3.8,-44,1.6],
-  [-5,4,-56,1.85],[0,4.85,-59,1.6],[4.8,5.6,-60,1.55]
-].map(([x,y,z,r])=>({p:v(x,y,z),r,id:-1}))
-export const pads=[...islands,...petals]
 export const obstacles=[]
 export const home=v(0,0,10)
 export const passage=(a,b,points)=>({a,b,curve:new CatmullRomCurve3(points)})
 export const natural=passage(0,1,[v(0,.12,-4.7),v(-2,2,-10),v(-1,6,-16),v(4,6,-21),v(5,2.12,-28)])
-export function surface(p,margin=0){
-  return pads.find(o=>flat(o.p,p)<=o.r+margin)
+export function surface(p){
+  if(shore(p.x,p.z)>1.02)return
+  const id=districtAt(p.x,p.z)
+  return {p:here(p.x,p.z),id,name:districts[id].name}
 }
 // The landing is on the near side of a terrace. Measure the actual span.
 function inReach(dist,isle){return dist-isle.r*.53<=37}
 function curveTarget(p,dir,from){
   let best=.78, dest
-  for(const isle of islands){
+  for(const isle of districts){
     const delta=isle.p.clone().sub(p).setY(0)
     const dist=delta.length()
     if(isle.id===from||!inReach(dist,isle)||dist<isle.r)continue
@@ -39,24 +29,12 @@ function curveTarget(p,dir,from){
   }
   return dest
 }
-// Suggest a reachable crossing. On distant returns, use the pier as a relay.
-export function guidance(s){
-  if(!s.unlocked)return {p:natural.curve.points[0],label:'Golden koi'}
-  const todo=stars.map((p,i)=>({p,id:i+2,label:islands[i+2].name})).filter(o=>!s.taken[o.id-2])
-  if(!todo.length)todo.push({p:home,label:'Home',id:0})
-  const nearest=todo.sort((a,b)=>flat(a.p,s.p)-flat(b.p,s.p))[0]
-  if(nearest.id===s.last)return nearest
-  const target=islands[nearest.id]
-  if(inReach(flat(target.p,s.p),target))return {...nearest,aim:target.p}
-  const via=islands[1]
-  return {p:via.p,aim:via.p,label:'Via Tideglass Pier',id:1}
-}
+export const guidance=s=>s.quest.goal()
 function makeArc(p,dir,from,bend){
   const island=curveTarget(p,dir,from)
   const start=p.clone().addScaledVector(up,.08)
   const end=island?island.p.clone().addScaledVector(p.clone().sub(island.p).setY(0).normalize(),island.r*.53):p.clone().addScaledVector(dir,13)
-  if(!island)end.y=surface(end)?.p.y??p.y-.3
-  end.y+=.09
+  end.y=elevation(end.x,end.z)+.09
   const normal=end.clone().sub(start).setY(0).normalize().cross(up)
   const points=[start]
   for(let i=1;i<5;i++){
@@ -65,6 +43,7 @@ function makeArc(p,dir,from,bend){
   }
   points.push(end)
   const line=passage(from,island?.id??-1,points)
+  line.bName=island?.name
   if(island&&flat(start,end)>15){
     const offset=(island.id%2?1:-1)*3.6
     line.hoop=line.curve.getPoint(.5).addScaledVector(normal,offset-bend)
@@ -74,8 +53,8 @@ function makeArc(p,dir,from,bend){
 }
 export function createPlayer(signal=()=>{}){
   const p=home.clone(),vel=v(),safe=home.clone()
-  const state={p,vel,yaw:Math.PI,floor:islands[0],last:0,ground:true,ride:null,aim:null,unlocked:false,canCast:true,
-    links:[natural],taken:stars.map(()=>false),finished:false,dash:0,cooldown:0,airDash:true,impact:0,bank:0,rings:0}
+  const state={p,vel,yaw:Math.PI,floor:districts[0],last:0,ground:true,ride:null,aim:null,unlocked:false,canCast:true,
+    links:[natural],quest:journey(signal),finished:false,dash:0,cooldown:0,airDash:true,impact:0,bank:0,rings:0}
   let coyote=.12,jumpBuffer=0,rideTime=0,bend=0,airTime=0
   function nearRail(){
     let best=2.9,hit=null
@@ -102,30 +81,35 @@ export function createPlayer(signal=()=>{}){
     if(floor.id>=0){
       if(floor.id!==state.last)signal('place',floor.name)
       state.last=floor.id
-      if(floor.r-flat(p,floor.p)>.8)safe.copy(p)
+      if(shore(p.x,p.z)<.97)safe.copy(p)
     }
     coyote=.115;airTime=0
   }
   function rescue(homeward=false){
+    state.quest.trip=null
+    state.quest.menu({cancel:true})
     p.copy(homeward?home:safe);vel.set(0,0,0)
     state.ride=null;state.dash=0;state.aim=null;state.yaw=Math.PI
     land(surface(p),false);signal('rescue')
   }
-  function step(dt,k){
+  function integrate(dt,k){
     const {move}=k
     state.cooldown=Math.max(0,state.cooldown-dt)
     state.dash=Math.max(0,state.dash-dt)
     state.impact=damp(state.impact,0,10,dt)
     jumpBuffer=k.jump ? .15:Math.max(0,jumpBuffer-dt)
     coyote=Math.max(0,coyote-dt)
+    if(state.quest.menu(k)){vel.set(0,0,0);state.dash=0;return}
     if(k.reset){rescue(false);return}
+    if(state.quest.passenger(state,dt,k.jump)){jumpBuffer=0;coyote=0;return}
     if(!state.ride){
       state.near=nearRail()
       if(k.catch&&!state.aim){
+        if(!k.cast&&state.quest.interact(state)){vel.set(0,0,0);return}
         if(state.near&&(!k.cast||!state.unlocked))ride(state.near.line,state.near.reverse,state.near.u)
         else if(state.unlocked&&!k.cast)signal('hint','Move closer to a trail or hold Q to aim')
         else if(state.unlocked&&state.canCast){state.aim={};bend=0}
-        else signal('hint',state.unlocked?'Touch down to refill your tail':'Find the golden koi at the garden’s edge')
+        else signal('hint',state.unlocked?'Touch down to refill your tail':'Ride the golden trail or reach Tideglass to learn Koi Leap')
       }
       if(state.aim){
         bend=clamp(bend+k.bend*dt*7,-6,6)
@@ -156,14 +140,14 @@ export function createPlayer(signal=()=>{}){
         if(r.line===natural&&!state.unlocked&&id===1){
           state.unlocked=true;signal('learn')
         }
-        if(r.cast&&id>=0&&r.line.a!==id&&surface(r.start)?.id===r.line.a&&Math.abs(r.start.y-islands[r.line.a].p.y)<.5){
+        if(r.cast&&id>=0&&r.line.a!==id&&surface(r.start)?.id===r.line.a&&Math.abs(r.start.y-elevation(r.start.x,r.start.z))<.5){
           const matches=l=>l!==natural&&[l.a,l.b].includes(id)&&[l.a,l.b].includes(r.line.a)
           state.links=state.links.filter(l=>!matches(l))
           state.links.push(r.line);signal('weave')
         }
         state.ride=null;vel.multiplyScalar(.33);vel.y=-1
         const floor=surface(p)
-        if(floor&&Math.abs(floor.p.y-p.y)<.4)land(floor,false)
+        if(floor&&p.y<floor.p.y+.4)land(floor,false)
       }
       return
     }
@@ -193,20 +177,31 @@ export function createPlayer(signal=()=>{}){
       const x=p.x-o.x,z=p.z-o.z,d=Math.hypot(x,z),r=o.r+.32
       if(d<r&&d>.00001){p.x=o.x+x*r/d;p.z=o.z+z*r/d}
     }
-    const floor=surface(p,.045)
-    if(floor&&vel.y<=0&&old>=floor.p.y-.05&&p.y<=floor.p.y){
+    const q=state.quest
+    if(q.stage==='open'||q.stage==='arrival'&&!q.walking){
+      const r=flat(p,q.inn)
+      if(r>0&&r<2.4&&p.y<q.inn.y+7){
+        p.x=q.inn.x+(p.x-q.inn.x)*2.4/r
+        p.z=q.inn.z+(p.z-q.inn.z)*2.4/r
+      }
+    }
+    const floor=surface(p)
+    if(!floor){
+      rescue()
+      signal('hint','The tide carries you back to shore')
+    }else if((state.ground&&vel.y<=0&&Math.abs(floor.p.y-old)<.42)||
+        (vel.y<=0&&p.y<=floor.p.y+.002)){
       land(floor,!state.ground&&airTime>.12)
     }else{
       state.ground=false;airTime+=dt
       if(p.y<-5||airTime>4.5)rescue()
     }
-    if(state.unlocked)for(let i=0;i<stars.length;i++){
-      if(!state.taken[i]&&flat(p,stars[i])<1.55&&Math.abs(p.y-stars[i].y)<2.75){
-        state.taken[i]=true;signal('star',i)
-      }
-    }
-    if(state.taken.every(Boolean)&&!state.finished&&p.distanceTo(home)<2.65){
-      state.finished=true;signal('complete')
+  }
+  function step(dt,k){
+    integrate(dt,k)
+    state.quest.tick(state,dt)
+    if(!state.unlocked&&state.ground&&flat(p,districts[1].p)<6){
+      state.unlocked=true;signal('learn')
     }
   }
   return Object.assign(state,{step,rescue})

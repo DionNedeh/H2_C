@@ -86,10 +86,11 @@ export function sweep(points,radii,aspect=1,sides=12,steps=20,gradient=null){
 // Batch thousands of plant and architectural parts into a small set of draw calls.
 export function batcher(g){
   const batches=new Map(),dummy=new T.Object3D()
-  function put(type,col,x,y,z,a,b=a,c=a,rx=0,ry=0,rz=0,light=false){
+  function put(type,col,x,y,z,a,b=a,c=a,rx=0,ry=0,rz=0,light=false,frame=null){
     const key=type+light
     if(!batches.has(key))batches.set(key,{shape:geo[type],light,entries:[]})
     dummy.position.set(x,y,z);dummy.scale.set(a,b,c);dummy.rotation.set(rx,ry,rz,'YXZ');dummy.updateMatrix()
+    if(frame)dummy.matrix.premultiply(frame)
     batches.get(key).entries.push([dummy.matrix.clone(),rgb(col)])
   }
   function flush(){
@@ -102,5 +103,6 @@ export function batcher(g){
     }
     batches.clear()
   }
-  return {put,flush}
+  const inFrame=frame=>(type,col,x,y,z,a,b,c,rx,ry,rz,light)=>put(type,col,x,y,z,a,b,c,rx,ry,rz,light,frame)
+  return {put,flush,inFrame}
 }

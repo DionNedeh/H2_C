@@ -27,7 +27,7 @@ export function moon(scene){
     body.rotateZ(.13*Math.sin(t*1.71))
     eyes.scale.y=1-.95*Math.pow(Math.max(0,Math.sin(t*1.56)),127)
     gems.forEach((m,i)=>{
-      m.visible=p.taken[i]
+      m.visible=p.quest.stage==='music'&&p.quest.beat===i||p.finished
       m.position.set(Math.cos(3*t+i*tau/3)*.317,.28+.05*Math.sin(i+t*2),.18*Math.sin(3*t+i*tau/3))
     })
   }
@@ -69,5 +69,9 @@ function skywhale(scene,scale,offset){
 }
 export function whales(scene){
   const updates=[skywhale(scene,3.85,-.67),skywhale(scene,1.97,-1.095)]
-  return t=>updates.forEach(f=>f(t))
+  let phase=0,last=0
+  return (t,s)=>{
+    phase+=(t-last)*(s.quest.nursery?2.1:1);last=t
+    updates.forEach(f=>f(phase))
+  }
 }

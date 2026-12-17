@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {v,up,home,stars,tau,natural,surface,clamp} from './motion.js'
+import {v,up,tau,natural,surface,clamp} from './motion.js'
 import {mesh,lit,halo,joint,random,shadow,rgb,sweep,texture} from './art.js'
 
 const scales=texture(256,(ctx,n)=>{
@@ -82,20 +82,49 @@ function ribbon(scene,curve,first){
     swim(curve.getPointAt(trail).addScaledVector(up,(rider?1.12:.61)+.152*Math.sin(t*3)),dir,t)
   }}
 }
-function star(scene,pt){
-  const g=joint(scene,...pt.toArray())
-  const core=joint(g,0,1.49,0)
-  for(let i=0;i<5;i++){
-    const tip=joint(core);tip.rotation.z=i*tau/5
-    mesh(tip,'gem',lit(0xffdb88),0,.21,0,.142,.254,.107)
+function echoes(scene){
+  const group=joint(scene),fry=Array.from({length:4},(_,i)=>fish(group,.41+.039*i))
+  const points=new T.BufferGeometry(),pos=new T.BufferAttribute(new Float32Array(1600*3),3)
+  points.setAttribute('position',pos)
+  const strand=new T.Points(points,new T.PointsMaterial({color:0xffcb84,size:.101,transparent:true,opacity:.92,
+    blending:T.AdditiveBlending,depthWrite:false}))
+  strand.frustumCulled=false;scene.add(strand)
+  const a=v(),b=v()
+  let previous=null,head=null,count=0,swim=0
+  return (t,dt,q)=>{
+    const guiding=['lead','docking'].includes(q.stage)
+    const path=guiding?q.road:q.school
+    if(previous!==path||head!==path.keys[0]){
+      count=0;previous=path;head=path.keys[0];swim=0
+    }
+    const waiting=q.stage==='intro'
+    group.visible=!waiting
+    const here=guiding?q.travel:0
+    const start=guiding?Math.max(0,path.keys.findIndex(key=>key.s>=here)):0
+    if(count!==path.keys.length){
+      for(;count<path.keys.length;count++){
+        const p=path.keys[count].p
+        pos.setXYZ(count,p.x,Math.max(p.y,-.12)+.112,p.z)
+      }
+      pos.needsUpdate=true
+    }
+    points.setDrawRange(start,count-start)
+    strand.visible=guiding||q.stage==='shoal'
+    if(waiting||path.length<.01){group.visible=false;return}
+    const follow=guiding||q.stage==='shoal'
+    if(!follow)swim+=dt*5.3
+    for(let i=0;i<fry.length;i++){
+      const u=follow?path.length-1.24-i*.79:(swim+i*.89)%(2*path.length)
+      const reverse=!follow&&u>path.length
+      const d=reverse?2*path.length-u:u
+      path.at(d,a);path.at(d+(reverse?-.29:.29),b)
+      b.sub(a)
+      if(b.lengthSq()<.001)b.set(.3,0,-1)
+      a.y=Math.max(a.y,-.1)+.84+Math.sin(t*3+i)*.196
+      a.x+=.42*Math.sin(i*2.41+t*1.59);a.z+=.25*Math.cos(i*2.34+t*1.96)
+      fry[i](a,b.normalize(),t+i)
+    }
   }
-  mesh(core,'orb',lit(0xfff4bc),0,0,0,.201)
-  mesh(core,'ring',lit(0xffd981),0,0,0,.61)
-  mesh(core,'ring',lit(0xffd981),0,0,0,.754).rotation.y=.87
-  halo(g,0,1.5,0,3.94,0xff8a25,.8)
-  const beam=mesh(g,'post',new T.MeshBasicMaterial({color:0xffbf63,transparent:true,depthWrite:false,opacity:.16,blending:T.AdditiveBlending}),0,4.3,0,.121,8.6,.121)
-  for(let i=0;i<3;i++)mesh(g,'ring',lit(0xffdb8f),0,.06+i*.046,0,1-.12*i).rotation.x=Math.PI/2
-  return (t,taken)=>{g.visible=!taken;core.rotation.y=t*1.3;core.position.y=1.5+.23*Math.sin(t*2);beam.scale.x=beam.scale.z=.104+.052*Math.sin(t*2)}
 }
 function motes(scene){
   const rnd=random(89),n=1350,points=new T.BufferGeometry(),data=new Float32Array(n*3),colors=new Float32Array(n*3)
@@ -125,7 +154,7 @@ function motes(scene){
   return t=>clock.value=t
 }
 export function magic(scene){
-  const lines=new Map(),lights=stars.map(s=>star(scene,s)),returnStar=star(scene,home),dust=motes(scene)
+  const lines=new Map(),school=echoes(scene),dust=motes(scene)
   const shade=shadow(scene,0,0,0,1.52,1.01,.68)
   const preview=new T.InstancedMesh(new T.OctahedronGeometry(.09),lit(0xccfdff),42)
   const guide=mesh(scene,'ring',lit(0x9ffaff),0,0,0,.77)
@@ -173,12 +202,11 @@ export function magic(scene){
       })
       lines.delete(line)
     }
-    lights.forEach((l,i)=>l(t,s.taken[i]||!s.unlocked))
-    returnStar(t,s.finished||!s.taken.every(Boolean))
+    school(t,dt,s.quest)
     const floor=surface(s.p)
     shade.visible=!!floor
     if(floor){
-      shade.position.set(s.p.x,floor.p.y+.036,s.p.z)
+      shade.position.set(s.p.x,Math.max(floor.p.y,-.12)+.067,s.p.z)
       shade.material.opacity=.74*clamp(1-(s.p.y-floor.p.y)*.29,0,1)
     }
     preview.visible=guide.visible=!!s.aim

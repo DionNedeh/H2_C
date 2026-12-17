@@ -1,0 +1,66 @@
+import {roads,rail,shore} from './land.js'
+import {pip,conductor,nursery,chimes,berths} from './journey.js'
+
+// Pause draws a single local map from the same roads, railway and live routes.
+export function atlas(canvas){
+  const c=canvas.getContext('2d')
+  const xx=x=>237+3.78*x,yy=z=>225+3.78*(z+29)
+  function line(path,color,width){
+    c.strokeStyle=color;c.lineWidth=width;c.beginPath()
+    for(const p of path)c.lineTo(xx(p.x),yy(p.z))
+    c.stroke()
+  }
+  function dot(p,color,size){
+    c.beginPath();c.fillStyle=color;c.arc(xx(p.x),yy(p.z),size,0,2*Math.PI);c.fill()
+  }
+  function caption(p,text,dx,dy){
+    const x=xx(p.x),y=yy(p.z)
+    c.fillStyle='#fff1d8';c.strokeStyle='#15142d';c.lineWidth=4
+    c.strokeText(text,x+dx,y+dy);c.fillText(text,x+dx,y+dy)
+  }
+  return (player,yaw)=>{
+    const q=player.quest,goal=q.goal()
+    c.setTransform(2,0,0,2,0,0)
+    const night=c.createLinearGradient(0,0,460,430)
+    night.addColorStop(0,'#49365e');night.addColorStop(.48,'#182142');night.addColorStop(1,'#3f2c59')
+    c.fillStyle=night;c.fillRect(0,0,460,450)
+    c.textAlign='center';c.lineCap='round';c.lineJoin='round'
+    const coast=[]
+    for(let i=0;i<=176;i++){
+      const a=i*Math.PI/88
+      for(let r=1.1;r>.8;r-=.008){
+        const x=-2+59*r*Math.sin(a),z=-29+55*r*Math.cos(a)
+        if(shore(x,z)<1.01){coast.push({x,z});break}
+      }
+    }
+    line(coast,'#e3bc915e',1)
+    c.save();c.clip()
+    c.fillStyle='#244456';c.fillRect(0,0,460,450)
+    c.beginPath();c.moveTo(0,94);c.bezierCurveTo(141,117,223,99,186,227)
+    c.bezierCurveTo(169,266,231,344,123,395);c.lineTo(0,410);c.closePath()
+    c.fillStyle='#337286';c.fill()
+    for(const [width,points] of roads)line(points.map(([x,z])=>({x,z})),'#a09688',width*2.15)
+    c.setLineDash([2,4]);line(rail.getSpacedPoints(126),'#efc370',1.6);c.setLineDash([])
+    for(const route of player.links)line(route.curve.getSpacedPoints(40),'#94d9e8',1.3)
+    for(const path of [q.school,q.road])line(path.keys.map(k=>k.p),'#ffbf66',1.8)
+    c.restore()
+    c.font='14px Georgia'
+    for(const [point,name,dx,dy] of [[pip,'Pip · Garden',9,21],[chimes,'Tideglass',21,21],
+      [conductor,'Cato · Belfry',23,-12],[nursery,'Nell · Lagoon',9,21],
+      [berths[0].p,'Bellwater',0,-11],[berths[1].p,'Poppy Cove',-13,21]]){
+      dot(point,'#ffd18c',3.2)
+      caption(point,name,dx,dy)
+    }
+    c.font='italic 13px Georgia';caption(q.inn,'The inn',-26,-12)
+    dot(q.inn,'#fa8577',5)
+    c.beginPath();c.arc(xx(goal.p.x),yy(goal.p.z),10,0,Math.PI*2)
+    c.strokeStyle='#ffdc86';c.lineWidth=2;c.stroke()
+    c.save();c.translate(xx(player.p.x),yy(player.p.z));c.rotate(Math.PI-yaw)
+    c.beginPath();c.moveTo(0,-11);c.lineTo(7,7);c.lineTo(0,4);c.lineTo(-7,7);c.closePath()
+    c.fillStyle='#f2d2ff';c.strokeStyle='#642390';c.lineWidth=2;c.fill();c.stroke();c.restore()
+    c.font='12px Georgia';c.fillStyle='#ffc487';c.fillText('N',426,30)
+    c.strokeStyle='#ffc487';c.lineWidth=1
+    c.beginPath();c.moveTo(426,36);c.lineTo(426,65);c.moveTo(420,45);c.lineTo(426,36);c.lineTo(432,45);c.stroke()
+    document.getElementById('destination').textContent=q.trip?'Riding the midnight express':goal.label
+  }
+}

@@ -1,10 +1,13 @@
 import * as T from 'three'
-import {createPlayer, v, forward, angleDiff, heading, guidance, islands, clamp, damp, obstacles} from './motion.js'
+import {createPlayer, v, forward, angleDiff, heading, guidance, clamp, damp, obstacles} from './motion.js'
 import {createNyx} from './nyx.js'
 import {createGarden} from './garden.js'
 import {lighting} from './light.js'
 import {magic} from './magic.js'
 import {moon,whales} from './creatures.js'
+import {notes,phrases,berths,landing} from './journey.js'
+import {elevation as terrainY} from './land.js'
+import {atlas} from './atlas.js'
 
 const el=id=>document.getElementById(id)
 const key=new Set(),pressed=new Set()
@@ -26,6 +29,7 @@ const lights=lighting(renderer,scene)
 const garden=createGarden(scene),fx=magic(scene),nyx=createNyx(scene)
 const companion=moon(scene),pod=whales(scene)
 const player=createPlayer(event)
+const drawMap=atlas(el('atlas'))
 player.yaw=.477
 function resize(){
   const w=innerWidth,h=innerHeight
@@ -67,14 +71,21 @@ function event(kind,data){
       fx.burst(at,74,0x8efbff,5)
       ;[739,987,1479].forEach((n,i)=>sound(n,.56,.056*i))
       break
-    case 'star':
-      fx.burst(at.add(v(0,.7,0)),80,0xffc95d,5)
-      message(['The market lights up','The belfry sings','The lotus wakes'][data])
-      ;[440,554,659,880].forEach((n,i)=>sound(n,1.12,.09*i));break
+    case 'say':message(data,6);break
+    case 'note':{
+      const hz=[392,493.88,587.33][data]
+      sound(hz,1);sound(hz*2,.75,.04,.029);sound(hz*3.01,.37,.024,.011)
+      break
+    }
+    case 'summon':
+      message('The inn heard you. Look west across the water.',4)
+      yaw=heading(player.quest.inn.clone().sub(player.p));pitch=.13
+      ;[196,246.94,293.66].forEach((hz,i)=>sound(hz,1.4,.145*i))
+      break
     case 'rescue':yaw=Math.PI;pitch=.245;fx.burst(at,36,0xb784ff);break
     case 'complete':
       fx.burst(at.add(v(0,1,0)),150,0xffd76b,7)
-      message('Three stars returned  ✦  The sky remembers',6)
+      message(data,6)
       ;[330,440,554,659,880,1109,1318].forEach((n,i)=>sound(n,1.5,.13*i))
   }
 }
@@ -84,7 +95,7 @@ function clearKeys(){
 function togglePause(value=!pause){
   pause=value;clearKeys()
   el('overlay').hidden=!pause
-  if(pause)el('resume').focus()
+  if(pause){drawMap(player,viewYaw);el('resume').focus()}
   else document.activeElement.blur()
 }
 function toggleAudio(){
@@ -99,7 +110,7 @@ el('sound').onclick=()=>{toggleAudio();el('sound').blur()}
 el('quality').onclick=()=>{high=!high;resize();el('quality').textContent='Detail · '+(high?'High':'Light')}
 el('steady').onclick=()=>{steady=!steady;el('steady').textContent='Camera · '+(steady?'Steady':'Flow')}
 window.addEventListener('keydown',e=>{
-  if(e.code==='Escape'&&!e.repeat){togglePause();return}
+  if((e.code==='Escape'||e.code==='KeyG')&&!e.repeat){togglePause();return}
   if(pause||e.metaKey||e.altKey)return
   if(e.code.startsWith('Arrow')||e.code==='Space')e.preventDefault()
   if(e.repeat)return
@@ -136,14 +147,21 @@ function keys(dt){
   const turn=axis('ArrowLeft','ArrowRight'),tilt=axis('ArrowDown','ArrowUp')
   if(turn||tilt){yaw+=turn*dt*2.58;pitch=clamp(pitch+tilt*dt*1.39,-.16,1.005);turnTime=t}
   const ahead=forward(yaw),move=ahead.clone().multiplyScalar(z).addScaledVector(forward(yaw-Math.PI/2),x).normalize()
-  const out={move,aim:ahead,bend:x,catch:pressed.has('KeyE')||pressed.has('KeyQ'),cast:pressed.has('KeyQ'),hold:key.has('KeyE')||key.has('KeyQ'),cancel:pressed.has('KeyX'),
+  const note=['KeyA','KeyS','KeyD'].findIndex(code=>pressed.has(code))
+  const choice=pressed.has('KeyA')?0:pressed.has('KeyD')?1:null
+  const out={move,aim:ahead,bend:x,choice,note:note===-1?null:note,catch:pressed.has('KeyE')||pressed.has('KeyQ'),cast:pressed.has('KeyQ'),hold:key.has('KeyE')||key.has('KeyQ'),cancel:pressed.has('KeyX'),
     jump:pressed.has('Space'),up:key.has('Space'),dash:pressed.has('ShiftLeft')||pressed.has('ShiftRight'),slow:key.has('KeyC'),reset:pressed.has('KeyR')}
   pressed.clear()
   return out
 }
+let vista=0
 let viewYaw=yaw,viewPitch=pitch,focusY=1.25,zoom=distance,boost=0,track=0,previewLift=0
 function follow(dt,player){
   framing=damp(framing,steady?0:intro,3.32,dt)
+  if(player.quest.trip?.time>0&&!drag&&t-turnTime>1.2&&!steady){
+    yaw+=angleDiff(yaw,player.yaw)*(1-Math.exp(-3.4*dt))
+    pitch=damp(pitch,.296,3,dt)
+  }
   if(player.ride&&!drag&&t-turnTime>1.2&&!steady){
     yaw+=angleDiff(yaw,player.yaw)*(1-Math.exp(-3*dt))
     pitch=damp(pitch,.31,3,dt)
@@ -158,10 +176,16 @@ function follow(dt,player){
   track=damp(track,cinematic?Math.sin(Math.PI*player.ride.u)**2:0,10,dt)
   previewLift=damp(previewLift,player.aim?.hoop ? .165 : 0,9,dt)
   const f=forward(viewYaw+.105*framing+(1.53+clamp(angleDiff(viewYaw,player.yaw),-.56,.56))*track)
-  const target=v(p.x,focusY-.094*framing,p.z)
-  const elevation=viewPitch-.186*track-previewLift-.165*framing
+  const q=player.quest
+  const dx=q.inn.x-p.x,dz=q.inn.z-p.z
+  const range=Math.hypot(dx,dz)
+  const viewing=T.MathUtils.smoothstep((dx*f.x+dz*f.z)/Math.max(1,range),.31,.83)
+  const shoreView=(1-T.MathUtils.smoothstep(range,11,34))*viewing
+  vista=damp(vista,steady||player.ride||q.trip||drag?0:shoreView,3.7,dt)
+  const target=v(p.x,focusY-.094*framing+vista*1.73,p.z)
+  const elevation=viewPitch-.186*track-previewLift-.165*framing-.272*vista
   const offset=f.clone().multiplyScalar(-Math.cos(elevation)).setY(Math.sin(elevation))
-  let limit=distance+boost*1.12+(player.aim ? .78:0)-1.55*framing+.49*track
+  let limit=distance+boost*1.12+(player.aim ? .78:0)-1.55*framing+.49*track+3.24*vista
   for(const o of obstacles){
     const along=(o.x-p.x)*offset.x+(o.z-p.z)*offset.z
     const y=focusY+along*offset.y
@@ -171,30 +195,57 @@ function follow(dt,player){
   }
   zoom=damp(zoom,limit,zoom>limit?24:6,dt)
   camera.position.copy(target).addScaledVector(offset,zoom)
-  if(player.ground)camera.position.y=Math.max(p.y+.49,camera.position.y)
+  if(player.ground)camera.position.y=Math.max(p.y+.49,camera.position.y,terrainY(camera.position.x,camera.position.z)+.51)
   camera.lookAt(target.clone().addScaledVector(forward(viewYaw),1.61-.97*framing+.11*track))
-  camera.fov=56+boost*8+previewLift*18-5*framing;camera.updateProjectionMatrix();camera.updateMatrixWorld()
+  camera.fov=56+boost*8+previewLift*18-5*framing+9.5*vista;camera.updateProjectionMatrix();camera.updateMatrixWorld()
 
 }
 function ui(){
-  const s=player,tag=el('tag'),all=s.taken.every(Boolean)
+  const s=player,tag=el('tag'),q=s.quest
   el('note').style.opacity=t<messageUntil?1:0
-  const score=s.unlocked?s.taken.map(ok=>ok?'✦':'✧').join(''):''
-  if(el('stars').textContent!==score)el('stars').textContent=score
   const next=guidance(s),goal=next.p,label=next.label
-  let task=s.unlocked?'T to face the marker  ·  Hold Q to aim  ·  Release to ride':'Follow the golden path to the koi'
-  if(s.finished)task='The sky is yours  ·  Explore freely'
-  else if(all)task='Return to the garden   ·   T faces the next stop'
-  else if(s.unlocked&&goal.distanceTo(s.p)<10)task='Touch the floating star'
-  if(s.near&&!s.ride&&!s.aim)task=s.unlocked?'E to ride   ·   T to face the marker   ·   Hold Q to cast':'Press E to catch the koi’s wake'
+  const nearby=q.prompt(s)
+  const choosing=q.stage==='choose',playing=q.stage==='music'
+  const guide={
+    intro:'The moon missed its train. Find Pip by the pond.',
+    shoal:'Lead the fry to the pier bells · Walk or ride the golden trail',
+    arrival:q.inn.distanceTo(landing)>.26?'Watch the inn wade ashore · T to face it':'Meet Orla beneath the red inn',
+    lead:'Guide the inn to '+berths[q.berth].name+' · Your footsteps draw its road',
+    docking:'The inn is following your road to '+berths[q.berth].name,
+    open:'Ride the sky train at the belfry · Or visit the inn to move the festival'
+  }
+  let task=nearby||guide[q.stage]||''
+  if(s.near&&!nearby&&!playing&&!choosing&&!s.aim&&(q.stage==='open'||q.stage==='shoal'&&!s.unlocked))task='E to ride the wake'+(s.unlocked?'   ·   Hold Q to draw a shortcut':'')
+  if(q.stage==='lead'&&!nearby&&(s.p.x>-9||s.p.z< -46||s.p.z> -4||s.p.x< -45))task='Return to the western shallows to continue your road'
+  if(q.trip)task=q.trip.time<0?'Cato is calling the train to the belfry…':'Midnight express  ·  Space to leap off  ·  Stay aboard to return'
   if(s.ride)task=s.unlocked?'Space to leap off early':'Ride to the pier to learn Koi Leap'
   if(s.aim){
     const bend=s.aim.aligned?'Ring aligned  ✦  Release Q':s.aim.hoop?'A / D bend through ring':'A / D bend'
-    task=(s.aim.b>=0?'To '+islands[s.aim.b].name:'Free leap')+'   ·   '+bend+'   ·   Arrows aim   ·   X cancel'
+    task=(s.aim.b>=0?'To '+s.aim.bName:'Free leap')+'   ·   '+bend+'   ·   Arrows aim   ·   X cancel'
+  }
+  const modal=el('encounter')
+  modal.hidden=!choosing&&!playing
+  if(playing||choosing){
+    const title=playing?'The inn’s call  ·  '+(q.round+1)+' / 2':'Orla  ·  Where shall we open tonight?'
+    const detail=playing?(q.playing?'Listen for the three bells':'Echo the notes with A, S and D'):
+      (q.berth===0?'Bellwater  ·  A lantern market by the quay':'Poppy Cove  ·  A dance of luminous moths')
+    const tune=playing?phrases[q.round]:[0,1]
+    const shown=tune.map((n,i)=>playing?(q.playing&&i>Math.floor(q.callTime/.61)?'·':notes[n]):['A  Bellwater','D  Poppy Cove'][i])
+    const signature=[title,detail,shown.join(''),q.progress,q.berth,q.beat,q.playing?Math.floor(q.callTime/.61):0].join('|')
+    if(modal.dataset.active!==signature){
+      modal.dataset.active=signature
+      el('speaker').textContent=title;el('phrase').textContent=detail
+      el('phraseKeys').replaceChildren(...shown.map((txt,i)=>{
+        const span=document.createElement('span');span.textContent=txt
+        span.className=(playing?(q.playing?i===Math.floor(q.callTime/.61):i<q.progress):i===q.berth)?'lit':''
+        return span
+      }))
+    }
+    task=playing?'E to hear it again  ·  X to leave':'A or D to choose  ·  E to lead  ·  X to leave'
   }
   if(el('task').textContent!==task)el('task').textContent=task
-  const dest=goal.clone().add(v(0,2.51,0)).project(camera)
-  tag.hidden=!!(framing>.23||s.finished||s.ride||s.aim||!s.unlocked&&s.near)
+  const dest=goal.clone().add(v(0,q.stage==='arrival'?2.05:2.51,0)).project(camera)
+  tag.hidden=!!(framing>.23||q.trip||playing||choosing||s.ride||s.aim||nearby||q.stage==='docking')
   if(!tag.hidden){
     const back=dest.z>1
     const x=clamp(back?(dest.x>0?-1:1):dest.x,-.81,.81)
@@ -222,8 +273,8 @@ function frame(now){
     renderPose.p.lerpVectors(previous,player.p,f)
     renderPose.yaw=priorYaw+angleDiff(priorYaw,player.yaw)*f
     const time=t+debt
-    follow(dt,renderPose);nyx.animate(dt,time,renderPose);garden(time,camera);fx.update(time,dt,renderPose)
-    companion(time,dt,renderPose,camera);pod(time)
+    follow(dt,renderPose);nyx.animate(dt,time,renderPose);garden(time,camera,renderPose);fx.update(time,dt,renderPose)
+    companion(time,dt,renderPose,camera);pod(time,renderPose)
     ui();lights.render(camera,renderPose,high)
     el('loading').hidden=true
   }

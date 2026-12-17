@@ -1,12 +1,14 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {v,createPlayer,flat,home,islands,stars,guidance,natural,surface} from '../src/motion.js'
+import {v,createPlayer,flat,home,guidance,natural,surface} from '../src/motion.js'
+import {districts,here,tide} from '../src/land.js'
+import {pip,chimes,landing,berths,phrases,conductor,nursery,Trail} from '../src/journey.js'
 
 const step=(p,keys={},n=1)=>{
   for(let i=0;i<n;i++)p.step(1/120,{move:v(),aim:v(0,0,-1),bend:0,...keys})
 }
 function walk(p,goal){
-  for(let i=0;i<720&&flat(goal,p.p)>.46;i++){
+  for(let i=0;i<1600&&flat(goal,p.p)>.46;i++){
     step(p,{move:goal.clone().sub(p.p).setY(0).normalize()})
   }
   step(p,{},40)
@@ -27,7 +29,7 @@ function learn(){
   return s
 }
 function cast(p,id,bend=0){
-  const aim=islands[id].p.clone().sub(p.p).setY(0).normalize()
+  const aim=districts[id].p.clone().sub(p.p).setY(0).normalize()
   const keys={cast:true,aim,hold:true,bend}
   step(p,{...keys,catch:true})
   step(p,keys,70)
@@ -49,13 +51,15 @@ test('jump has variable height, single air dash and a stable landing',()=>{
   })
   assert.ok(heights[1]>heights[0]+.25)
 })
-test('a late jump still works after leaving a ledge and a fall returns to a safe island',()=>{
+test('the former garden edge is a continuous walk to the pier and lake',()=>{
   const s=createPlayer()
-  s.p.set(0,0,-9.99);step(s,{move:v(0,0,-1)},10)
-  assert.ok(!s.ground)
-  step(s,{jump:true});assert.ok(s.vel.y>9)
-  step(s,{},230)
-  assert.ok(s.ground&&s.p.distanceTo(home)<.01)
+  for(const p of [here(0,-12),chimes,landing,here(-25,-29),berths[1].p]){
+    walk(s,p)
+    assert.ok(s.ground)
+    assert.equal(s.p.y,surface(s.p).p.y)
+  }
+  assert.ok(here(-25,-29).y<tide&&s.unlocked)
+  assert.equal(s.quest.stage,'intro')
 })
 test('the golden wake can be ridden both ways and jumped out of',()=>{
   const s=learn();step(s,{catch:true});assert.ok(s.ride.reverse)
@@ -75,30 +79,98 @@ test('aim can be canceled and recast and the same shortcut can be re-shaped',()=
   assert.equal(s.links.length,2)
   assert.notEqual(first,s.links[1])
 })
-test('all three stars and home are reachable using the suggested stops',()=>{
-  const s=learn()
-  for(let i=0;i<14&&!s.finished;i++){
-    const guide=guidance(s)
-    if(s.last===guide.id)walk(s,guide.p)
-    else cast(s,guide.id)
+function playCall(s){
+  const q=s.quest
+  step(s,{catch:true})
+  assert.equal(q.stage,'music')
+  step(s,{},300)
+  step(s,{note:1})
+  assert.equal(q.progress,0);assert.ok(q.playing)
+  step(s,{cancel:true});assert.equal(q.stage,'shoal')
+  step(s,{catch:true})
+  for(const tune of phrases){
+    step(s,{},510);assert.ok(!q.playing)
+    for(const note of tune)step(s,{note})
   }
-  assert.deepEqual(s.taken,[true,true,true])
-  assert.ok(s.finished)
+  assert.equal(q.stage,'arrival')
+}
+function guide(s,index){
+  const q=s.quest
+  step(s,{catch:true})
+  assert.equal(q.stage,'choose')
+  step(s,{choice:index})
+  step(s,{catch:true})
+  assert.equal(q.stage,'lead')
+  assert.equal(guidance(s).p,berths[index].p)
+  const bend=here(-29,-31)
+  walk(s,bend);walk(s,berths[index].p)
+  assert.ok(!s.quest.walking||flat(q.inn,s.p)>2)
+  assert.ok(q.road.keys.some(k=>flat(k.p,bend)<.65))
+  assert.equal(q.stage,'lead')
+  step(s,{catch:true})
+  step(s,{},660)
+  assert.equal(q.stage,'open')
+  assert.ok(q.train&&s.finished&&flat(q.inn,berths[index].p)<.13)
+}
+for(const ride of [false,true])test('call the inn, teach a road and relocate the festival '+(ride?'with a koi ride':'on foot'),()=>{
+  const s=createPlayer(),q=s.quest
+  walk(s,pip);step(s,{catch:true});assert.equal(q.stage,'shoal')
+  if(ride){
+    walk(s,natural.curve.points[0]);step(s,{catch:true});rideToEnd(s)
+  }
+  walk(s,chimes)
+  assert.ok(q.school.length>29)
+  assert.equal(q.school.keys.some(k=>k.p.y>4),ride)
+  playCall(s)
+  walk(s,landing);step(s,{},660)
+  assert.ok(flat(q.inn,landing)<.2)
+  guide(s,Number(ride));guide(s,1-Number(ride))
+  assert.equal(q.finale,2)
 })
-test('all visit orders can return through the pier',()=>{
-  for(const order of [[2,3,4],[2,4,3],[3,2,4],[3,4,2],[4,3,2],[4,2,3]]){
-    const s=learn()
-    for(const goal of [...order,0]){
-      if(flat(s.p,islands[goal].p)>39)cast(s,1)
-      cast(s,goal);walk(s,goal===0?home:stars[goal-2])
+test('side encounters toggle independently and do not advance the inn quest',()=>{
+  const s=createPlayer()
+  s.p.copy(conductor);step(s,{catch:true})
+  assert.ok(!s.quest.trip&&!s.quest.train)
+  for(const [point,key] of [[nursery,'nursery']]){
+    s.p.copy(point)
+    for(const desired of [true,false]){
+      step(s,{catch:true})
+      assert.equal(s.quest[key],desired)
+      assert.equal(s.quest.stage,'intro')
     }
-    assert.equal(surface(s.p).id,0)
-    assert.equal(s.finished,true)
   }
+})
+test('the midnight train returns passengers to Cato or lets them leap away',()=>{
+  for(const exit of [false,true]){
+    const s=createPlayer(),q=s.quest
+    q.stage='open';q.finale=1;q.train=true;q.engine=.52
+    s.p.copy(conductor)
+    step(s,{catch:true})
+    assert.ok(q.trip)
+    step(s,{},760)
+    assert.ok(s.p.y>10)
+    if(exit){
+      step(s,{jump:true})
+      assert.ok(!q.trip&&!s.ground&&s.vel.y>0)
+      step(s,{},264)
+      assert.ok(s.ground)
+    }else{
+      step(s,{},2600)
+      assert.ok(!q.trip&&s.ground&&s.p.distanceTo(conductor)<.01)
+    }
+  }
+})
+test('distance sampling keeps corners and bounds a long trail',()=>{
+  const path=new Trail()
+  path.add(v());path.add(v(2,0,0));path.add(v(2,3,0))
+  assert.deepEqual(path.at(4).toArray(),[2,2,0])
+  for(let i=0;i<1850;i++)path.add(v(i,0,0))
+  assert.equal(path.keys.length,1600)
+  assert.equal(path.at(path.length).x,1849)
 })
 test('aligning a bent wake triggers one boost and crossing straight gives none',()=>{
   const p=learn()
-  const keys={cast:true,hold:true,bend:-1,aim:islands[2].p.clone().sub(p.p).setY(0).normalize()}
+  const keys={cast:true,hold:true,bend:-1,aim:districts[2].p.clone().sub(p.p).setY(0).normalize()}
   step(p,{...keys,catch:true});step(p,keys,61)
   assert.ok(p.aim.aligned)
   step(p,{aim:keys.aim})

@@ -43,6 +43,7 @@ export function lighting(renderer,scene){
     }`
   })
   const quad=new FullScreenQuad(material)
+  for(const light of [sun,hemi,rim])light.layers.enable(2)
   const size=new T.Vector2()
   function resize(high){
     renderer.getDrawingBufferSize(size)
@@ -53,6 +54,10 @@ export function lighting(renderer,scene){
   }
   function render(camera,player,high){
     const p=player.p
+    const west=T.MathUtils.smoothstep(-p.x,5,29)
+    hemi.intensity=.63+.244*west
+    sun.intensity=2.46+.56*west
+    rim.intensity=.76+.22*west
     const sources=scene.userData.lanterns
     sources.sort((a,b)=>a.distanceToSquared(p)-b.distanceToSquared(p))
     const far=sources[lamps.length]?.distanceTo(p)??13
@@ -62,10 +67,11 @@ export function lighting(renderer,scene){
       light.intensity=high?3.7*(1-T.MathUtils.smoothstep(d,6,12))*T.MathUtils.smoothstep(far-d,0,2):0
     })
     sun.target.position.copy(p).multiplyScalar(32).round().multiplyScalar(1/32)
-    sun.position.copy(sun.target.position);sun.position.x-=14;sun.position.y+=18;sun.position.z-=18
+    sun.position.copy(sun.target.position);sun.position.x-=14+13*west;sun.position.y+=18-9*west;sun.position.z-=18-12*west
     aura.position.lerpVectors(p,camera.position,.28);aura.position.y=p.y+1.96;aura.position.x-=.6
     back.position.copy(p);back.position.y+=2;back.position.z-=1.45
-    if(!high){renderer.render(scene,camera);return}
+    if(!high){scene.userData.reflect?.(renderer,camera,p,high);renderer.render(scene,camera);return}
+    scene.userData.reflect?.(renderer,camera,p,high)
     renderer.setRenderTarget(target)
     renderer.render(scene,camera)
     bloom.render(renderer,null,target,0,false)
