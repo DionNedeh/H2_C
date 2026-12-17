@@ -26,7 +26,7 @@ const lights=lighting(renderer,scene)
 const garden=createGarden(scene),fx=magic(scene),nyx=createNyx(scene)
 const companion=moon(scene),pod=whales(scene)
 const player=createPlayer(event)
-player.yaw=.23
+player.yaw=.477
 function resize(){
   const w=innerWidth,h=innerHeight
   renderer.setPixelRatio(Math.min(devicePixelRatio,high?1.65:1,Math.sqrt((high?3200000:1050000)/(w*h))))
@@ -158,10 +158,10 @@ function follow(dt,player){
   track=damp(track,cinematic?Math.sin(Math.PI*player.ride.u)**2:0,10,dt)
   previewLift=damp(previewLift,player.aim?.hoop ? .165 : 0,9,dt)
   const f=forward(viewYaw+.105*framing+(1.53+clamp(angleDiff(viewYaw,player.yaw),-.56,.56))*track)
-  const target=v(p.x,focusY-.124*framing,p.z)
-  const elevation=viewPitch-.186*track-previewLift-.123*framing
+  const target=v(p.x,focusY-.094*framing,p.z)
+  const elevation=viewPitch-.186*track-previewLift-.165*framing
   const offset=f.clone().multiplyScalar(-Math.cos(elevation)).setY(Math.sin(elevation))
-  let limit=distance+boost*1.12+(player.aim ? .78:0)-1.01*framing+.49*track
+  let limit=distance+boost*1.12+(player.aim ? .78:0)-1.55*framing+.49*track
   for(const o of obstacles){
     const along=(o.x-p.x)*offset.x+(o.z-p.z)*offset.z
     const y=focusY+along*offset.y

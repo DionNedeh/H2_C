@@ -1,0 +1,125 @@
+import * as T from 'three'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import {mesh, rgb, random} from './art.js'
+import {v, tau} from './motion.js'
+
+// A surface made of elliptical rings. Use a smooth cross section even at the seam.
+export function latitudes(rows,sides,sample){
+  const positions=[],colors=[],indices=[],uv=[]
+  for(let i=0;i<=rows;i++)for(let j=0;j<sides;j++){
+    const [p,c]=sample(i/rows,j*tau/sides)
+    positions.push(p.x,p.y,p.z)
+    colors.push(c.r,c.g,c.b)
+    uv.push(j/sides,i/rows)
+    if(i){
+      const a=i*sides+j,b=i*sides+(j+1)%sides
+      indices.push(a-sides,b-sides,a,b-sides,b,a)
+    }
+  }
+  const g=new T.BufferGeometry()
+  g.setIndex(indices)
+  g.setAttribute('position',new T.Float32BufferAttribute(positions,3))
+  g.setAttribute('color',new T.Float32BufferAttribute(colors,3))
+  g.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
+  g.computeVertexNormals()
+  return g
+}
+// Cubic interpolation of the measured profile. Values are keyed to height.
+export function profile(rows,y){
+  let i=0
+  while(i<rows.length-2&&rows[i+1][0]<y)i++
+  const a=rows[Math.max(i-1,0)],b=rows[i],c=rows[i+1],d=rows[Math.min(i+2,rows.length-1)]
+  const step=c[0]-b[0],f=T.MathUtils.clamp((y-b[0])/step,0,1)
+  return b.slice(1).map((p,j)=>{
+    const n=j+1
+    const left=(c[n]-a[n])*step/(c[0]-a[0]),right=(d[n]-b[n])*step/(d[0]-b[0])
+    return p+(c[n]-p)*f*f*(3-2*f)+f*(1-f)*((1-f)*left-f*right)
+  })
+}
+export const velvet=new T.MeshStandardMaterial({vertexColors:true,roughness:.93})
+const hair=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.95})
+// The triangles inherit the colour and normals of the underlying skin. A few
+// longer guard hairs give the silhouette a soft outline at grazing angles.
+export function comb(part,count,seed,flow,material=hair){
+  const rnd=random(seed),{position,normal,color,uv}=part.geometry.attributes,ids=part.geometry.index.array
+  const vertices=[],directions=[],tints=[],coords=[]
+  const p=v(),n=v(),d=v(),q=v(),side=v(),end=v(),tint=v(),base=rgb(0xffffff)
+  const areas=[]
+  let area=0
+  for(let i=0;i<ids.length;i+=3){
+    p.fromBufferAttribute(position,ids[i])
+    q.fromBufferAttribute(position,ids[i+1]).sub(p)
+    d.fromBufferAttribute(position,ids[i+2]).sub(p)
+    area+=q.cross(d).length()
+    areas.push(area)
+  }
+  let face=0
+  for(let k=0;k<count;k++){
+    const w=(k+rnd())*area/count
+    while(face<areas.length-1&&areas[face]<w)face++
+    const i=3*face
+    let u=rnd(),b=rnd()
+    if(u+b>1){u=1-u;b=1-b}
+    function read(attr,out){
+      return out.fromBufferAttribute(attr,ids[i]).multiplyScalar(1-u-b)
+        .addScaledVector(q.fromBufferAttribute(attr,ids[i+1]),u)
+        .addScaledVector(q.fromBufferAttribute(attr,ids[i+2]),b)
+    }
+    read(position,p);read(normal,n).normalize();read(color,tint)
+    const along=uv.getY(ids[i])*(1-u-b)+uv.getY(ids[i+1])*u+uv.getY(ids[i+2])*b
+    const length=flow(d,p,along,n)
+    if(!length)continue
+    const guard=rnd()<.12
+    d.addScaledVector(n,-d.dot(n)).normalize()
+    side.crossVectors(n,d).normalize()
+    d.addScaledVector(n,.18+.38*rnd()).addScaledVector(side,(rnd()-.5)*.34)
+    end.copy(p).addScaledVector(d,length*(guard?1.41:.42+.62*rnd()))
+    side.multiplyScalar(Math.min(.0029,length*.094)*(.38+.62*rnd())*(guard?.49:1))
+    p.addScaledVector(n,-.00065)
+    vertices.push(p.x-side.x,p.y-side.y,p.z-side.z,p.x+side.x,p.y+side.y,p.z+side.z,end.x,end.y,end.z)
+    n.addScaledVector(d,(rnd()-.5)*.19).normalize()
+    base.setRGB(tint.x,tint.y,tint.z).multiplyScalar(.58+.75*rnd())
+    for(let j=0;j<3;j++){
+      if(j===2)base.multiplyScalar(guard?1.67:1.26)
+      directions.push(n.x,n.y,n.z)
+      tints.push(base.r,base.g,base.b)
+      coords.push(0,along)
+    }
+  }
+  const g=new T.BufferGeometry()
+  for(const [name,data,width] of [['position',vertices,3],['normal',directions,3],['color',tints,3],['uv',coords,2]])
+    g.setAttribute(name,new T.Float32BufferAttribute(data,width))
+  const layer=mesh(part,g,material)
+  layer.userData.fibres=true
+  return layer
+}
+
+// Collapse static detail into the nearest animated joint, keeping the rig light.
+export function batchRig(root){
+  const joints=[]
+  root.traverse(o=>{if(o.isGroup)joints.push(o)})
+  for(const parent of joints){
+    const groups=new Map()
+    function gather(o){
+      if(!o.isMesh||o.userData.dynamic)return
+      for(const child of [...o.children])gather(child)
+      if(o.children.length)return
+      let m=o,transform=new T.Matrix4()
+      while(m!==parent){m.updateMatrix();transform.premultiply(m.matrix);m=m.parent}
+      if(!groups.has(o.material))groups.set(o.material,[])
+      groups.get(o.material).push({o,transform})
+      o.removeFromParent()
+    }
+    for(const child of [...parent.children])gather(child)
+    for(const [mat,entries] of groups){
+      const geometries=entries.map(({o,transform})=>{
+        const geom=o.geometry
+        // Only clone shared primitives. Each generated strand buffer is already unique.
+        return (o.userData.fibres?geom:geom.clone()).applyMatrix4(transform)
+      })
+      const merged=geometries.length===1?geometries[0]:mergeGeometries(geometries)
+      const part=mesh(parent,merged,mat)
+      part.userData.fibres=entries[0].o.userData.fibres
+    }
+  }
+}

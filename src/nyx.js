@@ -1,135 +1,154 @@
 import * as T from 'three'
-import {mesh,joint,sweep,halo,rgb,lit,random} from './art.js'
-import {v,clamp,damp,tau,angleDiff} from './motion.js'
+import {mesh,joint,sweep,halo,rgb} from './art.js'
+import {v,clamp,damp,angleDiff} from './motion.js'
 import {portrait} from './portrait.js'
-import {tailoring} from './tailoring.js'
-const fur=0x332940,coal=0x191426
-const gilt=new T.MeshStandardMaterial({color:0xffcb8f,metalness:.31,roughness:.26})
-// Give the plume a broken, feathery outline. A root and a tip follow
-// neighboring sections of the animated mesh so the strands never detach.
-function groom(tail,colors){
-  const rnd=random(733),count=8700
-  const geom=new T.BufferGeometry(),strand=new Float32Array(count*9),tints=[]
-  const shape=new T.BufferAttribute(strand,3)
-  const normals=new T.BufferAttribute(new Float32Array(strand.length),3)
-  const bases=[]
-  for(let k=0;k<count;k++){
-    const section=1+Math.floor(rnd()*32),j=Math.floor(rnd()*22)
-    const i=section*22+j,next=section*22+(j+1)%22
-    const phase=rnd(),turn=rnd(),length=.33+rnd()*.73
-    bases.push({i,next,phase,turn,length})
-    const color=colors(section/36).multiplyScalar(.62+rnd()*.85)
-    tints.push(...color.toArray(),...color.toArray(),...color.multiplyScalar(1.18).toArray())
-  }
-  geom.setAttribute('position',shape)
-  geom.setAttribute('normal',normals)
-  geom.setAttribute('color',new T.Float32BufferAttribute(tints,3))
-  const strands=mesh(tail,geom,new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.92}))
-  strands.userData.fibres=true
-  strands.frustumCulled=false
-  const a=v(),b=v(),d=v(),q=v(),h=v(),n=v()
-  function sample(pos,i,next,t,u,out){
-    out.fromBufferAttribute(pos,i).lerp(q.fromBufferAttribute(pos,next),t)
-    return out.lerp(h.fromBufferAttribute(pos,i+22).lerp(q.fromBufferAttribute(pos,next+22),t),u)
-  }
-  return ()=>{
-    const pos=tail.geometry.attributes.position,normal=tail.geometry.attributes.normal
-    for(let k=0;k<count;k++){
-      const {i,next,phase,turn,length}=bases[k]
-      sample(normal,i,next,phase,turn,n)
-      sample(pos,i,next,phase,turn,a).addScaledVector(n,-.005)
-      sample(pos,i,next,phase+.19,turn,b).addScaledVector(n,-.005)
-      sample(pos,i+22,next+22,phase+.12,turn,d).addScaledVector(n,.051*length)
-      shape.setXYZ(k*3,a.x,a.y,a.z)
-      shape.setXYZ(k*3+1,b.x,b.y,b.z)
-      shape.setXYZ(k*3+2,d.x,d.y,d.z)
-      for(let j=0;j<3;j++)normals.setXYZ(k*3+j,n.x,n.y,n.z)
-    }
-    shape.needsUpdate=true
-    normals.needsUpdate=true
-  }
-}
+import {tailoring,limbs} from './tailoring.js'
+import {batchRig,comb} from './groom.js'
+
+// Skin, guard hairs and the depth pass all bend about the same spine. Only
+// time and amplitude cross the CPU/GPU boundary each frame.
 function makeTail(body){
-  const root=joint(body,0,.609,-.172)
-  const curve=[v(0,0,0),v(.02,-.09,-.37),v(.09,.026,-.79),v(.23,.31,-1.09),v(.36,.672,-1.18),v(.48,.84,-1.081),v(.58,.93,-.91)]
-  const colors=t=>rgb(0x322544).lerp(rgb(0x583e75),t).lerp(rgb(0xc244fc),T.MathUtils.smoothstep(t,.58,.8)).lerp(rgb(0xffdfff),T.MathUtils.smoothstep(t,.81,1))
-  const tailMat=new T.MeshStandardMaterial({vertexColors:true,roughness:.8})
-  tailMat.onBeforeCompile=s=>{s.fragmentShader=s.fragmentShader.replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\n totalEmissiveRadiance += vColor.rgb * smoothstep(.28,.87,vColor.b)*.9;')}
-  const tail=mesh(root,sweep(curve,[.09,.203,.327,.36,.274,.15,.002],1,22,36,colors),tailMat)
-  const comb=groom(tail,colors)
-  const glow=halo(root,.443,.76,-1.15,1.4,0xc746ff,.72)
-  // Bend the plume around its base with a slight delay along its length.
-  const base=tail.geometry.attributes.position.array.slice()
-  const pos=tail.geometry.attributes.position
-  function wave(t,amount){
-    for(let i=0;i<pos.count;i++){
-      const f=tail.geometry.attributes.uv.getY(i),a=amount*f*Math.sin(t*3.2-f*2.1)
-      const y=base[i*3+1],z=base[i*3+2]
-      pos.setXYZ(i,base[i*3]+f*f*.13*Math.sin(t*2.1),y*Math.cos(a)-z*Math.sin(a),y*Math.sin(a)+z*Math.cos(a))
+  const root=joint(body,0,.674,-.157)
+  const path=[v(),v(.034,-.107,-.32),v(.059,-.063,-.651),v(.02,.113,-.909),
+    v(-.07,.405,-1.043),v(-.17,.706,-1.114),v(-.22,.905,-1.229),v(-.297,.95,-1.449)]
+  const colors=(t,a)=>rgb(0x21182b).lerp(rgb(0x45334f),t)
+    .lerp(rgb(0xba41f7),T.MathUtils.smoothstep(t+.026*Math.sin(7*a),.614,.836))
+    .lerp(rgb(0xffadff),T.MathUtils.smoothstep(t,.792,1))
+    .multiplyScalar(.87+.08*Math.sin(a*8-t*11)+.108*Math.sin(5*a+t*7))
+  const coat=new T.MeshStandardMaterial({vertexColors:true,roughness:.91})
+  const fibres=coat.clone();fibres.side=T.DoubleSide
+  const tail=mesh(root,sweep(path,[.104,.218,.331,.392,.356,.237,.101,.002],1.04,36,49,colors),coat)
+  const spine=new T.CatmullRomCurve3(path)
+  const tangents=Array.from({length:64},(_,i)=>spine.getTangent(i/63))
+  const layer=comb(tail,24900,844,(d,p,t)=>{
+    d.copy(tangents[Math.floor(t*63)]);return .095+.034*Math.sin(t*8)
+  },fibres)
+  const bend={value:new T.Vector2()}
+  function deform(shader){
+    shader.uniforms.sway=bend
+    shader.vertexShader='uniform vec2 sway;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+      #include <begin_vertex>
+      float f=uv.y;
+      float a=sway.y*f*sin(sway.x*3.2-f*2.1);
+      transformed.yz=mat2(cos(a),sin(a),-sin(a),cos(a))*transformed.yz;
+      transformed.x+=f*f*.14*sin(sway.x*2.1);
+    `).replace('#include <beginnormal_vertex>',`
+      #include <beginnormal_vertex>
+      float ang=sway.y*uv.y*sin(sway.x*3.2-uv.y*2.1);
+      objectNormal.yz=mat2(cos(ang),sin(ang),-sin(ang),cos(ang))*objectNormal.yz;
+    `)
+  }
+  tail.customDepthMaterial=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking})
+  tail.customDepthMaterial.onBeforeCompile=deform
+  for(const m of [tail,layer]){
+    m.userData.dynamic=true
+    m.frustumCulled=false
+    m.material.onBeforeCompile=shader=>{
+      deform(shader)
+      shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>',`
+        #include <emissivemap_fragment>
+        totalEmissiveRadiance+=vColor.rgb*smoothstep(.31,.83,vColor.b)*1.42;
+      `)
     }
-    pos.needsUpdate=true
-    tail.geometry.computeVertexNormals()
-    comb()
   }
-  return {root,glow,tail,wave}
+  const glow=halo(root,-.283,.855,-1.17,1.14,0xcc50ff,.55)
+  return {root,glow,wave(t,amount){
+    bend.value.set(t,amount)
+    const angle=amount*.86*Math.sin(t*3.2-1.806)
+    glow.position.set(-.283+.104*Math.sin(t*2.1),.855+1.17*angle,-1.17+.855*angle)
+  }}
 }
-export function createNyx(scene){
-  const root=joint(scene),body=joint(root)
-  const {head,ears,eyes,brows,locks,nose}=portrait(body),tail=makeTail(body)
-  const {cloth,tails}=tailoring(body,gilt)
-  const components=[]
-  mesh(body,'orb',coal,0,.584,0,.222,.184,.163)
-  for(const s of [-1,1]){
-    const leg=joint(body,s*.119,.578,0),shin=joint(leg,0,-.255,0)
-    mesh(leg,'orb',fur,0,-.127,0,.104,.19,.112)
-    mesh(shin,'orb',coal,0,-.13,-.024,.079,.167,.082)
-    const paw=joint(shin,0,-.255,0)
-    mesh(paw,'orb',0x281e37,0,.017,.041,.112,.096,.143)
-    for(let j=-1;j<=1;j++)mesh(paw,'orb',fur,j*.057,-.017,.134,.049,.061,.063)
-    const arm=joint(body,s*.23,1.055,0),elbow=joint(arm,0,-.222,0)
-    mesh(arm,'orb',cloth,0,-.1,0,.094,.163,.099)
-    mesh(elbow,'orb',cloth,0,-.101,0,.083,.154,.092)
-    mesh(elbow,'post',cloth,0,-.166,0,.097,.077,.095)
-    mesh(elbow,'post',gilt,0,-.194,0,.099,.013,.096)
-    mesh(elbow,'orb',coal,0,-.246,.014,.083,.098,.081)
-    mesh(elbow,'bud',fur,-s*.056,-.241,.068,.036,.049,.035)
-    mesh(elbow,'orb',gilt,s*.096,-.158,0,.009,.028,.027)
-    components.push({s,leg,shin,paw,arm,elbow})
-  }
-  // Backlighting on the edges of the ears, fur, fabric and plume.
+function shade(root){
+  // Share one shader per surface type. Small fibres use the unflipped skin
+  // normal on both sides, so the face stays soft as the camera orbits.
   const materials=new Map()
   root.traverse(m=>{
     if(!m.isMesh||!m.material.isMeshStandardMaterial)return
-    if(m.userData.fibres){
-      m.material.onBeforeCompile=shader=>{
-        shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_maps>',`
-          #include <normal_fragment_maps>
-          normal*=gl_FrontFacing?1.:-1.;
-        `).replace('#include <opaque_fragment>',`
-          float edge=pow(1.-abs(dot(normal,normalize(vViewPosition))),3.);
-          outgoingLight+=vec3(.28,.089,.45)*edge+vColor.rgb*max(0.,vColor.b-vColor.g-.13)*.78;
-          #include <opaque_fragment>`)
-      }
-      return
-    }
-    m.castShadow=!m.userData.fibres
+    const hair=!!m.userData.fibres,plume=!!m.userData.dynamic
+    m.castShadow=!hair
     const old=m.material
     if(!materials.has(old)){
       const next=old.clone()
       next.onBeforeCompile=shader=>{
         old.onBeforeCompile(shader)
-        shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>', `
-          float fresnel=pow(1.-max(dot(normal,normalize(vViewPosition)),0.),3.);
-          outgoingLight+=fresnel*mix(vec3(.17,.034,.56),vec3(.76,.225,.81),smoothstep(-.1,.76,normal.y))*(.37+.63*smoothstep(-.56,.4,normal.y));
+        if(hair)shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_maps>',`
+          #include <normal_fragment_maps>
+          normal*=gl_FrontFacing?1.:-1.;
+        `)
+        shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+          vec3 eyeDir=normalize(vViewPosition);
+          float fresnel=pow(1.-abs(dot(normal,eyeDir)),${hair?'2.7':'3.7'});
+          float gate=.21+.79*smoothstep(-.51,.42,normal.y-.22*normal.x);
+          vec3 sheen=mix(vec3(.217,.052,.59),vec3(.98,.325,.89),smoothstep(.0,.91,normal.y));
+          float rim=smoothstep(.09,.87,abs(normal.x+.24*normal.y));
+          float scatter=pow(1.-abs(dot(normal,eyeDir)),1.6);
+          outgoingLight+=vec3(.39,.072,.72)*rim*scatter*${hair?'1.68':'.64'};
+          outgoingLight+=fresnel*sheen*gate*${hair?'1.26':'.56'};
           #include <opaque_fragment>`)
       }
-      const plume=m===tail.tail
-      next.customProgramCacheKey=()=>plume?'plume':'character'
+      next.customProgramCacheKey=()=>'nyx-'+Number(hair)+Number(plume)
       materials.set(old,next)
     }
     m.material=materials.get(old)
   })
+}
+// Solve the leg in body space from a floor-relative ankle target. Compensate
+// for roll, crouch and yaw before bending the knee, then level the sole.
+export function footSolver(body){
+  const ankle=v(),inverse=new T.Quaternion(),sole=new T.Quaternion(),toe=new T.Euler()
+  return ({leg,shin,paw,s},stride,raise,spread,fly,skate,lean,lift,relax,turn)=>{
+    inverse.copy(body.quaternion).invert()
+    ankle.set(s*(.151+spread),.078+raise-body.position.y,stride)
+      .applyQuaternion(inverse).divide(body.scale).sub(leg.position)
+    const vertical=Math.hypot(ankle.x,ankle.y)
+    const bend=2*Math.acos(clamp(ankle.length()/(-2*shin.position.y),0,1))
+    const thigh=-Math.atan2(ankle.z,vertical)-bend*.5
+    leg.rotation.x=T.MathUtils.lerp(thigh,-.51+s*.63+lift*.286,fly)-skate*s*.31+lean*.3*s
+    leg.rotation.z=Math.atan2(ankle.x,-ankle.y)+s*(skate*.32+fly*.11)
+    shin.rotation.x=T.MathUtils.lerp(bend,1.08-.39*lift,fly)
+    toe.set(raise*.99+.34*fly-.11*lift,s*.19*relax+.16*turn-.53*skate,.24*turn*skate)
+    sole.copy(body.quaternion).multiply(leg.quaternion).multiply(shin.quaternion).invert()
+    paw.quaternion.setFromEuler(toe).premultiply(sole)
+  }
+}
+// Start the coat's motion below the waist seam and delay the last fold.
+export function bindHem(panel){
+  const waist=new T.Bone(),swing=new T.Bone(),hem=new T.Bone()
+  panel.add(waist);waist.add(swing);swing.add(hem)
+  hem.position.y=-.32
+  panel.updateWorldMatrix(true,true)
+  const skeleton=new T.Skeleton([waist,swing,hem])
+  for(const part of [...panel.children]){
+    if(!part.isMesh)continue
+    const {geometry,material}=part
+    const pos=geometry.attributes.position
+    const joints=new T.Uint16BufferAttribute(new Uint16Array(pos.count*4),4)
+    const influence=new T.Float32BufferAttribute(new Float32Array(pos.count*4),4)
+    for(let i=0;i<pos.count;i++){
+      const drop=-pos.getY(i)
+      const a=T.MathUtils.smoothstep(drop,.017,.25),b=T.MathUtils.smoothstep(drop,.32,.559)
+      joints.setXYZW(i,0,1,2,0)
+      influence.setXYZW(i,1-a,a-b,b,0)
+    }
+    geometry.setAttribute('skinIndex',joints);geometry.setAttribute('skinWeight',influence)
+    const cloth=new T.SkinnedMesh(geometry,material)
+    panel.remove(part);panel.add(cloth)
+    cloth.bind(skeleton,panel.matrixWorld)
+    cloth.frustumCulled=false
+  }
+  return {swing,hem}
+}
+export function createNyx(scene){
+  const root=joint(scene),body=joint(root)
+  const {head,ears,locks,expression}=portrait(body),tail=makeTail(body)
+  const {cloth,tails:panels}=tailoring(body)
+  const components=[-1,1].map(s=>limbs(body,cloth,s))
+  const plant=footSolver(body)
+  batchRig(root)
+  const tails=panels.map(bindHem)
+  shade(root)
   let phase=0,run=0,fly=0,skate=0,lean=0,swish=0,lift=0,turn=0,focus=0,compression=0,heading=null
+  let idle=0,pose=1,relax=1,earLag=0,hairLag=0,skirtLag=0
   function animate(dt,t,state){
     if(heading===null)heading=state.yaw
     heading+=angleDiff(heading,state.yaw)*(1-Math.exp(-25*dt))
@@ -147,47 +166,52 @@ export function createNyx(scene){
     const beat=Math.sin(phase),bounce=Math.cos(phase*2),breath=Math.sin(t*2.7)
     compression=damp(compression,state.impact,23,dt)
     const settle=compression
-    const drift=Math.max(0,1-run-skate-fly-focus)
-    const dip=.036*run+settle*.111+skate*.081+lean*.082+focus*.05
-    body.position.y=.016+drift*.009*breath+run*(.034*bounce)-dip
-    body.rotation.set(run*.156+lean*.42+skate*(.21-lift*.15)+focus*.107+.08*settle,
-      beat*run*.104-skate*.82+focus*.37,-turn*.15+.055*skate)
-    body.scale.y=1-.058*settle+.032*fly
-    head.rotation.y=-body.rotation.y*.77+Math.sin(t*.89)*.168*drift+turn*.10
-    head.rotation.x=.034*breath-body.rotation.x*.81-.18*lift
-    head.rotation.z=.052*Math.sin(t*1.27)*drift-turn*.083
-    locks.rotation.x=run*.081*Math.sin(phase*2-.81)-lean*.23-skate*.109+.27*settle
-    nose.position.y=-.054+.004*Math.pow(Math.max(0,Math.cos(t*7)),8)*drift
-    const blink=1-.975*Math.pow(Math.max(0,Math.sin(t*1.56+.4)),252)
+    const drift=Math.max(0,1-run-skate-fly-focus-lean)
+    const rest=state.ground&&!state.aim&&!state.dash&&speed<.12
+    idle=rest?idle+dt:0
+    relax=damp(relax,rest?1:0,rest?3.6:15,dt)
+    pose=damp(pose,rest&&(pose>.9||idle>2.4)?1:0,rest?3.1:14,dt)
+    const offer=pose*(.86+.14*Math.cos(idle*1.17))
+    const dip=.029*run+settle*.104+skate*.082+lean*.08+focus*.05
+    body.position.y=.006+drift*.006*breath+run*(.03*bounce)-dip
+    body.rotation.set(run*.156+lean*.36+skate*(.21-lift*.15)+focus*.107+.08*settle,
+      beat*run*.104-skate*.82+focus*.37,-turn*.15+.055*skate-.039*relax)
+    body.scale.y=1-.051*settle+.032*fly
+    head.rotation.y=-body.rotation.y*.77+Math.sin(t*.89)*.063*drift+turn*.13+.044*pose
+    head.rotation.x=.029*breath-body.rotation.x*.81-.18*lift-.065*pose
+    head.rotation.z=.041*Math.sin(t*1.27)*drift-turn*.083+.124*pose
+    hairLag=damp(hairLag,run*.123*Math.sin(phase*2)-lean*.21-skate*.109+.29*settle-.12*lift,24,dt)
+    locks.rotation.x=hairLag
+    earLag=damp(earLag,-.18*run-.18*fly-.32*skate-.46*lean+.096*bounce*run+.22*settle,19,dt)
+    skirtLag=damp(skirtLag,run*.22+fly*(.31-.117*lift)+skate*.34+lean*.52+.105*settle,12,dt)
+    expression(dt,t,focus,lean,fly,drift,turn,pose)
     for(let i=0;i<2;i++){
-      const {s,leg,shin,paw,arm,elbow}=components[i],cycle=s*beat*run
-      ears[i].rotation.x=-.16*run-.18*fly-.295*skate-.48*lean+.07*Math.sin(phase*2-1.12)*run+.2*Math.pow(Math.max(0,Math.cos(3*t+s)),24)+.21*settle
-      ears[i].rotation.z=-s*(.051+.045*breath+.09*turn*s)
-      eyes[i].scale.y=blink*(1.14-.24*focus-.17*lean+.08*fly)
-      brows[i].position.y=.018+.019*s+.01*breath+.028*fly-.019*focus
-      // Two-link gait. The paw rolls back under the hip on the planted part of the stride.
-      const z=cycle*(.163+.133*intensity)-.057*skate*s
-      const sole=.49+body.position.y-.165*run*Math.max(0,s*Math.cos(phase))-.042*skate
-      const bend=2*Math.acos(clamp(Math.hypot(sole,z)/.51,.15,1))
-      let thigh=-Math.atan2(z,sole)-bend*.5-body.rotation.x
-      let knee=bend
-      thigh=T.MathUtils.lerp(thigh,-.51+s*.63+lift*.286,fly)
-      knee=T.MathUtils.lerp(knee,1.08-.39*lift,fly)
-      leg.rotation.x=thigh-skate*s*.31+lean*.3*s
-      shin.rotation.x=knee
-      paw.rotation.x=-(thigh+knee+body.rotation.x)*(1-fly)+fly*.21
-      leg.rotation.z=s*(.056+skate*.364+focus*.091)
-      arm.rotation.z=s*(.185+.039*breath+.145*run+fly*(1.03-lift*.42)+skate*(1.19+.15*s)+focus*.61)
-      arm.rotation.x=-cycle*.94+.06+lean*1.57+fly*(.48+.32*s)-skate*s*.46-.44*focus
-      elbow.rotation.x=-.19-run*.84-fly*.37-.23*skate-.35*focus
-      tails[i].rotation.x=.055+run*(.276-.145*cycle)+fly*(.36-.122*lift)+skate*.43+lean*.62+.125*turn*s
-      tails[i].rotation.z=s*(.012+.061*run+.09*fly)+.131*turn
+      const {s,arm,elbow,wrist,fingers}=components[i],cycle=s*beat*run
+      ears[i].rotation.x=earLag+.151*Math.pow(Math.max(0,Math.cos(3*t+s)),24)*drift
+      ears[i].rotation.z=-s*(.051+.041*breath+.09*turn*s)
+      const stride=cycle*(.164+.149*intensity)-.057*skate*s-.063*s*relax
+      const raise=run*(.035+.146*Math.max(0,s*Math.cos(phase)))-.035*run*clamp(-s*Math.cos(phase)*1.7,0,1)
+      plant(components[i],stride,raise,.094*relax+.046*focus,fly,skate,lean,lift,relax,turn)
+      arm.rotation.z=s*(.263+.039*breath+.145*run+fly*(1.03-lift*.42)+skate*(1.19+.15*s)+focus*.61)
+        +(s<0?-.616*pose:.69*offer)
+      arm.rotation.x=-cycle*.94+.044+lean*1.57+fly*(.48+.32*s)-skate*s*.46-.44*focus-(s<0?.519:.133)*pose
+      elbow.rotation.x=-.22-run*.84-fly*.37-.23*skate-.35*focus
+      elbow.rotation.z=s<0?1.666*pose:1.035*offer
+      wrist.rotation.y=s<0?1.39*pose:1.11*offer
+      wrist.rotation.z=s<0?.31*pose:.109*offer
+      for(let j=0;j<3;j++){
+        fingers[j].rotation.x=-.59-.28*run+(s<0?-.49*pose:offer*(.28+.14*Math.cos(3*t+j)))
+        fingers[j].rotation.z=(j-1)*(.094+(s>0?.133*offer:0))
+      }
+      tails[i].swing.rotation.x=.04+skirtLag-.106*cycle+.117*turn*s
+      tails[i].swing.rotation.z=s*(.012+.046*run+.038*fly)+.071*turn
+      tails[i].hem.rotation.x=.036*Math.sin(3*t+s)+skirtLag*.33-.079*run*s*Math.sin(phase-.82)
     }
     swish=damp(swish,-turn*.72,5.3,dt)
-    tail.root.rotation.set(.054+.045*breath+run*(.087+.115*Math.sin(phase-1))-skate*.17-fly*.21-lean*.26,
-      swish*(1-.68*skate)-.93+.215*Math.sin(t*1.92)+run*.14*Math.sin(phase*.5)+1.59*skate,.17*Math.cos(t*2))
-    tail.wave(t,.103+.084*run+.048*fly)
-    tail.glow.material.opacity=.43+.125*breath+.41*focus
+    tail.root.rotation.set(.013+.045*breath+run*(-.179+.095*Math.sin(phase-1))-skate*.18-fly*.21-lean*.26,
+      swish*(1-.68*skate)+.355-.139*relax+.144*Math.sin(t*1.92)+run*.12*Math.sin(phase*.5)+.62*skate,.13*Math.cos(t*2))
+    tail.wave(t,.093+.084*run+.048*fly)
+    tail.glow.material.opacity=.58+.114*breath+.41*focus
   }
   return {root,animate}
 }

@@ -32,11 +32,11 @@ The Light detail setting skips bloom and dynamic shadows. Steady camera disables
 Developed with Node 24 and npm. From the repository root, run `npm ci`, then `npm test` and `npm run build`. Building produces [docs/index.html](docs/index.html). Open it again or reload to see changes. The first dependency install requires npm access. The checked-in game runs without it.
 
 - `src/motion.js` defines island geometry, guidance, fixed-step movement, wake curves, and star progression.
-- `src/nyx.js` animates the character rig. `src/portrait.js` and `src/tailoring.js` build the face, hair, ears and embroidered coat.
+- `src/nyx.js` animates the rig, solves paw placement and bends the coat and tail. `src/portrait.js` builds the face, eyes, hair and ears. `src/tailoring.js` builds the clothing and limbs. `src/groom.js` distributes strands over the skin and batches static detail per joint.
 - `src/garden.js`, `src/grove.js` and `src/harbor.js` build the landscape, planting and harbor architecture.
 - `src/light.js`, `src/art.js`, `src/creatures.js` and `src/magic.js` handle lighting, materials, the moon, sky whales, particles and koi.
 - `src/main.js` and `src/page.html` handle keyboard and mouse input, the camera, generated sound cues and the interface.
-- `tests/movement.test.mjs` exercises the movement simulation independently of WebGL. It does not load decorative scenery or test rendering.
+- `tests/movement.test.mjs` exercises the movement simulation. `tests/rig.test.mjs` checks paw placement and coat deformation. These tests run without WebGL or scenery.
 - The generated textures in `assets/` supply the panoramic sky (`vesper.png`), planting (`botanical.png`) and paving (`slate.png`). Geometry, shaders, additional textures and sounds are constructed at runtime. Three.js is bundled under the MIT license. Its notice is included in the built file.
 
 ## Scope

@@ -19,7 +19,7 @@ export function moon(scene){
   for(let i=0;i<3;i++)gems.push(mesh(g,'gem',lit(0xffdb70),0,0,0,.034,.068,.034))
   return (t,dt,p,camera)=>{
     const d=camera.position.clone().sub(p.p).setY(0).normalize()
-    const target=p.p.clone().add(v(-1.24*d.z,1.69+.12*Math.sin(t*2.81),1.24*d.x)).addScaledVector(d,-.47)
+    const target=p.p.clone().add(v(1.13*d.z,1.67+.092*Math.sin(t*2.81),-1.13*d.x)).addScaledVector(d,-.47)
     if(p.ride)target.y+=.47
     if(g.position.distanceTo(target)>6)g.position.copy(target)
     g.position.lerp(target,1-Math.exp(-dt*(p.ride?6:3.9)))
