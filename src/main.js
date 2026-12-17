@@ -6,6 +6,8 @@ import {createGarden} from './garden.js'
 import {lighting} from './light.js'
 import {magic} from './magic.js'
 import {moon,whales} from './creatures.js'
+import {lunaStep,nearMemory} from './luna.js'
+import {lunaUI} from './luna-ui.js'
 import {notes,phrases,berths,landing} from './journey.js'
 import {elevation as terrainY} from './land.js'
 import {atlas} from './atlas.js'
@@ -27,11 +29,11 @@ let renderer,stargazing=false,skyTilt=0
 try{
   renderer=new T.WebGLRenderer({antialias:true,powerPreference:'high-performance'})
 }catch(error){
-  el('loading').textContent='Nyx needs WebGL 2. Enable hardware acceleration in your browser and reopen the game.'
+  el('loading').firstElementChild.textContent='This game needs WebGL 2. Enable hardware acceleration in your browser and reopen the game.'
   throw error
 }
 renderer.setClearColor(0x150f2a)
-renderer.domElement.setAttribute('aria-label','Nyx and the Borrowed Sky — 3D game')
+renderer.domElement.setAttribute('aria-label','Nyx & Luna: The Borrowed Sky — 3D game')
 document.body.append(renderer.domElement)
 const scene=new T.Scene(),camera=new T.PerspectiveCamera(56,1,.075,418)
 scene.fog=new T.FogExp2(0x67558d,.0073)
@@ -42,6 +44,7 @@ const garden=createGarden(outside),fx=magic(outside),nyx=createNyx(scene)
 const companion=moon(scene,nyx),pod=whales(outside),rooms=interiors(scene,outside.userData.firmament)
 const player=createPlayer(event),visits=installVisits(player,event)
 const saves=installSave(player)
+const luna=lunaUI(el,player,fx,sound,message)
 const book=journalUI(el,player,{
   save:saves.flush,panorama,
   travel(area){
@@ -59,6 +62,7 @@ const book=journalUI(el,player,{
   },
   track(pin){
     player.visits.pin=pin
+    player.luna.guide=0;player.luna.chat=null;player.luna.voice=0
     intro=0
     togglePause(false)
     if(!player.room&&!player.quest.trip){
@@ -68,6 +72,7 @@ const book=journalUI(el,player,{
     message(pin?'Tracking '+pin.name+(player.room?' outside':''):'Following the story',2.2)
   },
   celebrate(level){
+    player.luna.cheer=level?1.25:.82
     if(level&&!player.room)fx.burst(player.p.clone().add(v(0,1,0)),60,0xffdc85,4)
     ;(level?[523,659,784,1047]:[740,988]).forEach((f,i)=>sound(f,.46,i*.103,.026))
   }
@@ -254,7 +259,7 @@ function keys(dt){
   const ahead=forward(yaw),move=ahead.clone().multiplyScalar(z).addScaledVector(forward(yaw-Math.PI/2),x).normalize()
   const note=['KeyA','KeyS','KeyD'].findIndex(code=>pressed.has(code))
   const choice=pressed.has('KeyA')?0:pressed.has('KeyD')?1:null
-  const out={move,aim:ahead,bend:x,choice,note:note===-1?null:note,catch:pressed.has('KeyE')||pressed.has('KeyQ'),cast:pressed.has('KeyQ'),hold:key.has('KeyE')||key.has('KeyQ'),cancel:pressed.has('KeyX'),
+  const out={move,aim:ahead,bend:x,choice,note:note===-1?null:note,call:pressed.has('KeyL'),catch:pressed.has('KeyE')||pressed.has('KeyQ'),cast:pressed.has('KeyQ'),hold:key.has('KeyE')||key.has('KeyQ'),cancel:pressed.has('KeyX'),
     jump:pressed.has('Space'),up:key.has('Space'),door:pressed.has('KeyB'),post:pressed.has('KeyP'),sprint:key.has('ShiftLeft')||key.has('ShiftRight'),slow:key.has('KeyC'),reset:pressed.has('KeyR')}
   pressed.clear()
   return out
@@ -356,6 +361,7 @@ function follow(dt,player){
 
 }
 function ui(){
+  luna.update(stargazing)
   const s=player,tag=el('tag'),q=s.quest
   el('note').style.opacity=t<messageUntil?1:0
   const next=visitGoal(s),goal=next.p,label=next.label
@@ -363,7 +369,7 @@ function ui(){
   const nearby=s.room?'':q.prompt(s)
   const choosing=q.stage==='choose',playing=q.stage==='music'
   const guide={
-    intro:'The moon missed its train. Find Pip by the pond.',
+    intro:'Luna missed the midnight train. Find Pip by the pond.',
     shoal:'Lead the fry to the pier bells · Walk or ride the golden trail',
     arrival:q.inn.distanceTo(landing)>.26?'Watch the inn wade ashore · T to face it':'Meet Orla beneath the red inn',
     lead:'Guide the inn to '+berths[q.berth].name+' · Your footsteps draw its road',
@@ -374,6 +380,7 @@ function ui(){
   if(s.near&&!nearby&&!playing&&!choosing&&!s.aim&&(q.stage==='open'||q.stage==='shoal'&&!s.unlocked))task='E to ride the wake'+(s.unlocked?'   ·   Hold Q to draw a shortcut':'')
   if(q.stage==='lead'&&!nearby&&(s.p.x>-9||s.p.z< -46||s.p.z> -4||s.p.x< -45))task='Return to the western shallows to continue your road'
   if(s.visits.pin&&!nearby)task='Follow the marker to '+s.visits.pin.name+'   ·   G to change destination'
+  if(nearMemory(s)&&s.visits.pin?.region!=null)task='L  ·  Talk to Luna here'
   if(option)task=nearby?nearby+'   ·   B  '+option.action:(option.place===inn?'B':'E')+'  ·  '+option.action
   if(s.visits.post&&!s.room)task='Night Post   ·   '+s.visits.post.elapsed.toFixed(1)+' s   ·   '+(s.visits.post.index===s.visits.post.route.length-1?'Reach the postbox':'Run through the chimes')+'   ·   X to stop'
   if(q.trip)task={approach:'Cato is calling the train to the belfry…',board:'All aboard the midnight express',cruise:'Midnight express  ·  Space to leap off  ·  Stay aboard to return',exit:'Arriving at the High Belfry'}[q.trip.phase]
@@ -383,6 +390,8 @@ function ui(){
     task=(s.aim.b>=0?'To '+s.aim.bName:'Free leap')+'   ·   '+bend+'   ·   Turn to aim   ·   X cancel'
   }
   if(s.aim?.blocked)task='Path blocked   ·   A / D to bend   ·   Turn to aim   ·   X to cancel'
+  const chat=s.luna.chat
+  if(chat)task=chat.spot.name+'   ·   L to '+(chat.index===chat.lines.length-1?'close':'continue')+'   ·   X to leave'
   if(s.room)task=roomTask(s)
   service()
   const modal=el('encounter')
@@ -393,13 +402,14 @@ function ui(){
       (q.berth===0?'Bellwater  ·  A lantern market by the quay':'Poppy Cove  ·  A dance of luminous moths')
     const tune=playing?phrases[q.round]:[0,1]
     const shown=tune.map((n,i)=>playing?(q.playing&&i>Math.floor(q.callTime/.61)?'·':notes[n]):['A  Bellwater','D  Poppy Cove'][i])
-    const signature=[title,detail,shown.join(''),q.progress,q.berth,q.beat,q.playing?Math.floor(q.callTime/.61):0].join('|')
+    const signature=[title,detail,shown.join(''),q.progress,q.berth,q.beat,q.playing?Math.floor(q.callTime/.61):0,s.luna.echo].join('|')
     if(modal.dataset.active!==signature){
       modal.dataset.active=signature
       el('speaker').textContent=title;el('phrase').textContent=detail
       el('phraseKeys').replaceChildren(...shown.map((txt,i)=>{
         const span=document.createElement('span');span.textContent=txt
         span.className=(playing?(q.playing?i===Math.floor(q.callTime/.61):i<q.progress):i===q.berth)?'lit':''
+        if(playing&&s.luna.echo>=0&&i===q.progress)span.classList.add('echo')
         return span
       }))
     }
@@ -407,7 +417,7 @@ function ui(){
   }
   if(el('task').textContent!==task)el('task').textContent=task
   const dest=goal.clone().add(v(0,s.room?(s.visits.target==='host'?2.47:1.93):q.stage==='arrival'?2.05:2.51,0)).project(camera)
-  tag.hidden=!!(stargazing||framing>.23||q.trip||playing||choosing||s.ride||s.aim||(!s.room&&!s.visits.post&&(nearby||option||q.stage==='docking'))||s.visits.dialog||s.room&&task.startsWith('E  ·'))
+  tag.hidden=!!(stargazing||s.luna.chat||framing>.23||q.trip||playing||choosing||s.ride||s.aim||(!s.room&&!s.visits.post&&(nearby||option||q.stage==='docking'))||s.visits.dialog||s.room&&task.startsWith('E  ·'))
   if(!tag.hidden){
     const back=dest.z>1
     const x=clamp(back?(dest.x>0?-1:1):dest.x,-.81,.81)
@@ -428,7 +438,10 @@ function frame(now){
     while(debt>=1/120){
       const step=1/120
       previous.copy(player.p);priorYaw=player.yaw
-      visits.step(step,keys(step));saves.step(step);t+=step;debt-=step
+      const input=keys(step)
+      visits.step(step,input)
+      if(!intro)lunaStep(player,step,input,luna.signal)
+      saves.step(step);t+=step;debt-=step
     }
     book.step(dt)
     // Blend the two simulation poses for displays above or below 120 Hz.
@@ -451,9 +464,14 @@ function frame(now){
     if(outside.visible){
       garden(time,camera,renderPose);fx.update(time,dt,renderPose);pod(time,renderPose)
     }
-    companion(time,dt,renderPose,camera)
+    companion(time,dt,renderPose,camera,player.luna.guide?visitGoal(player).p:null)
     ui();lights.render(camera,renderPose,high)
-    el('loading').hidden=true
+    const cover=el('loading')
+    if(!cover.hidden&&!cover.dataset.ready){
+      cover.dataset.ready='1'
+      if(matchMedia('(prefers-reduced-motion: reduce)').matches)cover.hidden=true
+      else cover.animate([{opacity:1},{opacity:0}],{duration:640,easing:'ease-in-out'}).onfinish=()=>{cover.hidden=true}
+    }
   }
   requestAnimationFrame(frame)
 }

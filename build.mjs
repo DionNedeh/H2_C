@@ -6,7 +6,10 @@ const { outputFiles:[bundle] } = await build({
   bundle:true,write:false,minify:true,loader:{'.png':'dataurl'},legalComments:'none'
 })
 const journal=await readFile('src/journal.css','utf8')
-const template=(await readFile('src/page.html','utf8')).replace('/*journal*/',()=>journal)
+const cover=await readFile('assets/nyx-and-luna-title.png','base64')
+const luna=await readFile('src/luna.css','utf8')
+const template=(await readFile('src/page.html','utf8')).replace('/*journal*/',()=>journal+luna+
+  '\n#loading,.lunaIcon,#records .stamp.lunaIcon{background-image:url("data:image/png;base64,'+cover+'")}')
 const license=await readFile('node_modules/three/LICENSE','utf8')
 const page=template.replace('<!--game-->',()=> '<!-- Three.js\n'+license+'-->\n<script>'+bundle.text+'</script>')
 const dir=process.argv.includes('--qa')?'.qa':'docs'

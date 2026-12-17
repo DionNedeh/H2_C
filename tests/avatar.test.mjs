@@ -28,6 +28,40 @@ function sampleSurface(root,visit,step){
   })
 }
 
+test('Luna has a continuous face with seated eyes, speaking poses and folding wings',t=>{
+  const scene=sceneFor(t),s=createPlayer(),update=moon(scene)
+  const camera=new T.PerspectiveCamera(56,1.6,.075,418)
+  camera.position.set(0,2,15);camera.lookAt(0,1,10);camera.updateMatrixWorld()
+  const body=scene.getObjectByName('Crescent face'),jaw=body.getObjectByName('Luna smile')
+  const wings=scene.getObjectByName('Moonfall wings')
+  const surface=body.children.find(o=>o.material?.isMeshStandardMaterial)
+  const {position,normal}=surface.geometry.attributes
+  for(let i=0;i<position.count;i++){
+    if(position.getZ(i)>.004)assert.ok(normal.getZ(i)>0,'forward surface must never fold back')
+  }
+  const face=new T.Mesh(surface.geometry,surface.material)
+  const ray=new T.Raycaster(v(),v(0,0,-1))
+  for(const name of ['Luna left eye','Luna right eye','Luna smile']){
+    const feature=body.getObjectByName(name)
+    ray.ray.origin.copy(feature.position).setZ(1)
+    const z=ray.intersectObject(face)[0].point.z
+    const gap=feature.position.z-z
+    assert.ok(gap>=0&&gap<.006,name+' anchored at '+z)
+  }
+  update(0,.05,s,camera)
+  const shut=jaw.scale.y
+  assert.equal(wings.visible,false)
+  Object.assign(s.luna,{age:.055,voice:2,gliding:true,memories:new Set([0,1,2,3,4,5,6])})
+  update(.055,.055,s,camera)
+  assert.ok(jaw.scale.y>shut)
+  assert.equal(wings.visible,true)
+  assert.equal(wings.material.uniforms.aurora.value,1)
+  assert.ok(wings.position.distanceTo(s.p)<1.1)
+  s.luna.gliding=false
+  for(let i=0;i<12;i++)update(.055+i*.05,.05,s,camera)
+  assert.equal(wings.visible,false)
+})
+
 test('the crescent clears the cheek on the palm, then rises over the swishing tail',t=>{
   const scene=sceneFor(t),p=createPlayer(),nyx=createNyx(scene),update=moon(scene,nyx)
   const face=nyx.root.getObjectByName('Nyx head'),crescent=scene.getObjectByName('Crescent')

@@ -4,8 +4,10 @@ import {activity} from './visits.js'
 import {berths} from './journey.js'
 import {feats,ranks,rankAt,totalStars,describeStar,districtPins,nextFestival,placeOf,sourceOf,chooseTrail,stops,travelStatus} from './progress.js'
 import {engraving} from './fox-chart.js'
+import {memories,duet} from './luna.js'
 
 const paths={
+  moon:'M16 3A9.5 9.5 0 1 0 21 17A8.5 8.5 0 0 1 16 3ZM18 6L19 9L22 10L19 11L18 14L17 11L14 10L17 9Z',
   book:'M12 6Q7 3 2 5V19Q7 17 12 20Q17 17 22 19V5Q17 3 12 6V20',
   star:'M12 1Q13 11 22 12Q13 13 12 23Q11 13 2 12Q11 11 12 1Z',
   compass:'M12 3A9 9 0 1 1 11.99 3M16 8L13 13L8 16L11 11Z',
@@ -19,7 +21,7 @@ const paths={
 }
 const glyph=id=>`<svg aria-hidden="true" viewBox="0 0 24 24"><path d="${paths[id]}"/></svg>`
 const tabs=[
-  ['story','Story & feats','book'],['areas','Districts','compass'],['orders','Orders','cup'],
+  ['story','Story & feats','book'],['luna','Luna','moon'],['areas','Districts','compass'],['orders','Orders','cup'],
   ['post','Night Post','mail'],['trails','Star trails','comet'],['log','History','log']
 ]
 const placeName=id=>districts[id].name
@@ -120,6 +122,7 @@ export function journalUI(el,s,{track,travel,save,celebrate,panorama}){
     el('saveState').textContent=j.status
     el('saveState').classList.toggle('temporary',j.status.startsWith('Session'))
     const scores=[feats.filter(f=>j.earned.has(f.id)).length+' / '+feats.length,
+      s.luna.memories.size+' / '+memories.length,
       districtPins.filter(d=>j.earned.has(d.id)).length+' / '+districts.length,a.done.size+' / '+addresses.length,
       a.best.size+' / '+addresses.length,(i+1)+' / '+ranks.length,'']
     tabButtons.forEach((b,k)=>{
@@ -178,6 +181,36 @@ export function journalUI(el,s,{track,travel,save,celebrate,panorama}){
       if(selected)li.lastElementChild.classList.add('pinned')
     })
   }
+  function companionPage(){
+    const heard=s.luna.memories,n=heard.size
+    if(filter==='all'){
+      const card=row({title:n===memories.length?'A night of our own':'Borrowed hours',
+        where:'Luna  ·  '+n+' / '+memories.length+' memories',
+        hint:n===memories.length?'Nyx   “'+duet[0]+'”\nLuna   “'+duet[1]+'”':'Call Luna with L for a trail of light or a bell hint. Visit the places below and press L to talk.'},'moon')
+      if(n===memories.length)card.classList.add('memory')
+      const portrait=card.firstElementChild
+      portrait.replaceChildren();portrait.classList.add('lunaIcon')
+      const gifts=[
+        [1,'Moonfall','Hold Space on the way down to glide.'],
+        [3,'Ring tune','Tap L while aiming a long Koi Leap with Q. Luna lines up the ring.'],
+        [7,'Aurora wings','Glide with all the colors of the northern sky.']
+      ]
+      for(const [at,name,desc] of gifts){
+        const gift=document.createElement('div')
+        gift.className='gift'+(n>=at?' ready':'')
+        gift.textContent=(n>=at?'✦  ':at+(at===1?' memory · ':' memories · '))+name+'  ·  '+desc
+        card.querySelector('.entry').append(gift)
+      }
+    }
+    for(const m of memories){
+      const done=heard.has(m.region)
+      if(filter==='open'&&done||filter==='done'&&!done)continue
+      const info={title:m.name,where:placeName(m.region),pin:m,done,
+        hint:done?m.lines.map((line,i)=>(i===1?'Nyx':'Luna')+'   “'+line+'”').join('\n'):m.hint}
+      if(done)row(info,'moon').classList.add('memory')
+      else pinRow(info,'moon')
+    }
+  }
   function renderList(preserve=false){
     const scroll=body.scrollTop
     body.replaceChildren()
@@ -189,6 +222,7 @@ export function journalUI(el,s,{track,travel,save,celebrate,panorama}){
     el('chapterTitle').textContent=tabs.find(x=>x[0]===tab)[1]
     const captions={
       story:'Complete each goal once to light a star in the northern sky.',
+      luna:'Track a place to share a memory. Read past conversations under Done.',
       areas:travelStatus(s)||'Travel to any known district. Select Orders to see its guests.',
       orders:'Each guest awards a star. Unfinished orders keep their place.',
       post:'Run through five chimes to the garden postbox. Each sender earns one star.',
@@ -197,6 +231,7 @@ export function journalUI(el,s,{track,travel,save,celebrate,panorama}){
     }
     el('chapterHint').textContent=a.post&&!s.room&&tab!=='trails'&&tab!=='log'?'Deliver your letter or press X outside to change the marker.':captions[tab]
     if(tab==='trails')rewards()
+    else if(tab==='luna')companionPage()
     else if(tab==='log'){
       let n=count()
       for(const [key,region] of [...j.earned].reverse()){

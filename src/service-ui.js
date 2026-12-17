@@ -1,4 +1,5 @@
 import {notes} from './journey.js'
+import {memories} from './luna.js'
 import {addresses} from './places.js'
 import {districtPins,nextGoal,stops,destinations} from './progress.js'
 import {visitGoal} from './visits.js'
@@ -54,7 +55,8 @@ export function mapChoices(el,s,draw){
   function refresh(yaw){
     const item=(label,value)=>new Option(label,value)
     menu.replaceChildren(item('Journey  ·  '+nextGoal(s).label,''),...districtPins.map(p=>
-      item((s.journal.earned.has(p.id)?'✦  ':'')+'District  ·  '+p.name,p.id)),...stops.map(p=>item(p.name,p.id)),...locations.map(r=>
+      item((s.journal.earned.has(p.id)?'✦  ':'')+'District  ·  '+p.name,p.id)),...stops.map(p=>item(p.name,p.id)),
+      ...memories.filter(m=>!s.luna.memories.has(m.region)).map(m=>item('Luna  ·  '+m.name,m.id)),...locations.map(r=>
       item((a.best.has(r.id)?'✉  ':a.done.has(r.id)?'✦  ':a.orders.has(r.id)?'◐  ':'')+r.label+'  ·  '+r.name,r.id)))
     menu.value=a.pin?.id||''
     menu.disabled=!!a.post

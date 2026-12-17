@@ -1,0 +1,45 @@
+import {lunaAction,memories} from './luna.js'
+import {v} from './motion.js'
+
+export function lunaUI(el,s,fx,sound,message){
+  const l=s.luna,card=el('companion')
+  function signal(kind,data){
+    switch(kind){
+      case 'lunaVoice':{
+        const f=data==='Luna'?784:392
+        sound(f,.13,0,.018);sound(f*1.25,.21,.07,.016)
+        break
+      }
+      case 'lunaEcho':sound([392,493.88,587.33][data],1);break
+      case 'mooncall':sound(1046,.68,.17,.022);sound(1568,.86,.31,.015);break
+      case 'memory':{
+        const count=l.memories.size
+        const unlock=count===1?'Moonfall · Hold Space while falling to glide':
+          count===3?'Ring tune · Tap L while aiming Q at a ring':
+          count===memories.length?'All seven memories · Aurora wings unlocked':data.name
+        message(unlock,5.4)
+        fx.burst(s.p.clone().add(v(0,1.35,0)),55,0xffdd81,3.6)
+        ;[659,784,988,1318].forEach((f,i)=>sound(f,.72,.18+i*.115,.028))
+        break
+      }
+    }
+  }
+  let last=''
+  function update(stargazing){
+    const action=lunaAction(s)
+    const speaking=l.voice>0&&!s.visits.dialog&&!s.visits.speaking
+    const line=speaking?l.line:'',name=speaking?l.speaker:''
+    const key=stargazing?'':name+line+action
+    if(last===key)return
+    last=key
+    card.hidden=!key
+    card.classList.toggle('talk',action==='Talk to Luna')
+    card.classList.toggle('chatting',speaking)
+    card.classList.toggle('nyx',speaking&&l.speaker==='Nyx')
+    el('lunaName').textContent=name
+    el('lunaLine').textContent=line
+    el('lunaKey').hidden=!action
+    el('lunaAction').textContent=action
+  }
+  return {signal,update}
+}

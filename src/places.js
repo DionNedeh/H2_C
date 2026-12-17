@@ -11,7 +11,7 @@ export const trades={
     'Fig wants a crescent he can eat on the train. Roll it thin and dress it in sugar stars.',
     'It’s Fig’s first sunrise tomorrow. Let’s bake a round golden tart with a citrus glaze.',
     'A comet tore through Fig’s picnic. We owe him a long braided roll with a tail of plum jelly.'
-  ],thanks:'I’ll save half for the moon. You think it eats the little stars first?'},
+  ],thanks:'I’ll save half for Luna. Does she eat the little stars first?'},
   clockworks:{kind:'cat',label:'Clockworks',tint:0x6294ae,stations:['Gear press','Clock dial','Pendulum'],guest:'Tick',goods:['Dawn alarm','Noon chime','Twilight watch'],request:[
     'Tick’s alarm forgot the sunrise. Give it a brass gear and set it to six in the morning.',
     'Our town has missed lunch twice. Fit a silver gear, then set the great hand to noon.',
@@ -76,7 +76,7 @@ export function residents(){
   return [
     ['Dandy','My clock sings for lunch. Usually mine, occasionally somebody else’s.'],
     ['Skiff','The little gold lights mark doors. Try the crescent buns at Pipkin’s!'],
-    ['Mimi','Cato saves a seat for the moon even when it misses the train.'],
+    ['Mimi','Cato saves Luna a seat every night. She keeps leaving little silver crumbs on the roof.'],
     ['Kit','The map lists every shop in Vesper. Pin one and press T to face its door.'],
     ['Flora','Iris makes a tonic from blue lotus. Find her striped awning beyond the pavilion.'],
     ['Dusty','Even when the inn is walking, you can climb aboard. Press B near its feet.']

@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
-<title>Nyx &amp; the Borrowed Sky</title>
+<title>Nyx &amp; Luna: The Borrowed Sky</title>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <style>
 *{box-sizing:border-box}
@@ -74,15 +74,21 @@ article p{font-size:14px;color:#ded3ed}article button{padding:9px 21px;margin:4p
 }
 </style>
 <style>/*journal*/</style></head><body>
-<div id="loading">Opening the night sky…</div>
+<div id="loading" role="status"><span>Opening Vesper</span></div>
 <div id="veil"></div>
 <div id="hud">
-<header><svg id="crest" viewBox="0 0 52 64"><path d="M26 2C25 18 19 28 3 31C19 34 25 45 26 62C28 45 33 34 49 31C33 28 28 18 26 2Z"/><ellipse cx="26" cy="31" rx="19" ry="19" opacity=".7"/><path d="M26 16L30 28L38 31L30 34L26 46L22 34L14 31L22 28Z" fill="currentColor"/></svg><div><small>Nyx &amp; the Borrowed Sky</small><h1 id="region">Celestial Garden</h1><div id="order" hidden></div></div></header>
+<header><svg id="crest" viewBox="0 0 52 64"><path d="M26 2C25 18 19 28 3 31C19 34 25 45 26 62C28 45 33 34 49 31C33 28 28 18 26 2Z"/><ellipse cx="26" cy="31" rx="19" ry="19" opacity=".7"/><path d="M26 16L30 28L38 31L30 34L26 46L22 34L14 31L22 28Z" fill="currentColor"/></svg><div><small>Nyx &amp; Luna: The Borrowed Sky</small><h1 id="region">Celestial Garden</h1><div id="order" hidden></div></div></header>
 <nav>
 <button id="openBook" aria-label="Open journal (J)"><svg viewBox="0 0 24 24"><path d="M12 6Q7 3 2 5V19Q7 17 12 20Q17 17 22 19V5Q17 3 12 6V20M6 10L8 10M16 10H18"/></svg><span id="level"></span><kbd>J</kbd><i id="levelMeter"></i></button>
 <button id="sound" aria-label="Toggle sound" title="Sound (M)"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3z"/><path id="waves" d="M16 8q4 4 0 8M19 5q7 7 0 14"/></svg></button>
 <button id="pause" aria-label="Pause and controls" title="Pause (Esc)"><svg viewBox="0 0 24 24"><path d="M9 5v14M15 5v14" stroke-width="3"/></svg></button></nav>
 <div id="award" role="status" hidden><span aria-hidden="true">✦</span><div><small id="awardLabel"></small><strong id="awardTitle"></strong><span id="awardWhere"></span></div></div>
+<div id="companion" hidden>
+  <div class="lunaIcon" aria-hidden="true"></div>
+  <div id="lunaText"><small id="lunaName"></small><div id="lunaLine" aria-live="polite"></div>
+    <div id="lunaKey"><kbd>L</kbd> <span id="lunaAction"></span></div>
+  </div>
+</div>
 <div id="tag"></div><div id="note" aria-live="polite"></div>
 <div id="encounter" hidden><small id="speaker"></small><div id="phrase"></div><div id="phraseKeys"></div></div>
 <section id="service" aria-live="polite" hidden>
@@ -93,12 +99,13 @@ article p{font-size:14px;color:#ded3ed}article button{padding:9px 21px;margin:4p
 <footer><span><kbd>WASD</kbd> Move</span><span><kbd id="lookKey">Click</kbd><span> Look</span></span><span><kbd>Space</kbd> Jump</span><span><kbd>Shift</kbd> Sprint</span><span><kbd>E</kbd> Interact</span><span><kbd>T</kbd> Face marker</span><span id="koiKeys"><kbd>Q</kbd> Koi Leap</span><span id="roomKeys" hidden><kbd>B</kbd> Leave</span><span><kbd>G</kbd> Map · pause</span></footer>
 </div>
 <div id="overlay" hidden><article><section>
-<small>Nyx &amp; the Borrowed Sky</small><h2>The Wandering Inn</h2>
-<p>The moon has slipped off the midnight train. Without its light, an inn is wandering the salt lake. Talk to Pip by the pond, lead the fry to the bells and echo the inn’s call. Choose a berth and show the inn the way.</p>
+<small>Nyx &amp; Luna: The Borrowed Sky</small><h2>The Wandering Inn</h2>
+<p>Luna missed the midnight train. Without her light, Orla’s inn is wandering the salt lake. Talk to Pip by the pond, lead the fry to the bells and echo the inn’s call. Choose a berth and show the inn the way.</p>
 <dl><dt>Move · walk slowly</dt><dd>WASD · C</dd>
 <dt>Look · release · zoom</dt><dd>Click · Esc · wheel</dd>
 <dt>Turn with keys</dt><dd>Arrows</dd>
 <dt>Jump · sprint</dt><dd>Space · Shift</dd>
+<dt>Call Luna · talk · echo</dt><dd>L</dd>
 <dt>Talk · use · ride</dt><dd>Tap E</dd>
 <dt>Enter inn · step outside</dt><dd>B</dd>
 <dt>Aim a new wake</dt><dd>Hold Q · look around</dd>
@@ -106,7 +113,7 @@ article p{font-size:14px;color:#ded3ed}article button{padding:9px 21px;margin:4p
 <dt>Face next stop</dt><dd>T</dd>
 <dt>Recenter · return to safety</dt><dd>F · R</dd>
 <dt>Hide HUD · sound</dt><dd>H · M</dd></dl>
-<p>Learn Koi Leap at Tideglass. Bend through a ring for speed. Red marks a blocked path. At a striped awning, press E to enter. Serve a guest, then press P to carry their letter home. X stops a delivery.</p>
+<p>Press L near a memory to talk. After one, hold Space while falling to glide. After three, tap L while aiming Q to line up a ring. Red paths are blocked. Serve a guest, then press P inside to carry their letter. X stops a delivery.</p>
 <button id="resume">Resume</button><button id="mapJournal">Journal · J</button><button id="home">Back to garden</button>
 <button id="quality">Detail · High</button><button id="steady">Camera · Flow</button>
 </section>

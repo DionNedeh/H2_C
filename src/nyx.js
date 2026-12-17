@@ -196,7 +196,7 @@ export function createNyx(scene){
   shade(root,moonLight)
   let phase=0,run=0,fly=0,skate=0,lean=0,swish=0,lift=0,turn=0,focus=0,compression=0,heading=null
   const hand=v(),tailTip=v()
-  let idle=0,relax=1,earLag=0,hairLag=0,skirtLag=0,transfer=0,aboard=0,listen=0,working=0,toolAngle=0
+  let idle=0,relax=1,earLag=0,hairLag=0,skirtLag=0,transfer=0,aboard=0,listen=0,working=0,toolAngle=0,glide=0,reply=0
   let attend=0,lookUp=0,trail=0
   function animate(dt,t,state){
     if(heading===null)heading=state.yaw
@@ -223,6 +223,8 @@ export function createNyx(scene){
     const settle=compression
     const drift=Math.max(0,1-run-skate-fly-focus-aboard)
     const pose=state.title??0
+    glide=damp(glide,state.luna?.gliding?1:0,12,dt)
+    reply=damp(reply,state.luna?.chat?.index===1?1:0,9,dt)
     const work=state.room&&state.visits?.dialog
     const active=work&&!state.portrait
     working=damp(working,active?1:0,10,dt)
@@ -236,7 +238,7 @@ export function createNyx(scene){
     // At rest one ear catches a sound, then the head turns to listen. The
     // magician's outstretched palm belongs exclusively to the opening shot.
     const curious=idle%10.76
-    const speaker=state.visits?.speaking?.p
+    const speaker=state.visits?.speaking?.p||(state.luna?.chat?state.luna.look:null)
     const targetAngle=speaker?angleDiff(heading,Math.atan2(speaker.x-state.p.x,speaker.z-state.p.z)):0
     const train=state.quest?.trip?.phase
     const stargaze=rest&&!active&&!pose&&!speaker&&curious>7.85&&curious<9.63
@@ -254,13 +256,13 @@ export function createNyx(scene){
     body.scale.y=1-.051*settle+.032*fly
     head.position.x=-.033*pose
     head.rotation.y=-body.rotation.y*.77+Math.sin(t*.89)*.063*drift+turn*.13+.044*pose+.36*listen+attend-.49*lookUp
-    head.rotation.x=.186*working+.029*breath-body.rotation.x*.81-.18*lift-.065*pose-.096*listen-lookUp
+    head.rotation.x=.186*working+.029*breath-body.rotation.x*.81-.18*lift-.065*pose-.096*listen-lookUp+reply*(.065*Math.sin(t*9)-.12)
     head.rotation.z=.041*Math.sin(t*1.27)*drift-turn*.083+.124*pose-.129*listen
     hairLag=damp(hairLag,run*.123*Math.sin(phase*2)-lean*.21-skate*.109+.29*settle-.12*lift,24,dt)
     locks.rotation.x=hairLag
     locks.rotation.z=damp(locks.rotation.z,.057*turn-.032*run*Math.sin(phase-.96)+.008*drift*breath,13,dt)
     earLag=damp(earLag,-.18*run-.18*fly-.32*skate-.46*lean+.096*bounce*run+.22*settle-.26*aboard,19,dt)
-    skirtLag=damp(skirtLag,run*.22+fly*(.31-.117*lift)+skate*.34+lean*.27+.105*settle+aboard*.29,12,dt)
+    skirtLag=damp(skirtLag,run*.22+fly*(.31-.117*lift)+skate*.34+lean*.27+.105*settle+aboard*.29+.21*glide,12,dt)
     expression(dt,t,focus,lean,fly,drift,turn,pose,attend,lookUp,working)
     for(let i=0;i<2;i++){
       const {s,arm,elbow,wrist,fingers}=components[i],cycle=s*beat*run
@@ -282,6 +284,9 @@ export function createNyx(scene){
       arm.rotation.x=cycle*(.961+.229*lean)+.044+run*.36+fly*(.48+.32*s)-skate*s*.46-.44*focus
         -(s<0?.519:.263)*pose+.094*sway*s+.278*aboard*s-.51*s*transfer
       elbow.rotation.x=-.22-run*(.82+.237*lean)-fly*.37-.23*skate-.35*focus-.086*sway*s-.091*cycle
+      arm.rotation.z=T.MathUtils.lerp(arm.rotation.z,s*(1.57+.072*Math.sin(5.2*t)),glide)
+      arm.rotation.x=T.MathUtils.lerp(arm.rotation.x,.22+s*.12*turn,glide)
+      elbow.rotation.x+=.36*glide
       // Open the elbow for a clean silhouette between spirit and cheek.
       elbow.rotation.z=s<0?1.666*pose:.695*offer
       wrist.rotation.x=.117*s*Math.sin(phase-.64)*run+.042*sway

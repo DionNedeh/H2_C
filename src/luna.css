@@ -1,0 +1,47 @@
+/* One local illustration supplies both the opening and Luna’s portrait. */
+#loading{background:#0f0a22 48% 40%/cover no-repeat;pointer-events:none;padding:6vh 4vw;align-items:end;text-align:center;backdrop-filter:none;text-shadow:0 2px 8px #130f31}
+#loading span{padding:12px 26px;color:#fff0c9;font:600 12px "Segoe UI",sans-serif;letter-spacing:.27em;text-transform:uppercase;background:linear-gradient(90deg,transparent,#150c2bd9 17% 83%,transparent)}
+#loading span:after{content:' ';height:2px;display:block;margin:10px auto 0;background:linear-gradient(90deg,transparent,#ffda91,#fff1df,#ffda91,transparent);animation:moonrise 1.3s ease-in-out alternate infinite}
+@keyframes moonrise{from{transform:scaleX(.32);opacity:.6}to{transform:scaleX(1);opacity:1}}
+@media(max-aspect-ratio: 4/3),(min-aspect-ratio: 21/9){#loading{background-size:contain;background-position:center}}
+.lunaIcon,#records .stamp.lunaIcon{width:46px;height:46px;border-radius:50%;flex:none;border:1px solid #ffdd94b5;box-shadow:0 0 18px #ffb44542;background:#2b174c 47.6% 39.2% / 1050% auto no-repeat}
+#companion{position:absolute;left:3.2%;top:calc(4% + clamp(67px,5vw,85px));display:flex;gap:10px;align-items:center;color:#fff3db;max-width:min(335px,35vw);font-size:14px}
+#companion.chatting{align-items:flex-start;max-width:min(375px,39vw);padding:12px 16px 13px 11px;border:1px solid #ffc58668;border-radius:23px 8px;background:linear-gradient(130deg,#241438f5,#15122cf2);box-shadow:0 4px 20px #08041752}
+#companion:not(.chatting) .lunaIcon{height:37px;width:37px}
+#companion:not(.chatting) #lunaKey{border-radius:15px;padding:4px 11px 4px 5px;margin-left:-6px;background:#170f30a3}
+#companion.nyx .lunaIcon{display:none}
+#companion.nyx #lunaName{color:#d6bdff}
+#hud:has(#companion.chatting:not([hidden])) #note{top:auto;bottom:20%;font-size:clamp(17px,1.6vw,25px);padding:0 9%}
+#lunaName{font-size:11px;letter-spacing:.17em}
+#lunaLine{font:clamp(16px,1.24vw,19px)/1.31 Georgia;overflow-wrap:anywhere;text-wrap:pretty}
+#lunaLine:not(:empty){margin:3px 0 8px}
+#lunaKey{font-size:13px;color:#ffdfaf;letter-spacing:.01em}
+#lunaKey kbd{margin-right:2px}
+#companion.talk .lunaIcon{border-color:#ffecae;box-shadow:0 0 0 3px #412644,0 0 0 4px #ffd88ca3,0 0 22px #ffbd6996}
+#companion.talk #lunaKey{color:#fff1c1}
+#phraseKeys .echo{box-shadow:0 0 17px #9ceaff;outline:2px solid #befcff;color:#d9fbff}
+#chapters{grid-template-rows:repeat(7,minmax(35px,1fr))}
+#records .memory .detail{white-space:pre-line}
+#records .memory .stamp{color:#ffdc8e}
+#records .memory .where{color:#ffdb99}
+#records .gift{margin-top:8px;color:#c4b6d5;font:13px/1.35 "Segoe UI",sans-serif}
+#records .gift.ready{color:#ffda96}
+@media(max-height:670px){
+  #chapters{grid-template-rows:repeat(7,minmax(31px,1fr))}
+  #companion{top:calc(4% + 65px)}
+  #companion.chatting{padding:9px}
+}
+@media(max-width:850px){
+  #companion{left:2.5%;top:calc(4% + 59px)}
+  #companion.chatting{max-width:43vw}
+  #lunaLine{font-size:15px}
+  #companion.chatting .lunaIcon{width:35px;height:35px}
+}
+@media(max-width:720px){
+  #companion{top:calc(4% + 43px)}
+  #companion.chatting{max-width:46vw}
+  #companion.chatting .lunaIcon{display:none}
+  #companion:not(.chatting) .lunaIcon{width:30px;height:30px}
+  #lunaLine{font-size:14px}
+}
+@media(prefers-reduced-motion:reduce){#loading span:after{animation:none}}

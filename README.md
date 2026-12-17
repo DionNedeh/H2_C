@@ -1,10 +1,22 @@
-# Nyx & the Borrowed Sky
+# Nyx & Luna: The Borrowed Sky
 
-An offline third-person adventure set in Vesper. The moon missed the midnight train. Without its light, a wandering inn has lost its way across the salt lake. As Nyx, teach a school of koi a new route and bring Orla’s inn home.
+An offline third-person adventure set in Vesper. Luna, a pocket-sized crescent moon, missed the midnight train. Without her light, a wandering inn has lost its way across the salt lake. Play as Nyx and explore with Luna, teach a school of koi a new route and bring Orla’s inn home.
 
 ## Play
 
 Open [docs/index.html](docs/index.html) from disk in a desktop browser with WebGL 2 and hardware acceleration. The HTML file contains the game, its rendering library, and all textures. It needs no server, account, install, or network connection. Use a keyboard and mouse.
+
+## Meet Luna
+
+Press **L** on the garden path where Nyx starts. When the portrait says **Talk to Luna**, tap **L** to start a conversation and again for each reply. **X** or walking away lets you leave. Her third line saves the memory. There are seven places to talk, one in each district. Find them under **J → Luna**, choose **Track**, then use **T** to face the place. Read past exchanges under **Done**. You can find the memories in any order. They have their own counter and leave the 54-star constellation intact.
+
+- **Mooncall** lights a short line of stars toward your marker for six seconds. Use **L** outside a conversation spot, including during deliveries and inside shops. The lights point toward the goal. You may still need to walk around an obstacle.
+- **Bell echo** plays and highlights the next note when you press **L** during your turn at the pier. You still play it with **A**, **S** or **D**.
+- **Moonfall** unlocks with one memory. Hold **Space** on the descent outdoors to glide and steer with the movement keys. Release to drop.
+- **Ring tune** unlocks with three memories. Once you have learned Koi Leap, hold **Q** to aim at a distant district. When a ring appears, tap **L** to line it up. Keep **Q** held to adjust the bend if a building blocks the path.
+- **Aurora wings** give Moonfall a new color effect after seven memories. Finish the last conversation to hear what Luna wants next.
+
+Press **L** aboard the Skytrain or on a Koi ride to chat. Luna’s lines appear as text, with musical cues for her voice.
 
 ## The Wandering Inn
 
@@ -29,7 +41,7 @@ Press **J** to pause and see what you have done and where. **Story & feats** lis
 
 ### Saving
 
-The journal footer shows save status. Milestones, order steps and delivery checkpoints save automatically. The game also saves periodically, when paused and when leaving the page. Reopen the same file in the same browser profile. Nyx returns to the latest outdoor checkpoint, just outside the door if you saved indoors. A train ride, jump or conversation does not resume in motion. A personal best, drawn shortcut, trail choice or unfinished order stays with the adventure.
+The journal footer shows save status. Milestones, order steps and delivery checkpoints save automatically. The game also saves periodically, when paused and when leaving the page. Reopen the same file in the same browser profile. Nyx returns to the latest outdoor checkpoint, just outside the door if you saved indoors. A train ride, jump or conversation does not resume in motion. Personal bests, drawn shortcuts, trail choices, unfinished orders and Luna’s memories stay with the adventure. Saves from the first journal build keep their progress and start with all seven conversations available.
 
 Each browser profile and hosted location has its own storage. Moving the file, clearing site data or using private browsing can separate you from a save. If the journal reads **Session only**, keep the page open to keep playing. A blocked, unreadable or externally changed save is left alone. Builds from before the journal kept everything in memory, so an adventure still open in one of those builds cannot transfer on reload.
 
@@ -57,13 +69,14 @@ After serving a guest, press **P** inside their shop or inn to take their letter
 | WASD, C | Move, hold C to walk |
 | Click in the game, Esc | Capture the mouse for free look, release it |
 | Arrow keys, wheel | Orbit, zoom |
-| Space | Jump or leave a trail early. Hold for a higher jump |
+| Space | Jump or leave a trail early. Hold for a higher jump and, after one memory, a glide on descent |
+| L | Talk to Luna, call for guidance, echo a bell note or tune a Koi ring |
 | Hold Shift while moving | Sprint |
 | E | Talk, enter a shop, use a device, board or catch a nearby trail |
 | B, P | Enter the inn or leave a room, start the Night Post after serving a guest |
 | T, F | Face the next marker, recenter behind Nyx |
 | Hold Q, A / D, release Q | Aim, bend, cast |
-| X | Leave the bells, exit the berth choice, or cancel a preview |
+| X | End a conversation with Luna, leave the bells, exit the berth choice or cancel a preview |
 | R | Return to the last safe position |
 | J | Open or close the journal, track goals, choose a trail or travel |
 | G, or Esc with the mouse already released | Pause, view the map and controls, change graphics or camera, return to the garden |
@@ -85,7 +98,8 @@ Developed with Node 24 and npm. From the repository root, run `npm ci`, then `np
 - `src/world.js` defines the sea profile for the horizon, islands and reflections. `src/sky.js`, `src/firmament.js`, `src/clouds.js`, `src/outerlands.js`, `src/water.js` and `src/tidepools.js` draw the layered sky, ridges and water.
 - `src/archipelago.js` and the `src/harbor-*.js` modules build the outer harbors and their traffic. `src/express.js` adds the moving wheelsets and painted carriage roofs. `src/sight.js` keeps the camera clear of nearby buildings.
 - `src/town.js`, `src/shopfront.js`, `src/harbor.js` and `src/citizens.js` create buildings, walkers, rail cars, residents and festivals.
-- `src/light.js`, `src/lanterns.js`, `src/finishes.js` and `src/art.js` handle lighting and materials. `src/creatures.js`, `src/skywhales.js` and `src/magic.js` animate the moon, sky whales, particles and koi.
+- `src/light.js`, `src/lanterns.js`, `src/finishes.js` and `src/art.js` handle lighting and materials. `src/creatures.js`, `src/skywhales.js` and `src/magic.js` animate Luna, sky whales, particles and koi.
+- `src/luna.js` controls memories, contextual dialogue and hints. `src/luna-ui.js` and `src/luna.css` present the portrait and lines. `src/moonlight.js` draws her guiding lights and wings. The opening and the small portrait share `assets/nyx-and-luna-title.png`. The companion tests in `tests/luna.test.mjs` cover memories, saves and abilities.
 - `src/main.js`, `src/look.js` and `src/page.html` handle keyboard and mouse input, the camera, generated sound cues and the interface.
 - `tests/movement.test.mjs` exercises the movement simulation. `tests/rig.test.mjs` checks paw placement and coat deformation. `tests/visits.test.mjs` and `tests/post.test.mjs` cover the indoor activities, input and courier progression. The avatar, resident and horizon suites check model clearances, the curved sea, camera obstructions and foliage detail levels. All tests run without WebGL.
 - The generated textures in `assets/` supply the panoramic sky (`vesper.png`), planting (`botanical.png`), paving (`slate.png`), twilight clouds (`dawn.png`), architectural surfaces (`gilt.png`) and interior fabrics, stained glass and artwork (`parlour.png`). Geometry, shaders, additional textures and sounds are constructed at runtime. Three.js is bundled under the MIT license. Its notice is included in the built file.

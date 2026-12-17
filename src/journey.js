@@ -261,7 +261,7 @@ export function journey(signal){
       if(time>=transferTime){
         q.trip=null;q.roundTrip=true;departure=0
         s.p.copy(step);s.vel.set(0,0,0)
-        signal('say','Moon  ·  Look at that! They can follow your light now. Can we stay out a little longer?')
+        signal('say','Luna  ·  Cato, keep my seat. Nyx and I have a little more night left.')
       }
     }
     return true

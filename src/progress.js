@@ -1,5 +1,6 @@
 import {districts,districtAt} from './land.js'
 import {addresses,inn} from './places.js'
+import {memories} from './luna.js'
 import {berths,nursery,conductor,chimes,pip} from './journey.js'
 
 // The same identifiers drive the star chart, milestones, history and save.
@@ -54,7 +55,7 @@ export const stops=[
   {id:'pip',name:'Pip · Garden',p:pip},{id:'pier',name:'Tideglass bells',p:chimes},
   {id:'tide',name:'Nell · Lagoon',p:nursery},{id:'rail',name:'Cato · Skytrain',p:conductor}
 ]
-export const destinations=[...addresses,...districtPins,...stops]
+export const destinations=[...addresses,...districtPins,...stops,...memories]
 export const placeOf=(s,r)=>{
   const p=r===inn?s.quest.inn:r.door
   return districtAt(p.x,p.z)
@@ -142,7 +143,7 @@ export function observeProgress(s){
       award(s,districtPins[d.id].id,d.id)
       if(a.pin===districtPins[d.id])a.pin=null
     }
-    if(a.pin?.p&&a.pin.area==null&&a.pin.p.distanceToSquared(s.p)<6.25)a.pin=null
+    if(a.pin?.p&&a.pin.area==null&&a.pin.region==null&&a.pin.p.distanceToSquared(s.p)<6.25)a.pin=null
   }
   if(q.stage!=='intro')award(s,'pip',0)
   if(s.unlocked)award(s,'leap',1)

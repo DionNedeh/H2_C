@@ -1,5 +1,6 @@
 import {districts,here,elevation,shore,districtAt,rail,carriageGap} from './land.js'
 import {journey} from './journey.js'
+import {newLuna} from './luna.js'
 import { Vector3, CatmullRomCurve3, MathUtils } from 'three'
 export const v=(x=0,y=0,z=0)=>new Vector3(x,y,z)
 export const up=v(0,1,0), tau=Math.PI*2, clamp=MathUtils.clamp, damp=MathUtils.damp
@@ -123,7 +124,7 @@ function makeArc(p,dir,from,bend){
 export function createPlayer(signal=()=>{}){
   const p=home.clone(),vel=v(),safe=home.clone()
   const state={p,vel,yaw:Math.PI,floor:districts[0],last:0,ground:true,ride:null,aim:null,unlocked:false,canCast:true,
-    links:[natural],quest:journey(signal),finished:false,sprint:0,transfer:0,impact:0,bank:0,rings:0}
+    links:[natural],quest:journey(signal),luna:newLuna(),finished:false,sprint:0,transfer:0,impact:0,bank:0,rings:0}
   let coyote=.12,jumpBuffer=0,rideTime=0,bend=0,airTime=0,departure=0
   function nearRail(){
     let best=2.9,hit=null
@@ -155,6 +156,7 @@ export function createPlayer(signal=()=>{}){
     coyote=.115;airTime=0
   }
   function rescue(homeward=false){
+    state.luna.gliding=false;state.luna.guide=0;state.luna.chat=null;state.luna.voice=0
     state.quest.trip=null
     state.quest.menu({cancel:true})
     p.copy(homeward?home:safe);vel.set(0,0,0)
@@ -164,6 +166,7 @@ export function createPlayer(signal=()=>{}){
   }
   function integrate(dt,k){
     const {move}=k
+    state.luna.gliding=false
     state.impact=damp(state.impact,0,10,dt)
     jumpBuffer=k.jump ? .15:Math.max(0,jumpBuffer-dt)
     coyote=Math.max(0,coyote-dt)
@@ -190,6 +193,10 @@ export function createPlayer(signal=()=>{}){
       if(state.aim){
         bend=clamp(bend+k.bend*dt*7,-6,6)
         state.aim=makeArc(p,k.aim,state.last,bend)
+        if(k.call&&state.luna.memories.size>=3&&state.aim.hoop){
+          bend=state.aim.b%2?3.6:-3.6
+          state.aim=makeArc(p,k.aim,state.last,bend)
+        }
         state.aim.blocked=previewContact(state.aim.curve,state.quest)
         if(k.cancel||k.jump)state.aim=null
         else if(!k.hold){
@@ -257,9 +264,12 @@ export function createPlayer(signal=()=>{}){
     const speed=k.slow?3.25:7.8+4.7*state.sprint
     // Fade steering back in after a voluntary leap clears the carriages.
     const airControl=1-MathUtils.smoothstep(departure,.08,.3)
-    const response=state.ground?(hasMove?14:19):(hasMove?4.9:.68)*airControl
+    const glide=!state.ground&&vel.y<=0&&!!k.up&&!state.aim&&state.luna.memories.size>0
+    state.luna.gliding=glide
+    const response=state.ground?(hasMove?14:19):(hasMove?glide?6.3:4.9:.68)*airControl
     for(const axis of ['x','z'])vel[axis]=damp(vel[axis],hasMove?move[axis]*speed:0,response,dt)
-    vel.y-=dt*(vel.y>0&&k.up?23:33)*(state.aim ? .22:1)
+    if(glide)vel.y=damp(vel.y,-3.48,8,dt)
+    else vel.y-=dt*(vel.y>0&&k.up?23:33)*(state.aim ? .22:1)
     const old=p.y
     p.addScaledVector(vel,dt)
     for(const o of obstacles){
@@ -282,9 +292,10 @@ export function createPlayer(signal=()=>{}){
     }else if((state.ground&&vel.y<=0&&Math.abs(floor.p.y-old)<.42)||
         (vel.y<=0&&p.y<=floor.p.y+.002)){
       land(floor,!state.ground&&airTime>.12)
+      state.luna.gliding=false
     }else{
       state.ground=false;airTime+=dt
-      if(p.y<-5||airTime>4.5)rescue()
+      if(p.y<-5||airTime>(glide?8:4.5))rescue()
     }
   }
   function step(dt,k){
@@ -297,6 +308,7 @@ export function createPlayer(signal=()=>{}){
   // Saved checkpoints always refer to outdoor ground, never a seat or a
   // moving trail. Rebuild the floor cache and the rescue point together.
   function restore(x,z,angle){
+    state.luna.gliding=false;state.luna.guide=0;state.luna.chat=null;state.luna.voice=0
     p.copy(here(x,z));safe.copy(p);vel.set(0,0,0)
     state.ground=state.canCast=true
     state.aim=state.ride=state.near=null

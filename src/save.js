@@ -40,7 +40,7 @@ function encode(s,checkpoint){
   const q=s.quest,a=s.visits,j=s.journal
   const stage=q.stage==='music'?'shoal':q.stage==='choose'?(q.finale?'open':'arrival'):q.stage
   return JSON.stringify({
-    version:1,checkpoint,earned:[...j.earned],trail:j.trail,auto:j.auto,rings:s.rings,
+    version:1,checkpoint,earned:[...j.earned],trail:j.trail,auto:j.auto,rings:s.rings,memories:[...s.luna.memories],
     orders:[...a.orders].map(([id,o])=>[id,o.progress]),best:[...a.best],
     pin:a.pin?.id,post:a.post&&[a.post.id,a.post.index,a.post.elapsed,a.post.origin],
     stage,inn:q.inn.toArray(),berth:stage==='open'?q.docked:q.berth,docked:q.docked,finale:q.finale,
@@ -60,6 +60,9 @@ function decode(raw){
   if(!pairs(d.earned)||!pairs(d.best)||!pairs(d.orders)||typeof d.auto!=='boolean'||
     d.pin!=null&&!destinations.some(p=>p.id===d.pin)||
     d.post!=null&&(!Array.isArray(d.post)||d.post.length!==4))throw Error('Incomplete journal')
+  if(d.memories===undefined)d.memories=[]
+  if(!Array.isArray(d.memories)||d.memories.some(id=>!integer(id,districts.length))||
+    new Set(d.memories).size!==d.memories.length)throw Error('Invalid Luna memories')
   const earned=new Map(d.earned)
   if(earned.size!==d.earned.length||earned.get('district/0')!==0)throw Error('Missing discovery')
   for(const [key,region] of earned){
@@ -96,8 +99,10 @@ function restore(s,d){
   Object.assign(j,{earned:d.earned,trail:d.trail,auto:d.auto!==false,restored:true})
   Object.assign(s.visits,{done:d.done,orders:d.orders,best:d.best,post:d.post,pin:destinations.find(r=>r.id===d.pin)||null})
   s.restore(...d.checkpoint)
+  s.luna.memories=new Set(d.memories)
   s.unlocked=d.earned.has('leap')
   s.finished=d.finale>0;s.rings=d.rings;s.links.push(...d.links)
+  s.luna.seenRings=d.rings
   Object.assign(q,{stage:d.stage,berth:d.berth,docked:d.docked,finale:d.finale,nursery:d.nursery,
     travel:d.travel,train:s.finished,roundTrip:d.earned.has('rail')})
   q.inn.fromArray(d.inn)
@@ -149,9 +154,11 @@ export function installSave(s,storage){
     }
   }
   let previousStage=q.stage,previousPost=a.post,previousIndex=a.post?.index,previousOrders=a.orders.size,previousStep=a.active?.progress
+  let memories=s.luna.memories.size
   function step(dt){
     groundPoint()
     observeProgress(s)
+    if(memories!==s.luna.memories.size){memories=s.luna.memories.size;j.dirty=true}
     delay+=dt
     if(q.stage!==previousStage||a.post!==previousPost||a.post?.index!==previousIndex||
       a.orders.size!==previousOrders||a.active?.progress!==previousStep)j.dirty=true
