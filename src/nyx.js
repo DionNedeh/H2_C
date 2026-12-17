@@ -5,9 +5,10 @@ import {v,clamp,damp,angleDiff} from './motion.js'
 import {portrait} from './portrait.js'
 import {tailoring,limbs} from './tailoring.js'
 import {batchRig,comb} from './groom.js'
+import {strideController} from './stride.js'
 
 // Skin, guard hairs and the depth pass all bend about the same spine. Only
-// time and amplitude cross the CPU/GPU boundary each frame.
+// four sway parameters cross the CPU/GPU boundary each frame.
 function makeTail(body){
   const root=joint(body,0,.674,-.157)
   const path=[v(),v(.034,-.107,-.32),v(.059,-.063,-.651),v(.02,.113,-.909),
@@ -59,19 +60,23 @@ function makeTail(body){
     d.y+=wind*.183*Math.sin(33*p.z+8*t)
     return (.089+.031*Math.sin(t*9))*(1-.38*T.MathUtils.smoothstep(t,.76,1))
   },fibres)
-  const bend={value:new T.Vector2()}
+  const bend={value:new T.Vector4()}
   function deform(shader){
     shader.uniforms.sway=bend
-    shader.vertexShader='uniform vec2 sway;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+    shader.vertexShader='uniform vec4 sway;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
       float f=uv.y;
-      float a=sway.y*f*sin(sway.x*3.2-f*2.1);
+      float a=sway.y*f*sin(sway.x*3.2-f*2.1)+sway.w*f*f;
       transformed.yz=mat2(cos(a),sin(a),-sin(a),cos(a))*transformed.yz;
+      float curl=sway.z*f*f;
+      transformed.xz=mat2(cos(curl),-sin(curl),sin(curl),cos(curl))*transformed.xz;
       transformed.x+=f*f*.14*sin(sway.x*2.1);
     `).replace('#include <beginnormal_vertex>',`
       #include <beginnormal_vertex>
-      float ang=sway.y*uv.y*sin(sway.x*3.2-uv.y*2.1);
+      float ang=sway.y*uv.y*sin(sway.x*3.2-uv.y*2.1)+sway.w*uv.y*uv.y;
       objectNormal.yz=mat2(cos(ang),sin(ang),-sin(ang),cos(ang))*objectNormal.yz;
+      float twist=sway.z*uv.y*uv.y;
+      objectNormal.xz=mat2(cos(twist),-sin(twist),sin(twist),cos(twist))*objectNormal.xz;
     `)
   }
   tail.customDepthMaterial=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking})
@@ -88,11 +93,14 @@ function makeTail(body){
     }
   }
   const glow=halo(root,-.283,.855,-1.17,1.14,0xcc50ff,.55)
-  return {root,glow,wave(t,amount){
-    bend.value.set(t,amount)
-    const angle=amount*.86*Math.sin(t*3.2-1.806)
-    const c=Math.cos(angle),s=Math.sin(angle)
-    glow.position.set(-.276+.104*Math.sin(t*2.1),.974*c+1.387*s,-1.387*c+.974*s)
+  return {root,glow,wave(t,amount,swivel,rise){
+    bend.value.set(t,amount,swivel,rise)
+    // Keep the glow and Luna's avoidance point on the deformed brush.
+    const angle=amount*.86*Math.sin(t*3.2-1.806)+rise*.86**2
+    const c=Math.cos(angle),s=Math.sin(angle),yaw=swivel*.86**2
+    const z=-1.387*c+.974*s
+    glow.position.set(-.276*Math.cos(yaw)+z*Math.sin(yaw)+.104*Math.sin(t*2.1),
+      .974*c+1.387*s,z*Math.cos(yaw)+.276*Math.sin(yaw))
   }}
 }
 function shade(root,moonLight){
@@ -142,20 +150,66 @@ function shade(root,moonLight){
 // for roll, crouch and yaw before bending the knee, then level the sole.
 export function footSolver(body){
   const ankle=v(),inverse=new T.Quaternion(),sole=new T.Quaternion(),toe=new T.Euler()
-  return ({leg,shin,paw,s},stride,raise,spread,fly,skate,lean,lift,relax,turn)=>{
+  return ({leg,shin,paw,s},stride,raise,spread,fly,skate,lean,lift,relax,turn,motion)=>{
     inverse.copy(body.quaternion).invert()
     ankle.set(s*(.151+spread)-body.position.x,.078+raise-body.position.y,stride-body.position.z)
       .applyQuaternion(inverse).divide(body.scale).sub(leg.position)
     const vertical=Math.hypot(ankle.x,ankle.y)
     const bend=2*Math.acos(clamp(ankle.length()/(-2*shin.position.y),0,1))
     const thigh=-Math.atan2(ankle.z,vertical)-bend*.5
-    leg.rotation.x=T.MathUtils.lerp(thigh,-.51+s*.63+lift*.286,fly)-skate*s*.31
+    const foot=motion?.feet[s<0?0:1],leading=s===(motion?.lead??1)
+    const glide=motion?.glide??0
+    const tuck=T.MathUtils.lerp(leading?-1.1-.26*lift:.075-.21*lift,leading?-.42:.07,glide)
+    leg.rotation.x=T.MathUtils.lerp(thigh,tuck,fly)-skate*s*.31
     leg.rotation.z=Math.atan2(ankle.x,-ankle.y)+s*(skate*.32+fly*.11)
-    shin.rotation.x=T.MathUtils.lerp(bend,1.08-.39*lift,fly)
-    toe.set(raise*(.99+.47*lean)+.34*fly-.11*lift,s*.19*relax+.16*turn-.53*skate,.24*turn*skate)
+    shin.rotation.x=T.MathUtils.lerp(bend,(leading?1.34:1.57)+.15*lift-.49*glide,fly)
+    const toeRoll=foot?.pitch??raise*(.99+.47*lean)
+    toe.set(toeRoll+fly*(leading?.27:.76),foot?.swivel??(s*.19*relax+.16*turn-.53*skate),.24*turn*skate)
     sole.copy(body.quaternion).multiply(leg.quaternion).multiply(shin.quaternion).invert()
     paw.quaternion.setFromEuler(toe).premultiply(sole)
   }
+}
+// Batch first so cloth, piping and buttons all get their weights from
+// the same bind-space height. The shadow pass uses the same skeleton.
+function skinPart(parent,part,skeleton,weights){
+  const {geometry,material}=part
+  const pos=geometry.attributes.position
+  const joints=new T.Uint16BufferAttribute(new Uint16Array(pos.count*4),4)
+  const influence=new T.Float32BufferAttribute(new Float32Array(pos.count*4),4)
+  for(let i=0;i<pos.count;i++){
+    joints.setXYZW(i,0,1,skeleton.bones.length-1,0)
+    weights(influence,i,pos.getY(i))
+  }
+  geometry.setAttribute('skinIndex',joints);geometry.setAttribute('skinWeight',influence)
+  const cloth=new T.SkinnedMesh(geometry,material)
+  cloth.userData.fibres=part.userData.fibres
+  parent.remove(part);parent.add(cloth)
+  cloth.bind(skeleton,parent.matrixWorld)
+  cloth.frustumCulled=false
+}
+// Split the rigid coat at the waist. The skirt and legs inherit the pelvis,
+// the cuffs and collar follow the ribs, and the vest bends between them.
+export function bindSpine(body,head,limbs){
+  const waist=new T.Bone(),chest=new T.Bone()
+  body.name='Nyx pelvis';chest.name='Nyx chest'
+  body.add(waist);waist.add(chest);chest.position.y=.86
+  function carry(o){chest.add(o);o.position.y-=chest.position.y}
+  carry(head)
+  for(const {arm} of limbs)carry(arm)
+  chest.updateWorldMatrix(true,false)
+  const skeleton=new T.Skeleton([waist,chest])
+  const blend=(weights,i,y)=>{
+    const w=T.MathUtils.smoothstep(y,.884,1.135)
+    weights.setXYZW(i,1-w,w,0,0)
+  }
+  for(const part of [...body.children]){
+    if(!part.isMesh)continue
+    part.geometry.computeBoundingBox()
+    const {min,max}=part.geometry.boundingBox
+    if(min.y>=1.135)carry(part)
+    else if(max.y>.884)skinPart(body,part,skeleton,blend)
+  }
+  return chest
 }
 // Start the coat's motion below the waist seam and delay the last fold.
 export function bindHem(panel){
@@ -164,24 +218,11 @@ export function bindHem(panel){
   hem.position.y=-.32
   panel.updateWorldMatrix(true,true)
   const skeleton=new T.Skeleton([waist,swing,hem])
-  for(const part of [...panel.children]){
-    if(!part.isMesh)continue
-    const {geometry,material}=part
-    const pos=geometry.attributes.position
-    const joints=new T.Uint16BufferAttribute(new Uint16Array(pos.count*4),4)
-    const influence=new T.Float32BufferAttribute(new Float32Array(pos.count*4),4)
-    for(let i=0;i<pos.count;i++){
-      const drop=-pos.getY(i)
-      const a=T.MathUtils.smoothstep(drop,.017,.25),b=T.MathUtils.smoothstep(drop,.32,.559)
-      joints.setXYZW(i,0,1,2,0)
-      influence.setXYZW(i,1-a,a-b,b,0)
-    }
-    geometry.setAttribute('skinIndex',joints);geometry.setAttribute('skinWeight',influence)
-    const cloth=new T.SkinnedMesh(geometry,material)
-    panel.remove(part);panel.add(cloth)
-    cloth.bind(skeleton,panel.matrixWorld)
-    cloth.frustumCulled=false
+  const blend=(weights,i,y)=>{
+    const a=T.MathUtils.smoothstep(-y,.017,.25),b=T.MathUtils.smoothstep(-y,.32,.559)
+    weights.setXYZW(i,1-a,a-b,b,0)
   }
+  for(const part of [...panel.children])if(part.isMesh)skinPart(panel,part,skeleton,blend)
   return {swing,hem}
 }
 export function createNyx(scene){
@@ -189,42 +230,35 @@ export function createNyx(scene){
   const {head,ears,locks,expression}=portrait(body),tail=makeTail(body)
   const {cloth,tails:panels}=tailoring(body)
   const components=[-1,1].map(s=>limbs(body,cloth,s))
-  const plant=footSolver(body)
+  tail.root.name='Nyx tail'
+  for(const {s,paw,wrist} of components){
+    paw.name=s<0?'Nyx right paw':'Nyx left paw'
+    wrist.name=s<0?'Nyx right wrist':'Nyx left wrist'
+  }
+  const plantFoot=footSolver(body)
   batchRig(root)
+  const chest=bindSpine(body,head,components)
   const tails=panels.map(bindHem)
   const moonLight=v(25,25,25)
   shade(root,moonLight)
-  let phase=0,run=0,fly=0,skate=0,lean=0,swish=0,lift=0,turn=0,focus=0,compression=0,heading=null
+  const sample=strideController()
   const hand=v(),tailTip=v()
-  let idle=0,relax=1,earLag=0,hairLag=0,skirtLag=0,transfer=0,aboard=0,listen=0,working=0,toolAngle=0,glide=0,reply=0
-  let attend=0,lookUp=0,trail=0
+  let idle=0,earLag=0,hairLag=0,skirtLag=0,listen=0,working=0,toolAngle=0,reply=0
+  let attend=0,lookUp=0,trail=0,tailFloat=0
   function animate(dt,t,state){
-    if(heading===null)heading=state.yaw
-    heading+=angleDiff(heading,state.yaw)*(1-Math.exp(-25*dt))
+    const m=sample(dt,state)
+    if(m.reset){
+      idle=earLag=hairLag=skirtLag=listen=working=toolAngle=reply=0
+      attend=lookUp=trail=tailFloat=locks.rotation.z=0
+    }
+    const {heading,phase,run,turn,lean,fly,skate,focus,glide,lift,relax,transfer,aboard,
+      rest,settle,push,brake,reach,tuck,lead}=m
     root.position.copy(state.p);root.rotation.y=heading
-    const speed=Math.hypot(state.vel.x,state.vel.z)
-    const rooftop=state.quest?.trip?.phase==='cruise'
-    aboard=damp(aboard,rooftop?1:0,9,dt)
-    transfer=damp(transfer,state.transfer||0,18,dt)
-    run=damp(run,state.ground&&!rooftop?Math.min(1,speed/4):0,17,dt)
-    fly=damp(fly,!state.ground&&!state.ride?1:0,14,dt)
-    skate=damp(skate,state.ride?1:0,11,dt)
-    focus=damp(focus,state.aim?1:0,12,dt)
-    lift=damp(lift,clamp(state.vel.y/10,-1,1),13,dt)
-    lean=damp(lean,(state.sprint||0)*run,12,dt)
-    turn=damp(turn,state.bank,8,dt)
-    // Advance the gait with distance. The length of one radian grows
-    // with speed, so a sprint extends the stride as well as the cadence.
-    const pace=Math.min(speed,12.5),metres=.174+.0296*pace
-    const intensity=clamp(pace/7.8,0,1)
-    if(state.ground&&!rooftop)phase=(phase+dt*pace/metres)%(Math.PI*4)
-    const beat=Math.sin(phase),bounce=Math.cos(phase*2),breath=Math.sin(t*2.7)
-    compression=damp(compression,state.impact,23,dt)
-    const settle=compression
+    const beat=Math.sin(phase),support=Math.cos(phase),bounce=Math.cos(2*phase-.28)
+    const breath=Math.sin(t*2.7),drive=push-brake,plant=run*(1-.65*brake)
     const drift=Math.max(0,1-run-skate-fly-focus-aboard)
     const pose=state.title??0
-    glide=damp(glide,state.luna?.gliding?1:0,12,dt)
-    reply=damp(reply,state.luna?.chat?.index===1?1:0,9,dt)
+    reply=damp(reply,state.luna?.chat?.index%2===1?1:0,9,dt)
     const work=state.room&&state.visits?.dialog
     const active=work&&!state.portrait
     working=damp(working,active?1:0,10,dt)
@@ -232,9 +266,7 @@ export function createNyx(scene){
     // by the same increment as the selected hour.
     const target=work?.kind==='time'?work.needle-.5:work?.kind==='dial'?work.hour*Math.PI/6:Math.sin(t*4.2)*.22
     toolAngle+=angleDiff(toolAngle,target)*(1-Math.exp(-dt*12))
-    const rest=state.ground&&!state.aim&&!rooftop&&speed<.12
     idle=rest?idle+dt:0
-    relax=damp(relax,rest?1:0,rest?3.6:15,dt)
     // At rest one ear catches a sound, then the head turns to listen. The
     // magician's outstretched palm belongs exclusively to the opening shot.
     const curious=idle%10.76
@@ -245,71 +277,109 @@ export function createNyx(scene){
     lookUp=damp(lookUp,train==='approach'&&!pose?.29:stargaze?.16:0,4.8,dt)
     attend=damp(attend,rest&&speaker?clamp(targetAngle,-.72,.72):0,7,dt)
     listen=damp(listen,rest&&!active&&!pose&&!speaker&&curious>3.7&&curious<5.36?1:0,6,dt)
-    const sway=relax*(1-pose)*Math.sin(idle*1.3)
+    // Move the hips over the loaded paw. Rotate around the hip joint,
+    // not the soles, so a banking shoulder never drags the legs with it.
+    const sway=relax*(1-pose)*Math.sin(t*1.3)
     const offer=pose*(.92+.08*Math.cos(idle*1.17))
-    const dip=.039*run+settle*.104+skate*.082+lean*.023+focus*.05+aboard*.055
-    body.position.y=.006+drift*.008*breath-run*(.03+.013*lean)*bounce-dip
-    body.position.x=.018*sway+.022*aboard*Math.sin(t*2.4)
-    body.rotation.set(working*.126+run*.156+lean*.174+skate*(.21-lift*.15)+focus*.107+.08*settle+.16*aboard+.119*transfer,
-      -beat*run*(.104+.058*lean)-skate*.82+focus*.37-.31*aboard+.067*sway+.165*transfer,
-      -turn*.15+.055*skate-.039*relax+.029*sway+.116*transfer+.04*aboard*Math.sin(t*2.4))
-    body.scale.y=1-.051*settle+.032*fly
+    const bank=turn*(.34+.59*run+.29*fly+.61*skate)
+    // Shift weight between the leading and trailing paws on a wake. Let
+    // the arms trim the arc as the climb turns into a descent.
+    const balance=skate*(.58*lift+.26*Math.sin(t*3.7)+.37*m.follow)
+    const twist=plant*Math.sin(phase-.12)
+    const pitch=(.034+.047*m.pace)*run+.071*lean+.078*drive+.036*settle+.11*skate+.06*focus+.075*aboard
+    const pitchPulse=run*.029*Math.sin(phase*2-.38)
+    const drop=.047*run+.016*lean+.097*settle+.082*skate+.052*focus+.055*aboard+
+      .032*push+.079*brake+.032*Math.abs(bank)+.042*reach
+    const shift=.018*sway+.022*aboard*Math.sin(t*2.4)-plant*(.042-.012*lean)*Math.cos(phase-.21)
+    const spring=run*(.016+.026*m.pace+.016*lean)*bounce
+    body.rotation.set(pitch+pitchPulse-.074*fly+.06*transfer,
+      -.118*twist-.063*m.follow-skate*.72+focus*.31-.28*aboard+.047*sway+.145*transfer,
+      -.088*bank+.049*skate-.039*relax+.029*sway+.082*transfer+.037*support*plant,'YXZ')
+    body.scale.y=1-.038*settle+.021*fly
+    body.position.set(0,.597*body.scale.y,0).applyQuaternion(body.quaternion).negate()
+    body.position.x+=shift+.041*bank+.023*relax+.044*balance
+    body.position.y+=.603+drift*.009*breath-spring-drop
+    body.position.z+=.046*drive+.037*run-.036*settle+.053*skate-.035*balance
+    // Ribs counter the pelvis. Shoulders lead a change of direction while
+    // the head holds the horizon and looks farther into the corner.
+    chest.rotation.set(
+      working*.126+(.032+.081*m.pace)*run+.151*lean+.117*push-.225*brake+.17*settle+
+        skate*(.124-lift*.15)+.063*focus+.096*aboard+.078*transfer+
+        .16*tuck+.202*glide+.136*reach+.019*drift*breath-.63*pitchPulse,
+      .118*twist+plant*(.126+.066*lean)*Math.sin(phase-.31)+.224*bank+
+        .064*turn-.10*skate+.06*focus-.031*aboard+.035*sway+.21*tuck*lead+.083*attend,
+      -.199*bank-.06*plant*Math.cos(phase-.35)+.043*aboard*Math.sin(t*2.4)+
+        .044*transfer+.086*tuck*lead-.052*glide*Math.sin(3.7*t)-.089*balance,'YXZ')
+    const chestPitch=body.rotation.x+chest.rotation.x
+    const chestYaw=body.rotation.y+chest.rotation.y
     head.position.x=-.033*pose
-    head.rotation.y=-body.rotation.y*.77+Math.sin(t*.89)*.063*drift+turn*.13+.044*pose+.36*listen+attend-.49*lookUp
-    head.rotation.x=.186*working+.029*breath-body.rotation.x*.81-.18*lift-.065*pose-.096*listen-lookUp+reply*(.065*Math.sin(t*9)-.12)
-    head.rotation.z=.041*Math.sin(t*1.27)*drift-turn*.083+.124*pose-.129*listen
-    hairLag=damp(hairLag,run*.123*Math.sin(phase*2)-lean*.21-skate*.109+.29*settle-.12*lift,24,dt)
+    head.position.y=.801+.28*spring-.02*settle
+    head.rotation.y=-chestYaw*.79+Math.sin(t*.89)*.063*drift+turn*.27+.044*pose+.36*listen+attend-.49*lookUp
+    head.rotation.x=.186*working+.029*breath-chestPitch*.78-.145*lift-.065*pose-.096*listen-lookUp+
+      reply*(.065*Math.sin(t*9)-.12)+.035*run*Math.sin(2*phase-.84)+.067*reach
+    head.rotation.z=.041*Math.sin(t*1.27)*drift+.117*bank+.124*pose-.129*listen+.03*twist
+    hairLag=damp(hairLag,run*.139*Math.sin(phase*2)-lean*.21-skate*.109+.41*settle-.12*lift-.18*drive,23,dt)
     locks.rotation.x=hairLag
-    locks.rotation.z=damp(locks.rotation.z,.057*turn-.032*run*Math.sin(phase-.96)+.008*drift*breath,13,dt)
-    earLag=damp(earLag,-.18*run-.18*fly-.32*skate-.46*lean+.096*bounce*run+.22*settle-.26*aboard,19,dt)
-    skirtLag=damp(skirtLag,run*.22+fly*(.31-.117*lift)+skate*.34+lean*.27+.105*settle+aboard*.29+.21*glide,12,dt)
+    locks.rotation.z=damp(locks.rotation.z,.172*m.follow-.046*run*Math.sin(phase-.96)+.008*drift*breath,13,dt)
+    earLag=damp(earLag,-.18*run-.18*fly-.32*skate-.46*lean+.142*bounce*run+.34*settle-.26*aboard-.18*drive,18,dt)
+    skirtLag=damp(skirtLag,run*.28+fly*(.37-.117*lift)+skate*.34+lean*.34+.19*settle+aboard*.29+.21*glide+.12*drive,11,dt)
     expression(dt,t,focus,lean,fly,drift,turn,pose,attend,lookUp,working)
     for(let i=0;i<2;i++){
-      const {s,arm,elbow,wrist,fingers}=components[i],cycle=s*beat*run
-      ears[i].rotation.x=earLag+.151*Math.pow(Math.max(0,Math.cos(3*t+s)),24)*drift-.14*lookUp+.068*attend*s
-      ears[i].rotation.z=-s*(.051+.041*breath+.09*turn*s+(i?.39:.05)*listen)
-      // While a pad bears weight, its ankle travels back by exactly the
-      // distance covered by the hips. Blend to a curved recovery on lift.
-      const step=s*Math.cos(phase),theta=Math.atan2(s*beat,-step)
-      const contact=(.194+.047*intensity)/metres,fromPlant=Math.abs(theta)
-      const blend=T.MathUtils.smoothstep(fromPlant,contact,contact+.725)
-      const reach=.173+.163*intensity+.053*lean
-      const sweep=T.MathUtils.lerp(theta*metres,s*beat*reach,blend)
-      const stride=Math.min(1,run*2)*sweep+run*(.08+.089*lean)-.057*skate*s-.063*s*relax-.109*s*aboard
-      const raise=run*((.142+.078*lean)*Math.max(0,step-.29*beat*s)+.075*T.MathUtils.smoothstep(fromPlant,contact,contact+.443))
-      plant(components[i],stride,raise,.094*relax+.046*focus+.11*aboard,fly,skate,lean,lift,relax,turn)
-      arm.rotation.z=s*(.263+.039*breath+.123*run+fly*(1.03-lift*.42)+skate*(1.19+.15*s)+focus*.61+.61*aboard)
-        +.38*transfer+.083*sway
-        +(s<0?-.616*pose:.884*offer)
-      arm.rotation.x=cycle*(.961+.229*lean)+.044+run*.36+fly*(.48+.32*s)-skate*s*.46-.44*focus
-        -(s<0?.519:.263)*pose+.094*sway*s+.278*aboard*s-.51*s*transfer
-      elbow.rotation.x=-.22-run*(.82+.237*lean)-fly*.37-.23*skate-.35*focus-.086*sway*s-.091*cycle
-      arm.rotation.z=T.MathUtils.lerp(arm.rotation.z,s*(1.57+.072*Math.sin(5.2*t)),glide)
+      const {s,arm,elbow,wrist,fingers}=components[i]
+      const cycle=s*run*Math.sin(phase-.17),lag=s*run*Math.sin(phase-.63)
+      const leading=s===lead?1:-1
+      ears[i].rotation.x=earLag+.151*Math.pow(Math.max(0,Math.cos(3*t+s)),24)*drift-.14*lookUp+.068*attend*s+.048*lag
+      ears[i].rotation.z=-s*(.051+.041*breath+.14*m.follow*s+(i?.39:.05)*listen)
+      const f=m.feet[i]
+      plantFoot(components[i],f.stride,f.raise,f.spread,m.legFlight,skate,lean,lift,relax,turn,m)
+      // The outside arm opens to catch a turn. Wrists and elbows trail
+      // shoulder rotation, with a more folded forearm on the forward swing.
+      arm.position.y=.381+.022*s*support*plant+.014*drift*breath
+      arm.position.z=-.025*cycle-.026*s*bank
+      const open=Math.max(0,-bank*s)
+      arm.rotation.z=s*(.263+.039*breath+.081*run+.087*lean+.37*open+.215*brake+
+        fly*(.92-lift*.59-.22*leading)+skate*(1.19+.15*s)+focus*.61+.61*aboard)
+        +.38*transfer+.083*sway+.252*balance+(s<0?-.616*pose:.884*offer)
+      arm.rotation.x=cycle*(.62+.363*m.pace+.238*lean)+.044+run*.36+fly*(.21+.68*leading)-
+        skate*s*.46-.44*focus-.28*brake+.16*push-(s<0?.519:.263)*pose+.094*sway*s+.278*aboard*s-.51*s*transfer
+      elbow.rotation.x=-.22-run*(.47+.32*m.pace+.284*lean)-fly*.51-.23*skate-.35*focus-.086*sway*s+.29*lag-.14*push
+      arm.rotation.z=T.MathUtils.lerp(arm.rotation.z,s*(1.57+.072*Math.sin(5.2*t))+.14*m.follow,glide)
       arm.rotation.x=T.MathUtils.lerp(arm.rotation.x,.22+s*.12*turn,glide)
-      elbow.rotation.x+=.36*glide
-      // Open the elbow for a clean silhouette between spirit and cheek.
-      elbow.rotation.z=s<0?1.666*pose:.695*offer
-      wrist.rotation.x=.117*s*Math.sin(phase-.64)*run+.042*sway
-      wrist.rotation.y=s<0?1.39*pose:1.28*offer
-      wrist.rotation.z=s<0?.31*pose:.032*offer
+      elbow.rotation.x+=.47*glide
+      elbow.rotation.z=(s<0?1.666*pose:.695*offer)+s*(.073*lag+.12*open)
+      wrist.rotation.x=.179*s*Math.sin(phase-.84)*run+.042*sway-.19*brake+.125*tuck
+      wrist.rotation.y=(s<0?1.39*pose:1.28*offer)+.148*lag
+      wrist.rotation.z=(s<0?.31*pose:.032*offer)+.123*s*fly+.067*cycle-.22*balance
       const reachTool=working*(s>0?1:.71)
       arm.rotation.x-=reachTool*(.79+.12*Math.cos(4.2*t+s))
       elbow.rotation.x-=reachTool*.723
       wrist.rotation.y+=reachTool*toolAngle
       wrist.rotation.x+=reachTool*(.23+.09*Math.sin(4.2*t+s))
       for(let j=0;j<3;j++){
-        fingers[j].rotation.x=-.59-.28*run+(s<0?-.49*pose:offer*(.28+.14*Math.cos(3*t+j)))
+        fingers[j].rotation.x=-.59-.28*run+.23*glide+.084*lag+(s<0?-.49*pose:offer*(.28+.14*Math.cos(3*t+j)))
         fingers[j].rotation.z=(j-1)*(.094+(s>0?.133*offer:0))
       }
-      tails[i].swing.rotation.x=.04+skirtLag-.106*cycle+.117*turn*s
-      tails[i].swing.rotation.z=s*(.012+.046*run+.038*fly)+.071*turn
-      tails[i].hem.rotation.x=.036*Math.sin(3*t+s)+skirtLag*.33-.079*run*s*Math.sin(phase-.82)
+      const billow=Math.sin(phase*2-.68+s*.51)*run
+      const panel=tails[i]
+      // Ease out the flare before a fast trailing panel folds up the back.
+      const flare=.04+skirtLag-.136*lag+.112*m.follow*s+.049*billow
+      panel.swing.rotation.x=flare<.52?flare:.52+.18*Math.tanh((flare-.52)/.18)
+      panel.swing.rotation.z=s*(.012+.06*run+.048*fly+.103*brake)+.124*m.follow
+      panel.swing.rotation.y=-.145*m.flutter+.062*cycle
+      panel.hem.rotation.x=.036*Math.sin(3*t+s)+skirtLag*.38-.12*s*run*Math.sin(phase-1.12)+.052*billow
+      panel.hem.rotation.z=.137*m.flutter+s*(.057*lift+.093*settle)
     }
-    swish=damp(swish,-turn*.72,5.3,dt)
-    trail=damp(trail,run*.117*beat+working*.22-lean*.085,8.6,dt)
-    tail.root.rotation.set(.013+.045*breath+run*(-.179+.095*Math.sin(phase-1))-skate*.18-fly*.21-lean*.26,
-      swish*(1-.68*skate)+.396-.139*relax+.144*Math.sin(t*1.92)+run*.12*Math.sin(phase*.5)+.62*skate+.17*lean+.21*listen+trail,.13*Math.cos(t*2))
-    tail.wave(t,.093+.084*run+.048*fly)
+    // The brush swings wide on the exit of a turn. The tip follows the
+    // base after the shoulders have already changed direction.
+    const swish=-.42*turn+.94*m.swish
+    trail=damp(trail,run*.126*beat+working*.22-lean*.085,8.6,dt)
+    tailFloat=damp(tailFloat,.17*brake-.11*push-.143*lift+.205*settle,8,dt)
+    tail.root.rotation.set(.013+.045*breath+run*(-.066+.106*Math.sin(phase-1))-.103*skate-.12*fly-.099*lean+tailFloat,
+      swish*(1-.68*skate)+.396-.139*relax+.144*Math.sin(t*1.92)+run*.147*Math.sin(phase*.5)+.62*skate+.17*lean+.21*listen+trail,
+      .13*Math.cos(t*2)+.133*m.follow+.045*run*Math.sin(phase-.71))
+    const arc=.58*(m.swish-m.follow)+.17*run*Math.sin(phase-1.74)
+    const flare=-.092*run-.146*lean+.19*brake+.13*glide-.093*lift+.067*run*Math.sin(phase*2-1.19)
+    tail.wave(t,.093+.057*run+.048*fly,arc,flare)
     tail.glow.material.opacity=.435+.093*breath+.31*focus
     tail.glow.getWorldPosition(tailTip)
     if(pose>0)components[1].wrist.localToWorld(hand.set(0,-.091,.048))

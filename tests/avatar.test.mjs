@@ -5,6 +5,7 @@ import {createNyx} from '../src/nyx.js'
 import {moon,whales} from '../src/creatures.js'
 import {createPlayer,v,forward,tau} from '../src/motion.js'
 import {rail} from '../src/land.js'
+import {strideController} from '../src/stride.js'
 
 // Only the texture painters are stubbed. Measure the posed meshes without a
 // renderer or a browser, so the checks can run alongside the movement tests.
@@ -101,6 +102,41 @@ test('the crescent clears the cheek on the palm, then rises over the swishing ta
     const tip=nyx.tailTip.clone().project(camera).multiply(pixels)
     assert.ok(eyes.distanceTo(tip)>36,'The tail eclipsed the moon at '+time)
   }
+})
+
+test('Nyx drives opposite arms and legs while his planted paw stays put',t=>{
+  const scene=sceneFor(t),s=createPlayer(),nyx=createNyx(scene)
+  const bone=name=>nyx.root.getObjectByName('Nyx '+name)
+  const chest=bone('chest'),hips=bone('pelvis'),head=bone('head')
+  assert.equal(head.parent,chest)
+  const paws=[bone('right paw'),bone('left paw')],wrists=[bone('right wrist'),bone('left wrist')]
+  const sample=strideController(),dt=1/120
+  s.room={};s.yaw=0;s.sprint=1
+  const last=[null,null],contacts=[0,0]
+  let swings=0
+  for(let i=0;i<166;i++){
+    s.p.z+=12.5*dt
+    const m=sample(dt,s)
+    nyx.animate(dt,i*dt,s)
+    if(i<90)continue
+    const ankle=paws.map(o=>o.getWorldPosition(v()))
+    for(const [j,f] of m.feet.entries()){
+      if(!f.planted){last[j]=null;continue}
+      if(last[j]){
+        assert.ok(last[j].distanceTo(ankle[j])<.002)
+        contacts[j]++
+      }
+      last[j]=ankle[j]
+    }
+    if(Math.abs(Math.sin(m.phase))<.89)continue
+    const twist=hips.rotation.y+chest.rotation.y
+    assert.ok(twist*hips.rotation.y<0)
+    assert.ok(Math.abs(twist+head.rotation.y)<Math.abs(twist)*.4)
+    const swing=wrists[0].getWorldPosition(v()).z-wrists[1].getWorldPosition(v()).z
+    assert.ok(swing*(ankle[0].z-ankle[1].z)<-.17)
+    swings++
+  }
+  assert.ok(contacts.every(n=>n>=4)&&swings>10)
 })
 
 test('sky whales have clearance from the train, belfry and floating lagoon',t=>{
