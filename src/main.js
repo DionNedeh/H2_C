@@ -9,7 +9,7 @@ import {moon,whales} from './creatures.js'
 const el=id=>document.getElementById(id)
 const key=new Set(),pressed=new Set()
 let pause=false,high=true,steady=false,muted=false,audio,t=0,messageUntil=0,hidden=false
-let yaw=Math.PI,pitch=.245,distance=5.37,drag,turnTime=-10
+let yaw=Math.PI,pitch=.245,distance=5.37,drag,turnTime=-10,intro=1,framing=1
 let renderer
 try{
   renderer=new T.WebGLRenderer({antialias:true,powerPreference:'high-performance'})
@@ -21,7 +21,7 @@ renderer.setClearColor(0x150f2a)
 renderer.domElement.setAttribute('aria-label','Nyx and the Borrowed Sky — 3D game')
 document.body.append(renderer.domElement)
 const scene=new T.Scene(),camera=new T.PerspectiveCamera(56,1,.065,295)
-scene.fog=new T.FogExp2(0x674787,.0121)
+scene.fog=new T.FogExp2(0x4f4383,.0103)
 const lights=lighting(renderer,scene)
 const garden=createGarden(scene),fx=magic(scene),nyx=createNyx(scene)
 const companion=moon(scene),pod=whales(scene)
@@ -103,6 +103,7 @@ window.addEventListener('keydown',e=>{
   if(pause||e.metaKey||e.altKey)return
   if(e.code.startsWith('Arrow')||e.code==='Space')e.preventDefault()
   if(e.repeat)return
+  intro=0
   unlock()
   if(e.code==='KeyH'){hidden=!hidden;el('hud').classList.toggle('hide',hidden)}
   if(e.code==='KeyT'){
@@ -119,7 +120,7 @@ window.addEventListener('blur',()=>{clearKeys();if(t>1)togglePause(true)})
 const canvas=renderer.domElement
 canvas.onpointerdown=e=>{
   if(pause)return
-  unlock();drag={x:e.clientX,y:e.clientY};canvas.setPointerCapture(e.pointerId)
+  intro=0;unlock();drag={x:e.clientX,y:e.clientY};canvas.setPointerCapture(e.pointerId)
 }
 canvas.onpointermove=e=>{
   if(!drag)return
@@ -128,7 +129,7 @@ canvas.onpointermove=e=>{
   drag={x:e.clientX,y:e.clientY};turnTime=t
 }
 canvas.onpointercancel=canvas.onlostpointercapture=canvas.onpointerup=()=>drag=null
-canvas.onwheel=e=>{distance=clamp(distance+e.deltaY*.004,3.3,9.4)}
+canvas.onwheel=e=>{intro=0;distance=clamp(distance+e.deltaY*.004,2.94,9.4)}
 function keys(dt){
   const axis=(a,b)=>Number(key.has(a))-Number(key.has(b))
   const x=axis('KeyD','KeyA'),z=axis('KeyW','KeyS')
@@ -141,7 +142,8 @@ function keys(dt){
   return out
 }
 let viewYaw=yaw,viewPitch=pitch,focusY=1.25,zoom=distance,boost=0,track=0,previewLift=0
-function follow(dt){
+function follow(dt,player){
+  framing=damp(framing,steady?0:intro,3.32,dt)
   if(player.ride&&!drag&&t-turnTime>1.2&&!steady){
     yaw+=angleDiff(yaw,player.yaw)*(1-Math.exp(-3*dt))
     pitch=damp(pitch,.31,3,dt)
@@ -152,12 +154,14 @@ function follow(dt){
   const p=player.p
   focusY=damp(focusY,p.y+1.22,player.ride||player.ground?18:8.7,dt)
   // Bank out to a tracking shot mid-flight, then look into the landing.
-  track=damp(track,player.ride&&!steady&&!drag&&t-turnTime>1.2?Math.sin(Math.PI*player.ride.u)**2:0,9,dt)
+  const cinematic=player.ride&&!steady&&!drag&&t-turnTime>.3
+  track=damp(track,cinematic?Math.sin(Math.PI*player.ride.u)**2:0,10,dt)
   previewLift=damp(previewLift,player.aim?.hoop ? .165 : 0,9,dt)
-  const f=forward(viewYaw-.94*track),target=v(p.x,focusY,p.z)
-  const elevation=viewPitch-.147*track-previewLift
+  const f=forward(viewYaw+.105*framing+(1.53+clamp(angleDiff(viewYaw,player.yaw),-.56,.56))*track)
+  const target=v(p.x,focusY-.124*framing,p.z)
+  const elevation=viewPitch-.186*track-previewLift-.123*framing
   const offset=f.clone().multiplyScalar(-Math.cos(elevation)).setY(Math.sin(elevation))
-  let limit=distance+boost*1.12+(player.aim ? .78:0)
+  let limit=distance+boost*1.12+(player.aim ? .78:0)-1.01*framing+.49*track
   for(const o of obstacles){
     const along=(o.x-p.x)*offset.x+(o.z-p.z)*offset.z
     const y=focusY+along*offset.y
@@ -168,8 +172,8 @@ function follow(dt){
   zoom=damp(zoom,limit,zoom>limit?24:6,dt)
   camera.position.copy(target).addScaledVector(offset,zoom)
   if(player.ground)camera.position.y=Math.max(p.y+.49,camera.position.y)
-  camera.lookAt(target.clone().addScaledVector(forward(viewYaw),1.61))
-  camera.fov=56+boost*8+previewLift*18;camera.updateProjectionMatrix();camera.updateMatrixWorld()
+  camera.lookAt(target.clone().addScaledVector(forward(viewYaw),1.61-.97*framing+.11*track))
+  camera.fov=56+boost*8+previewLift*18-5*framing;camera.updateProjectionMatrix();camera.updateMatrixWorld()
 
 }
 function ui(){
@@ -190,7 +194,7 @@ function ui(){
   }
   if(el('task').textContent!==task)el('task').textContent=task
   const dest=goal.clone().add(v(0,2.51,0)).project(camera)
-  tag.hidden=!!(s.finished||s.ride||s.aim||!s.unlocked&&s.near)
+  tag.hidden=!!(framing>.23||s.finished||s.ride||s.aim||!s.unlocked&&s.near)
   if(!tag.hidden){
     const back=dest.z>1
     const x=clamp(back?(dest.x>0?-1:1):dest.x,-.81,.81)
@@ -201,20 +205,29 @@ function ui(){
   }
 }
 let last=performance.now(),debt=0
+const previous=player.p.clone(),renderPose=Object.create(player)
+renderPose.p=v()
+let priorYaw=player.yaw
 function frame(now){
   const dt=Math.max(.001,Math.min((now-last)*.001,.085));last=now
   if(!pause){
     debt+=dt
     while(debt>=1/120){
       const step=1/120
+      previous.copy(player.p);priorYaw=player.yaw
       player.step(step,keys(step));t+=step;debt-=step
     }
-    follow(dt);nyx.animate(dt,t,player);garden(t,camera);fx.update(t,dt,player)
-    companion(t,dt,player,camera);pod(t)
-    ui();lights.render(camera,player,high)
+    // Blend the two simulation poses for displays above or below 120 Hz.
+    const f=previous.distanceToSquared(player.p)>4?1:debt*120
+    renderPose.p.lerpVectors(previous,player.p,f)
+    renderPose.yaw=priorYaw+angleDiff(priorYaw,player.yaw)*f
+    const time=t+debt
+    follow(dt,renderPose);nyx.animate(dt,time,renderPose);garden(time,camera);fx.update(time,dt,renderPose)
+    companion(time,dt,renderPose,camera);pod(time)
+    ui();lights.render(camera,renderPose,high)
     el('loading').hidden=true
   }
   requestAnimationFrame(frame)
 }
 if(__QA__)window.debugNyx={player,camera,scene,renderer,keys:key,press:pressed,warp:(x,y,z,a)=>{player.p.set(x,y,z);player.vel.set(0,0,0);yaw=viewYaw=a;focusY=y+1.22},time:()=>t}
-requestAnimationFrame(frame)
+T.DefaultLoadingManager.onLoad=()=>requestAnimationFrame(frame)

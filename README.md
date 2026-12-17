@@ -4,7 +4,7 @@ An offline third-person 3D movement prototype set in Vesper. Play as Nyx, borrow
 
 ## Play
 
-Open [docs/index.html](docs/index.html) from disk in a desktop browser with WebGL 2 and hardware acceleration. The HTML file contains the game, its rendering library, and the sky texture. It needs no server, account, install, or network connection. Use a keyboard and mouse.
+Open [docs/index.html](docs/index.html) from disk in a desktop browser with WebGL 2 and hardware acceleration. The HTML file contains the game, its rendering library, and all textures. It needs no server, account, install, or network connection. Use a keyboard and mouse.
 
 1. Walk toward the golden koi. Press **E** near its trail. Stay on until you reach Tideglass Pier to learn Koi Leap.
 2. Press **T** to face the suggested destination. Hold **Q** to see a new arc. Turn with the arrow keys or drag. Use **A** or **D** to bend the arc through a sky ring for an optional speed boost. Release **Q** to ride.
@@ -32,11 +32,12 @@ The Light detail setting skips bloom and dynamic shadows. Steady camera disables
 Developed with Node 24 and npm. From the repository root, run `npm ci`, then `npm test` and `npm run build`. Building produces [docs/index.html](docs/index.html). Open it again or reload to see changes. The first dependency install requires npm access. The checked-in game runs without it.
 
 - `src/motion.js` defines island geometry, guidance, fixed-step movement, wake curves, and star progression.
-- `src/nyx.js` and `src/creatures.js` build the character rigs, animated fur, moon and sky whales.
-- `src/garden.js`, `src/light.js`, `src/art.js` and `src/magic.js` create the environment, rendering, materials, particles and creatures on wakes.
+- `src/nyx.js` animates the character rig. `src/portrait.js` and `src/tailoring.js` build the face, hair, ears and embroidered coat.
+- `src/garden.js`, `src/grove.js` and `src/harbor.js` build the landscape, planting and harbor architecture.
+- `src/light.js`, `src/art.js`, `src/creatures.js` and `src/magic.js` handle lighting, materials, the moon, sky whales, particles and koi.
 - `src/main.js` and `src/page.html` handle keyboard and mouse input, the camera, generated sound cues and the interface.
 - `tests/movement.test.mjs` exercises the movement simulation independently of WebGL. It does not load decorative scenery or test rendering.
-- `assets/vesper.png` is an AI-generated panoramic sky. Other geometry, shaders, textures, and sounds are constructed at runtime. Three.js is bundled under the MIT license. Its notice is included in the built file.
+- The generated textures in `assets/` supply the panoramic sky (`vesper.png`), planting (`botanical.png`) and paving (`slate.png`). Geometry, shaders, additional textures and sounds are constructed at runtime. Three.js is bundled under the MIT license. Its notice is included in the built file.
 
 ## Scope
 

@@ -1,0 +1,94 @@
+import * as T from 'three'
+import {random,rgb} from './art.js'
+import {tau} from './motion.js'
+import flora from '../assets/botanical.png'
+import slate from '../assets/slate.png'
+
+export function paving(){
+  const map=new T.TextureLoader().load(slate)
+  map.colorSpace=T.SRGBColorSpace
+  map.wrapT=map.wrapS=T.MirroredRepeatWrapping
+  map.anisotropy=8
+  return map
+}
+// Bent, crossed sprays at fixed world orientations keep the canopy dimensional
+// as the camera moves. Only the free end responds to the wind field.
+export function grove(scene){
+  const map=new T.TextureLoader().load(flora)
+  map.colorSpace=T.SRGBColorSpace;map.anisotropy=4
+  const time={value:0},rnd=random(4588),queue=[[],[],[],[]]
+  const dummy=new T.Object3D()
+  function put(id,x,y,z,w,h,yaw,lean,roll,color,brightness){
+    dummy.position.set(x,y,z)
+    dummy.rotation.set(lean,yaw,roll,'YXZ');dummy.scale.set(w,h,w)
+    dummy.updateMatrix()
+    queue[id].push([dummy.matrix.clone(),rgb(color).multiplyScalar(brightness)])
+  }
+  function bush(x,y,z,s){
+    const dir=rnd()*tau,heads=rnd()<.43?2:3
+    for(let i=0;i<5;i++){
+      const a=dir+i*2.4,h=s*(.44+rnd()*.41),r=s*(i<3?.127:.24)
+      put(i<3?heads:1,x+Math.sin(a)*r,y-.058,z+Math.cos(a)*r,h*(1.06+.31*rnd()),h,a,.14+.29*rnd(),rnd()*.31-.155,
+        i%2?0xffcbea:0xe5ddff,.78+rnd()*.81)
+    }
+  }
+  function bough(x,y,z,s,length){
+    const dir=rnd()*tau
+    for(let i=0;i<3;i++){
+      const a=dir+i*2.29
+      put(1,x,y,z,s*1.69,s*(.85+.55*rnd()),a,.61+rnd()*.69,.15,0xb2b3c9,.76+rnd()*.52)
+    }
+    if(rnd()<.68){
+      for(let i=0;i<2;i++){
+        const a=dir+i*1.61
+        put(0,x,y+.15*s,z,s*(.58+.436*rnd()),s*length*(.78+rnd()*.33),a,.01+rnd()*.24,rnd()*.17-.085,
+          i?0xffb5cd:0xd3beff,.89+rnd()*.83)
+      }
+    }
+  }
+  function vine(x,y,z,yaw,scale){
+    for(let i=0;i<6;i++){
+      const offset=(rnd()-.5)*1.05*scale
+      put(i===1?0:1,x+Math.cos(yaw)*offset,y+.16,z-Math.sin(yaw)*offset,.56*scale,(.7+rnd()*1.55)*scale,
+        yaw+rnd()-.5,.088,rnd()*.36-.18,i===1?0xeea9fa:0x7eaa8c,1)
+      // The green sprays normally grow up. Turn this one over at the ledge.
+      if(i!==1)queue[1].at(-1)[0].multiply(new T.Matrix4().makeRotationZ(Math.PI))
+    }
+  }
+  function build(){
+    queue.forEach((entries,id)=>{
+      const g=new T.PlaneGeometry(1,1,5,6)
+      const {position:p,uv}=g.attributes
+      const weights=[]
+      for(let i=0;i<p.count;i++){
+        const x=p.getX(i),y=p.getY(i),f=id===0?.5-y:y+.5
+        p.setY(i,id===0?-f:f)
+        p.setZ(i,.23*f*f-.53*x*x+.031*Math.sin(x*12+f*4))
+        uv.setXY(i,(id%2+uv.getX(i)*.978+.011)*.5,((id<2?1:0)+uv.getY(i)*.978+.011)*.5)
+        weights.push(f)
+      }
+      g.setAttribute('bend',new T.Float32BufferAttribute(weights,1))
+      g.computeVertexNormals()
+      const mat=new T.MeshLambertMaterial({map,alphaTest:.58,alphaToCoverage:true,side:T.DoubleSide})
+      mat.onBeforeCompile=shader=>{
+        shader.uniforms.windTime=time
+        shader.vertexShader='uniform float windTime; attribute float bend; varying float lightFactor;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+          #include <begin_vertex>
+          vec3 pivot=instanceMatrix[3].xyz;
+          float a=windTime*1.53+pivot.x*.82+pivot.z*.74;
+          transformed.x+=bend*bend*(.044*sin(a)+.019*sin(a*2.32));
+          lightFactor=.48+.66*bend;
+        `)
+        shader.fragmentShader='varying float lightFactor;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+          outgoingLight=outgoingLight*.78+diffuseColor.rgb*lightFactor*vec3(.35,.29,.48);
+          #include <opaque_fragment>`)
+      }
+      const m=new T.InstancedMesh(g,mat,entries.length)
+      m.receiveShadow=true
+      entries.forEach(([matrix,col],i)=>{m.setMatrixAt(i,matrix);m.setColorAt(i,col)})
+      scene.add(m)
+    })
+    return t=>time.value=t
+  }
+  return {build,bush,bough,vine}
+}

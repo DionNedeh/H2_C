@@ -90,7 +90,8 @@ export function createPlayer(signal=()=>{}){
   }
   function ride(line,reverse=false,u=0,cast=false){
     const length=line.curve.getLength()
-    state.ride={line,reverse,u,cast,length,start:p.clone(),speed:clamp(10+length*.16,11,17)}
+    const speed=line===natural&&!state.unlocked?10.45:clamp(10+length*.16,11,17)
+    state.ride={line,reverse,u,cast,length,start:p.clone(),speed}
     state.aim=null;state.near=null;state.dash=0;state.ground=false;state.airDash=true
     rideTime=0;coyote=0;state.canCast=!cast
     signal('ride')

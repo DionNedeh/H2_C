@@ -1,44 +1,85 @@
 import * as T from 'three'
 import {v,up,home,stars,tau,natural,surface,clamp} from './motion.js'
-import {mesh,lit,halo,joint,random,shadow,rgb,sweep} from './art.js'
+import {mesh,lit,halo,joint,random,shadow,rgb,sweep,texture} from './art.js'
 
+const scales=texture(256,(ctx,n)=>{
+  const grad=ctx.createLinearGradient(0,0,0,n)
+  ;['#ffe5ad','#ff810c','#ff5810','#ff9635','#ffedbf'].forEach((col,i)=>grad.addColorStop(i/4,col))
+  ctx.fillStyle=grad;ctx.fillRect(0,0,n,n)
+  ctx.fillStyle='#ffedca'
+  for(const [x,y] of [[60,58],[194,69],[131,156],[39,180]]){
+    ctx.beginPath();ctx.ellipse(x,y,23,28,.3,0,tau);ctx.fill()
+  }
+  ctx.lineWidth=1.5;ctx.strokeStyle='#fff5ac9f'
+  for(let j=-1;j<20;j++)for(let k=0;k<11;k++){
+    ctx.beginPath();ctx.arc(25*k+(j%2)*12,14*j,13,.08,3.07);ctx.stroke()
+  }
+})
 function fish(scene,scale){
   const root=joint(scene)
   root.scale.setScalar(scale)
-  const silk=new T.MeshStandardMaterial({color:0xffba70,emissive:0xd2520b,emissiveIntensity:1.3,roughness:.29})
-  const cream=lit(0xffe3b0)
-  const body=mesh(root,sweep([v(0,0,-.73),v(0,.036,-.23),v(0,0,.26),v(0,0,.54)],[.053,.184,.209,.036],1.19,16,18),silk)
-  const tail=joint(root,0,0,-.7)
+  const silk=new T.MeshStandardMaterial({map:scales,emissiveMap:scales,emissive:0xffb952,emissiveIntensity:.79,roughness:.29})
+  const gradient=new T.MeshBasicMaterial({vertexColors:true})
+  const body=mesh(root,sweep([v(0,0,-.76),v(0,.036,-.23),v(0,0,.26),v(0,0,.54)],[.05,.18,.202,.037],1.2,28,28),silk)
+  const tail=joint(root,0,0,-.673)
+  const fin=(g,path,widths,aspect)=>mesh(g,sweep(path,widths,aspect,12,14,(t,a)=>rgb(0xff851a).lerp(rgb(0xffefb9),Math.min(1,t+.2+.11*Math.cos(a*7)))),gradient)
   for(const s of [-1,1]){
-    mesh(root,'bud',0x260d38,s*.143,.036,.373,.061)
-    mesh(root,'bud',lit(0xffffea),s*.168,.06,.413,.021)
-    mesh(root,'orb',cream,s*.196,-.045,.061,.115,.041,.296).rotation.y=-s*.57
-    mesh(tail,sweep([v(),v(0,s*.151,-.215),v(.03,s*.357,-.503)],[.022,.124,.001],.318),cream)
+    mesh(root,'orb',0x260d38,s*.135,.036,.389,.056)
+    mesh(root,'bud',lit(0xffffea),s*.169,.061,.412,.017)
+    fin(root,[v(s*.16,-.061,.186),v(s*.29,-.124,.03),v(s*.4,-.17,-.24),v(s*.38,-.117,-.37)],[.022,.109,.047,.002],.184)
+    for(let i=0;i<4;i++){
+      fin(tail,[v(),v(.024*i,s*(.127-i*.024),-.21),v(.066,s*(.304-i*.056),-.513),v(.04,s*(.463-i*.081),-.91+i*.104)],[.011,.072,.062,.001],.33)
+    }
+    fin(root,[v(.065*s,-.084,.479),v(.129*s,-.116,.394),v(.185*s,-.13,.262)],[.009,.006,.001],1)
   }
-  mesh(root,'orb',cream,0,.203,-.123,.028,.101,.296)
-  for(let i=0;i<3;i++)mesh(root,'bud',cream,.07*Math.cos(i*3),.178,i*.167-.245,.118,.079,.097)
-  halo(root,0,0,.03,2.4,0xff7d22,.74)
+  fin(root,[v(0,.137,.21),v(0,.25,-.055),v(0,.264,-.421),v(0,.179,-.641)],[.012,.072,.057,.002],.31)
+  halo(root,0,0,-.18,2.16,0xff862e,.42)
   return (point,dir,t)=>{
-    root.position.copy(point);root.lookAt(point.clone().add(dir));root.rotateZ(.18*Math.sin(t*4))
-    tail.rotation.y=.7*Math.sin(t*8);body.rotation.y=.09*Math.sin(t*8)
+    root.position.copy(point);root.lookAt(point.clone().add(dir));root.rotateZ(.14*Math.sin(t*4))
+    tail.rotation.y=.55*Math.sin(t*8);body.rotation.y=.06*Math.sin(t*8)
   }
 }
 function ribbon(scene,curve,first){
-  const g=joint(scene)
-  for(const [size,color,opacity] of [[.049,0xfff4a7,1],[.134,0xffa72c,.38],[.28,0xff6e17,.13]]){
+  const g=joint(scene),clock={value:0}
+  // Multiple filaments oscillate around a single continuous luminous core.
+  for(const [size,color,opacity] of [[.042,0xffe5a3,1],[.115,0xffa92e,.33],[.29,0xff711e,.13]]){
     const m=new T.MeshBasicMaterial({color:first?color:0x82eaff,opacity,depthWrite:opacity===1,transparent:opacity!==1,blending:opacity===1?T.NormalBlending:T.AdditiveBlending})
-    mesh(g,new T.TubeGeometry(curve,84,size,6),m)
+    mesh(g,new T.TubeGeometry(curve,96,size,8),m)
   }
-  const pts=curve.getSpacedPoints(46)
-  for(let i=1;i<pts.length;i+=3){
-    const p=pts[i]
-    mesh(g,'gem',lit(first?0xffefba:0xcdffff),p.x,p.y+.027,p.z,.09,.177,.09)
+  const strands=[],attrs=[],rnd=random(916)
+  for(let j=0;j<1500;j++){
+    const u=rnd(),p=curve.getPointAt(u)
+    strands.push(p.x,p.y,p.z)
+    attrs.push(u,rnd()*tau,.082+rnd()**4*.351)
   }
-  const swim=fish(g,first?1.44:.94)
-  return {g,update(t){
-    const u=.47+.455*Math.sin(t*.755-1.34),dir=curve.getTangentAt(u)
-    if(Math.cos(t*.755-1.34)<0)dir.negate()
-    swim(curve.getPointAt(u).addScaledVector(up,.516+.12*Math.sin(t*3)),dir,t)
+  const geo=new T.BufferGeometry()
+  geo.setAttribute('position',new T.Float32BufferAttribute(strands,3))
+  geo.setAttribute('phase',new T.Float32BufferAttribute(attrs,3))
+  g.add(new T.Points(geo,new T.ShaderMaterial({
+    uniforms:{t:clock,fire:{value:rgb(first?0xffaa36:0x77dcff)}},depthWrite:false,blending:T.AdditiveBlending,transparent:true,
+    vertexShader:`attribute vec3 phase; uniform float t; varying float bloom;
+      void main(){
+        float a=t*2.+phase.x*41.+phase.y;
+        vec3 p=position+vec3(sin(a),cos(a),cos(a*2.))*phase.z;
+        vec4 q=modelViewMatrix*vec4(p,1.);
+        bloom=.57+.43*cos(phase.x*32.-t*8.+phase.y);
+        gl_Position=projectionMatrix*q;gl_PointSize=clamp(49.*bloom/-q.z,1.,18.);
+      }`,
+    fragmentShader:`varying float bloom; uniform vec3 fire;
+      void main(){float d=length(gl_PointCoord-.5);gl_FragColor=vec4(fire*2.,bloom*(1.-smoothstep(.06,.5,d)));}`
+  })))
+  const swim=fish(g,first?1.26:1.08)
+  let trail=.035,dirSign=1
+  return {g,update(t,dt,rider){
+    clock.value=t
+    let u=.49+.45*Math.sin(t*.755-1.34)
+    if(rider){
+      dirSign=rider.reverse?-1:1
+      u=T.MathUtils.clamp(rider.u+dirSign*4.16/rider.length,.018,.982)
+    }else dirSign=Math.cos(t*.755-1.34)<0?-1:1
+    trail=T.MathUtils.damp(trail,u,rider?22:3,dt)
+    const dir=curve.getTangentAt(trail).multiplyScalar(dirSign)
+    swim(curve.getPointAt(trail).addScaledVector(up,(rider?1.12:.61)+.152*Math.sin(t*3)),dir,t)
   }}
 }
 function star(scene,pt){
@@ -104,7 +145,7 @@ export function magic(scene){
   function burst(p,n=30,color=0xffd66f,force=3){
     for(let i=0;i<n;i++)sparks.push({
       p:p.clone(),v:v((Math.random()-.5)*force,Math.random()*force,(Math.random()-.5)*force),
-      color:rgb(color),age:0,max:.32+.45*Math.random(),r:.022+Math.random()*.042
+      color:rgb(color),age:0,max:.32+.45*Math.random(),r:.009+Math.random()*.025
     })
     if(sparks.length>160)sparks.splice(0,sparks.length-160)
   }
@@ -121,14 +162,14 @@ export function magic(scene){
     }
     for(const line of active){
       if(!lines.has(line))lines.set(line,ribbon(scene,line.curve,line===natural))
-      lines.get(line).update(t)
+      lines.get(line).update(t,dt,s.ride?.line===line?s.ride:null)
     }
     for(const [line,obj] of lines)if(!active.includes(line)){
       scene.remove(obj.g)
       obj.g.traverse(m=>{
         if(m.geometry?.type==='TubeGeometry'){m.geometry.dispose();m.material.dispose()}
         if(m.geometry?.type==='BufferGeometry')m.geometry.dispose()
-        if(m.isSprite||m.material?.isMeshStandardMaterial)m.material.dispose()
+        if(m.isSprite||m.isPoints||m.material?.isMeshStandardMaterial||m.material?.vertexColors)m.material.dispose()
       })
       lines.delete(line)
     }
@@ -151,7 +192,7 @@ export function magic(scene){
       preview.instanceMatrix.needsUpdate=true
       guide.position.copy(curve.getPoint(1))
     }
-    if(s.dash||s.ride)burst(s.p.clone().addScaledVector(up,.12),3,s.dash?0xe393ff:0xffcb62,1.6)
+    if(s.dash||s.ride)burst(s.p.clone().addScaledVector(up,.09),Math.max(1,Math.round(160*dt)),s.dash?0xe393ff:0xffcb62,2.35)
     for(let i=sparks.length-1;i>=0;i--){
       const b=sparks[i];b.age+=dt
       if(b.age>=b.max){sparks.splice(i,1);continue}
