@@ -278,7 +278,8 @@ export function limbs(body,cloth,s){
     return [v(.035*b*Math.sin(a),.064*h,.038*front+.003*pad),
       rgb(0x3a2b40).lerp(rgb(0xa67287),pad)]
   })
-  mesh(wrist,thumb,velvet,-s*.063,-.076,.037).rotation.z=-s*.61
+  // The thumb sits on the leading edge when the palm faces the hip.
+  mesh(wrist,thumb,velvet,s*.063,-.076,.037).rotation.z=s*.61
   return {s,leg,shin,paw,arm,elbow,wrist,fingers}
 }
 export function tailoring(body){
