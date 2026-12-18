@@ -1,5 +1,6 @@
 import {MathUtils,Vector3,CatmullRomCurve3} from 'three'
 import {islandAt,terrace,wards,wardAt} from './isles.js'
+import {vesperLots,gradeShops} from './plots.js'
 const {smoothstep:fade,lerp}=MathUtils
 // The promenade climbs from the garden through the port. At the western
 // shore it sinks gently below the shallows, with two dry berths for the inn.
@@ -7,9 +8,7 @@ export const tide=-.12
 export function shore(x,z){
   return Math.hypot((x+2)/59,(z+29)/55)+.022*Math.sin(.27*x+.08*z)+.019*Math.cos(.3*z-.09*x)
 }
-export function elevation(x,z){
-  const city=islandAt(x,z,2)
-  if(city)return terrace(city,x,z)
+function hillside(x,z){
   const west=-x+.99*Math.sin(.31*z)+.43*Math.sin(.65*z)
   const north=-z+.83*Math.sin(.3*x)
   let h=2*fade(north,8,26)+fade(north,37,46)+3*fade(north,39,56)*fade(x,-10,9)
@@ -25,6 +24,11 @@ export function elevation(x,z){
   const hills=fade(x,34,53)*(1-fade(z,1,16))+fade(-z,66,83)
   h+=hills*(2.84+.77*Math.sin(x*.46)+1.18*Math.cos(z*.31))
   return lerp(h,-.35,fringe)
+}
+const vesperHeight=gradeShops(vesperLots,hillside)
+export function elevation(x,z){
+  const city=islandAt(x,z,2)
+  return city?terrace(city,x,z):vesperHeight(x,z)
 }
 export const here=(x,z)=>new Vector3(x,elevation(x,z),z)
 export const districts=[
@@ -63,3 +67,8 @@ export const roads=[
   [1.49,[[0,-6],[-6,-11],[-12,-14],[-24,-12],[-36,-10]]],
   [1.38,[[30,-18],[32,-27],[27,-37],[15,-44]]]
 ]
+export const roadPaths=roads.map(([width,points])=>{
+  const curve=new CatmullRomCurve3(points.map(([x,z])=>new Vector3(x,0,z)))
+  return {width,route:curve.getSpacedPoints(Math.ceil(curve.getLength()*5))}
+})
+export const plazas=[[7.6,-1.2,4],[3,-32,6],[-17,-53,7],[15,-62,6],[28,-11,6],[0,11,1.7]]

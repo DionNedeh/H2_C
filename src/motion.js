@@ -1,4 +1,5 @@
 import {branches} from './crossing.js'
+import {shopContact} from './plots.js'
 import {islandAt,cityOf,wards} from './isles.js'
 import {districts,allDistricts,here,elevation,shore,districtAt,rail,carriageGap} from './land.js'
 import {journey} from './journey.js'
@@ -297,6 +298,10 @@ export function createPlayer(signal=()=>{}){
       if(o.koiOnly||p.y>o.y+o.h||p.y<o.y-height)continue
       const x=p.x-o.x,z=p.z-o.z,d=Math.hypot(x,z),r=o.r+radius
       if(d<r&&d>.00001){p.x=o.x+x*r/d;p.z=o.z+z*r/d}
+      if(o.facade&&d<3){
+        const edge=shopContact(p.x,p.z,o.facade,radius)
+        if(edge){p.x=edge.x;p.z=edge.z}
+      }
     }
     const q=state.quest
     if(q.stage==='open'||q.stage==='arrival'&&!q.walking){

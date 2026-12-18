@@ -3,21 +3,19 @@ import {tidepools} from './tidepools.js'
 import {weather} from './noise.js'
 import {v,tau,obstacles} from './motion.js'
 import {paving} from './grove.js'
-import {elevation,here,roads,shore,tide} from './land.js'
+import {elevation,here,plazas,roadPaths as paths,shore,tide} from './land.js'
+import {shops,shopWalks} from './places.js'
 import {mesh,lit,random,rgb} from './art.js'
 
 export function terrain({scene,foliage,put,lamp,plants,glow,tree,updates}){
   const rnd=random(437),fade=T.MathUtils.smoothstep
-  const map=paving(),paths=[]
+  const map=paving()
   const land=new T.PlaneGeometry(136,130,340,325)
   land.rotateX(-Math.PI/2);land.translate(-2,0,-29)
   const {position:p,uv}=land.attributes
   const field=new Float32Array(p.count).fill(30)
   // Signed distance to a road edge. Stamp only the narrow strip along each path.
-  for(const [width,points] of roads){
-    const curve=new T.CatmullRomCurve3(points.map(([x,z])=>v(x,0,z)))
-    const route=curve.getSpacedPoints(Math.ceil(curve.getLength()*5))
-    paths.push({width,route})
+  function pave(route,width){
     for(const {x,z} of route){
       const cx=Math.round((x+70)*2.5),cz=Math.round((z+94)*2.5)
       for(let j=cz-12;j<=cz+12;j++)for(let i=cx-12;i<=cx+12;i++){
@@ -26,8 +24,13 @@ export function terrain({scene,foliage,put,lamp,plants,glow,tree,updates}){
       }
     }
   }
+  for(const {width,route} of paths)pave(route,width)
+  for(const [i,shop] of shops.entries()){
+    pave(shopWalks[i],1.04)
+    pave([shop.door],1.32)
+    pave([shop],2.18)
+  }
   const roadAt=(x,z)=>field[Math.round((z+94)*2.5)*341+Math.round((x+70)*2.5)]
-  const plazas=[[7.6,-1.2,4],[3,-32,6],[-17,-53,7],[15,-62,6],[28,-11,6],[0,11,1.7]]
   const colors=[],edges=[],depth=new Uint8Array(p.count)
   for(let i=0;i<p.count;i++){
     const x=p.getX(i),z=p.getZ(i),h=elevation(x,z)
@@ -110,7 +113,7 @@ export function terrain({scene,foliage,put,lamp,plants,glow,tree,updates}){
         }else finish()
         if(j%4!==0)continue
         const b=offset(width+.57+rnd()*.58)
-        if(b.y<tide+.05||roadAt(b.x,b.z)<.13)continue
+        if(b.y<tide+.05||roadAt(b.x,b.z)<.13||shops.some(s=>s.door.distanceToSquared(b)<4.4))continue
         if(j%40===0)lamp(b.x,b.y,b.z,.81+.41*rnd())
         else if(rnd()<.69)foliage.bush(b.x,b.y,b.z,.75+rnd()*.75)
         if(j%12===0)put('rock',0x41445c,b.x,b.y+.032,b.z,.35+rnd()*.54,.08+rnd()*.28,.44,.2,j,.11)
@@ -132,8 +135,8 @@ export function terrain({scene,foliage,put,lamp,plants,glow,tree,updates}){
       put('rock',i%2?0x384457:0x474463,x,h-.084,z,.43+rnd(),.21+rnd()*.56,.5+rnd(),.27,rnd()*tau,.157)
     }
   }
-  for(const [x,z,s] of [[-3,-17,1.53],[8,-14,1.11],[10,-20,1.42],[16,-14,1.09],[26,-2,1.4],[34,-17,1.28],
-    [1,-40,1.45],[9,-48,1.33],[20,-46,1.22],[-11,-61,1.45],[-26,-50,1.07],[-8,-4,1.16],[11,5,1.35]]){
+  for(const [x,z,s] of [[-3,-17,1.53],[8,-14,1.11],[10,-20,1.42],[16,-14,1.09],[26,-2,1.4],[36.9,-15.6,1.28],
+    [1.45,-41.55,1.45],[9,-48,1.33],[20,-46,1.22],[-11,-61,1.45],[-27,-49.8,1.07],[-8,-4,1.16],[11,5,1.35]]){
     tree(x,elevation(x,z),z,s,x>3?-1:1)
   }
   // Poppies along the salt line. Curving stepping stones sit flush with the

@@ -1,10 +1,10 @@
 import {box,postalGoal} from './post.js'
 import {trackedGoal} from './progress.js'
-import {shops,guestHouses} from './places.js'
+import {shops,shopWalks,guestHouses} from './places.js'
 import {clock,shell,wildlife,doors,keepers,prisms} from './almanac.js'
 import {branches} from './crossing.js'
 import {wards,cityOf,cityRoutes,nearestStreet,postRuns,brass,cities} from './isles.js'
-import {roads,rail,shore,districts} from './land.js'
+import {roadPaths,rail,shore,districts} from './land.js'
 import {pip,conductor,nursery,chimes,berths} from './journey.js'
 
 // Pause draws a single local map from the same roads, railway and live routes.
@@ -125,7 +125,8 @@ export function atlas(canvas){
     c.beginPath();c.moveTo(0,94);c.bezierCurveTo(141,117,223,99,186,227)
     c.bezierCurveTo(169,266,231,344,123,395);c.lineTo(0,410);c.closePath()
     c.fillStyle='#337286';c.fill()
-    for(const [width,points] of roads)line(points.map(([x,z])=>({x,z})),'#a09688',width*2.15)
+    for(const {width,route} of roadPaths)line(route,'#a09688',width*2.15)
+    for(const path of shopWalks)line(path,'#a09688',2.4)
     c.setLineDash([2,4]);line(rail.getSpacedPoints(126),'#efc370',1.6);c.setLineDash([])
     for(const route of player.links)if(!cityOf(route.a))line(route.curve.getSpacedPoints(40),'#94d9e8',1.3)
     for(const site of [...wildlife,...doors])if(!site.city)dot(site.p,player.voyage.marks.has(site.id)?'#ffe19c':'#e0c5ee',2.65)

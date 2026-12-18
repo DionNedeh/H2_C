@@ -93,7 +93,7 @@ function highRoad(ctx){
     }
     for(const k of [-1,1]){
       const u=x+1.72*k*Math.cos(angle)+1.71*Math.sin(angle),w=z-1.72*k*Math.sin(angle)+1.71*Math.cos(angle)
-      foliage.vine(u,y+4.92,w,angle,1.04)
+      foliage.vine(u,g.position.y+4.92*g.scale.y,w,angle,1.04)
       foliage.bush(u,elevation(u,w),w,1.22)
       for(let i=0;i<5;i++)put('bud',k<0?0xffbd92:0xf8a1db,1.81*k,1+i*.39,1.41,.13,.14,.127)
     }
@@ -315,7 +315,7 @@ export function ports(context){
     const source=(x,y,z,color,power)=>scene.userData.lanterns.push(Object.assign(v(x,y,z),{color,power}))
     const free=(x,z,r)=>{
       if(anchors.some(p=>(p.x-x)**2+(p.z-z)**2<(r+1.43)**2))return false
-      if(obstacles.some(o=>(x-o.x)**2+(z-o.z)**2<(r+o.r+.41)**2))return false
+      if(obstacles.some(o=>(x-o.x)**2+(z-o.z)**2<(r+(o.facade?2.94:o.r)+.41)**2))return false
       return true
     }
     const ctx={main,close,city,frame,fine,far:frame.put,put:fine.put,glow,solid,free,updates:detail,foliage,lamps,material,

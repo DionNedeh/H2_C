@@ -31,6 +31,19 @@ function shortcut(){
   return line
 }
 
+test('A saved checkpoint under a relocated shop resumes at its door with the order intact',()=>{
+  const {s,save,storage}=session()
+  const shop=shops.find(r=>r.name==='Peppermint Hall')
+  s.restore(shop.x,shop.z,.91)
+  s.visits.orders.set(shop.id,{id:shop.id,progress:2})
+  save.flush()
+  const back=session(storage)
+  assert.ok(back.j.restored)
+  assert.ok(back.s.p.distanceTo(shop.door)<.001)
+  assert.equal(back.s.yaw,.91)
+  assert.equal(back.a.orders.get(shop.id).progress,2)
+  assert.deepEqual(JSON.parse(storage.value).checkpoint,[shop.door.x,shop.door.z,.91])
+})
 test('every star can be earned once, including both festivals, and matches the sky drawing',()=>{
   const {s,a,j,save,storage}=session()
   assert.deepEqual([...j.earned],[['district/0',0]])

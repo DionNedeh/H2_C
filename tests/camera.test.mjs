@@ -1,10 +1,48 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Vector3} from 'three'
-import {lookControls,orbitAngle} from '../src/look.js'
+import {lookControls,orbitAngle,createOrbit} from '../src/look.js'
+import {createPlayer,forward} from '../src/motion.js'
 import {cameraBoom,cameraRange,roomRange,roomShoulder} from '../src/sight.js'
 
 const direction=(a,b)=>new Vector3(-Math.sin(a)*Math.cos(b),Math.sin(b),-Math.cos(a)*Math.cos(b))
+
+test('Holding W through a continuous mouse turn follows the same arc across uneven render intervals',()=>{
+  function walk(frames){
+    const s=createPlayer(),orbit=createOrbit(0,.245)
+    const dt=1/120,rate=2.25
+    for(let i=0,j=0;i<240;){
+      const n=Math.min(240-i,frames[j++%frames.length])
+      const target=(i+n)*dt*rate
+      for(let remaining=n;remaining>0;remaining--){
+        orbit.step(dt,target,.245,remaining)
+        const steer=forward(orbit.yaw)
+        s.step(dt,{move:steer,aim:steer})
+        if(i>60)assert.ok(Math.abs((orbit.yaw-orbit.previousYaw)/dt-rate)<.001)
+        i++
+      }
+    }
+    return s.p
+  }
+  const reference=walk([1])
+  for(const frames of [[2],[4],[1,4,3,1,1,2]])assert.ok(walk(frames).distanceTo(reference)<1e-6)
+})
+
+test('Batched mouse deltas ease into the orbit, and a doorway cut clears residual motion',()=>{
+  const orbit=createOrbit(0,.18),dt=1/120
+  let speed=0
+  for(let i=0;i<240;i+=2){
+    const target=Math.floor((i+2)/4)*dt*4*2.25
+    const last=orbit.yaw
+    orbit.step(dt,target,.29,2);orbit.step(dt,target,.29,1)
+    const next=(orbit.yaw-last)/(2*dt)
+    if(i>60)assert.ok(Math.abs(next-speed)<.06)
+    speed=next
+  }
+  orbit.reset(-1,.3);orbit.step(dt,-1,.3)
+  assert.equal(orbit.yaw,-1);assert.equal(orbit.previousYaw,-1)
+  assert.equal(orbit.pitch,.3);assert.equal(orbit.previousPitch,.3)
+})
 
 test('Long mouse sweeps keep their direction through a half-turn and settle at the same heading at different frame rates',()=>{
   const start=3.1,goal=start+Math.PI*1.36
@@ -40,9 +78,10 @@ test('Mouse look discards a lone lock jump but keeps ordinary motion and confirm
   }
   node.dispatchEvent(Object.assign(new Event('click'),{button:0}))
   move(1,7,2);move(4,-950,-480);move(7,6,1)
+  move(8,-143,25);move(9,5,1)
   move(11,240,0);move(15,205,-2)
   controls.escape();move(18,6,1)
-  assert.deepEqual(deltas,[[7,2],[6,1],[240,0],[205,-2]])
+  assert.deepEqual(deltas,[[7,2],[6,1],[5,1],[240,0],[205,-2]])
 })
 
 test('Turning while walking or running eases past posts, trees and shops without ever crossing the current sight limit',()=>{

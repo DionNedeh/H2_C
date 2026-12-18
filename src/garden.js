@@ -139,7 +139,7 @@ export function createGarden(scene){
   const roadAt=terrain(context)
   updates.push(meadow(scene,roadAt))
   tree(-4.62,0,9.15,1.46);tree(6.12,0,7.9,1.17,-1);tree(-9,elevation(-9,.6),.6,1.26)
-  tree(-.36,2,-35,.91);tree(-23,3,-53,1.12);tree(8.8,6,-63,.96)
+  for(const [x,z,s] of [[-5.1,-35.64,.91],[-24.64,-51.44,1.12],[8.8,-63,.96]])tree(x,elevation(x,z),z,s)
   tree(32,1,-14,1.05,-1);tree(22,1,-9,.91)
   function pond(x,y,z,r){
     for(let i=0;i<43;i++){
@@ -249,7 +249,7 @@ function architecture({scene,put,glow,solid,lamp,plants,rnd,pick,updates,foliage
   gazebo(7.6,0,-1.2,2.73)
   tower(9,2,-35,1.4,6,true);tower(-20,3,-48,1.78,5.51,true);tower(-12,3,-56,1.61,7,true)
   tower(15,6,-68,1.76,8.3,true);gazebo(17,6,-65,2.31)
-  for(const [x,y,z] of [[-16,3,-48],[-23,3,-57],[-15,3,-60],[20,6,-59]]){
+  for(const [x,y,z] of [[-16,3,-48],[-22.5,3,-56.97],[-15,3,-60],[20,6,-59]]){
     for(let i=-4;i<=4;i++){
       put('printed',i%2?0xa22f62:0xffce98,x+i*.316,y+2.35,z,.327,.16,2.28,.13)
       put('bud',i%2?0x902452:0xffb477,x+i*.316,y+2.16,z+1.11,.158,.242,.104)

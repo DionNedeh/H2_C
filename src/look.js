@@ -8,6 +8,31 @@ export function orbitAngle(current,target,dt,rate=17){
   return target-remaining*Math.exp(-rate*(dt-cruise))
 }
 
+// Steering and the lens share the 120 Hz movement clock. A render frame
+// can contain several mouse packets and several simulation ticks. Spread
+// the input over those ticks, then filter the rate as well as the angle.
+export function createOrbit(yaw,pitch){
+  let inputYaw,inputPitch,leadYaw,leadPitch
+  const state={reset,step}
+  function reset(a,b){
+    state.previousYaw=state.yaw=leadYaw=inputYaw=a
+    state.previousPitch=state.pitch=leadPitch=inputPitch=b
+  }
+  function step(dt,a,b,remaining=1){
+    state.previousYaw=state.yaw
+    state.previousPitch=state.pitch
+    inputYaw+=(a-inputYaw)/remaining
+    inputPitch+=(b-inputPitch)/remaining
+    const rate=34,blend=1-Math.exp(-dt*rate)
+    leadYaw=orbitAngle(leadYaw,inputYaw,dt,rate)
+    leadPitch+=(inputPitch-leadPitch)*blend
+    state.yaw+=(leadYaw-state.yaw)*blend
+    state.pitch+=(leadPitch-state.pitch)*blend
+  }
+  reset(yaw,pitch)
+  return state
+}
+
 // Pointer lock is available on the local file in supporting desktop browsers.
 // Embedded browsers can deny it, so a click can still engage bounded mouse look.
 export function lookControls(canvas,paused,begin,turn){
@@ -61,7 +86,7 @@ export function lookControls(canvas,paused,begin,turn){
     // Pass normal input immediately. Only keep an isolated outlier if the
     // next event confirms a fast swipe in the same direction.
     const gap=now-last,size=Math.hypot(x,y)
-    const threshold=gap<50?Math.max(190,12*gap,3.5*magnitude):190
+    const threshold=gap<50?Math.max(78,Math.min(225,8*gap),Math.min(390,4*magnitude)):190
     last=now
     if(pending&&gap<50&&size>pending.size*.24&&x*pending.x+y*pending.y>pending.size*size*.75){
       turn(pending.x,pending.y)

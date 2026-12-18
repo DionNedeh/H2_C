@@ -59,6 +59,17 @@ export function highStreet(scene,updates,street=shops){
   const positions=[],uv=[],indices=[],rewards=[]
   function hang(shop,g,put){
     doorway(put,shop.tint)
+    // Street level is independent of storey height. Keep the lowest
+    // tread, brass nosing and glazed threshold tile together at the curb.
+    const curb=(shop.city?.09:.12)/g.scale.y
+    put('slate',0x514359,0,curb-.071,0,3.87,.288,3.226)
+    put('lime',0xd2b49c,0,curb+.013,2.31,1.73,.126,.478)
+    put('gilt',gold,0,curb+.059,2.551,1.72,.036,.018)
+    put('enamel',ink,0,curb+.081,2.396,1.46,.016,.224)
+    for(let k=-2;k<=2;k++){
+      put('gilt',gold,k*.256,curb+.094,2.396,.121,.014,.121,0,.785)
+      put('enamel',shop.tint,k*.256,curb+.103,2.396,.078,.01,.078,0,.785)
+    }
     const i=street.indexOf(shop),l=i%2*.5,t=1-Math.floor(i/2)*112/1024
     put('gilt',gold,0,2.447,2.382,2.979,.666,.083)
     // Decorative fanlight, painted shutters and a pair of enamel troughs.
@@ -70,6 +81,14 @@ export function highStreet(scene,updates,street=shops){
     }
     put('gem',shop.tint,0,6.201,1.631,.088,.111,.043,0,0,0,true)
     for(const sign of [-1,1]){
+      // Small side window boxes also dress the street-facing gable ends.
+      put('walnut',wood,1.953*sign,2.697,0,.335,.235,1.42)
+      put('gilt',gold,2.124*sign,2.772,0,.024,.041,1.45)
+      for(let k=-3;k<=3;k++){
+        const y=2.839+.044*Math.cos(k*2)
+        put('leaf',k%2?0x316569:0x55826a,2.044*sign,y,k*.185,.18,.21,.17,0,0,-.72*sign)
+        put('bud',k%2?shop.tint:0xf1c9ad,2.12*sign,y+.067,k*.185,.079,.082,.077)
+      }
       put('casing',shop.tint,sign*1.586,3.554,1.571,.225,1.38,.082,0,sign*.38)
       for(let j=0;j<8;j++)put('walnut',wood,sign*1.586,3.013+.154*j,1.635,.203,.041,.061,.26,sign*.38)
       put('gilt',gold,sign*1.077,.428,1.997,.861,.032,.023)

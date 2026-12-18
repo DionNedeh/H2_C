@@ -21,7 +21,7 @@ import {travelTo} from './progress.js'
 import {fieldUI,routeTask} from './field-ui.js'
 import {fieldPrompt} from './voyage.js'
 import panorama from '../assets/vesper.png'
-import {lookControls,orbitAngle} from './look.js'
+import {lookControls,createOrbit} from './look.js'
 
 const el=id=>document.getElementById(id)
 const key=new Set(),pressed=new Set()
@@ -55,6 +55,7 @@ const book=journalUI(el,player,{
     if(!travelTo(player,area))return
     yaw=viewYaw=player.yaw=heading(visitGoal(player).p.clone().sub(player.p))
     pitch=viewPitch=.245;focusY=player.p.y+1.22
+    orbit.reset(yaw,pitch)
     intro=framing=vista=track=boost=station=previewLift=0
     zoom=distance;turnTime=t;previous.copy(player.p);priorYaw=player.yaw
     boom.reset()
@@ -140,6 +141,7 @@ function event(kind,data){
       el('region').textContent=data?data.name:savedView?.region||player.floor.name
       viewYaw=yaw=data?Math.PI:savedView?savedView.yaw+Math.PI:player.yaw
       viewPitch=pitch=data ? .19 : savedView?.pitch??.245
+      orbit.reset(yaw,pitch)
       previous.copy(player.p);priorYaw=player.yaw
       intro=framing=vista=track=boost=previewLift=0
       zoom=data?4.66:3.16;focusY=player.p.y+1.22
@@ -232,6 +234,7 @@ el('viewStars').onclick=()=>{
 el('home').onclick=()=>{
   visits.exit();player.rescue(true);previous.copy(player.p);priorYaw=player.yaw
   viewYaw=yaw=player.yaw;viewPitch=pitch=.245;focusY=player.p.y+1.22
+  orbit.reset(yaw,pitch)
   el('region').textContent=player.floor.name
   togglePause(false)
 }
@@ -282,13 +285,13 @@ const look=lookControls(canvas,()=>pause,()=>{intro=0;unlock()},(dx,dy)=>{
   turnTime=t
 })
 canvas.onwheel=e=>{intro=0;distance=clamp(distance+e.deltaY*.004,2.94,9.4)}
-function keys(dt){
+function keys(dt,remaining){
   const axis=(a,b)=>Number(key.has(a))-Number(key.has(b))
   const x=axis('KeyD','KeyA'),z=axis('KeyW','KeyS')
   const turn=axis('ArrowLeft','ArrowRight'),tilt=axis('ArrowDown','ArrowUp')
   if(!player.visits.dialog&&(turn||tilt)){yaw+=turn*dt*2.58;pitch=clamp(pitch+tilt*dt*1.39,-.16,1.005);turnTime=t}
-  // Do not steer a full half-turn ahead of the visible view during a flick.
-  const steer=viewYaw+clamp(yaw-viewYaw,-.18,.18)
+  orbit.step(dt,yaw,pitch,remaining)
+  const steer=orbit.yaw
   const ahead=forward(steer),move=ahead.clone().multiplyScalar(z).addScaledVector(forward(steer-Math.PI/2),x).normalize()
   const note=['KeyA','KeyS','KeyD'].findIndex(code=>pressed.has(code))
   const choice=pressed.has('KeyA')?0:pressed.has('KeyD')?1:null
@@ -313,8 +316,6 @@ function indoorCamera(dt,s){
     camera.fov=51;camera.updateProjectionMatrix();camera.updateMatrixWorld()
     return
   }
-  viewYaw=orbitAngle(viewYaw,yaw,dt,18)
-  viewPitch=damp(viewPitch,pitch,18,dt)
   focusY=damp(focusY,p.y+1.14,s.ground?17:8.7,dt)
   const f=forward(viewYaw),center=v(p.x,focusY,p.z)
   const extent=clamp(distance*.94,2.75,5.76)
@@ -332,6 +333,7 @@ function indoorCamera(dt,s){
 }
 let vista=0,station=0
 let viewYaw=yaw,viewPitch=pitch,focusY=player.p.y+1.25,zoom=distance,boost=0,track=0,previewLift=0
+const orbit=createOrbit(yaw,pitch)
 let finalShot=false
 function follow(dt,player){
   const panel=player.voyage.panel
@@ -365,7 +367,6 @@ function follow(dt,player){
     yaw+=angleDiff(yaw,player.yaw)*(1-Math.exp(-3*dt))
     pitch=damp(pitch,.31,3,dt)
   }
-  viewYaw=orbitAngle(viewYaw,yaw,dt);viewPitch=damp(viewPitch,pitch,17,dt)
   const speed=steady?0:player.ride ? .71:Math.min(.35,player.vel.length()/23)+.26*player.sprint
   boost=damp(boost,speed,5.2,dt)
   const p=player.p
@@ -508,7 +509,7 @@ function frame(now){
     while(debt>=1/120){
       const step=1/120
       previous.copy(player.p);priorYaw=player.yaw
-      const input=keys(step)
+      const input=keys(step,Math.max(1,Math.floor(debt*120+1e-8)))
       visits.step(step,input)
       if(!intro)lunaStep(player,step,input,luna.signal)
       saves.step(step);t+=step;debt-=step
@@ -517,6 +518,8 @@ function frame(now){
       player.quest.trip||player.luna.voice>0||stargazing)
     // Blend the two simulation poses for displays above or below 120 Hz.
     const f=previous.distanceToSquared(player.p)>4?1:debt*120
+    viewYaw=T.MathUtils.lerp(orbit.previousYaw,orbit.yaw,f)
+    viewPitch=T.MathUtils.lerp(orbit.previousPitch,orbit.pitch,f)
     renderPose.p.lerpVectors(previous,player.p,f)
     renderPose.yaw=priorYaw+angleDiff(priorYaw,player.yaw)*f
     const time=t+debt
@@ -548,7 +551,7 @@ function frame(now){
 }
 if(__QA__)window.debugNyx={
   player,visits,addresses,obstacles,look,camera,scene,renderer,keys:key,press:pressed,time:()=>t,
-  warp:(x,y,z,a)=>{player.p.set(x,y,z);player.vel.set(0,0,0);yaw=viewYaw=a;focusY=y+1.22},
-  orbit:(a,b,d)=>{yaw=viewYaw=a;pitch=viewPitch=b;distance=zoom=d;intro=framing=0;turnTime=t;focusY=player.p.y+1.22}
+  warp:(x,y,z,a)=>{player.p.set(x,y,z);player.vel.set(0,0,0);yaw=viewYaw=a;orbit.reset(a,pitch);focusY=y+1.22},
+  orbit:(a,b,d)=>{yaw=viewYaw=a;pitch=viewPitch=b;orbit.reset(a,b);distance=zoom=d;intro=framing=0;turnTime=t;focusY=player.p.y+1.22}
 }
 T.DefaultLoadingManager.onLoad=()=>{T.DefaultLoadingManager.onLoad=undefined;requestAnimationFrame(frame)}

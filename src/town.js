@@ -318,11 +318,13 @@ export function town(context){
     townhouse(g,[0x88506b,0xb05951,0x547285,0xb08268][Math.floor(rnd()*4)],rnd()>.46?teal:0x453864,false,{put:facades.inFrame(g.matrix),flush:()=>{}})
     street.hang(shop,g,facades.inFrame(g.matrix))
     solid(x,y-.54,z,2,7.34*g.scale.y+.46,{x,y:y-.12,z,angle,scale:.97,stretch:g.scale.y})
-    const a=x+2.39*Math.sin(angle),b=z+2.39*Math.cos(angle)
-    const ax=a-1.63*Math.cos(angle),bz=b+1.63*Math.sin(angle)
-    foliage.bush(ax,elevation(ax,bz),bz,.95)
-    foliage.vine(ax,y+3.62,bz,angle,.72)
-    lamp(a+1.33*Math.cos(angle),elevation(a+1.33*Math.cos(angle),b-1.33*Math.sin(angle)),b-1.33*Math.sin(angle),.96)
+    // Anchor trailing flowers at the eave, not in the air past the awning.
+    const corner=v(-1.63,4.92,1.57).applyMatrix4(g.matrix)
+    foliage.vine(corner.x,corner.y,corner.z,angle,.72)
+    const bed=v(-2.03,0,1.68).applyMatrix4(g.matrix)
+    foliage.bush(bed.x,elevation(bed.x,bed.z),bed.z,.82)
+    const light=v(2.04,0,1.62).applyMatrix4(g.matrix)
+    lamp(light.x,elevation(light.x,light.z),light.z,.84)
   }
   facades.flush();street.finish()
   // Low upholstered seats and a brass floor-to-ceiling library at the orrery.

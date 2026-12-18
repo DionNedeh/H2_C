@@ -1,4 +1,5 @@
 import {CatmullRomCurve3,Vector3,MathUtils} from 'three'
+import {brassLots,pearlLots,gradeShops} from './plots.js'
 
 // World coordinates shared by navigation, the skyline, street meshes and
 // rail. Each island rises out of the existing sea, within its mountain rim.
@@ -12,10 +13,10 @@ export function islandAt(x,z,pad=0){
   return null
 }
 const rise=MathUtils.smoothstep
+const orchard=gradeShops(brassLots,(u,w)=>brass.y+2*rise(u,-14,12)+1.35*rise(-w,2,16))
+const reef=gradeShops(pearlLots,(u,w)=>pearl.y+1.8*rise(-w,-17,5)+1.24*rise(Math.abs(u),9,22))
 export function terrace(c,x,z){
-  const u=x-c.x,w=z-c.z
-  if(c===brass)return c.y+2*rise(u,-14,12)+1.35*rise(-w,2,16)
-  return c.y+1.8*rise(-w,-17,5)+1.24*rise(Math.abs(u),9,22)
+  return (c===brass?orchard:reef)(x-c.x,z-c.z)
 }
 export function spot(c,u,w){
   const x=c.x+u,z=c.z+w

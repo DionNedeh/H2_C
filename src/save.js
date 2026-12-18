@@ -1,7 +1,8 @@
 import {districts,allDistricts,shore} from './land.js'
 import {cityOf,islandAt} from './isles.js'
 import {entryById,chapter,prisms} from './almanac.js'
-import {allAddresses as addresses,guestHouses} from './places.js'
+import {allAddresses as addresses,allShops,guestHouses} from './places.js'
+import {shopContact} from './plots.js'
 import {v,natural,passage} from './motion.js'
 import {postalRun} from './post.js'
 import {newJournal,observeProgress,awardKeys,destinations,rankAt} from './progress.js'
@@ -124,7 +125,12 @@ function restore(s,d){
   Object.assign(s.voyage,d.extra)
   Object.assign(j,{earned:d.earned,trail:d.trail,auto:d.auto!==false,restored:true})
   Object.assign(s.visits,{done:d.done,orders:d.orders,best:d.best,post:d.post,pin:destinations.find(r=>r.id===d.pin)||null})
-  s.restore(...d.checkpoint)
+  // A street saved in an older layout may now be a shop. Keep the
+  // journal and delivery intact and set Nyx on the accessible doorstep.
+  const [x,z,yaw]=d.checkpoint
+  const shop=allShops.find(r=>shopContact(x,z,r,.32))
+  if(shop)s.restore(shop.door.x,shop.door.z,yaw)
+  else s.restore(x,z,yaw)
   s.luna.memories=new Set(d.memories)
   s.luna.postcards=new Set(d.voyage?.postcards)
   s.unlocked=d.earned.has('leap')
