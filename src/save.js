@@ -163,7 +163,7 @@ export function installSave(s,storage){
   function groundPoint(){
     if(a.returnPoint){
       const {p,yaw}=a.returnPoint
-      checkpoint=[p.x,p.z,yaw+Math.PI]
+      checkpoint[0]=p.x;checkpoint[1]=p.z;checkpoint[2]=yaw+Math.PI
     }else if(!s.room&&s.ground&&!q.trip&&!s.ride&&walkable(s.p.x,s.p.z)){
       checkpoint[0]=s.p.x;checkpoint[1]=s.p.z;checkpoint[2]=s.yaw
     }

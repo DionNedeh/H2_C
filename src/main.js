@@ -13,7 +13,8 @@ import {seatPassenger} from './express.js'
 import {guideways} from './railway.js'
 import {elevation as terrainY} from './land.js'
 import {atlas} from './atlas.js'
-import {allAddresses as addresses,inn,furniture} from './places.js'
+import {allAddresses as addresses,inn} from './places.js'
+import {framePortrait} from './resident-framing.js'
 import {installVisits,visitGoal,outsidePrompt,roomTask} from './visits.js'
 import {interiors} from './interiors.js'
 import {mapChoices,serviceUI} from './service-ui.js'
@@ -25,10 +26,12 @@ import {fieldPrompt} from './voyage.js'
 import panorama from '../assets/vesper.png'
 import {lookControls,createOrbit} from './look.js'
 import {soundscape,soundSettings} from './sound.js'
+import {settingsUI,viewSettings} from './settings.js'
 
 const el=id=>document.getElementById(id)
 const key=new Set(),pressed=new Set()
-let pause=false,high=true,steady=false,t=0,messageUntil=0,hidden=false
+let pause=false,t=0,messageUntil=0,hidden=false
+const settings=viewSettings(()=>window.localStorage),{view}=settings
 let yaw=Math.PI,pitch=.245,distance=5.37,turnTime=-10,intro=1,framing=1
 let renderer,stargazing=false,skyTilt=0
 try{
@@ -97,7 +100,7 @@ if(player.journal.restored&&(player.journal.earned.size>1||player.p.distanceToSq
   el('region').textContent=player.floor.name
 }else player.yaw=.477
 function resize(){
-  const w=innerWidth,h=innerHeight
+  const w=innerWidth,h=innerHeight,{high}=view
   renderer.setPixelRatio(Math.min(devicePixelRatio,high?1.65:1,Math.sqrt((high?3200000:1050000)/(w*h))))
   renderer.setSize(w,h);lights.resize(high)
   camera.aspect=w/h;camera.updateProjectionMatrix()
@@ -159,7 +162,7 @@ function event(kind,data){
       const {post,best}=data
       const score=post.elapsed.toFixed(1)+' s'
       const result=best===Infinity?'First delivery':best>post.elapsed?'New best!':'Best '+best.toFixed(1)+' s'
-      message(post.from+'’s letter arrived in '+score+'  ·  '+result,5)
+      message(post.from+'’s letter arrived in '+score+'  ·  '+result+(best===Infinity?'  ·  J to read it':''),5)
       fx.burst(at.add(v(0,1,0)),135,0xffd477,6.6)
       ;[294,440,587,740,880].forEach((n,i)=>sound(n,.8,.085*i))
       break
@@ -206,6 +209,7 @@ function togglePause(value=!pause,journal=false){
   if(pause){
     look.release()
     saves.flush()
+    el('faceMarker').hidden=!canFaceMarker()
     if(journal){book.show();el('closeJournal').focus()}
     else{refreshMap();el('resume').focus()}
   }else{
@@ -252,10 +256,32 @@ el('home').onclick=()=>{
   togglePause(false)
 }
 el('sound').onclick=()=>{toggleAudio();el('sound').blur()}
-el('quality').onclick=()=>{high=!high;resize();el('quality').textContent='Detail · '+(high?'High':'Light')}
-el('steady').onclick=()=>{steady=!steady;el('steady').textContent='Camera · '+(steady?'Steady':'Flow')}
+settingsUI(el,settings,preferences,resize,()=>{audio.refresh();showAudio()})
+function canFaceMarker(){
+  return !(player.visits.dialog||player.voyage.panel||player.quest.trip||['music','choose'].includes(player.quest.stage))
+}
+function faceMarker(){
+  if(!canFaceMarker())return
+  if(pause)togglePause(false)
+  intro=0
+  const goal=visitGoal(player)
+  face(heading((goal.aim||goal.p).clone().sub(player.p)),.253)
+}
+el('faceMarker').onclick=faceMarker
 window.addEventListener('keydown',e=>{
   if(e.metaKey||e.altKey||e.ctrlKey)return
+  if(pause&&e.code==='Tab'){
+    const page=el('journal').hidden?el('overlay'):el('journal')
+    const stops=[...page.querySelectorAll('button,input,select,summary')].filter(x=>!x.disabled&&x.getClientRects().length)
+    const end=e.shiftKey?0:stops.length-1
+    if(stops.length&&(!stops.includes(e.target)||e.target===stops[end])){
+      e.preventDefault()
+      stops[e.shiftKey?stops.length-1:0].focus()
+    }
+    return
+  }
+  if(pause&&e.target.tagName==='SELECT'&&!['Escape','KeyG','KeyJ','KeyT'].includes(e.code))return
+  if(pause&&e.code==='KeyT'&&!e.repeat){faceMarker();return}
   if(e.code==='KeyM'){if(!e.repeat)toggleAudio();return}
   if(e.code==='Escape'&&!pause&&look.escape()){e.preventDefault();return}
   if(!e.repeat&&['Escape','KeyG','KeyJ'].includes(e.code)){
@@ -272,11 +298,15 @@ window.addEventListener('keydown',e=>{
   intro=0
   unlock()
   if(e.code==='KeyH'){hidden=!hidden;el('hud').classList.toggle('hide',hidden)}
-  if(e.code==='KeyT'&&!player.visits.dialog){
-    const goal=visitGoal(player)
-    face(heading((goal.aim||goal.p).clone().sub(player.p)),.253)
-  }
+  if(e.code==='KeyT')faceMarker()
   if(e.code==='KeyF'&&!player.visits.dialog)face(player.yaw,.245)
+  // Discrete alternatives never enter the held movement set. Choosing
+  // a note as a puzzle closes cannot start Nyx walking into the counter.
+  if(e.code==='Enter'||e.code==='NumpadEnter'){e.preventDefault();pressed.add('KeyE');return}
+  if(player.visits.dialog||player.voyage.panel||['music','choose'].includes(player.quest.stage)){
+    const choice={Digit1:'KeyA',Digit2:'KeyS',Digit3:'KeyD',Numpad1:'KeyA',Numpad2:'KeyS',Numpad3:'KeyD'}[e.code]
+    if(choice||['KeyA','KeyS','KeyD'].includes(e.code)){pressed.add(choice||e.code);return}
+  }
   key.add(e.code);pressed.add(e.code)
 })
 window.addEventListener('keyup',e=>key.delete(e.code))
@@ -296,8 +326,8 @@ function face(angle,tilt){
 const look=lookControls(canvas,()=>pause,()=>{intro=0;unlock()},(dx,dy)=>{
   if(player.visits.dialog)return
   stargazing=false
-  yaw-=dx*.00345
-  pitch=clamp(pitch+dy*.0031,-.16,1.005)
+  yaw-=dx*.00345*view.sensitivity/100
+  pitch=clamp(pitch+dy*.0031*view.sensitivity/100*(view.invert?-1:1),-.16,1.005)
   turnTime=t
 })
 canvas.onwheel=e=>{intro=0;distance=clamp(distance+e.deltaY*.004,2.94,9.4)}
@@ -319,19 +349,8 @@ function keys(dt,remaining){
 // Indoor cameras orbit between the trim and the ceiling. At a wall the
 // view rises a little, preserving the line of sight down to Nyx's feet.
 function indoorCamera(dt,s){
-  const p=s.p,who=s.visits.dialog?.target
-  if(s.portrait){
-    const guest=who==='guest',point=furniture[who]
-    const moth=!guest&&s.room.kind==='moth'
-    const up=guest?1.08:moth?1.52:1.24
-    const from=p.clone().sub(point).setY(0).normalize()
-    const dist=guest?2.46:moth?2.93:s.room.kind==='rabbit'?2.91:2.72
-    camera.position.copy(point).addScaledVector(from,dist)
-    camera.position.setY(up+.33)
-    camera.lookAt(point.clone().setY(up-.155))
-    camera.fov=51;camera.updateProjectionMatrix();camera.updateMatrixWorld()
-    return
-  }
+  if(s.portrait)return framePortrait(camera,s)
+  const p=s.p
   focusY=damp(focusY,p.y+1.14,s.ground?17:8.7,dt)
   const f=forward(viewYaw),center=v(p.x,focusY,p.z)
   const extent=clamp(distance*.94,2.75,5.76)
@@ -352,6 +371,7 @@ let viewYaw=yaw,viewPitch=pitch,focusY=player.p.y+1.25,zoom=distance,boost=0,tra
 const orbit=createOrbit(yaw,pitch)
 let finalShot=false
 function follow(dt,player){
+  const {steady}=view
   const panel=player.voyage.panel
   const reveal=panel?.kind==='finale'&&panel.index>=3
   if(reveal!==finalShot){
@@ -410,14 +430,17 @@ function follow(dt,player){
   camera.position.copy(target).addScaledVector(offset,zoom)
   camera.position.y+=close*1.13
   if(player.ground)camera.position.y=Math.max(p.y+.49,camera.position.y,terrainY(camera.position.x,camera.position.z)+.51)
-  const sight=target.clone().addScaledVector(forward(viewYaw),(1.61-.97*framing+.11*track)*(1-.56*close))
+  // When a wall pins the lens above the ears, keep a strip of the street
+  // ahead in frame. Ease out of the wider lens before normal orbit resumes.
+  const tight=1-T.MathUtils.smoothstep(zoom,.51,2.52)
+  const sight=target.clone().addScaledVector(forward(viewYaw),(1.61-.97*framing+.11*track)*(1-.56*close)+.88*tight)
   // Tilt from the collision-checked camera, keeping the lens above ground.
   if(skyTilt>.001){
     const rise=Math.hypot(camera.position.x-sight.x,camera.position.z-sight.z)*.53
     sight.y=T.MathUtils.lerp(sight.y,camera.position.y+rise,skyTilt)
   }
   camera.lookAt(sight)
-  camera.fov=56+boost*8+previewLift*18-5*framing+9.5*vista;camera.updateProjectionMatrix();camera.updateMatrixWorld()
+  camera.fov=56+boost*8+previewLift*18-5*framing+9.5*vista+11*tight;camera.updateProjectionMatrix();camera.updateMatrixWorld()
 
 }
 let hintsUntil=0,lastRoom,tagWidth=0
@@ -435,7 +458,8 @@ function ui(){
   hud.classList.toggle('announcing',notice)
   hud.classList.toggle('speaking',s.luna.voice>0)
   luna.update(stargazing||busy||notice||!!run)
-  el('note').style.opacity=notice?1:0
+  const opacity=notice?'1':'0'
+  if(el('note').style.opacity!==opacity)el('note').style.opacity=opacity
   const next=visitGoal(s),goal=next.p,label=next.label
   const option=s.room?null:outsidePrompt(s)
   const nearby=s.room?'':q.prompt(s)
@@ -474,7 +498,8 @@ function ui(){
   if(s.room)task=roomTask(s)
   service()
   const modal=el('encounter')
-  modal.hidden=!choosing&&!playing&&!panel
+  const hideEncounter=!choosing&&!playing&&!panel
+  if(modal.hidden!==hideEncounter)modal.hidden=hideEncounter
   const controls=instrument()
   if(panel)task=controls
   if(playing||choosing){
@@ -494,12 +519,13 @@ function ui(){
         return span
       }))
     }
-    task=playing?'E to hear it again  ·  X to leave':'A or D to choose  ·  E to lead  ·  X to leave'
+    task=playing?'A / S / D to play  ·  L for a hint  ·  E to listen again  ·  X to leave':'A or D to choose  ·  E to lead  ·  X to leave'
   }
   if(el('task').textContent!==task)el('task').textContent=task
-  const dest=goal.clone().add(v(0,s.room?(s.visits.target==='host'?2.47:1.93):q.stage==='arrival'?2.05:2.51,0)).project(camera)
-  tag.hidden=!!(stargazing||action||panel||s.luna.chat||framing>.23||q.trip||playing||choosing||s.ride||s.aim||(!s.room&&!s.visits.post&&!run&&(nearby||option||q.stage==='docking'))||s.visits.dialog||s.room&&task.startsWith('E  ·'))
-  if(!tag.hidden){
+  const hideMarker=!!(stargazing||action||panel||s.luna.chat||framing>.23||q.trip||playing||choosing||s.ride||s.aim||(!s.room&&!s.visits.post&&!run&&(nearby||option||q.stage==='docking'))||s.visits.dialog||s.room&&task.startsWith('E  ·'))
+  if(tag.hidden!==hideMarker)tag.hidden=hideMarker
+  if(!hideMarker){
+    const dest=goal.clone().add(v(0,s.room?(s.visits.target==='host'?2.47:1.93):q.stage==='arrival'?2.05:2.51,0)).project(camera)
     const back=dest.z>1
     const x=clamp(back?(dest.x>0?-1:1):dest.x,-.81,.81)
     const text=(x<=-.81?'‹  ':'')+label+'  ·  '+Math.round(goal.distanceTo(s.p))+' m'+(x>=.81?'  ›':'')
@@ -546,6 +572,7 @@ function frame(now){
       seatPassenger(renderPose.p,renderPose.deckUp,track,d)
     }else renderPose.deckUp.set(0,1,0)
     const time=t+debt
+    const {high}=view
     outside.visible=!player.room
     outside.userData.reduced=!high
     if(player.room&&outside.parent)scene.remove(outside)
@@ -559,7 +586,7 @@ function frame(now){
     const lamps=rooms(time,dt,renderPose,camera)
     scene.userData.lanterns=player.room?lamps:outside.userData.lanterns
     scene.userData.reflect=player.room?null:outside.userData.reflect
-    const sun=lights.prepareSun(renderPose.p,!!player.room,high)
+    const sun=lights.prepareSun(renderPose.p,!!player.room,high,camera)
     if(outside.visible){
       garden(time,camera,renderPose,sun);fx.update(time,dt,renderPose);pod(time,renderPose)
     }

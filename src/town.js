@@ -133,6 +133,15 @@ function walker({scene},color,scale,offset,main){
   for(const s of [-1,1]){
     put('giltPost',brass,s*.927,-.292,0,.311,.207,.311)
     put('enamel',lead,s*.927,-.39,0,.225,.312,.225,0,0,Math.PI/2)
+    // Through-bolted side plates, with a glowing centre on each crank.
+    put('giltPost',brass,s*1.09,-.39,0,.177,.062,.177,0,0,Math.PI/2)
+    put('bud',honey,s*1.134,-.39,0,.034,.073,.073,0,0,0,true)
+    for(const end of [-1,1]){
+      beam(put,'gilt',brass,v(s*.927,-.412,0),v(s*1.589,-.241,end*1.291),.087,.124)
+      put('gilt',brass,1.79*s,-.118,end*1.476,.086,.303,.252)
+    }
+    put('casing',teal,1.813*s,-.125,0,.045,.204,2.775)
+    for(let i=-3;i<=3;i++)put('gilt',brass,1.841*s,-.125,.382*i,.034,.111,.111,.785)
   }
   for(let i=-3;i<=3;i++){
     put('spike',brass,i*.455,-.38,1.21,.164,.38,.158,Math.PI)
@@ -157,7 +166,7 @@ function walker({scene},color,scale,offset,main){
     legs.push({s,thigh,shin,foot,knee,ripples})
   }
   group.traverse(o=>{o.layers.enable(2);if(o.isMesh&&!o.material.transparent&&!o.material.isMeshBasicMaterial)o.castShadow=true})
-  const axis=v(0,1,0),temp=v(),hip=v()
+  const axis=v(0,1,0),temp=v(),hip=v(),normal=v(),toe=v()
   function rod(m,a,b,w){
     m.position.lerpVectors(a,b,.5);temp.subVectors(b,a)
     m.scale.set(w,temp.length(),w);m.quaternion.setFromUnitVectors(axis,temp.normalize())
@@ -186,6 +195,7 @@ function walker({scene},color,scale,offset,main){
     facade.x=x;facade.z=z;facade.y=group.position.y+lift*scale;facade.angle=group.rotation.y
     keeper?.(t,player,0,q.stage==='choose')
     invitation?.(house.position.y,!move,Math.hypot(x-player.p.x,z-player.p.z),dt)
+    toe.set(0,0,.74*scale).applyQuaternion(group.quaternion)
     for(let i=0;i<2;i++){
       const {s,thigh,shin,foot,knee,ripples}=legs[i]
       const phaseU=((phase/tau+i*.5)%1)
@@ -193,17 +203,21 @@ function walker({scene},color,scale,offset,main){
       const dz=(phaseU<.5?2*ease(phaseU*2)-1:3-4*phaseU)*1.45*stride
       hip.set(s*.927,-.39,0).applyQuaternion(house.quaternion).add(house.position)
       const pad=temp.set(s*.99,0,dz).applyQuaternion(group.quaternion).multiplyScalar(scale)
-      const grade=Math.max(tide,elevation(x+pad.x,z+pad.z))
+      const ground=elevation(x+pad.x,z+pad.z),wet=ground<=tide
+      const grade=Math.max(tide,ground)
+      const front=Math.max(tide,elevation(x+pad.x+toe.x,z+pad.z+toe.z))
       foot.position.set(s*.99,(grade-group.position.y)/scale+flight*.99*stride,dz)
-      foot.rotation.x=flight*.36*stride
+      foot.rotation.x=T.MathUtils.clamp(Math.atan2(grade-front,.74*scale),-.43,.43)+flight*.36*stride
       // Two equal brass links, the joint always folding toward the rear.
       const diff=temp.subVectors(hip,foot.position)
       const bend=Math.sqrt(Math.max(0,2.18**2-diff.lengthSq()*.25))
       knee.position.lerpVectors(hip,foot.position,.5)
-      knee.position.addScaledVector(v(0,diff.z,-diff.y).normalize(),bend)
+      knee.position.addScaledVector(normal.set(0,diff.z,-diff.y).normalize(),bend)
       rod(thigh,hip,knee.position,.115);rod(shin,knee.position,foot.position,.084)
       ripples.forEach((m,k)=>{
         const u=(phaseU+.5+k*.5)%1
+        m.visible=wet&&stride>.015&&flight<.972
+        if(!m.visible)return
         m.position.set(foot.position.x,(grade-group.position.y)/scale+.035,dz)
         m.scale.set(1.96*u+.14,1.96*u+.14,.63)
         m.material.opacity=(1-u)*stride*(1-flight)

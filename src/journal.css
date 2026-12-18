@@ -56,6 +56,11 @@
 #records h4{font:clamp(17px,1.55vw,21px)/1.23 Georgia;margin:2px 0 4px;color:#fff0dc}
 #records .where{font:600 10px/1.36 "Segoe UI",sans-serif;letter-spacing:.13em;text-transform:uppercase;color:#c8afd9}
 #records .detail{font:14px/1.37 "Segoe UI",sans-serif;color:#cebfdd}
+#records summary{color:#ffda9d;cursor:pointer;font-size:13px;padding-top:6px}
+#records details p{color:#ffe9cc;line-height:1.55;margin:8px 0 0;padding:11px 15px;border-left:2px solid #e7a66e83;background:linear-gradient(96deg,#7c483c38,transparent);font:italic 16px/1.5 Georgia,serif}
+#folio #allShores{padding:4px 9px;white-space:nowrap;font-size:12px;color:var(--gold)}
+#hintRow:has(#allShores:not([hidden])){flex-wrap:wrap}
+#hintRow:has(#allShores:not([hidden])) #chapterHint{flex-basis:100%}
 #records .stamp{width:38px;height:38px;display:grid;place-items:center;color:#c5addc;background:#42325957;border:1px solid #ceb2e543;border-radius:50%;flex:none}
 #records .stamp svg{width:20px}
 #records .lit .stamp{background:radial-gradient(#ffce732a,#43273e78);color:#ffda94;border-color:#e6bb765c}

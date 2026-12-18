@@ -2,8 +2,18 @@ import * as T from 'three'
 import {doors,chapter,lens,clock} from './almanac.js'
 import {mesh,batcher,joint,halo,lit,random,shadow} from './art.js'
 import {tau} from './motion.js'
+import {elevation} from './land.js'
 
 const gold=0xf9bd6a,vanilla=0xffe6ae,moon=0x93fff3
+const up=new T.Vector3(0,1,0)
+// Express the local grade in the marker's frame, with Y left upright
+// on the lantern, bird or door mounted above the inclined footprint.
+function seatOnSlope(node,p,yaw,r){
+  const dx=elevation(p.x-r,p.z)-elevation(p.x+r,p.z)
+  const dz=elevation(p.x,p.z-r)-elevation(p.x,p.z+r)
+  const normal=new T.Vector3(dx,2*r,dz).normalize().applyAxisAngle(up,-yaw)
+  node.quaternion.setFromUnitVectors(up,normal)
+}
 function smallDoors({scene,solid,foliage,updates}){
   const frames=doors.map((door,i)=>{
     const {p}=door,g=joint(scene,p.x,p.y,p.z)
@@ -30,8 +40,11 @@ function smallDoors({scene,solid,foliage,updates}){
     put('bud',gold,.247,.554,.23,.067)
     flush()
     solid(p.x,p.y-.25,p.z,.49,1.54)
-    shadow(g,0,.014,0,1.92,1.29,.63)
-    foliage.bush(p.x,p.y,p.z-.39,.78)
+    const shade=joint(g)
+    seatOnSlope(shade,p,g.rotation.y,.66)
+    shadow(shade,0,.014,0,1.92,1.29,.63)
+    const u=p.x-.46*Math.sin(g.rotation.y),w=p.z-.46*Math.cos(g.rotation.y)
+    foliage.bush(u,elevation(u,w),w,.78)
     const light=halo(g,0,.77,.276,1.68,gold,.57)
     const badge=mesh(g,'gem',lit(vanilla),0,1.31,0,.076,.158,.076)
     return {door,g,light,badge}
@@ -49,6 +62,7 @@ function smallDoors({scene,solid,foliage,updates}){
 }
 function passage(scene){
   const g=joint(scene),gate=joint(g),b=batcher(gate)
+  gate.name='Minute chase · arch'
   for(let i=0;i<48;i++){
     const a=i*tau/48,x=1.92*Math.sin(a),y=1.97*Math.cos(a)
     b.put('gem',i%4?vanilla:gold,x,y,0,.045,i%4?.073:.216,.061,0,0,-a,true)
@@ -67,12 +81,14 @@ function passage(scene){
     wings.push(wing)
   }
   const pool=joint(g)
+  pool.name='Lantern road · ripples'
   for(let i=0;i<3;i++)mesh(pool,'ring',lit(moon),0,.05+i*.086,0,1.79-i*.25,1.79-i*.25,.75).rotation.x=Math.PI/2
   const lamp=joint(g)
   mesh(lamp,'orb',lit(vanilla),0,.13,0,.221,.371,.225)
   for(const i of [-1,1])mesh(lamp,'post',gold,0,.121+i*.343,0,.21,.107,.21)
   halo(lamp,0,.1,0,4.34,0xff934b)
   const ahead=joint(scene)
+  let lastTarget
   for(let i=0;i<3;i++)mesh(ahead,'gem',lit(gold),0,1.56+i*.44,0,.083,.197,.082)
   return (t,cam,s)=>{
     const run=s.voyage.run
@@ -85,12 +101,23 @@ function passage(scene){
     gate.visible=bird.visible=race
     pool.visible=!race;lamp.visible=run.kind==='vigil'
     lamp.position.y=1.52+.14*Math.sin(3*t)
-    gate.position.y=1.69;gate.rotation.z=t*.57
+    // Leave space below the rotating diamonds, including on the quay.
+    gate.position.y=2.32;gate.rotation.z=t*.57
     const dir=next||target,from=run.path[run.index-1]||clock
     g.rotation.y=Math.atan2(dir.x-from.x,dir.z-from.z)
     bird.position.y=1.67+.23*Math.sin(t*4.33)
     wings.forEach((wing,i)=>wing.rotation.z=(i?1:-1)*.84*Math.sin(t*13))
-    pool.scale.setScalar(.91+.11*Math.sin(t*2.63))
+    if(!race){
+      const nursery=run.kind==='nursery'
+      const size=nursery ? .5 : next ? .68 : .395
+      if(lastTarget!==target){
+        seatOnSlope(pool,target,g.rotation.y,1.83*size)
+        lastTarget=target
+      }
+      const r=size*(.91+.11*Math.sin(t*2.63))
+      pool.scale.set(r,1,r)
+      pool.position.y=nursery ? .022 : .064
+    }
   }
 }
 function windowLights(scene){

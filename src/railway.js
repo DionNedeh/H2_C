@@ -73,6 +73,9 @@ function pier(ctx,line,d){
   put('casing',line.paint,x,y-.48,z,.53,.441,.38,0,yaw)
   put('gilt',gold,x,y-.298,z,1.66,.334,.888,pitch,yaw)
   put('giltPost',gold,x,y-2.29,z,.388,.38,.388)
+  // An inset enamel stave connects each side lamp to its footing. Even on
+  // the approaches the inlay stays inside the column's collision radius.
+  const foot=floor+.475,head=y-2.373
   for(const s of [-1,1]){
     const b=frame(line,d+s*reach)
     const seat={x:b.x,y:b.y-.303,z:b.z}
@@ -80,6 +83,10 @@ function pier(ctx,line,d){
     beam(put,'gilt',gold,{x,y:y-2.29,z},seat,.161,.176,.058)
     put('giltPost',bronze,x+.345*s*nx,y-2.29,z+.345*s*nz,.175,.159,.175,Math.PI/2,yaw+Math.PI/2)
     glow('bud',line.light,x+.415*s*nx,y-2.29,z+.415*s*nz,.101)
+    const u=x+.305*s*nx,w=z+.305*s*nz
+    put('casing',line.paint,u,(head+foot)/2,w,.051,head-foot,.124,0,yaw)
+    put('gem',gold,u+.027*s*nx,foot+.358,w+.027*s*nz,.056,.376,.164,0,yaw)
+    if(wet)glow('gem',line.light,u+.069*s*nx,foot+.358,w+.069*s*nz,.032,.203,.085,0,yaw)
   }
 }
 
@@ -98,6 +105,10 @@ function viaduct({put}){
         beam(put,'gilt',gold,i%2?last.head:last.foot,i%2?foot:head,.074)
       }
       beam(put,'gilt',bronze,head,foot,.082)
+      if(i%3===0){
+        const {nx,nz,yaw}=p
+        put('gem',gold,foot.x+.071*s*nx,foot.y,foot.z+.071*s*nz,.065,.181,.167,0,yaw)
+      }
       last={foot,head}
     }
   }
@@ -123,6 +134,16 @@ function seaArches({put,glow},line){
   for(let i=1;i<berths.length;i++){
     const start=berths[i-1],end=berths[i],lo=depth(start),hi=depth(end)
     const segments=16
+    // Tie the crowns together. A hanging faceted light marks the centre
+    // of each sea arch, clear of both the cross-bracing and the tide.
+    const crown=frame(line,(start+end)/2)
+    const {x,y,z,yaw}=crown
+    put('casing',tint,x,y-.761,z,1.12,.139,.158,0,yaw)
+    put('copper',bronze,x,y-.915,z,.061,.35,.061)
+    put('enamel',line.paint,x,y-1.104,z,.25,.109,.25)
+    put('giltPost',tint,x,y-1.171,z,.286,.055,.286)
+    glow('gem',line.light,x,y-1.365,z,.186,.313,.186)
+    put('copper',tint,x,y-1.57,z,.096,.067,.096)
     for(const s of [-1,1]){
       let previous
       for(let k=0;k<=segments;k++){
@@ -150,7 +171,15 @@ function buffer({put,glow,solid},line){
   for(const s of [-1,1]){
     const u=x+s*.64*nx,w=z+s*.64*nz
     put('gilt',gold,u,y+.266,w,.214,.763,.496,0,yaw)
+    // Inboard faces of the sprung buffers meet the engine's .542 m offset.
+    const vx=x+s*.542*nx,vz=z+s*.542*nz
+    put('giltPost',bronze,vx+.146*nz,y+.504,vz-.146*nx,.173,.155,.173,Math.PI/2,yaw)
+    put('enamel',ink,vx+.219*nz,y+.504,vz-.219*nx,.139,.056,.139,Math.PI/2,yaw)
+    put('enamel',line.paint,u,y+.602,w,.154,.088,.154)
     glow('bud',0xff8876,u,y+.678,w,.099)
+    for(const k of [-1,1]){
+      put('gilt',gold,x+s*.128*nx-k*.113*nz,y+.396,z+s*.128*nz+k*.113*nx,.332,.041,.043,0,yaw,-.67*s)
+    }
   }
   solid(x,y-.21,z,.864,.998,undefined,true)
 }

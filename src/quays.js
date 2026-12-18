@@ -4,6 +4,7 @@ import {brass,cityRoutes,nearestStreet,quaySurvey,terrace,wards} from './isles.j
 import {guestHouses} from './places.js'
 import {clock,shell,keepers,wildlife,doors,prisms,chase,floats,chapter} from './almanac.js'
 import {courses} from './structure.js'
+import {quayArcades} from './quay-arcades.js'
 import {tileSurface} from './visibility.js'
 import {paving,pavingRelief} from './grove.js'
 import {weather} from './noise.js'
@@ -13,7 +14,7 @@ import {mesh,rgb} from './art.js'
 // A signed distance channel lets copper and opal inlay follow curved streets
 // without drawing stacked polygons or casting a ray for each footstep.
 export function quays(ctx){
-  const {city:c,main,far,rnd,lamps,foliage,accent,wall,metal,roof}=ctx
+  const {city:c,main,far,rnd,lamps,foliage,accent,metal,roof}=ctx
   const warm=c===brass,n=180,w=c.r*2+2,scale=n/w
   const g=new T.PlaneGeometry(w,w,n,n)
   g.rotateX(-Math.PI/2);g.translate(c.x,0,c.z)
@@ -122,6 +123,7 @@ export function quays(ctx){
   // One closed survey for the coping, fence, lanterns and masonry below.
   // Radius increases outwards, so the right-hand normal points inland.
   const rim=quaySurvey(c)
+  quayArcades(ctx,rim)
   const masonry=courses(rim,[
     [roof,-.46,1.44,-.58,.038],[metal,-.46,1.5,-.629,-.545],
     [roof,0,.165,-.034,.194],[metal,0,.112,.169,.226],[metal,0,.083,.589,.664]
@@ -131,21 +133,15 @@ export function quays(ctx){
   mesh(main,strip,new T.MeshBasicMaterial({vertexColors:true}))
   for(const [i,p] of rim.entries()){
     const {x:u,y,z:w,nx,nz}=p,dx=-nx,dz=-nz,a=Math.atan2(dx,dz)
-    const x=u+.46*dx,z=w+.46*dz,height=y+9
-    far('lime',wall,x,y-height*.5-.13,z,1.91,height,1.04,0,a)
     far('gilt',metal,u,y+.347,w,.074,.693,.09,0,a)
-    if(i%2===0){
-      far('pane',accent,x+.53*dx,y-2.54,z+.53*dz,.784,1.88,.088,0,a)
-      far('post',roof,x+.58*dx,y-height*.5-.25,z+.58*dz,.284,height-.22,.284)
-    }
     if(i%4===0){
       far('copper',metal,u,y+.33,w,.123,1.06,.123)
       far('giltPost',metal,u,y+.714,w,.193,.11,.193)
       far('bud',accent,u,y+.907,w,.153,.213,.153,0,0,0,true)
       lamps.light(u,y+.91,w,1.91,accent,.45)
-      foliage.vine(x+dx*.674,y-.512,z+dz*.674,a,1+rnd())
+      const reach=i%8?1.177:1.862
+      foliage.vine(u+dx*reach,y-.61,w+dz*reach,a,1+rnd())
     }
-    if(i%8===0)far('limestone',wall,x+.93*dx,y-height*.5-.42,z+.93*dz,1.13,height,1.13)
   }
   return {street,routes,cullPavement}
 }

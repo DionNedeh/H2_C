@@ -2,8 +2,9 @@ import * as T from 'three'
 import {batcher,joint,mesh,lit} from './art.js'
 import {medallion} from './inlay.js'
 import {tau,v} from './motion.js'
-import {spot} from './isles.js'
+import {spot,wards,wardAt} from './isles.js'
 import {beam} from './structure.js'
+import {needle} from './voyage.js'
 
 const gold=0xf7bd64,ivory=0xffe5ae,ink=0x331e39,half=Math.PI/2
 
@@ -49,15 +50,48 @@ function gear(count,color){
   }
   const shape=new T.ExtrudeGeometry(wheel,{depth:.117,curveSegments:10,
     bevelThickness:.009,bevelSize:.007,bevelSegments:1}).translate(0,0,-.0585)
-  const model=new T.Mesh(shape,new T.MeshStandardMaterial({color,metalness:.35,roughness:.38}))
+  // Darken the cutouts and polish the raised bevel. Bake the different
+  // metal tones once, so the highlights turn with the actual wheel.
+  const {position:p,normal}=shape.attributes,colors=new Float32Array(p.count*3)
+  const metal=new T.Color(color),edge=new T.Color(ivory),tint=new T.Color()
+  for(let i=0;i<p.count;i++){
+    const radius=Math.hypot(p.getX(i),p.getY(i)),face=Math.abs(normal.getZ(i))
+    const polish=Math.abs(p.getZ(i))>.059&&face<.99
+    tint.copy(metal).multiplyScalar(.59+.43*face)
+    if(radius<.188)tint.multiplyScalar(.64)
+    if(polish||radius>r+.044)tint.lerp(edge,.41)
+    tint.toArray(colors,i*3)
+  }
+  shape.setAttribute('color',new T.BufferAttribute(colors,3))
+  const model=new T.Mesh(shape,new T.MeshStandardMaterial({vertexColors:true,metalness:.35,roughness:.38}))
   model.name='Escapement · '+count
   mesh(model,'ring',lit(ivory),0,0,.064,r-.139,r-.139,.71)
   return model
 }
 
+// A graduated scale, fixed to the corner posts, just outside the sweep
+// of the bob. Its centre of curvature is the pendulum's own bearing.
+function beatScale(put,x,y,z,sign,roof,metal){
+  const at=a=>v(x+sign*3.424*Math.sin(a),y+5.61-3.424*Math.cos(a),z+sign*1.866)
+  let last
+  for(let i=-6;i<=6;i++){
+    const angle=i*.31/6,p=at(angle)
+    if(last)beam(put,'casing',roof,last,p,.133,.154)
+    if(Math.abs(i)===6){
+      const u=x+sign*Math.sign(i)*1.53
+      beam(put,'gilt',metal,p,v(u,p.y,z+sign*1.53),.12)
+      put('giltPost',metal,u,p.y,z+sign*1.53,.22,.154,.22)
+    }
+    put('gem',i%3?gold:ivory,p.x,p.y,p.z+.069*sign,.037,i%3 ? .069 : .123,.037,
+      0,sign===1?0:Math.PI,angle,i%3===0)
+    last=p
+  }
+}
+
 export function clockworks(ctx,g){
   const {far,put,updates,metal,roof}=ctx,{x,y,z}=g.position
   const wheels=[gear(18,metal),gear(12,0xe8a249)],drive=clockDrive(2,.21)
+  const trains=[],bobs=[]
   for(let k=0;k<4;k++){
     const a=k*half,dx=Math.sin(a),dz=Math.cos(a)
     const frame=joint(g,dx*1.962,3.66,dz*1.962)
@@ -85,22 +119,109 @@ export function clockworks(ctx,g){
         small.rotation.z=engage+Math.PI+Math.PI/12-1.5*travel
       }
       turn(0)
-      updates.push((t,cam,s)=>turn(.52*drive(t,s.voyage.stage)))
+      trains.push(turn)
     }else{
+      beatScale(put,x,y,z,dz,roof,metal)
       mesh(frame,'cube',metal,0,2.014,0,.361,.381,.289)
       mesh(frame,'post',ink,0,1.95,.058,.126,.494,.126).rotation.x=half
       const pendulum=joint(frame,0,1.95,.078)
+      pendulum.name='Brasswick · Escapement pendulum'
       mesh(pendulum,'post',gold,0,-1.401,0,.049,2.82,.049)
       mesh(pendulum,'orb',metal,0,-2.72,0,.489,.489,.19)
       mesh(pendulum,'post',gold,0,-2.72,.112,.431,.107,.431).rotation.x=half
       medallion(pendulum,1,0,-2.72,.167,.42).rotation.x=0
       mesh(pendulum,'gem',lit(ivory),0,-2.72,.2,.061,.196,.046)
-      updates.push(t=>pendulum.rotation.z=.31*Math.sin(t*2.47))
+      bobs.push(pendulum)
     }
   }
+  // The instrument restarts its sweep at each catch. Hand the bob over
+  // gently from the last angle, before the first possible gold band.
+  let beat=-1,from=0,changed=-1
+  updates.push((t,cam,s)=>{
+    const {panel,stage}=s.voyage,travel=.52*drive(t,stage)
+    for(const turn of trains)turn(travel)
+    const next=panel?.kind==='beats'?panel.index:-1
+    if(next!==beat){beat=next;from=bobs[0].rotation.z;changed=t}
+    const swing=beat<0?Math.sin(t*2.47):2*needle(panel)-1
+    const angle=T.MathUtils.lerp(from,.31*swing,T.MathUtils.smoothstep(t-changed,0,.22))
+    for(const bob of bobs)bob.rotation.z=angle
+  })
 }
 
-export function towerCase({far,put,metal,roof},{x,y,z}){
+// Three winders face every approach to Mainspring Square. Their hands
+// echo the same left-to-right state as the instrument. The smaller station
+// watches share their geometry, with one moving hand on each face.
+function regulators({put,metal,close,updates,city,gateway},{x,y,z}){
+  const pivots=[]
+  function dial(u,h,w,yaw,index){
+    const dx=Math.sin(yaw),dz=Math.cos(yaw)
+    const place=(d,l=0)=>[u+dx*d+dz*l,h,w+dz*d-dx*l]
+    put('enamel',ink,...place(.092),.269,.048,.269,half,yaw)
+    put('giltPost',gold,...place(.144),.048,.081,.048,half,yaw)
+    for(let j=0;j<4;j++){
+      const a=j*half,l=.227*Math.sin(a)
+      put('gem',j?gold:ivory,u+dx*.123+dz*l,h+.227*Math.cos(a),w+dz*.123-dx*l,
+        .028,j ? .034 : .052,.017,0,yaw,-a,!j)
+    }
+    pivots.push({p:v(...place(.145)),yaw,index})
+  }
+  for(let k=0;k<4;k++)for(let j=0;j<3;j++){
+    const a=k*half+(j-1)*tau/16,dx=Math.sin(a),dz=Math.cos(a)
+    const u=x+dx*2.276,w=z+dz*2.276,h=y+1.011
+    put('giltPost',metal,u,h,w,.317,.17,.317,half,a)
+    for(const sign of [-1,1]){
+      put('casing',ink,u,h+sign*.37,w,.144,.173,.131,0,a)
+      put('gem',gold,u+.067*dx,h+sign*.37,w+.067*dz,.057,.084,.028,0,a)
+    }
+    dial(u,h,w,a,j)
+  }
+  // Hang the two pocket watches from the actual station lintel. Give
+  // passengers coming and going a readable dial, clear of both braces.
+  const station=spot(city,...city.station),center=gateway.getCenter(new T.Vector2())
+  for(const side of [-1,1]){
+    const u=center.x+side*1.17,h=station.y+3.008,w=center.y
+    put('giltPost',metal,u,h,w,.313,.17,.313,half)
+    put('copper',metal,u,h+.421,w,.047,.308,.047)
+    for(const high of [.343,.515])put('enamel',ink,u,h+high,w,.099,.078,.099)
+    put('gem',gold,u,h-.359,w,.069,.116,.071)
+    for(const a of [0,Math.PI])dial(u,h,w,a,side<0?3:4)
+  }
+  const hands=new T.InstancedMesh(new T.OctahedronGeometry(1).translate(0,.48,0),lit(ivory),pivots.length)
+  hands.name='Brasswick · Winding hands'
+  hands.instanceMatrix.setUsage(T.DynamicDrawUsage)
+  hands.boundingSphere=new T.Box3().setFromPoints(pivots.map(o=>o.p)).expandByScalar(.21).getBoundingSphere(new T.Sphere())
+  close.add(hands)
+  const model=new T.Object3D(),drive=clockDrive(.93,.6)
+  model.scale.set(.036,.122,.018)
+  const start=[1,2,3],solved=[0,0,0],angles=[],targets=[]
+  let last=0
+  updates.push((t,cam,{voyage:{stage,panel}})=>{
+    const values=panel?.kind==='gears'?panel.hands:stage>=3?solved:start
+    const blend=1-Math.exp(-23*(t-last))
+    last=t
+    for(let i=0;i<3;i++){
+      // On a wrap from IX to XII, continue clockwise through midnight.
+      const old=targets[i]??values[i]
+      targets[i]=old+(values[i]-old%4+4)%4
+      angles[i]=T.MathUtils.lerp(angles[i]??old,targets[i],blend)
+    }
+    const minute=.143*drive(t,stage)
+    angles[3]=(minute-.19)/half
+    angles[4]=(minute/12+.523)/half
+    if(!close.visible)return
+    for(let i=0;i<pivots.length;i++){
+      const {p,yaw,index}=pivots[i]
+      model.position.copy(p)
+      model.rotation.set(0,yaw,-half*angles[index],'YXZ')
+      model.updateMatrix()
+      hands.setMatrixAt(i,model.matrix)
+    }
+    hands.instanceMatrix.needsUpdate=true
+  })
+}
+
+export function towerCase(ctx,{x,y,z}){
+  const {far,put,metal,roof}=ctx
   // Bridge the round shaft to the square, four-sided gallery. The clocks
   // rest against its walls, with a separate plinth beneath each corner.
   far('casing',roof,x,y+8.96,z,4.39,5.802,4.39)
@@ -124,12 +245,17 @@ export function towerCase({far,put,metal,roof},{x,y,z}){
     // Bright mullions and tiny capstones on the lantern gallery.
     put('copper',metal,x+dx*1.866,y+14.065,z+dz*1.866,.06,2.83,.06)
     put('gem',gold,x+dx*1.919,y+15.178,z+dz*1.919,.138,.255,.067,0,a)
+    const b=j*tau/16
+    for(const h of [13.18,14.935])
+      put('gilt',metal,x+1.985*Math.sin(b),y+h,z+1.985*Math.cos(b),.524,.052,.044,0,b)
+    put('gem',roof,x+1.997*Math.sin(b),y+14.935,z+1.997*Math.cos(b),.104,.219,.044,0,b)
     const u=x+2.258*dx,w=z+2.258*dz
-    put('casing',ink,u,y+1.011,w,.563,.848,.079,0,a)
-    put('gilt',metal,u+.042*dx,y+1.011,w+.042*dz,.349,.349,.04,0,a,.785)
-    put('casing',roof,u+.068*dx,y+1.011,w+.068*dz,.263,.263,.036,0,a,.785)
-    put('gem',j%2?0xfbb562:0xa6ece8,u+.091*dx,y+1.011,w+.091*dz,.072,.143,.046,0,a,0,true)
+    put('casing',ink,u,y+1.011,w,.199,.848,.079,0,a)
+    put('gilt',metal,u+.042*dx,y+1.011,w+.042*dz,.138,.138,.04,0,a,.785)
+    put('casing',roof,u+.068*dx,y+1.011,w+.068*dz,.104,.104,.036,0,a,.785)
+    put('gem',j%2?0xfbb562:0xa6ece8,u+.091*dx,y+1.011,w+.091*dz,.044,.115,.046,0,a,0,true)
   }
+  regulators(ctx,{x,y,z})
 }
 
 // Set each mill between two lots on the outer crescent. The full sail
@@ -143,7 +269,16 @@ function millHouse({put,far,lamps,metal,roof},h,bearing){
   const {x,y,z}=h
   far('limestone',0xc37656,x,y+3.9,z,1.42,8.91,1.42)
   far('enamel',ink,x,y-.168,z,1.548,.812,1.548)
-  for(const high of [.2,1.4,5.2,7.67])far('giltPost',metal,x,y+high,z,1.571,.137,1.571)
+  for(const high of [.2,5.2,7.67])far('giltPost',metal,x,y+high,z,1.571,.137,1.571)
+  // The lower hoop terminates at the jambs, leaving the door clear.
+  const jamb=.35
+  let end
+  for(let i=0;i<=14;i++){
+    const a=bearing+Math.PI+jamb+i*(tau-2*jamb)/14
+    const p=v(x+1.465*Math.sin(a),y+1.4,z+1.465*Math.cos(a))
+    if(end)beam(put,'gilt',metal,end,p,.151,.137)
+    end=p
+  }
   far('giltPost',metal,x,y+8.042,z,1.791,.137,1.791)
   far('spike',roof,x,y+9.79,z,1.761,3.5,1.761)
   far('copper',metal,x,y+11.572,z,.059,1.043,.059)
@@ -166,11 +301,25 @@ function millHouse({put,far,lamps,metal,roof},h,bearing){
       panel('gilt',metal,t+.257,1.483,.71,.052,.057)
       panel('gilt',metal,t-.73,1.436,.857,.102,.22)
       panel('gem',gold,t+.718,1.466,.132,.21,.042)
+      panel('gem',roof,t+.257,1.506,.098,.143,.048)
+      for(const side of [-1,1]){
+        const l=.329*side
+        put('gilt',metal,x+1.452*dx+l*dz,y+t,z+1.452*dz-l*dx,.063,1.43,.078,0,a)
+      }
     }
     if(k!==4)continue
     panel('walnut',ink,1.211,1.432,1.048,2.007,.176)
     panel('printed',0x447371,1.211,1.523,.932,1.944,.032)
     panel('gilt',gold,1.211,1.546,.028,1.934,.033)
+    // The sill and apron bite into the plinth on the sloping orchard lot.
+    panel('casing',ink,.038,1.531,1.142,.263,.262)
+    panel('gilt',gold,.179,1.517,1.114,.059,.24)
+    panel('walnut',ink,.225,1.521,1.042,.077,.18)
+    for(const s of [-1,1]){
+      const u=.508*s
+      put('gilt',metal,x+dx*1.498+dz*u,y+1.209,z+dz*1.498-dx*u,.089,2.032,.126,0,a)
+      put('gem',gold,x+dx*1.569+dz*u,y+1.403,z+dz*1.569-dx*u,.069,.138,.054,0,a)
+    }
     for(const t of [.56,1.716,2.212])panel('gilt',metal,t,1.552,1.067,.067,.061)
     panel('gem',gold,1.121,1.574,.107,.158,.048)
     panel('bud',ink,2.169,1.421,.524,.501,.091)
@@ -199,15 +348,20 @@ export function windmills(ctx){
       const sail=b.inFrame(new T.Matrix4().makeRotationZ(i*half))
       sail('walnut',ink,0,2.3,0,.103,4.66,.113)
       sail('gilt',gold,0,2.306,.057,.034,4.635,.017)
+      sail('gilt',gold,0,2.306,-.057,.034,4.635,.017)
       for(let j=0;j<9;j++)sail('printed',j%4?ivory:0xe35043,.436,1.57+j*.357,-.157,.958,.357,.084,0,.34)
       sail('gilt',gold,.879,3,-.311,.061,3.243,.069)
       for(const level of [1.409,3,4.585])sail('walnut',ink,.44,level,-.155,1,.071,.139,0,.34)
       for(const level of [1.996,3.949]){
         sail('gilt',metal,.436,level,-.157,.35,.35,.112,0,.34,.785)
         sail('casing',0x286078,.436,level,-.157,.266,.266,.136,0,.34,.785)
+        // The city looks at the reverse of the sails. Seat a pale
+        // enamel pin on each face along the pitched canvas normal.
+        for(const s of [-1,1])sail('gem',ivory,.436+.025*s,level,-.157+.071*s,.056,.129,.052,0,.34,0,true)
       }
       sail('gilt',gold,0,.648,0,.172,.196,.188)
       sail('gem',ivory,0,.648,.093,.073,.128,.059,0,0,0,true)
+      sail('gem',ivory,0,.648,-.093,.073,.128,.059,0,0,0,true)
       sail('gilt',gold,0,4.604,0,.148,.14,.142)
     }
     b.put('gilt',metal,0,0,.053,.683,.683,.157,0,0,.785)
@@ -220,39 +374,59 @@ export function windmills(ctx){
 
 // Little sunflowers keep slightly different time along the five avenues.
 // Plant them in pairs on the verge, facing the nearest stretch of road.
-export function clockflowers({city,routes,street,free,fine,put}){
-  const planted=[]
+function verges(city,routes,street,free){
+  const sites=[],planted=[]
   for(const [j,road] of routes.entries()){
-    let pairs=0
-    for(let i=14;i<road.length-1&&pairs<2;i+=9){
-      const p=road[i],side=pairs?1:-1,dir=road[i+1].clone().sub(p).normalize()
+    for(let i=14;i<road.length-1;i+=9)for(const side of [-1,1]){
+      const p=road[i],dir=road[i+1].clone().sub(p).setY(0).normalize()
       const offset=side*((j?1.43:2.04)+.86)
       const x=p.x+offset*dir.z,z=p.z-offset*dir.x
-      if(Math.hypot(x-city.x,z-city.z)>25||street(x,z)<.63||!free(x,z,.68))continue
-      if(planted.some(q=>q.distanceToSquared(p)<10**2))continue
-      planted.push(p)
-      pairs++
-      for(const s of [-1,1]){
-        const root=spot(city,x-city.x+s*.253*dir.x,z-city.z+s*.253*dir.z)
-        const height=s<0?.64:.909,yaw=Math.atan2(-dir.z*side,dir.x*side)+.18*s
-        put('copper',0x537049,root.x,root.y+height*.5-.043,root.z,.021,height+.086,.021)
-        for(const k of [-1,1]){
-          const r=k*.087
-          put('leaf',k<0?0x778d47:0x40653a,root.x+r*Math.cos(yaw),root.y+.287+k*.093,
-            root.z-r*Math.sin(yaw),.106,.239,.046,.128,yaw,-.91*k)
-        }
-        const matrix=new T.Matrix4().makeRotationFromEuler(new T.Euler(-.36,yaw,0,'YXZ'))
-        matrix.setPosition(root.x,root.y+height,root.z)
-        const add=fine.inFrame(matrix)
-        for(let k=0;k<12;k++){
-          const a=k*tau/12
-          add('gem',k%3?gold:0xff9761,.173*Math.sin(a),.173*Math.cos(a),0,.047,.079,.038,0,0,-a)
-        }
-        add('enamel',ink,0,0,0,.128,.094,.128,half)
-        for(const h of [0,(j+2*s+6)*tau/12]){
-          add('gem',ivory,.051*Math.sin(h),.051*Math.cos(h),.055,.016,.063,.015,0,0,-h,true)
-        }
+      if(Math.hypot(x-city.x,z-city.z)>26||street(x,z)<.68||!free(x,z,.68))continue
+      if(street(x+.26*dir.x,z+.26*dir.z)<.45||street(x-.26*dir.x,z-.26*dir.z)<.45)continue
+      sites.push({x,z,dir,side,j,id:wardAt(city,x,z)})
+    }
+  }
+  // The first avenues all begin at the quay. Distribute the pairs by
+  // district instead, so the high orchard gets its own clock garden.
+  for(const {id,p,city:ward} of wards){
+    if(ward!==city)continue
+    const distance=q=>(q.x-p.x)**2+(q.z-p.z)**2
+    const local=sites.filter(q=>q.id===id).sort((a,b)=>distance(a)-distance(b))
+    let pairs=0
+    for(const site of local){
+      if(planted.some(q=>(q.x-site.x)**2+(q.z-site.z)**2<8**2))continue
+      planted.push(site)
+      if(++pairs===3)break
+    }
+  }
+  return planted
+}
+
+export function clockflowers({city,routes,street,free,fine,put}){
+  for(const {x,z,dir,side,j} of verges(city,routes,street,free)){
+    for(const s of [-1,1]){
+      const root=spot(city,x-city.x+s*.253*dir.x,z-city.z+s*.253*dir.z)
+      const height=s<0 ? .69 : .956,yaw=Math.atan2(-dir.z*side,dir.x*side)+.18*s
+      put('copper',0x537049,root.x,root.y+height*.5-.043,root.z,.021,height+.086,.021)
+      put('copper',gold,root.x,root.y+height-.156,root.z,.037,.068,.037)
+      for(const k of [-1,1]){
+        const r=k*.087
+        put('leaf',k<0?0x778d47:0x40653a,root.x+r*Math.cos(yaw),root.y+.287+k*.093,
+          root.z-r*Math.sin(yaw),.106,.239,.046,.128,yaw,-.91*k)
       }
+      const matrix=new T.Matrix4().makeRotationFromEuler(new T.Euler(-.36,yaw,0,'YXZ'))
+      matrix.setPosition(root.x,root.y+height,root.z)
+      const add=fine.inFrame(matrix)
+      for(let k=0;k<12;k++){
+        const a=k*tau/12
+        add('gem',k%3?gold:0xff9761,.173*Math.sin(a),.173*Math.cos(a),0,.047,.079,.038,0,0,-a)
+      }
+      add('giltPost',gold,0,0,0,.134,.091,.134,half)
+      add('enamel',ink,0,0,.039,.118,.047,.118,half)
+      for(const h of [0,(j+2*s+6)*tau/12]){
+        add('gem',ivory,.05*Math.sin(h),.05*Math.cos(h),.067,.014,.058,.015,0,0,-h,true)
+      }
+      add('gem',0xff9660,0,0,.073,.025,.025,.027)
     }
   }
 }

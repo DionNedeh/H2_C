@@ -19,13 +19,31 @@ export const keepers=[
   [pearl,19,6,'Vellum','cat','If your reflection walks off, leave a saucer of starlight on the sill.']
 ].map(([city,x,z,name,kind,line],i)=>({id:'local/'+i,name,kind,line,city,p:spot(city,x,z)}))
 export const prisms=[[-18,-15],[15,-10],[10,8]].map(([x,z],i)=>({
-  id:'prism/'+i,name:['Reef prism','Crown prism','Foam prism'][i],p:spot(pearl,x,z),
+  id:'prism/'+i,name:['Reef prism','Crown prism','Foam prism'][i],city:pearl,p:spot(pearl,x,z),
   target:[3,1,2][i]
 }))
 export const chase=[[-7,-9],[-15,-13],[-10,-21],[3,-21],[16,-12],[21,-1],[16,14],[6,12],[-6,9],[0,1]].map(p=>spot(brass,...p))
 export const floats=[[-17,2],[-12,8],[-5,11],[2,9],[6,4],[5,1]].map(p=>spot(pearl,...p))
-export const vigil=[[2,-31.7],[8,-39],[16,-37],[23,-25],[28,-6],[15,-2],[6,-2]].map(p=>here(...p))
+// The last lantern stands in the opening between the two north columns,
+// clear of the upholstered seats flanking the orrery.
+export const vigil=[[2,-31.7],[8,-39],[16,-37],[23,-25],[28,-6],[15,-2],[7.6,-3.25]].map(p=>here(...p))
 
+// Nyx writes in the past tense as each atlas light is earned. Until then
+// the same page gives a direction without revealing the result.
+const recollections=[
+  'Roux showed us the clock. For everyone on the quay, it had been the same minute since Luna came down.',
+  'Midge caught our minute. Fenn and I fitted a silver gear, set it to noon and very carefully let go.',
+  'All three hands struck twelve. The minute sprouted gold wings and slipped between my ears.',
+  'Ten arches later I caught the little thief. I could feel its heart ticking against my palm.',
+  'Three beats and the windmills turned. A baker leaned out of a window to ask what day it was.',
+  'Mira said her lantern rays used to swim home by Luna’s reflection. We promised to find them a light.',
+  'At the Sunken Index we drew Dimple a river in silver. Three mirrors appeared along its banks.',
+  'We sent a thread of moonlight through each prism. Where they crossed, the pearl began to glow.',
+  'The smallest ray kept stopping to look back. So we stopped too, until the whole school was with us.',
+  'We sang the shell’s tune backwards. My voice came back with Luna’s reflection riding on it.',
+  'Pip had been saving a little light in every window. We carried them along the old road to the garden.',
+  'There are two moons tonight. One is keeping watch over the islands. The other insists we take the long way home.'
+]
 export const chapter=[
   ['A ticket punched twice','Meet Roux by the clocks on Pendulum Quay.',keepers[0].p],
   ['The stolen minute','Help Fenn repair Midge’s minute at The Thirteenth Hour.',guestHouses[0].door],
@@ -39,7 +57,7 @@ export const chapter=[
   ['The pearl opens','Play the shell’s answer at the Nacre Court.',shell],
   ['The last lamplighter','Return to Pip’s bells in Vesper and kindle the old lantern road.',vigil[0]],
   ['The Borrowed Sky','Meet Luna at the orrery in the garden pavilion.',lens]
-].map(([name,hint,p],i)=>({id:'chapter/'+i,name,hint,p,city:islandAt(p.x,p.z)}))
+].map(([name,hint,p],i)=>({id:'chapter/'+i,name,hint,p,city:islandAt(p.x,p.z),memory:recollections[i]}))
 
 // One pair on every shore. A field sketch and a pocket door are small
 // optional discoveries. Both retain their stories after the train leaves.
@@ -66,7 +84,12 @@ export const doors=[
   [pearl,19,-20,'A door without a room','The northeast lookout.','The more light I borrow, the darker I look. I follow your heels.',['Foam','A star','A shadow'],2,'Your shadow goes in first. When it returns it has a little hat.']
 ].map(([city,x,z,name,hint,riddle,choices,answer,story],i)=>({city,p:point(city,x,z),name,hint,riddle,choices,answer,story,id:'door/'+i}))
 export const wardPins=wards.map(w=>({id:'ward/'+w.id,name:w.name,p:w.p,city:w.city,area:w.id}))
-export const fieldPins=[...wardPins,...porters,...keepers,...wildlife,...doors]
+export const landmarks=[
+  {id:'orrery',name:'Garden orrery',p:lens,reach:3.68},
+  {id:'clock',name:'Great clock',city:brass,p:clock,reach:4.4},
+  {id:'shell',name:'Singing shell',city:pearl,p:shell,reach:4.35}
+]
+export const fieldPins=[...wardPins,...porters,...keepers,...wildlife,...doors,...landmarks,...prisms]
 export const entryById=new Map([...chapter,...wardPins,...wildlife,...doors,...guestHouses.flatMap(r=>[
   {id:'order/'+r.id,name:r.item+' for '+r.guest,p:r.door,city:r.city},
   {id:'post/'+r.id,name:r.guest+'’s letter',p:r.door,city:r.city}
@@ -94,7 +117,7 @@ export function observeVoyage(s){
   const v=s.visits
   if(!s.ride&&!s.quest.trip&&s.ground){
     const p=v.returnPoint?.p||s.p
-    if(v.pin?.p&&v.pin.area==null&&v.pin.region==null&&v.pin.p.distanceToSquared(p)<5)v.pin=null
+    if(v.pin?.p&&v.pin.area==null&&v.pin.region==null&&v.pin.p.distanceToSquared(p)<(v.pin.reach?v.pin.reach**2:5))v.pin=null
     const city=cityOf(s.last)
     if(city){
       const w=allDistricts[s.last]

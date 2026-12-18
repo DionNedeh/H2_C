@@ -3,7 +3,7 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {latitudes} from './groom.js'
 import {rgb,sweep,random} from './art.js'
 import {v} from './motion.js'
-import {localLights} from './lamplight.js'
+import {canopyLight} from './canopy.js'
 
 // Folded, hooded florets spiral down each raceme. Roots are sampled from
 // the actual branch curve, including branches bent away from the koi path.
@@ -41,7 +41,7 @@ export function wisteria(scene){
     const clock={value:0}
     const silk=new T.MeshLambertMaterial({vertexColors:true,emissive:0x261023})
     silk.onBeforeCompile=shader=>{
-      localLights(shader)
+      canopyLight(shader)
       shader.uniforms.gardenWind=clock
       shader.vertexShader='uniform float gardenWind;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
         #include <begin_vertex>
@@ -55,10 +55,26 @@ export function wisteria(scene){
     bunches.receiveShadow=true
     bunches.computeBoundingSphere()
     bunches.boundingSphere.radius+=.27
+    bunches.instanceMatrix.setUsage(T.DynamicDrawUsage)
+    bunches.geometry.computeBoundingBox()
+    const bounds=roots.map(m=>bunches.geometry.boundingBox.clone().applyMatrix4(m).expandByScalar(.27))
+    const view=new T.Frustum(),clip=new T.Matrix4(),slots=roots.slice()
     scene.add(bunches)
     return (t,camera)=>{
       clock.value=t
       bunches.visible=bunches.boundingSphere.distanceToPoint(camera.position)<42
+      if(!bunches.visible)return
+      view.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
+      let n=0,changed=false
+      for(let i=0;i<roots.length;i++){
+        if(!view.intersectsBox(bounds[i]))continue
+        if(slots[n]!==roots[i]){
+          slots[n]=roots[i];bunches.setMatrixAt(n,roots[i]);changed=true
+        }
+        n++
+      }
+      bunches.count=n
+      if(changed)bunches.instanceMatrix.needsUpdate=true
     }
   }
   return {drape,bloom}

@@ -1,7 +1,7 @@
 import * as T from 'three'
-import {localLights} from './lamplight.js'
+import {canopyLight,aimThroughBranches} from './canopy.js'
 import {v,tau,obstacles,natural} from './motion.js'
-import {mesh,lit,halo,random,batcher,joint,sweep,rgb} from './art.js'
+import {geo,mesh,lit,halo,random,batcher,joint,sweep,rgb} from './art.js'
 import {elevation,tide} from './land.js'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {botany,weatherStone} from './herbarium.js'
@@ -25,6 +25,7 @@ import {harbor} from './harbor.js'
 import {installFinishes} from './finishes.js'
 import {medallion} from './inlay.js'
 import {wisteria} from './wisteria.js'
+import {towers,stalls,pathLights,parkTrees,ribs,pavilionCrown,display} from './vesper.js'
 const warm=0xffce92,trim=0xcf8866
 const choose=(r,items)=>items[Math.floor(r()*items.length)]
 export function createGarden(scene){
@@ -39,7 +40,11 @@ export function createGarden(scene){
   const solid=(x,y,z,r,h,facade,koiOnly=false)=>obstacles.push({x,y,z,r,h,facade,koiOnly})
   function lamp(x,y,z,s=1){
     scene.userData.lanterns.push(v(x,y+.61*s,z))
-    put('limestone',0x574860,x,y-.076*s,z,.263*s,.206*s,.263*s)
+    const r=.263*s
+    const base=Math.min(y-.179*s,elevation(x-r,z)-.06,elevation(x+r,z)-.06,
+      elevation(x,z-r)-.06,elevation(x,z+r)-.06)
+    const top=y+.027*s
+    put('limestone',0x574860,x,(base+top)/2,z,r,top-base,r)
     put('enamel',0x65425a,x,y+.17*s,z,.212*s,.33*s,.21*s)
     put('giltPost',trim,x,y+.33*s,z,.249*s,.052*s,.249*s)
     for(let j=0;j<9;j++){
@@ -52,7 +57,7 @@ export function createGarden(scene){
     lamps.light(x,y+.55*s,z,s*1.85,0xff923c,.84)
     lamps.pool(x,y,z,2.7*s,2.7*s,.29,0xff8c49)
   }
-  function plants(x,y,z,s=1,n=10){
+  function plants(x,y,z,s=1,n=10,tray=false){
     foliage.bush(x,y,z,s)
     if(y>-.08)garden.rosette(x,y,z,s*1.03)
     const base=pick([0x194d60,0x18444f,0x184049,0x223e58,0x393363])
@@ -69,6 +74,8 @@ export function createGarden(scene){
     const petal=pick([0xffaaed,0xb376fa,0x938aff,0x65ceec,0xffc991])
     for(let j=0;j<5;j++){
       const a=rnd()*tau,l=rnd()*s*.57,b=x+Math.cos(a)*l,c=z+Math.sin(a)*l,h=y+s*(.21+rnd()*.19)
+      const bottom=tray?y-.07*s:Math.min(y-.042*s,elevation(b,c))
+      put('cube',0x3c775c,b,(h+bottom)/2,c,.014*s,h-bottom,.014*s)
       glow('bud',warm,b,h+.023*s,c,.041*s)
       for(let k=0;k<5;k++){
         const ph=tau*k/5
@@ -85,7 +92,7 @@ export function createGarden(scene){
     const limbs=[]
     const bark=new T.MeshStandardMaterial({vertexColors:true,roughness:.83})
     bark.onBeforeCompile=shader=>{
-      localLights(shader)
+      canopyLight(shader)
       shader.uniforms.barkField={value:weather()}
       shader.vertexShader='varying vec2 trunkUV;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\ntrunkUV=uv;')
       shader.fragmentShader='uniform sampler2D barkField; varying vec2 trunkUV;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
@@ -107,7 +114,9 @@ export function createGarden(scene){
     b(trunk,[.55,.35,.24,.164,.04])
     for(let k=0;k<5;k++){
       const a=tau*k/5
-      b([point(-.05,.85,0),point(.38*Math.cos(a),.25,.38*Math.sin(a)),point(1.25*Math.cos(a),-.03,1.22*Math.sin(a))],[.26,.222,.015])
+      const end=point(1.25*Math.cos(a),0,1.22*Math.sin(a))
+      end.y=elevation(end.x,end.z)-.046
+      b([point(-.05,.85,0),point(.38*Math.cos(a),.25,.38*Math.sin(a)),end],[.26,.222,.015])
     }
     for(let i=0;i<8;i++){
       const angle=i*2.4, dx=1+Math.sin(angle)*2.27,dz=Math.cos(angle)*1.76,h=3.64+rnd()*.98
@@ -128,15 +137,24 @@ export function createGarden(scene){
       if(i%2===0&&z> -3&&Math.abs(x)<10)flowers.drape(branch,s,i)
       for(let j=0;j<9;j++){
         const a=rnd()*tau,l=rnd()*1.16,xx=tip.x+s*Math.cos(a)*l,zz=tip.z+s*Math.sin(a)*l
-        put('crown',pick([0x243452,0x542251,0x263151,0x633467,0x14363c]),xx,tip.y+s*rnd()*.45,zz,.51*s,.34*s,.51*s,rnd(),a,.14)
+        const shade=pick([0x243452,0x542251,0x263151,0x633467,0x14363c])
+        const cy=tip.y+s*rnd()*.45
+        if((l*s)**2+(cy-tip.y)**2>(.334*s)**2)beam(put,'twig',0x593345,tip,v(xx,cy,zz),s*.046)
+        put('crown',shade,xx,cy,zz,.51*s,.34*s,.51*s,rnd(),a,.14)
         const len=8+Math.floor(rnd()*10)
-        foliage.bough(xx,tip.y-.079*s,zz,s,len*.114)
+        // Anchor the hanging spray inside even the highest crown clumps.
+        // Add the rise to the stem so the flowers end at the same height.
+        const root=Math.max(tip.y-.079*s,cy-.19*s)
+        foliage.bough(xx,root,zz,s,len*.114+(root-tip.y)/s+.079)
         if(rnd()<.28)glow('bud',0xffbfe1,xx,tip.y-s*len*.11,zz,.011*s)
       }
     }
     const timber=mesh(scene,mergeGeometries(limbs),bark)
     timber.castShadow=timber.receiveShadow=true
-    for(let i=0;i<6;i++)plants(x+Math.cos(i)*s,y,z+Math.sin(i)*s,s*.85)
+    for(let i=0;i<6;i++){
+      const u=x+Math.cos(i)*s,w=z+Math.sin(i)*s
+      plants(u,elevation(u,w),w,s*.85)
+    }
   }
   function lotus(x,y,z,s){
     garden.lotus(x,y,z,s,put)
@@ -146,9 +164,7 @@ export function createGarden(scene){
   const context={scene,put,glow,solid,lamp,plants,rnd,pick,updates,foliage,tree,garden,lamps}
   const roadAt=terrain(context)
   updates.push(meadow(scene,roadAt))
-  tree(-4.62,0,9.15,1.46);tree(6.12,0,7.9,1.17,-1);tree(-9,elevation(-9,.6),.6,1.26)
-  for(const [x,z,s] of [[-5.1,-35.64,.91],[-24.64,-51.44,1.12],[8.8,-63,.96]])tree(x,elevation(x,z),z,s)
-  tree(32,1,-14,1.05,-1);tree(22,1,-9,.91)
+  for(const [x,z,s,sign] of parkTrees)tree(x,elevation(x,z),z,s,sign)
   function pond(x,y,z,r){
     for(let i=0;i<43;i++){
       const a=tau*i/43,xx=x+Math.cos(a)*r,zz=z+Math.sin(a)*r
@@ -161,15 +177,18 @@ export function createGarden(scene){
     }
   }
   pond(-4.5,tide,2,3.37);pond(27,.934,-11,3.81)
-  for(const p of [[-4,5.47],[-1.1,1],[-2.05,7.61],[2.1,7.61],[3.73,2.97],[24,-14]])lamp(p[0],elevation(...p),p[1],.99)
+  for(const [x,z] of pathLights)lamp(x,elevation(x,z),z,.99)
   for(let i=0;i<46;i++){
     const a=i*tau/46,x=-4.5+3.82*Math.cos(a),z=2+3.82*Math.sin(a)
     if(x>-.88)continue
-    plants(x,elevation(x,z),z,.72+.49*rnd(),4)
+    // Low moss at the Pollen bun's sketch spot instead of a tall hedge.
+    const size=.72+.49*rnd()
+    plants(x,elevation(x,z),z,size*T.MathUtils.lerp(.18,1,T.MathUtils.smoothstep(Math.hypot(x+8,z-4),.64,1.36)),4)
   }
   for(let i=0;i<175;i++){
     const x=rnd()*8-4,z=rnd()*14-3
-    put('leaf',pick([0xff9ece,0x94589b,0xe78ad1]),x,.022,z,.022,.014,.058,0,rnd()*tau)
+    const floor=elevation(x,z)
+    put('leaf',pick([0xff9ece,0x94589b,0xe78ad1]),x,Math.max(tide+.006,floor+.022),z,.022,.014,.058,0,rnd()*tau)
   }
   architecture(context)
   town(context)
@@ -181,41 +200,43 @@ export function createGarden(scene){
   teaTables(context)
   updates.push(highTide(scene),flowers.bloom(),foliage.build(),garden.build(roadAt))
   flush()
+  for(const branch of scene.children)if(branch.geometry===geo.crown||branch.geometry===geo.twig)
+    branch.material.onBeforeCompile=canopyLight
+  updates.push(aimThroughBranches)
   weatherStone(scene)
   roadAt.groundContacts()
   updates.push(lamps.finish(),prepareScenery(scene))
   const update=(t,camera,s,sun)=>updates.forEach(draw=>draw(t,camera,s,sun))
   return Object.assign(update,{roadAt})
 }
-function architecture({scene,put,glow,solid,lamp,plants,rnd,pick,updates,foliage}){
+function architecture(context){
+  const {scene,put,glow,solid,lamp,plants,rnd,pick,updates,foliage}=context
   const stone=0xc19fa7,blue=0x345683
   const port=harbor({scene,put,glow,foliage,updates})
   port.details()
-  function tower(x,y,z,r,h,near=false){
-    if(near)solid(x,y,z,r,h+r*1.8)
+  function tower(x,y,z,r,h,angle){
     put('limestone',pick([0xae879b,0x696083,0x967f99]),x,y+h/2,z,r,h,r)
-    if(near){
-      let foot=y-.34
-      for(let i=0;i<24;i++){
-        const a=tau*i/24
-        foot=Math.min(foot,elevation(x+Math.sin(a)*(r+.29),z+Math.cos(a)*(r+.29))-.14)
+    let foot=y-.34
+    for(let i=0;i<24;i++){
+      const a=tau*i/24
+      foot=Math.min(foot,elevation(x+Math.sin(a)*(r+.29),z+Math.cos(a)*(r+.29))-.14)
+    }
+    solid(x,foot,z,r+.23,y-foot+h+r*1.8)
+    put('limestone',0x80617a,x,(y+foot+.12)/2,z,r+.26,y-foot+.12,r+.26)
+    put('giltPost',trim,x,y+.088,z,r+.289,.093,r+.289)
+    port.balcony(x,y,z,r,h)
+    for(let i=0;i<9;i++){
+      const a=(i+.5)*tau/9,xx=x+Math.sin(a)*r,zz=z+Math.cos(a)*r
+      put('copper',trim,xx,y+h*.51,zz,.06,h,.06)
+      const len=4+Math.floor(rnd()*12)
+      for(let k=0;k<len;k++){
+        put('leaf',k%2?0x256668:0x407056,xx+Math.sin(a)*.113,y+h-.146*k,zz+Math.cos(a)*.113,.19-k*.007,.189,.055,.35,a,.75*Math.sin(k*3))
       }
-      put('limestone',0x80617a,x,(y+foot+.12)/2,z,r+.26,y-foot+.12,r+.26)
-      put('giltPost',trim,x,y+.088,z,r+.289,.093,r+.289)
-      port.balcony(x,y,z,r,h)
-      for(let i=0;i<9;i++){
-        const a=(i+.5)*tau/9,xx=x+Math.sin(a)*r,zz=z+Math.cos(a)*r
-        put('copper',trim,xx,y+h*.51,zz,.06,h,.06)
-        const len=4+Math.floor(rnd()*12)
-        for(let k=0;k<len;k++){
-          put('leaf',k%2?0x256668:0x407056,xx+Math.sin(a)*.113,y+h-.146*k,zz+Math.cos(a)*.113,.19-k*.007,.189,.055,.35,a,.75*Math.sin(k*3))
-        }
-      }
-      for(let i=0;i<4;i++){
-        const a=i*tau/4
-        const u=x+Math.sin(a)*(r+.57),w=z+Math.cos(a)*(r+.57)
-        lamp(u,elevation(u,w),w,.86)
-      }
+    }
+    for(let i=0;i<4;i++){
+      const a=i*tau/4+angle
+      const u=x+Math.sin(a)*(r+.52),w=z+Math.cos(a)*(r+.52)
+      lamp(u,elevation(u,w),w,.86)
     }
     for(const k of [.04,.7,.91,1]){
       put('limestone',stone,x,y+h*k,z,r*1.1,.25,r*1.1)
@@ -236,11 +257,11 @@ function architecture({scene,put,glow,solid,lamp,plants,rnd,pick,updates,foliage
       }
     }
     put('lustre',blue,x,y+h,z,r*1.05,r*1.14,r*1.05)
-    for(let j=0;j<6;j++)put('ring',trim,x,y+h,z,r*1.058,1.145*r,1.05*r,0,j*tau/12)
+    ribs(put,x,y+h,z,r*1.058,1.145*r,6)
     put('spike',trim,x,y+h+r*1.57,z,.192*r,r*1.27,.192*r)
     put('giltPost',trim,x,y+h+r*1.13,z,.213*r,.154*r,.213*r)
     glow('bud',warm,x,y+h+r*2.23,z,.137*r)
-    if(near)halo(scene,x,y+h+r*2.23,z,3,0xffab54)
+    halo(scene,x,y+h+r*2.23,z,3,0xffab54)
   }
   function gazebo(x,y,z,r){
     for(let i=0;i<18;i++){
@@ -275,7 +296,7 @@ function architecture({scene,put,glow,solid,lamp,plants,rnd,pick,updates,foliage
     }
     for(const h of [0,3.94,4.31]){
       mesh(scene,'hoop',trim,x,y+h,z,r*1.06).rotation.x=1.57
-      mesh(scene,'ring',lit(warm),x,y+h+.066,z,r).rotation.x=1.57
+      mesh(scene,'ring',lit(warm),x,y+h+(h>4?-.058:.066),z,r).rotation.x=1.57
     }
     const canopy=new T.MeshStandardMaterial({color:0xe6bfb3,side:T.DoubleSide})
     mesh(scene,new T.RingGeometry(r*.71,r*1.18,80),canopy,x,y+4.23,z).rotation.x=Math.PI/2
@@ -284,7 +305,7 @@ function architecture({scene,put,glow,solid,lamp,plants,rnd,pick,updates,foliage
     for(const h of [4.074,4.237])medallion(scene,0,x,y+h,z,r*1.167)
     mesh(scene,new T.CylinderGeometry(r*1.06,r*1.06,.198,80,1,true),canopy,x,y+4.031,z)
     for(const k of [.71,.73,1.16])mesh(scene,'ring',lit(0xffb366),x,y+4.18,z,r*k).rotation.x=Math.PI/2
-    for(let i=0;i<5;i++)mesh(scene,new T.TorusGeometry(r,.031,8,42,Math.PI),trim,x,y+4.25,z,1,.45,1).rotation.y=i*Math.PI/5
+    pavilionCrown(context,x,y,z,r)
     const globe=joint(scene,x,y+1.92,z)
     globe.name=y?'Belfry · suspended sphere':'Celestial Garden · orrery'
     const moons=[]
@@ -309,14 +330,17 @@ function architecture({scene,put,glow,solid,lamp,plants,rnd,pick,updates,foliage
     })
   }
   gazebo(7.6,0,-1.2,2.73)
-  tower(9,2,-35,1.4,6,true);tower(-20,3,-48,1.78,5.51,true);tower(-12,3,-56,1.61,7,true)
-  tower(12,elevation(12,-68),-68,1.76,8.3,true);gazebo(17,6,-65,2.31)
-  for(const [x,y,z] of [[-16,3,-48],[-22.5,3,-56.97],[-15,3,-60],[20,6,-59]]){
+  for(const site of towers)tower(...site)
+  gazebo(17,6,-65,2.31)
+  for(const [index,[x,y,z,color]] of stalls.entries()){
     for(let i=-4;i<=4;i++){
-      put('printed',i%2?0xa22f62:0xffce98,x+i*.316,y+2.35,z,.316,.16,2.28,.13)
-      put('bud',i%2?0x902452:0xffb477,x+i*.316,y+2.16,z+1.11,.158,.242,.104)
+      put('printed',i%2?color:0xffce98,x+i*.316,y+2.35,z,.316,.16,2.28,.13)
+      put('bud',i%2?color:0xffb477,x+i*.316,y+2.16,z+1.11,.158,.242,.104)
     }
-    const floor=Math.min(y,elevation(x-1.25,z),elevation(x+1.25,z))-.16
+    let floor=y-.16
+    for(const u of [-1.25,0,1.25])for(const w of [-.67,.67]){
+      floor=Math.min(floor,elevation(x+u,z+w)-.12)
+    }
     for(const s of [-1,1]){
       const u=x+1.25*s
       solid(u,floor,z,.087,y+2.32-floor)
@@ -346,8 +370,10 @@ function architecture({scene,put,glow,solid,lamp,plants,rnd,pick,updates,foliage
     // Fit the counter along the frontage without blocking the aisle.
     for(const i of [-1,0,1])solid(x+.672*i,floor,z,.698,y+.84-floor)
     obstacles.push({x,y:y+2.15,z,r:1.34,h:.43,koiOnly:true})
-    for(let i=-1;i<=1;i++)plants(x+i*.67,y+.73,z,.64)
-    lamp(x+1.88,elevation(x+1.88,z),z)
+    display(context,x,y,z,color,index)
+    for(let i=-1;i<=1;i++)plants(x+i*.677,y+.951,z-.221,.5,10,true)
+    const lanternX=x+(index===0?-1:1)*1.88
+    lamp(lanternX,elevation(lanternX,z),z)
   }
   scene.userData.harbors=port.archipelago()
   updates.push(outerLands(scene))

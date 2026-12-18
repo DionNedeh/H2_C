@@ -16,8 +16,9 @@ const voices={
 }
 const pitch=n=>440*2**((n-69)/12)
 const preferenceKey='nyx.borrowedSky.sound.v1'
+export const defaultLevels={muted:false,music:65,effects:90}
 export function soundSettings(storage){
-  const levels={muted:false,music:65,effects:90}
+  const levels={...defaultLevels}
   try{
     const saved=JSON.parse(storage().getItem(preferenceKey))
     if(saved?.muted===true)levels.muted=true

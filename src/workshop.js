@@ -2,6 +2,7 @@ import * as T from 'three'
 import {tau,v} from './motion.js'
 import {batcher,random,mesh,joint,lit,halo,shadow,texture,geo,sweep} from './art.js'
 import {furniture,stationKeys} from './places.js'
+import {patterns} from './visits.js'
 import {frame} from './parlour.js'
 
 const pi=Math.PI,brass=0xb87546,gold=0xffc671,cream=0xffe1b8,navy=0x33253e,wood=0x6e3531
@@ -95,10 +96,13 @@ function kettle({put,g,tick},dyed){
   cup(put,.577,.011,.335,.142,0xf1d7bc);cup(put,-.425,.01,.558,.107)
 }
 function cakes({put}){
+  // Turned spindle runs through all three trays and the carrying loop.
+  put('giltPost',brass,0,.496,0,.029,.962,.029)
+  put('giltPost',gold,0,.026,0,.241,.059,.241)
   for(const [i,r,y] of [[0,.73,.084],[1,.531,.491],[2,.291,.871]]){
     put('giltPost',gold,0,y,0,r,.062,r)
     put('post',cream,0,y+.031,0,r-.019,.041,r-.019)
-    put('giltPost',brass,0,y-.117,0,.027,.286,.027)
+    put('giltPost',brass,0,y-.043,0,.078,.075,.078)
     for(let j=0;j<8-i*3;j++){
       const a=j*tau/(8-i*3),w=r-.154
       pastry(put,w*Math.cos(a),y+.06,w*Math.sin(a),.131,[0xf49297,0xffd99d,0xe3a1d6][(j+i)%3])
@@ -117,8 +121,13 @@ function apiary({put}){
     for(const side of [-1,1])put('bud',0xfff5cb,x+.038*side,.344,z+.239,.031,.055,.019,0,0,-side*.46)
     put('bud',0xfff7d7,x-.089,.381,z+.201,.033,.037,.018,0,0,0,true)
   }
-  for(let i=0;i<6;i++)put('giltPost',brass,-.214+i*.06,.643+i*.025,.234,.102,.045,.102,0,0,-1.175)
-  put('giltPost',gold,.126,.775,.234,.024,.871,.023,0,0,-1.175)
+  // Rest the dipper on a jar lid and in a little fork, clear of the labels.
+  for(let i=0;i<6;i++)put('giltPost',brass,-.214+i*.06,.676,.234,.102,.045,.102,0,0,-pi/2)
+  put('giltPost',gold,.182,.676,.234,.024,.871,.023,0,0,-pi/2)
+  put('post',wood,.487,.315,.234,.031,.63,.031)
+  put('giltPost',gold,.487,.03,.234,.11,.06,.11)
+  put('giltPost',brass,.487,.628,.234,.078,.063,.078)
+  put('bud',wood,.593,.676,.234,.084,.051,.051)
 }
 function knead({put}){
   put('cube',0xb66a3d,0,.047,0,1.34,.092,.928,0,.135)
@@ -156,7 +165,9 @@ function oven({put,g,tick}){
   })
 }
 function sugar({put},icing){
-  put('orb',icing?0xf27e95:0xb5dbdf,0,.311,0,.554,.305,.552)
+  put('orb',icing?0xf27e95:0xb5dbdf,0,.253,0,.554,.19,.552)
+  put('giltPost',gold,0,.058,0,.243,.124,.243)
+  put('enamel',navy,0,.389,0,.521,.074,.521)
   put('giltPost',gold,0,.413,0,.542,.061,.541)
   put('post',cream,0,.459,0,.508,.033,.505)
   if(icing){
@@ -165,10 +176,11 @@ function sugar({put},icing){
     put('post',wood,.366,.794,.073,.026,.992,.027,0,0,-.78)
     put('orb',0xffb5c5,.607,1.039,.066,.139,.197,.055,0,0,-.78)
   }else{
-    for(let i=0;i<18;i++){
-      const r=i<12?.377:.223
-      put('cube',i%3?0xfffbe7:0xffdd98,r*Math.cos(i*2.41),.498+.016*i,r*Math.sin(i*2.41),.155,.15,.156,.3,i*1.67,.147*Math.sin(i))
-    }
+    for(const [n,r,h] of [[12,.361,.546],[6,.194,.551],[1,0,.55],[7,.224,.687],[1,0,.69],[3,.12,.818]])
+      for(let i=0;i<n;i++){
+        const a=tau*i/n+h*9
+        put('cube',i%3?0xfffbe7:0xffdd98,r*Math.cos(a),h,r*Math.sin(a),.156,.15,.156,.13*Math.sin(a),-a,.1*Math.cos(a))
+      }
     for(let i=0;i<3;i++)put('cube',cream,-.22+.192*i,.094,.643,.179,.18,.18,0,i*.31)
   }
 }
@@ -202,6 +214,11 @@ function clock({g,put,tick}){
   put('enamel',navy,0,.65,0,.587,.251,.59,pi/2)
   put('post',cream,0,.65,.122,.541,.044,.541,pi/2,0,0,true)
   put('hoop',gold,0,.65,.14,.579,.579,.821)
+  for(let j=0;j<60;j++){
+    if(j%5===0)continue
+    const a=j*tau/60
+    put('gilt',brass,.504*Math.sin(a),.65+.504*Math.cos(a),.148,.012,.046,.012,0,0,-a)
+  }
   for(let j=0;j<12;j++){
     const a=j*tau/12
     put('gem',navy,.46*Math.sin(a),.65+.46*Math.cos(a),.168,.032,.076,.031,0,0,-a)
@@ -253,7 +270,9 @@ function flowers({put}){
   }
 }
 function cauldron({put,g,tick}){
-  put('orb',navy,0,.394,0,.569,.388,.569)
+  // Keep the bowl below the brew. The old solid sphere poked through its surface.
+  put('orb',navy,0,.379,0,.569,.321,.569)
+  put('enamel',navy,0,.544,0,.49,.167,.49)
   put('giltPost',gold,0,.624,0,.508,.076,.508)
   put('enamel',navy,0,.687,0,.513,.05,.513)
   put('post',0x7aeed9,0,.724,0,.481,.033,.481,0,0,0,true)
@@ -272,7 +291,7 @@ function cauldron({put,g,tick}){
 function vials({put}){
   for(const s of [-1,1])put('gilt',brass,s*.692,.434,-.2,.086,.868,.113)
   for(const y of [.088,.731])put('walnut',wood,0,y,-.184,1.443,.1,.442)
-  for(let i=0;i<3;i++)bottle(put,(i-1)*.455,.146,-.159,.193,herbs[i],true)
+  for(let i=0;i<3;i++)bottle(put,(i-1)*.455,.138,-.159,.158,herbs[i],true)
   for(let i=0;i<5;i++)bottle(put,(i-2)*.247,.788,-.154,.109,herbs[i%3])
 }
 function shard({put}){
@@ -287,10 +306,14 @@ function shard({put}){
 function wick({put,g,tick}){
   for(const x of [-.431,0,.431]){
     const h=x===0?.661:.31
-    put('giltPost',brass,x,.069,0,.188,.099,.188)
+    put('giltPost',brass,x,.059,0,.188,.118,.188)
     put('giltPost',gold,x,h*.498,0,.055,h,.055)
     put('bud',brass,x,h,0,.133,.08,.131)
     put('post',cream,x,h+.165,0,.097,.284,.097)
+    for(let j=0;j<5;j++){
+      const a=tau*j/5+4*x,length=.028+.025*Math.cos(j*7+x*5)
+      put('bud',cream,x+.091*Math.sin(a),h+.306-length,.091*Math.cos(a),.026,length+.009,.024)
+    }
     put('pole',navy,x,h+.312,0,.016,.105,.016)
     const flame=mesh(g,'bud',lit(0xffa642),x,h+.47,0,.069,.171,.07)
     const flare=halo(g,x,h+.421,.044,1.389,0xff7d22,.74)
@@ -351,8 +374,17 @@ function ink({put}){
     for(const s of [-1,1])put('bud',i%2?cream:0xfb9b93,.164+.232*a+s*.066,.707+.571*a,.016,.041,.204-.079*a,.033,0,0,-.382-s*.692)
   }
 }
-function skyChart({put,g}){
-  const map=texture(512,(c,n)=>{
+function skyChart({put,g,tick}){
+  // Draw only when a page turns or a star is traced. All five bookshops
+  // share this stand, but each order needs its own constellation.
+  const map=texture(512,()=>{}),c=map.image.getContext('2d')
+  let lastPage=-1,lastCount=-1
+  tick.push((t,dialog,page)=>{
+    const count=dialog?.kind==='trace'?dialog.index:0
+    if(lastPage===page&&lastCount===count)return
+    lastPage=page;lastCount=count
+    c.save()
+    const n=map.image.width
     c.fillStyle='#191644';c.fillRect(0,0,n,n)
     c.translate(n/2,n/2)
     const rand=random(613)
@@ -368,14 +400,23 @@ function skyChart({put,g}){
       c.rotate(tau/60);c.fillStyle='#ffce8b'
       c.fillRect(-1,-229,2,9+i%5*2)
     }
-    c.strokeStyle='#fcd9a2';c.fillStyle='#ffe8db';c.lineWidth=3
-    const path=[[-141,-92],[-31,-51],[13,-154],[50,-61],[136,-43],[106,55],[36,93],[-14,56],[-142,100],[-103,-12],[-141,-92]]
+    const path=patterns[page].map((note,i)=>[(i-2)*77,64*(1-note)])
+    c.strokeStyle=['#ffd88b','#efe4ff','#80deff'][page];c.lineWidth=4
     c.beginPath()
     for(const [x,y] of path)c.lineTo(x,y)
     c.stroke()
-    for(const [x,y] of path){
-      c.beginPath();c.arc(x,y,8,0,tau);c.fill()
+    for(const [i,[x,y]] of path.entries()){
+      c.save();c.translate(x,y)
+      c.shadowColor=c.strokeStyle;c.shadowBlur=16
+      c.fillStyle=i<count?'#80ffe8':c.strokeStyle
+      c.beginPath()
+      for(let k=0;k<8;k++){
+        c.lineTo(0,k%2?7:21);c.rotate(pi/4)
+      }
+      c.fill();c.restore()
     }
+    c.restore()
+    map.needsUpdate=true
   })
   put('walnut',wood,0,.627,0,1.24,1.243,.174,-.267)
   mesh(g,new T.PlaneGeometry(1.149,1.149),new T.MeshBasicMaterial({map}),0,.656,.09).rotation.x=-.267
@@ -430,8 +471,8 @@ export function workshops(root,trade){
     batch.flush()
     return g
   })
-  return (t,dialog,occluded)=>{
-    for(const update of tick)update(t,dialog)
+  return (t,dialog,occluded,variant)=>{
+    for(const update of tick)update(t,dialog,variant)
     for(const stand of stands)stand.visible=!occluded(stand.position,.899,2.47)
   }
 }

@@ -1,3 +1,13 @@
+// From the outer quays a cloud bank can be 466 m away. Pack only the depth
+// of the distant ranges and clouds into the last stretch of the 418 m
+// frustum. The angular position, texture coordinates and parallax stay put.
+export const horizonProjection=`
+  if(gl_Position.w>388.){
+    float depth=388.+.27*(gl_Position.w-388.);
+    gl_Position.z+=projectionMatrix[3].z*(gl_Position.w/depth-1.);
+  }
+`
+
 // Shared with the view through portholes and the water surface. Directions
 // are in world space, so the moons remain in the same part of the sky.
 export const dusk=`

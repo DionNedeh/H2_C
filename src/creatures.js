@@ -58,6 +58,11 @@ function crescent(body){
     if(z>0)for(const side of [-1,1]){
       const blush=Math.exp(-(((y+.022)/.022)**2+((x+.134-side*.078)/.024)**2))
       c.lerp(rgb(0xf64d6c),blush*.95)
+      if(blush>.06){
+        const dx=x+.134-side*.078,dy=y+.024
+        const fleck=Math.min(Math.hypot(dx,dy+.005),Math.hypot(dx+.014,dy-.003),Math.hypot(dx-.014,dy-.003))
+        c.lerp(rgb(0xffdfae),.84*(1-smooth(fleck,.003,.008)))
+      }
     }
     color.setXYZ(i,c.r,c.g,c.b)
   }
@@ -72,13 +77,22 @@ function crescent(body){
   mesh(body,skin,gold)
   const depth=faceDepth(skin),ink=new T.MeshBasicMaterial({vertexColors:true})
   const eyes=[],brows=[]
+  // Cache the tangent at rest. Carry moving features along this plane
+  // instead of letting a raised brow lift away from the crescent.
+  function seat(x,y,offset){
+    const z=depth(x,y)+offset,part=joint(body,x,y,z)
+    const dx=(depth(x+.008,y)-depth(x-.008,y))/.016
+    const dy=(depth(x,y+.008)-depth(x,y-.008))/.016
+    const yaw=-Math.atan(dx)
+    part.rotation.set(Math.atan(dy*Math.cos(yaw)),yaw,0,'YXZ')
+    return {part,lift:h=>part.position.set(x,y+h,z+h*dy)}
+  }
   // Fit each eye to its own tangent plane. Scaling the whole socket for
   // blinks keeps the glints, painted iris and flick of the lashes together.
   for(const sign of [-1,1]){
     const x=-.135+sign*.048,y=.023
-    const eye=joint(body,x,y,depth(x,y)+.0015)
+    const {part:eye}=seat(x,y,.0015)
     eye.name=sign<0?'Luna left eye':'Luna right eye'
-    eye.rotation.y=Math.atan((depth(x-.008,y)-depth(x+.008,y))/.016)
     eyes.push(eye)
     const lens=(cx,cy,cz,w,h,d,base,shade=base)=>{
       const top=rgb(base),bottom=rgb(shade)
@@ -99,13 +113,13 @@ function crescent(body){
       mesh(eye,sweep([v(.019*sign,h,.007),v(.033*sign,h+.005,0),v((.045-i*.003)*sign,h+.017,-.002)],
         [.004,.003,.0002],1,6,8,()=>rgb(0x321229)),ink)
     }
-    const brow=joint(body,x,.084,depth(x,.084)+.004)
-    brow.rotation.y=eye.rotation.y
-    mesh(brow,sweep([v(-.022*sign,-.001,0),v(-.012*sign,.008,-.002),v(.005*sign,.009,-.004),v(.022*sign,-.007,0)],
+    const brow=seat(x,.084,.003)
+    brow.part.name=sign<0?'Luna left brow':'Luna right brow'
+    mesh(brow.part,sweep([v(-.022*sign,-.001,-.002),v(-.012*sign,.008,-.001),v(.005*sign,.009,-.002),v(.022*sign,-.007,-.002)],
       [.0004,.0056,.006,.0003],1,8,13,()=>rgb(0x702927)),ink)
     brows.push(brow)
   }
-  const jaw=joint(body,-.135,-.047,depth(-.135,-.047)+.003)
+  const {part:jaw,lift:moveJaw}=seat(-.135,-.047,.003)
   jaw.name='Luna smile'
   mesh(jaw,latitudes(19,28,(t,a)=>{
     const r=Math.sin(Math.PI*t),x=r*Math.sin(a),y=-Math.cos(Math.PI*t)
@@ -123,35 +137,42 @@ function crescent(body){
   mesh(star,'gem',lit(0xffefad),0,0,0,.014)
   batchRig(body)
   halo(star,0,0,0,.29,0xffc255,.62)
-  return {eyes,brows,jaw,star}
+  return {eyes,brows,jaw,moveJaw,star}
 }
 
 // A tiny character that follows with inertia instead of inheriting the camera transform.
 export function moon(scene,nyx){
   const g=joint(scene,1.17,1.64,9.97),body=joint(g)
   g.name='Crescent';body.name='Crescent face'
-  const {eyes,brows,jaw,star}=crescent(body)
-  const crown=joint(body,-.086,.242,0),enamel=batcher(crown)
+  const {eyes,brows,jaw,moveJaw,star}=crescent(body)
+  const crown=joint(body,-.086,.31,0),enamel=batcher(crown)
+  crown.name='Luna diadem'
   for(let i=0;i<6;i++){
     const a=i*tau/6
-    enamel.put('bud',i%2?0xffd492:0xa2f9f6,.119*Math.sin(a),.031,.086*Math.cos(a),.021)
-    enamel.put('gem',0xf9b762,.096*Math.sin(a),.012,.079*Math.cos(a),.016,.038,.014,0,a)
+    const x=.107*Math.sin(a),z=.078*Math.cos(a)
+    enamel.put('bud',i%2?0xffd492:0xa2f9f6,x,.036,z,.018)
+    enamel.put('gem',0xf9b762,x,.014,z,.018,.034,.014,0,a)
+    enamel.put('gem',0xb46676,x*1.10,.012,z*1.13,.011,.014,.007,0,a)
   }
   enamel.put('hoop',0xffc462,0,0,0,.107,.078,.124,Math.PI/2)
   enamel.flush()
   const aura=halo(g,0,0,0,1.59,0xffb750,.53)
   const gems=[]
-  for(let i=0;i<3;i++)gems.push(mesh(g,'gem',lit(0xffdb70),0,0,0,.034,.068,.034))
+  for(let i=0;i<3;i++){
+    const gem=mesh(body,'gem',lit(0xffdb70),0,0,0,.034,.068,.034)
+    gem.name='Luna echo '+(i+1)
+    gems.push(gem)
+  }
   const d=v(),target=v(),free=v(),overPalm=v(),tipView=v(),aimView=v(),towards=v()
-  const effects=moonlight(scene)
+  const effects=moonlight(scene,nyx?.chest)
   const {damp,lerp}=T.MathUtils
   let room,wasHidden=false,talk=0,lead=0,glide=0,sleep=0,joy=0,flight=0
   return (t,dt,p,camera,goal)=>{
     const l=p.luna,opening=smooth(p.title||0,.01,.98)
     crown.visible=l.postcards.size===postcards.length
     if(crown.visible){
-      crown.rotation.set(.22,.57*t,.39,'ZXY')
-      crown.position.y=.259+.011*Math.cos(t*2.7)
+      crown.rotation.set(.12,.57*t,.16,'ZXY')
+      crown.position.y=.31+.008*Math.cos(t*2.7)
     }
     const panel=p.voyage?.panel,actor=panel?.lines?.[panel.index]?.[0]
     const speaking=actor?actor==='Luna':l.voice>0&&l.speaker==='Luna'
@@ -213,12 +234,12 @@ export function moon(scene,nyx){
     const wink=joy*Math.max(0,1-Math.abs(l.cheer-.53)*9)
     for(let i=0;i<eyes.length;i++){
       eyes[i].scale.y=Math.max(.055,lerp(blink,.06,sleep)-(i?wink:0))
-      brows[i].position.y=.084+.006*joy+.004*syllable-.012*sleep+.006*talk*(i?1:-1)
-      brows[i].rotation.z=(i?1:-1)*(.14*joy-.29*sleep+.15*flight)
+      brows[i].lift(.006*joy+.004*syllable-.012*sleep+.006*talk*(i?1:-1))
+      brows[i].part.rotation.z=(i?1:-1)*(.14*joy-.29*sleep+.15*flight)
     }
     const open=lerp(.13,.92,opening)+.56*syllable+.56*joy+.36*flight+.23*glide
     jaw.scale.y=Math.min(1.13,open)
-    jaw.position.y=-.046-.009*jaw.scale.y
+    moveJaw(.001-.009*jaw.scale.y)
     jaw.scale.x=1-.47*sleep-.14*flight
     star.rotation.z=.67*t+lead*.82+2.4*joy
     star.scale.setScalar(.84+.16*Math.sin(3.12*t)+lead*.32+joy*.41)
@@ -227,8 +248,12 @@ export function moon(scene,nyx){
     gems.forEach((m,i)=>{
       const ringing=p.quest.stage==='music'&&(l.echo>=0?l.echo===i:p.quest.beat===i)
       m.visible=ringing||p.finished||joy>.18
-      m.position.set(Math.cos(3*t+i*tau/3)*.32,.30+.06*Math.sin(i+t*2),.18*Math.sin(3*t+i*tau/3))
-      m.scale.setScalar(ringing?.069:.032);m.scale.y*=1.9
+      if(!m.visible)return
+      // Keep the notes in Luna's frame as she grows and tips during a
+      // reply. Clear the diadem even at the lowest point of the orbit.
+      const a=3*t+i*tau/3,r=(ringing?.069:.032)/scale
+      m.position.set(Math.cos(a)*.32,(crown.visible?.404:.27)+1.9*r+.051*(1+Math.sin(a)),.12*Math.sin(a))
+      m.scale.set(r,1.9*r,r)
     })
     effects(t,dt,p,g,goal,glide,reset)
   }

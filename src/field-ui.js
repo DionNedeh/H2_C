@@ -9,8 +9,11 @@ export function fieldUI(el,s){
   const panel=el('encounter'),tokens=el('phraseKeys')
   const detail=el('phrase'),title=el('speaker'),meter=el('beatTrack')
   const feedback=el('fieldReply')
+  let active=true
   return ()=>{
     const a=s.voyage,d=a.panel
+    if(!active&&!d)return
+    active=!!d
     panel.classList.toggle('field',!!d)
     panel.classList.toggle('ending',d?.kind==='finale')
     feedback.hidden=!d?.error;meter.hidden=d?.kind!=='beats'

@@ -103,36 +103,52 @@ article p{font-size:14px;color:#ded3ed}article button{padding:9px 21px;margin:4p
 <div id="guide"><div id="task"></div></div>
 <footer><span><kbd>WASD</kbd> Move</span><span><kbd id="lookKey">Click</kbd><span> Look</span></span><span><kbd>Space</kbd> Jump</span><span><kbd>Shift</kbd> Sprint</span><span><kbd>E</kbd> Interact</span><span><kbd>T</kbd> Face marker</span><span id="koiKeys"><kbd>Q</kbd> Koi Leap</span><span id="roomKeys" hidden><kbd>B</kbd> Leave</span><span><kbd>G</kbd> Map · pause</span></footer>
 </div>
-<div id="overlay" hidden><article><section>
-<small>Nyx &amp; Luna: The Borrowed Sky</small><h2 id="storyName">The Wandering Inn</h2>
+<div id="overlay" role="dialog" aria-modal="true" aria-labelledby="storyName" hidden><article><section>
+<small id="storyStep">Nyx &amp; Luna: The Borrowed Sky</small><h2 id="storyName">The Wandering Inn</h2>
 <p id="storyBrief">Luna missed the midnight train. Without her light, Orla’s inn is wandering the salt lake. Talk to Pip by the pond, lead the fry to the bells and echo the inn’s call. Choose a berth and show the inn the way.</p>
+<div id="pauseActions"><button id="resume">Resume</button><button id="mapJournal">Journal · J</button><button id="home">Back to garden</button></div>
+<div id="optionsTabs" role="group" aria-label="Game options">
+<button id="controlsTab" aria-controls="controlsPage" aria-pressed="true">Controls</button>
+<button id="settingsTab" aria-controls="settingsPage" aria-pressed="false">Settings</button>
+</div>
+<div id="controlsPage">
 <dl><dt>Move · walk slowly</dt><dd>WASD · C</dd>
 <dt>Look · release · zoom</dt><dd>Click · Esc · wheel</dd>
 <dt>Turn with keys</dt><dd>Arrows</dd>
 <dt>Jump · double jump</dt><dd>Space · tap again in air</dd>
 <dt>Sprint</dt><dd>Shift</dd>
 <dt>Call Luna · talk · echo</dt><dd>L</dd>
-<dt>Talk · use · ride</dt><dd>Tap E</dd>
-<dt>Enter inn · step outside</dt><dd>B</dd>
+<dt>Talk · use · ride</dt><dd>E or Enter</dd>
+<dt>Notes · choices</dt><dd>A S D or 1 2 3</dd>
+<dt>Enter · step outside</dt><dd>B</dd>
 <dt>Aim a new wake</dt><dd>Hold Q · look around</dd>
 <dt>Bend · cast · cancel</dt><dd>A/D · release Q · X</dd>
-<dt>Face next stop</dt><dd>T</dd>
+<dt>Face marker · map</dt><dd>T · G</dd>
 <dt>Recenter · return to safety</dt><dd>F · R</dd>
 <dt>Hide HUD · sound</dt><dd>H · M</dd></dl>
-<p>Press L near a memory to talk. After one, hold Space while falling to glide. After three, tap L while aiming Q to line up a ring. Red paths are blocked. Serve a guest, then press P inside to carry their letter. X stops a delivery.</p>
-<button id="resume">Resume</button><button id="mapJournal">Journal · J</button><button id="home">Back to garden</button>
+<p id="abilityHelp"></p>
+</div>
+<div id="settingsPage" hidden>
+<small>View  ·  v1.0.0</small>
+<label for="lookSpeed">Mouse sensitivity <output id="lookPercent" for="lookSpeed">100%</output></label>
+<input type="range" id="lookSpeed" min="35" max="200" step="5" value="100">
+<label id="invertRow"><input type="checkbox" id="invertLook"> Invert vertical mouse movement</label>
 <button id="quality">Detail · High</button><button id="steady">Camera · Flow</button>
+<p>Steady softens camera motion. Light reduces rendering load.</p>
+<small>Sound</small>
 <div id="mix" role="group" aria-label="Sound levels">
 <label>Music<input id="musicLevel" type="range" min="0" max="100"></label>
 <label>Effects<input id="effectsLevel" type="range" min="0" max="100"></label>
 <button id="mixMute" title="Toggle sound (M)">Mute</button>
+</div>
+<button id="resetSettings">Restore default settings</button>
 </div>
 </section>
 <section id="overview"><small id="mapTitle">Vesper · Next stop</small><div id="destination"></div>
 <canvas id="atlas" width="920" height="900" aria-label="Local map with Nyx, the current objective, streets and shops"></canvas>
 <div id="mapInfo"><div id="shopKey"><span>◆ Shop</span> · <span>◆ Started</span> · <span>◆ Served</span> · ✉ Sent</div><div id="mapKey">✦ Discovered · Red dot · Inn · Violet arrow · Nyx</div></div>
 <div id="ledger"></div>
-<label for="route"><small>Track a destination outside</small></label>
+<label for="route"><small id="mapHelp">Select a map marker or choose below</small></label>
 <select id="route"></select>
 </section></article></div>
 <div id="journal" role="dialog" aria-modal="true" aria-labelledby="bookTitle" hidden>
@@ -162,11 +178,11 @@ article p{font-size:14px;color:#ded3ed}article button{padding:9px 21px;margin:4p
         <h3 id="chapterTitle"></h3>
         <div id="stateFilter" aria-label="Filter by progress"><button data-mode="all">All</button><button data-mode="open">Open</button><button data-mode="done">Done</button></div>
       </div>
-      <div id="hintRow"><p id="chapterHint"></p><select id="byDistrict" aria-label="Filter by district"><option value="">All districts</option></select></div>
+      <div id="hintRow"><p id="chapterHint"></p><button id="allShores" hidden>Include Vesper</button><select id="byDistrict" aria-label="Filter by district"><option value="">All districts</option></select></div>
       <ol id="records" tabindex="0" aria-labelledby="chapterTitle"></ol>
     </section>
   </div>
-  <div class="bookFoot"><span id="saveState"></span><button id="viewStars" title="Face the Astral Fox constellation">✦ &nbsp; Look north</button><span><kbd>T</kbd> Face marker <kbd>J</kbd> Resume</span></div>
+  <div class="bookFoot"><span id="saveState"></span><button id="viewStars" title="Face the constellations">✦ &nbsp; Look north</button><button id="faceMarker"><kbd>T</kbd> Face marker</button><span><kbd>J</kbd> Resume</span></div>
 </div>
 </div>
 <!--game-->

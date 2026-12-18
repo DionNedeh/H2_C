@@ -1,5 +1,26 @@
 import {ShaderChunk,Vector3,Vector4} from 'three'
 
+// Only the nearest fixtures and one extra distance for the handoff fade
+// affect the light pool. Keep a fixed shortlist without sorting the world.
+export function lampPool(size){
+  const nearest=new Array(size+1),ranges=new Float64Array(size+1)
+  return (sources,p)=>{
+    ranges.fill(Infinity)
+    nearest.fill(null)
+    for(const lamp of sources){
+      const d=lamp.distanceToSquared(p)
+      if(d>=ranges[size])continue
+      let i=size
+      while(i&&ranges[i-1]>d){
+        ranges[i]=ranges[i-1];nearest[i]=nearest[i-1]
+        i--
+      }
+      ranges[i]=d;nearest[i]=lamp
+    }
+    return nearest
+  }
+}
+
 // All local lights use the same view space as Three's geometryPosition.
 // Enclose their finite ranges in one sphere. Outside it a fragment can
 // skip the whole unrolled loop. A negative radius disables the shortcut.

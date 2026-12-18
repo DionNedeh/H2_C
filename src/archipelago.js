@@ -9,11 +9,13 @@ import {masonry,polar,signalLights} from './harbor-mesh.js'
 const night=0x343355,brass=0xe5a366,pearl=0xd9a998,gold=0xffc077,cream=0xffe0ac
 const pi=Math.PI
 // Longitude, orbital distance, harbour radius, quay elevation and skyline.
-// The gaps on the western side preserve the long view to sunset over the lake.
+// Leave a channel for the outlying rocks, promenades and lanterns as well as
+// the central quays. The two courts stand higher on the curve of the ocean
+// to preserve their original silhouette beyond Brasswick and Pearlveil.
 const capitals=[
   [-32,105,13.2,2.4,'beacon'],[-5,91,16.9,3.7,'belfry'],[22,104,14.3,6.2,'orrery'],
-  [54,96,12.9,3.8,'beacon'],[82,161,16.3,6.9,'court'],[112,90,14.1,2.2,'belfry'],
-  [148,108,17.2,4.8,'orrery'],[179,162,13.6,3.6,'court'],[211,109,15.7,6.4,'beacon']
+  [49,96,12.9,3.8,'beacon'],[82,174,16.3,9.17,'court'],[115,90,14.1,2.2,'belfry'],
+  [145,108,17.2,4.8,'orrery'],[179,173,13.6,5.58,'court'],[211,109,15.7,6.4,'beacon']
 ]
 function anchor([degree,d,r,h,landmark],far=false){
   const a=degree*pi/180
@@ -512,7 +514,9 @@ export function archipelago(scene,updates,leaves){
   for(let i=0;i<14;i++){
     const degree=-39+i*20+(rand()-.5)*6
     const behind=Math.abs(degree-82)<14||Math.abs(degree-179)<14
-    far.push(anchor([degree,behind?198+rand()*9:152+rand()*33,11+rand()*9,1.63+rand()*4.37,'far'],true))
+    // Stagger the next row so the two courts read against open water.
+    const bearing=behind?(degree<120?93:189):degree
+    far.push(anchor([bearing,behind?198+rand()*9:152+rand()*33,11+rand()*9,1.63+rand()*4.37,'far'],true))
   }
   const cities=[...near,...far]
   near.forEach((place,i)=>quarter(group,material,signals,place,i,updates,botanical,

@@ -62,6 +62,7 @@ export function meadow(scene,roadAt){
       #include <begin_vertex>
       float phase=instanceMatrix[3].z+wind*1.87;
       float h=1.-fract(wind*.107+instanceMatrix[3].x*.689);
+      transformed*=smoothstep(0.,.058,h)*(1.-smoothstep(.89,1.,h));
       transformed.xz=mat2(cos(phase),sin(phase),-sin(phase),cos(phase))*transformed.xz;
       transformed.x+=11.*sin(phase*.62);
       transformed.z+=6.*cos(phase);
@@ -75,6 +76,8 @@ export function meadow(scene,roadAt){
     part.updateMatrix();petals.setMatrixAt(i,part.matrix)
     petals.setColorAt(i,rgb(i%2?0xe8b8ff:0xffdbbc))
   }
-  petals.frustumCulled=false;scene.add(petals)
+  petals.computeBoundingSphere()
+  petals.boundingSphere.radius+=5.74
+  scene.add(petals)
   return (t,camera)=>{clock.value=t;cull(t,camera)}
 }

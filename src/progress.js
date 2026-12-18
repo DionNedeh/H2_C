@@ -2,7 +2,7 @@ import {districts,districtAt,allDistricts} from './land.js'
 import {cityOf,cities} from './isles.js'
 import {fieldPins,observeVoyage,voyageGoal,passageGoal,wardPins,chapter,wildlife,doors,entryById} from './almanac.js'
 import {addresses,allAddresses,guestHouses,inn} from './places.js'
-import {conversations} from './luna.js'
+import {conversations,heard} from './luna.js'
 import {berths,nursery,conductor,chimes,pip} from './journey.js'
 
 // The same identifiers drive the star chart, milestones, history and save.
@@ -112,7 +112,16 @@ export function nextGoal(s){
   const has=k=>j.earned.has(k)
   if(!has('rail'))return {...q.goal(),hint:'Ride the midnight express all the way back to Cato'}
   const onward=voyageGoal(s)
-  if(onward)return j.earned.size===totalStars?{...onward,hint:'All stars lit in Vesper · '+onward.hint}:onward
+  if(onward)return j.earned.size===totalStars&&onward.hint?{...onward,hint:'All stars lit in Vesper · '+onward.hint}:onward
+  if(j.earned.size===totalStars&&s.voyage.marks.size===entryById.size){
+    const remaining=conversations.filter(m=>!heard(s.luna,m))
+    const stop=remaining.find(m=>!m.city&&!cityOf(s.last)||m.city===cityOf(s.last))||remaining[0]
+    if(stop){
+      const route=passageGoal(s,{p:stop.p,label:stop.name,hint:'Press L at the marker to talk to Luna'})
+      return {...route,hint:'Both constellations complete · '+route.hint}
+    }
+    return passageGoal(s,{p:pip,label:'Pip · Garden',hint:'Both constellations complete · All of Luna’s stories found · J to look north'})
+  }
   if(cityOf(s.last))return unfinished(s,cityOf(s.last))||passageGoal(s,{p:conductor})
   if(!has('festival'))return {p:q.inn,label:'Orla · Walking inn',hint:'Bring Orla to '+berths[nextFestival(s)].name+' for the second festival'}
   if(!has('tide'))return {p:nursery,label:'Nell · Lagoon',hint:'Ask Nell to lift the tide at Lotus Lagoon'}

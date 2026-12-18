@@ -5,7 +5,7 @@ export const rgb=c=>new T.Color(c)
 export const random=seed=>()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296)
 export const geo={
   orb:new T.SphereGeometry(1,24,16),bud:new T.SphereGeometry(1,9,6),
-  cube:new T.BoxGeometry(),post:new T.CylinderGeometry(1,1,1,16),pole:new T.CylinderGeometry(1,1,1,8),
+  cube:new T.BoxGeometry(),twig:new T.BoxGeometry(),post:new T.CylinderGeometry(1,1,1,16),pole:new T.CylinderGeometry(1,1,1,8),
   leaf:new T.SphereGeometry(1,6,4),rock:new T.DodecahedronGeometry(1,0),crown:new T.IcosahedronGeometry(1,1),
   spike:new T.ConeGeometry(1,1,9),ring:new T.TorusGeometry(1,.018,6,64),
   hoop:new T.TorusGeometry(1,.05,8,48),gem:new T.OctahedronGeometry(1)
@@ -117,9 +117,10 @@ export function batcher(g){
       const material=surface&&finishes.enamel?finishes.enamel:light?lit(0xffffff):new T.MeshLambertMaterial()
       if(material.isMeshLambertMaterial)material.onBeforeCompile=localLights
       const m=new T.InstancedMesh(model,material,entries.length)
-      m.userData.architecture=surface||shape===geo.cube||shape===geo.post||shape===geo.pole||shape===geo.spike
+      m.userData.fixture=true
+      m.userData.architecture=surface||shape===geo.cube||shape===geo.twig||shape===geo.post||shape===geo.pole||shape===geo.spike
       entries.forEach(([matrix,c],i)=>{m.setMatrixAt(i,matrix);m.setColorAt(i,c)})
-      m.castShadow=!light&&[geo.post,geo.pole,geo.rock,geo.ford,geo.crown,geo.spike,geo.cube].includes(shape)
+      m.castShadow=!light&&[geo.post,geo.pole,geo.rock,geo.ford,geo.crown,geo.spike,geo.cube,geo.twig].includes(shape)
       m.receiveShadow=!light&&(surface||[geo.rock,geo.crown,geo.bud,geo.leaf,geo.post].includes(shape))
       g.add(m)
     }

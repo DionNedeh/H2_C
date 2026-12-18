@@ -8,7 +8,20 @@ import {chapter} from './almanac.js'
 import {foxStars,foxLines,moonStars,moonLines} from './fox-chart.js'
 import skyURL from '../assets/vesper.png'
 
-function constellations(root,clock){
+// Stars, their connecting lines and the painted vault are at infinity.
+// Their old sphere radii occasionally put them in front of the far coast.
+function skyLines(g,options){
+  const material=new T.LineBasicMaterial({
+    ...options,transparent:true,fog:false,depthWrite:false,blending:T.AdditiveBlending
+  })
+  material.onBeforeCompile=shader=>{
+    shader.vertexShader=shader.vertexShader.replace('#include <project_vertex>',`
+      #include <project_vertex>
+      gl_Position.z=gl_Position.w;`)
+  }
+  return new T.LineSegments(g,material)
+}
+function constellations(root,clock,secondMoon){
   const rnd=random(639),lines=[],points=[],magnitude=[]
   const vertex=(a,h)=>[Math.sin(a)*309,h*309,Math.cos(a)*309]
   for(let i=0;i<14;i++){
@@ -28,22 +41,33 @@ function constellations(root,clock){
     points.push(...vertex(rnd()*tau,.069+Math.pow(rnd(),1.26)*1.76))
     magnitude.push(.114+.73*Math.pow(rnd(),8))
   }
+  // Close the otherwise empty polar cap. Uniform height on the unit sphere
+  // gives an even scatter all the way to the zenith.
+  const pole=1.829/Math.hypot(1,1.829)
+  for(let i=0;i<204;i++){
+    const a=rnd()*tau,h=pole+(1-pole)*rnd(),r=Math.sqrt(1-h*h)
+    points.push(309*r*Math.sin(a),309*h,309*r*Math.cos(a))
+    magnitude.push(.114+.73*Math.pow(rnd(),8))
+  }
   const geometry=data=>new T.BufferGeometry().setAttribute('position',new T.Float32BufferAttribute(data,3))
   const dots=geometry(points)
   dots.setAttribute('magnitude',new T.Float32BufferAttribute(magnitude,1))
   const stars=new T.Points(dots,new T.ShaderMaterial({
-    uniforms:{clock},transparent:true,depthWrite:false,blending:T.AdditiveBlending,
+    uniforms:{clock,secondMoon},transparent:true,depthWrite:false,blending:T.AdditiveBlending,
     vertexShader:`
       attribute float magnitude;
-      uniform float clock;
+      uniform float clock,secondMoon;
       varying float power,temperature;
       void main(){
         vec3 ray=normalize(position);
         gl_Position=projectionMatrix*modelViewMatrix*vec4(ray*316.,1.);
+        gl_Position.z=gl_Position.w;
         float t=position.y+position.x*1.33;
         temperature=.5+.5*sin(t);
         float planet=dot(ray,normalize(vec3(-1.,.329,-.25)));
         power=(1.-smoothstep(.969,.976,planet))*magnitude*(.78+.22*cos(t+clock*(1.1+.62*temperature)))*smoothstep(.062,.182,ray.y);
+        float moon=dot(ray,normalize(vec3(-.397,.426,-1.)));
+        power*=1.-secondMoon*smoothstep(.9958,.9969,moon);
         gl_PointSize=1.17+power*14.;
       }`,
     fragmentShader:`
@@ -58,9 +82,8 @@ function constellations(root,clock){
         #include <colorspace_fragment>
       }`
   }))
-  const chart=new T.LineSegments(geometry(lines),new T.LineBasicMaterial({
-    color:0xf2d5ff,transparent:true,fog:false,opacity:.223,depthWrite:false,blending:T.AdditiveBlending
-  }))
+  const chart=skyLines(geometry(lines),{color:0xf2d5ff,opacity:.223})
+  stars.renderOrder=chart.renderOrder=-19
   root.add(stars,chart)
 }
 function constellation(sky,clock,lunar=false){
@@ -70,14 +93,13 @@ function constellation(sky,clock,lunar=false){
   const coords=starsAt.map(([x,y])=>new T.Vector3((x-121)*.0027+(lunar?.546:0),(lunar?.696:.53)+(56-y)*.0027,-1).setLength(312))
   const marks=new T.BufferGeometry().setFromPoints(coords)
   const joints=new T.BufferGeometry().setFromPoints(links.flatMap(([a,b])=>[coords[a],coords[b]]))
-  const drawing=new T.LineSegments(joints,new T.LineBasicMaterial({
-    color:lunar?0x97fafa:0xffd295,transparent:true,fog:false,opacity:.53,blending:T.AdditiveBlending,depthWrite:false
-  }))
+  const drawing=skyLines(joints,{color:lunar?0x97fafa:0xffd295,opacity:.53})
   const stars=new T.Points(marks,new T.ShaderMaterial({
     uniforms:{clock},transparent:true,depthWrite:false,blending:T.AdditiveBlending,
     vertexShader:`uniform float clock; varying float amount;
       void main(){
         gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+        gl_Position.z=gl_Position.w;
         amount=.82+.18*cos(clock*2.+position.x);
         gl_PointSize=(12.+7.*amount)*(mod(float(gl_VertexID),5.)==0.?1.5:1.);
       }`,
@@ -111,7 +133,11 @@ export function skyAndWater(scene){
   scene.userData.firmament={map,dusk,common}
   const sky=mesh(scene,new T.SphereGeometry(342,52,30),new T.ShaderMaterial({
     side:T.BackSide,depthWrite:false,uniforms:common,
-    vertexShader:`varying vec3 dir;void main(){dir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+    vertexShader:`varying vec3 dir;void main(){
+      dir=position;
+      gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+      gl_Position.z=gl_Position.w;
+    }`,
     fragmentShader:dusk+`varying vec3 dir;
     void main(){gl_FragColor=vec4(heavens(normalize(dir)),1.);
       #include <colorspace_fragment>
@@ -119,7 +145,7 @@ export function skyAndWater(scene){
   }))
   // Draw after opaque scenery to avoid evaluating the atmosphere behind walls.
   sky.renderOrder=16
-  constellations(sky,common.clock)
+  constellations(sky,common.clock,common.secondMoon)
   const water=waters(scene,common),fox=constellation(sky,common.clock),moon=constellation(sky,common.clock,true)
   return (t,camera,s)=>{
     sky.position.copy(camera.position)

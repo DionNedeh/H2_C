@@ -18,7 +18,7 @@ const seaTalk=[
 ]
 const finale=[
   ['Luna','There’s my seat. One whole sky, and every night I have to sit in exactly the same place.'],
-  ['Nyx','You lent the tide your reflection. Brasswick lent us an hour. What if we asked the garden for a light?'],
+  ['Nyx','You lent the tide your reflection. Roux gave us a minute. What if we asked the garden for a light?'],
   ['Pip','Just one? We’ve been saving them in the windows since you left.'],
   ['Luna','Oh, Nyx. Look how many.'],
   ['Nyx','Enough for a moon up there and a moon down here.'],
@@ -71,7 +71,10 @@ function begin(s,next){
   s.visits.speaking=next.person||null;s.visits.voice=6
   const {kind,door,creature}=next
   const d=a.panel={...next,index:0,time:0,error:''}
-  if(kind==='rail')d.choice=a.stage<5?1:a.stage<10?2:0
+  if(kind==='rail'){
+    const city=s.visits.pin?.city
+    d.choice=city&&(city.id===1||a.stage>=5)?city.id:a.stage<5?1:a.stage<10?2:0
+  }
   if(kind==='person')d.lines=[[next.person.name,next.person.line]]
   if(kind==='roux')d.lines=events
   if(kind==='mira')d.lines=seaTalk
@@ -103,7 +106,11 @@ function answer(s,dt,k,signal){
   const a=s.voyage,d=a.panel,e=k.catch&&!k.cast
   const {kind}=d
   d.time+=dt
-  if(k.cancel||k.reset){close(s);return}
+  if(k.cancel||k.reset){
+    // Leaving after the end card should count just like "Keep exploring".
+    if(kind==='finale'&&a.stage===11&&d.index===d.lines.length-1)chime(s,signal)
+    close(s);return
+  }
   if(d.lines){
     if(!e)return
     if(++d.index<d.lines.length){

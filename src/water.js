@@ -119,6 +119,9 @@ void main(){
   color+=vec3(.92,.392,.12)*pow(max(glimmer,0.),172.)*(.19+.79*razor);
   float vapor=smoothstep(47.,161.,distanceToEye+.93*swell.b+4.2*swell.r)*.717;
   vapor+=(1.-vapor)*(1.-smoothstep(.001,.084,horizon))*.87;
+  // At the very edge, meet the same lower air as the sky dome even from
+  // the highest jump on the outer parapets.
+  vapor=max(vapor,smoothstep(${(globe.reach-42).toFixed(1)},${(globe.reach-6).toFixed(1)},radius));
   color=mix(color,nacre(ray),vapor);
   gl_FragColor=vec4(color,1.);
   #include <colorspace_fragment>
