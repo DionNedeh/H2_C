@@ -195,6 +195,25 @@ test('the crescent clears the cheek on the palm, then rises over the swishing ta
   }
 })
 
+test('Nyx rests both palms against his sides through the idle sway',t=>{
+  const scene=sceneFor(t),nyx=createNyx(scene),s=createPlayer()
+  const hip=nyx.root.getObjectByName('Nyx pelvis')
+  const wrists=['right','left'].map(side=>nyx.root.getObjectByName('Nyx '+side+' wrist'))
+  s.yaw=1.1
+  for(let i=0;i<64;i++){
+    nyx.animate(.05,i*.2,s)
+    scene.updateMatrixWorld()
+    for(const [j,wrist] of wrists.entries()){
+      const side=j===0?-1:1
+      // The pads are on the wrist's local +Z face.
+      const inward=v(-side,0,0).transformDirection(hip.matrixWorld)
+      assert.ok(wrist.getWorldDirection(v()).dot(inward)>.93)
+      const p=hip.worldToLocal(wrist.getWorldPosition(v()))
+      assert.ok(side*p.x>.37&&side*p.x<.42&&p.y<.8)
+    }
+  }
+})
+
 test('Nyx drives opposite arms and legs while his planted paw stays put',t=>{
   const scene=sceneFor(t),s=createPlayer(),nyx=createNyx(scene)
   const bone=name=>nyx.root.getObjectByName('Nyx '+name)

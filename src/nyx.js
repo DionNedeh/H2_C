@@ -304,6 +304,10 @@ export function createNyx(scene){
     // not the soles, so a banking shoulder never drags the legs with it.
     const sway=relax*(1-pose)*Math.sin(t*1.3)
     const offer=pose*(.92+.08*Math.cos(idle*1.17))
+    // Turn the pads toward the coat as the arms hang or swing. Let the
+    // opening flourish, tools and outstretched poses take over smoothly.
+    const atSide=(1-pose)*(1-working)*(1-Math.max(fly,skate,focus,aboard))
+    const hanging=atSide*relax
     const bank=turn*(.34+.59*run+.29*fly+.61*skate)
     // Shift weight between the leading and trailing paws on a wake. Let
     // the arms trim the arc as the climb turns into a descent.
@@ -366,6 +370,9 @@ export function createNyx(scene){
       arm.rotation.x=cycle*(.62+.363*m.pace+.238*lean)+.044+run*.36+fly*(.21+.68*leading)-
         skate*s*.46-.44*focus-.28*brake+.16*push-(s<0?.519:.263)*pose+.094*sway*s+.278*aboard*s-.51*s*transfer
       elbow.rotation.x=-.22-run*(.47+.32*m.pace+.284*lean)-fly*.51-.23*skate-.35*focus-.086*sway*s+.29*lag-.14*push-.39*coil+.27*sweep
+      // Keep the fingers beside the flared coat at both ends of the sway.
+      arm.rotation.z+=hanging*(s*(.032-.026*breath)-.065*sway)
+      elbow.rotation.x-=.11*hanging
       arm.rotation.z=T.MathUtils.lerp(arm.rotation.z,s*(1.57+.072*Math.sin(5.2*t))+.14*m.follow,glide)
       arm.rotation.x=T.MathUtils.lerp(arm.rotation.x,.22+s*.12*turn,glide)
       elbow.rotation.x+=.47*glide
@@ -374,7 +381,7 @@ export function createNyx(scene){
       elbow.rotation.x=T.MathUtils.lerp(elbow.rotation.x,-1.17,fold)
       elbow.rotation.z=(s<0?1.666*pose:.695*offer)+s*(.073*lag+.12*open)
       wrist.rotation.x=.179*s*Math.sin(phase-.84)*run+.042*sway-.19*brake+.125*tuck
-      wrist.rotation.y=(s<0?1.39*pose:1.28*offer)+.148*lag
+      wrist.rotation.y=(s<0?1.39*pose:1.28*offer)+.148*lag-s*atSide*Math.PI/2
       wrist.rotation.z=(s<0?.31*pose:.032*offer)+.123*s*fly+.067*cycle-.22*balance
       const reachTool=working*(s>0?1:.71)
       arm.rotation.x-=reachTool*(.79+.12*Math.cos(4.2*t+s))
@@ -382,7 +389,7 @@ export function createNyx(scene){
       wrist.rotation.y+=reachTool*toolAngle
       wrist.rotation.x+=reachTool*(.23+.09*Math.sin(4.2*t+s))
       for(let j=0;j<3;j++){
-        fingers[j].rotation.x=-.59-.28*run+.23*glide+.084*lag+(s<0?-.49*pose:offer*(.28+.14*Math.cos(3*t+j)))
+        fingers[j].rotation.x=-.59+.21*hanging-.28*run+.23*glide+.084*lag+(s<0?-.49*pose:offer*(.28+.14*Math.cos(3*t+j)))
         fingers[j].rotation.z=(j-1)*(.094+(s>0?.133*offer:0))
       }
       const billow=Math.sin(phase*2-.68+s*.51)*run
