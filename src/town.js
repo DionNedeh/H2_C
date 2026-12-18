@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {express} from './express.js'
 import {guideways,railwayStructure} from './railway.js'
 import {beam} from './structure.js'
@@ -6,7 +7,7 @@ import {shops} from './places.js'
 import {doorway,highStreet,platform} from './shopfront.js'
 import {v,tau,damp,obstacles} from './motion.js'
 import {elevation,tide} from './land.js'
-import {mesh,lit,halo,batcher,joint,geo,random,tube} from './art.js'
+import {mesh,lit,halo,batcher,joint,geo,random} from './art.js'
 import {resident} from './citizens.js'
 
 const brass=0xc28549,lead=0x352736,ivory=0xeecba5,honey=0xffcc78,teal=0x204c64
@@ -104,16 +105,22 @@ export function townhouse(g,color,roof,detailed,block=batcher(g)){
   }
   flush()
 }
+// All six feet use the same rigid set of toes, including in the mirror
+// and shadow passes. The foot joints still move independently.
+const toes=mergeGeometries([-1,0,1].map(j=>new T.TubeGeometry(new T.CatmullRomCurve3([
+  v(0,.14,0),v(j*.148,.13,.179),v(j*.385,.047,.57),v(j*.476,.009,.74)
+]),8,.052,6)))
+
 function walker({scene},color,scale,offset,main){
-  const group=joint(scene),house=joint(group),body=joint(house)
+  const group=joint(scene),house=joint(group)
   group.scale.setScalar(scale)
-  townhouse(body,color,offset===1?0x524380:teal,main)
+  const {put,flush}=batcher(house)
+  townhouse(house,color,offset===1?0x524380:teal,main,{put,flush(){}})
   const shell={r:2.09*scale,h:11.4*scale,koiOnly:true,x:0,y:-30,z:0}
   if(!main)obstacles.push(shell)
   const facade={x:0,y:-30,z:0,angle:0,scale}
   scene.userData.movingFacades.push(facade)
   const keeper=main?resident(house,'owl',0,2.67,1.94,.88):null
-  const {put,flush}=batcher(house)
   if(main)doorway(put,0x754158)
   put('walnut',lead,0,-.11,0,3.62,.32,3.19)
   put('gilt',brass,0,-.268,0,3.41,.077,3)
@@ -135,7 +142,7 @@ function walker({scene},color,scale,offset,main){
     mesh(knee,'post',brass,0,0,0,.207,.42,.207).rotation.z=Math.PI*.5
     mesh(knee,'orb',lit(0xffdb93),s*.214,0,0,.037,.092,.092)
     mesh(foot,'orb',brass,0,.094,0,.164,.183,.171)
-    for(let j=-1;j<=1;j++)tube(foot,[v(0,.14,0),v(j*.148,.13,.179),v(j*.385,.047,.57),v(j*.476,.009,.74)],.052,brass,8,6)
+    mesh(foot,toes,brass)
     const ripples=[]
     for(let k=0;k<2;k++){
       const m=mesh(leg,'ring',new T.MeshBasicMaterial({color:honey,transparent:true,depthWrite:false}),0,.031,0,1)

@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {localLights} from './lamplight.js'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {mesh,joint,sweep,halo,rgb} from './art.js'
 import {v,clamp,damp,angleDiff} from './motion.js'
@@ -116,6 +117,7 @@ function shade(root,moonLight){
       const next=old.clone()
       next.onBeforeCompile=shader=>{
         old.onBeforeCompile(shader)
+        localLights(shader)
         // A local, warm bounce from the floating companion. It affects only
         // Nyx and fades before the other side of his body.
         shader.uniforms.nyxCrescentLight={value:moonLight}

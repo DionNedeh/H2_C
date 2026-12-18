@@ -2,6 +2,7 @@ import * as T from 'three'
 import {random,mesh,rgb} from './art.js'
 import {tau} from './motion.js'
 import {elevation,shore} from './land.js'
+import {tileSurface} from './visibility.js'
 
 // Field blades share a wind field. Anchor the root and bend only the upper
 // half of each blade. The band nearest a path stays short and thin.
@@ -46,7 +47,7 @@ export function meadow(scene,roadAt){
       transformed.z+=bend*.103*cos(phase*.758);
     `)
   }
-  mesh(scene,field,blades)
+  const cull=tileSurface(mesh(scene,field,blades),12,.24)
   // Flutter individual blossom petals below the wisteria.
   const g=new T.PlaneGeometry(1,1,3,3),p=g.attributes.position
   for(let i=0;i<p.count;i++){
@@ -75,5 +76,5 @@ export function meadow(scene,roadAt){
     petals.setColorAt(i,rgb(i%2?0xe8b8ff:0xffdbbc))
   }
   petals.frustumCulled=false;scene.add(petals)
-  return t=>clock.value=t
+  return (t,camera)=>{clock.value=t;cull(t,camera)}
 }

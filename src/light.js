@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {UnrealBloomPass} from 'three/addons/postprocessing/UnrealBloomPass.js'
+import {createBloom} from './bloom.js'
 import {FullScreenQuad} from 'three/addons/postprocessing/Pass.js'
 
 export function lighting(renderer,scene){
@@ -25,14 +25,16 @@ export function lighting(renderer,scene){
     scene.add(l)
     return l
   })
-  const target=new T.WebGLRenderTarget(1,1,{samples:4,type:T.HalfFloatType})
-  const bloom=new UnrealBloomPass(new T.Vector2(2,2),.41,.39,.8)
+  const target=new T.WebGLRenderTarget(1,1,{samples:4,type:T.HalfFloatType,resolveDepthBuffer:false})
+  const bloom=createBloom()
   const material=new T.ShaderMaterial({
-    uniforms:{image:{value:target.texture}},
+    depthTest:false,depthWrite:false,
+    uniforms:{image:{value:target.texture},bloom:{value:bloom.texture}},
     vertexShader:'varying vec2 coord;void main(){coord=uv;gl_Position=vec4(position.xy,0.,1.);}',
-    fragmentShader:`varying vec2 coord;uniform sampler2D image;
+    fragmentShader:`varying vec2 coord;uniform sampler2D image,bloom;
     void main(){
-      vec3 c=texture2D(image,coord).rgb;
+      vec4 glow=texture2D(bloom,coord);
+      vec3 c=texture2D(image,coord).rgb+glow.rgb*glow.a;
       float v=length(coord-.5);
       c*=1.09-smoothstep(.24,.77,v)*.55;
       c=pow(max(c,vec3(0.)),vec3(1.13,1.08,1.06));
@@ -47,9 +49,9 @@ export function lighting(renderer,scene){
   const size=new T.Vector2()
   function resize(high){
     renderer.getDrawingBufferSize(size)
-    target.samples=high?4:0
-    target.setSize(size.x,size.y)
-    bloom.setSize(Math.floor(size.x*.67),Math.floor(size.y*.67))
+    // Only High uses the HDR buffers. Release their storage on Light.
+    target.setSize(high?size.x:1,high?size.y:1)
+    bloom.setSize(Math.max(1,Math.floor(target.width*.67)),Math.max(1,Math.floor(target.height*.67)))
     sun.castShadow=high
   }
   const amber=new T.Color(0xffac71),lagoon=new T.Color(0x83ecff),peach=new T.Color(0xffb4af)
@@ -112,11 +114,11 @@ export function lighting(renderer,scene){
       back.position.lerpVectors(camera.position,subject,1.43).addScaledVector(side,.64)
       back.position.y+=.76
     }
-    if(!high){scene.userData.reflect?.(renderer,camera,p,high);renderer.render(scene,camera);return}
     scene.userData.reflect?.(renderer,camera,p,high)
+    if(!high){renderer.render(scene,camera);return}
     renderer.setRenderTarget(target)
     renderer.render(scene,camera)
-    bloom.render(renderer,null,target,0,false)
+    bloom.render(renderer,target.texture)
     renderer.setRenderTarget(null)
     quad.render(renderer)
   }

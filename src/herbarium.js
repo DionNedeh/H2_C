@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {localLights} from './lamplight.js'
 import {tau} from './motion.js'
 import {random,rgb,geo} from './art.js'
 import {weather} from './noise.js'
@@ -56,6 +57,7 @@ function plantSurface(kind,time){
   const aquatic=kind==='lotus'||kind==='pad'
   m.customProgramCacheKey=()=>kind
   m.onBeforeCompile=shader=>{
+    localLights(shader)
     shader.uniforms.gardenTime=time
     shader.uniforms.spots={value:weather()}
     shader.vertexShader='uniform float gardenTime; varying vec2 vein; varying float glint;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
@@ -161,6 +163,7 @@ export function botany(scene){
 export function weatherStone(scene){
   const material=new T.MeshStandardMaterial({roughness:.734})
   material.onBeforeCompile=s=>{
+    localLights(s)
     s.uniforms.field={value:weather()}
     s.vertexShader='varying vec3 granite; varying float upward;\n'+s.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
