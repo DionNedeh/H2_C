@@ -409,6 +409,7 @@ export function createNyx(scene){
     tail.glow.material.opacity=.435+.093*breath+.31*focus
     tail.glow.getWorldPosition(tailTip)
     if(pose>0)components[1].wrist.localToWorld(hand.set(0,-.091,.048))
+    return m
   }
   return {root,animate,hand,moonLight,tailTip}
 }

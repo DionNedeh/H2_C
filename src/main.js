@@ -24,10 +24,11 @@ import {fieldUI,routeTask} from './field-ui.js'
 import {fieldPrompt} from './voyage.js'
 import panorama from '../assets/vesper.png'
 import {lookControls,createOrbit} from './look.js'
+import {soundscape,soundSettings} from './sound.js'
 
 const el=id=>document.getElementById(id)
 const key=new Set(),pressed=new Set()
-let pause=false,high=true,steady=false,muted=false,audio,t=0,messageUntil=0,hidden=false
+let pause=false,high=true,steady=false,t=0,messageUntil=0,hidden=false
 let yaw=Math.PI,pitch=.245,distance=5.37,turnTime=-10,intro=1,framing=1
 let renderer,stargazing=false,skyTilt=0
 try{
@@ -45,6 +46,8 @@ const lights=lighting(renderer,scene)
 const outside=new T.Group()
 scene.add(outside)
 const garden=createGarden(outside),fx=magic(outside),nyx=createNyx(scene)
+const preferences=soundSettings(()=>window.localStorage),{levels}=preferences
+const audio=soundscape(levels,garden.roadAt),{unlock,sound}=audio
 const boom=cameraBoom({obstacles,walkers:outside.userData.movingFacades})
 const roomBoom=cameraBoom({range:roomRange})
 const companion=moon(scene,nyx),pod=whales(outside),rooms=interiors(scene,outside.userData.firmament)
@@ -101,23 +104,11 @@ function resize(){
 }
 resize()
 window.addEventListener('resize',resize)
-function sound(hz,dur=.32,delay=0,gain=.044){
-  if(audio?.state!=='running'||muted)return
-  const o=audio.createOscillator(),g=audio.createGain(),start=audio.currentTime+delay
-  o.frequency.value=hz;o.connect(g);g.connect(audio.destination)
-  g.gain.setValueAtTime(.0001,start);g.gain.exponentialRampToValueAtTime(gain,start+.014)
-  g.gain.exponentialRampToValueAtTime(.0001,start+dur)
-  o.start(start);o.stop(start+dur+.03)
-}
-function unlock(){
-  if(!navigator.userActivation?.hasBeenActive)return
-  if(!audio&&!muted&&window.AudioContext)audio=new AudioContext()
-  if(audio?.state==='suspended')audio.resume()
-}
 function message(text,hold=2){
   messageUntil=t+hold;el('note').textContent=text
 }
 function event(kind,data){
+  audio.cue(kind,player)
   const at=player.p.clone()
   switch(kind){
     case 'crossing':
@@ -141,7 +132,7 @@ function event(kind,data){
       sound(659,.19);sound(988,.26,.048)
       if(!player.room)fx.burst(at,18,0xb7f4ff,2.7)
       break
-    case 'land':if(!player.room)fx.burst(at,13,0xffc289,1.5);sound(145,.16,0,.022);break
+    case 'land':if(!player.room)fx.burst(at,13,0xffc289,1.5);break
     case 'door':{
       if(data)savedView={yaw,pitch,region:el('region').textContent}
       el('region').textContent=data?data.name:savedView?.region||player.floor.name
@@ -154,7 +145,7 @@ function event(kind,data){
       boom.reset();roomBoom.reset()
       messageUntil=0;turnTime=t
       el('veil').animate([{opacity:1},{opacity:0}],{duration:510,easing:'ease-in'})
-      ;(data?[311,466,622]:[622,466,311]).forEach((n,i)=>sound(n,.66,.085*i))
+      ;(data?[330,494,659]:[659,494,330]).forEach((n,i)=>sound(n,.66,.055+.085*i,.03))
       break
     }
     case 'tick':sound(830,.1,0,.03);break
@@ -208,6 +199,7 @@ function clearKeys(){
 }
 function togglePause(value=!pause,journal=false){
   pause=value;clearKeys();stargazing=false
+  audio.pause(pause||document.hidden)
   el('overlay').hidden=!pause||journal
   el('journal').hidden=!pause||!journal
   el('hud').inert=pause
@@ -217,15 +209,30 @@ function togglePause(value=!pause,journal=false){
     if(journal){book.show();el('closeJournal').focus()}
     else{refreshMap();el('resume').focus()}
   }else{
+    unlock()
     document.activeElement?.blur()
     saves.flush()
   }
 }
-function toggleAudio(){
-  muted=!muted
+function showAudio(){
+  const {muted}=levels
   el('waves').setAttribute('d',muted?'M16 9l6 6m0-6l-6 6':'M16 8q4 4 0 8M19 5q7 7 0 14')
-  if(!muted){unlock();sound(660)}
+  el('sound').setAttribute('aria-label',muted?'Unmute sound':'Mute sound')
+  el('mixMute').textContent=muted?'Unmute':'Mute'
 }
+function toggleAudio(){
+  levels.muted=!levels.muted
+  audio.refresh();preferences.save();showAudio()
+  if(!levels.muted&&!pause){unlock();sound(660)}
+}
+for(const key of ['music','effects']){
+  const slider=el(key+'Level')
+  slider.value=levels[key]
+  slider.oninput=()=>{levels[key]=slider.valueAsNumber;audio.refresh()}
+  slider.onchange=preferences.save
+}
+el('mixMute').onclick=toggleAudio
+showAudio()
 el('pause').onclick=()=>togglePause()
 el('mapJournal').onclick=el('openBook').onclick=()=>togglePause(true,true)
 el('closeJournal').onclick=()=>togglePause(false)
@@ -249,6 +256,7 @@ el('quality').onclick=()=>{high=!high;resize();el('quality').textContent='Detail
 el('steady').onclick=()=>{steady=!steady;el('steady').textContent='Camera · '+(steady?'Steady':'Flow')}
 window.addEventListener('keydown',e=>{
   if(e.metaKey||e.altKey||e.ctrlKey)return
+  if(e.code==='KeyM'){if(!e.repeat)toggleAudio();return}
   if(e.code==='Escape'&&!pause&&look.escape()){e.preventDefault();return}
   if(!e.repeat&&['Escape','KeyG','KeyJ'].includes(e.code)){
     e.preventDefault()
@@ -269,13 +277,15 @@ window.addEventListener('keydown',e=>{
     face(heading((goal.aim||goal.p).clone().sub(player.p)),.253)
   }
   if(e.code==='KeyF'&&!player.visits.dialog)face(player.yaw,.245)
-  if(e.code==='KeyM')toggleAudio()
   key.add(e.code);pressed.add(e.code)
 })
 window.addEventListener('keyup',e=>key.delete(e.code))
 window.addEventListener('blur',()=>{clearKeys();if(!pause&&t>1)togglePause(true)})
 window.addEventListener('pagehide',saves.flush)
-document.addEventListener('visibilitychange',()=>{if(document.hidden)saves.flush()})
+document.addEventListener('visibilitychange',()=>{
+  audio.pause(pause||document.hidden)
+  if(document.hidden)saves.flush()
+})
 const canvas=renderer.domElement
 // Absolute targets take the short way around. Relative mouse and key turns
 // retain their direction, including a long sweep through the ±π seam.
@@ -544,7 +554,8 @@ function frame(now){
     nyx.root.visible=!renderPose.portrait
     follow(dt,renderPose)
     renderPose.title=framing<.001?0:framing
-    nyx.animate(dt,time,renderPose)
+    const stride=nyx.animate(dt,time,renderPose)
+    audio.update(renderPose,stride)
     const lamps=rooms(time,dt,renderPose,camera)
     scene.userData.lanterns=player.room?lamps:outside.userData.lanterns
     scene.userData.reflect=player.room?null:outside.userData.reflect
