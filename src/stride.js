@@ -88,6 +88,7 @@ export function strideController(){
   const m={feet:[{},{}],heading:null,phase:0,run:0,lean:0,fly:0,skate:0,glide:0,focus:0,
     aboard:0,transfer:0,relax:1,lift:0,lead:1,reach:0,brace:1}
   let room,pace=0,cruise=0,wasGrounded=false,wasJumping=false
+  let launchSide=1,secondAge=Infinity,second=false
   return (dt,state)=>{
     const {p,yaw,vel}=state,trip=state.quest?.trip
     const dx=p.x-previous.x,dz=p.z-previous.z,travel=Math.hypot(dx,dz)
@@ -136,7 +137,19 @@ export function strideController(){
     blend('lift',clamp(vel.y/10,-1,1),16)
     m.rest=grounded&&!state.aim&&speed<.12
     blend('relax',m.rest?1:0,m.rest?4.5:14)
-    if(jumping&&(reset||!wasJumping))m.lead=Math.cos(m.phase)>=0?1:-1
+    // Change the leading leg through a tuck, never by swapping the two
+    // limbs in a single frame. The rebound opens the arms a beat later.
+    if(reset||!state.airJumped)second=false
+    if(!jumping||!second)secondAge=Infinity
+    if(jumping&&(reset||!wasJumping))launchSide=Math.cos(m.phase)>=0?1:-1
+    if(jumping&&state.airJumped&&!second){
+      second=true;secondAge=0
+    }
+    secondAge+=dt
+    if(jumping)m.lead=launchSide*(second&&Number.isFinite(secondAge)?1-2*smoothstep(secondAge,.025,.244):1)
+    const pulse=(a,b,c)=>smoothstep(secondAge,a,b)*(1-smoothstep(secondAge,b,c))
+    m.coil=pulse(0,.085,.227)
+    m.sweep=pulse(.074,.207,.383)
     wasJumping=jumping
     let touch=0
     if(jumping&&vel.y<0){
@@ -151,8 +164,12 @@ export function strideController(){
     }
     blend('reach',touch,26)
     blend('fly',jumping?1:0,17)
-    m.legFlight=jumping?m.fly*(1-touch):0
+    // A late air jump can start with both soles already reaching down.
+    // Ease back into flight from that exact pose, keeping the landing exact.
+    m.legFlight=jumping?Math.min(m.fly*(1-touch),reset?1:damp(m.legFlight??0,1,17,dt)):0
     m.tuck=m.legFlight*(1-m.glide)
+    m.apex=m.tuck*(1-smoothstep(Math.abs(m.lift),.025,.62))
+    m.extend=m.tuck*m.lift
     wasGrounded=grounded
     footPath(m.feet[0],-1,m,state);footPath(m.feet[1],1,m,state)
     return m

@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {createBloom} from './bloom.js'
+import {boundLights} from './lamplight.js'
 import {FullScreenQuad} from 'three/addons/postprocessing/Pass.js'
 
 export function lighting(renderer,scene){
@@ -25,6 +26,7 @@ export function lighting(renderer,scene){
     scene.add(l)
     return l
   })
+  const locals=[aura,back,...lamps]
   const target=new T.WebGLRenderTarget(1,1,{samples:4,type:T.HalfFloatType,resolveDepthBuffer:false})
   const bloom=createBloom()
   const material=new T.ShaderMaterial({
@@ -56,16 +58,30 @@ export function lighting(renderer,scene){
   }
   const amber=new T.Color(0xffac71),lagoon=new T.Color(0x83ecff),peach=new T.Color(0xffb4af)
   let lastRoom=false
-  function render(camera,player,high){
-    const p=player.p
-    const inside=!!player.room
-    const west=inside?0:T.MathUtils.smoothstep(-p.x,5,29)
+  // Pass the actual directional-light frustum to the scenery before
+  // packing the depth instances. The mirror pass never casts shadows.
+  function prepareSun(p,inside,high){
     if(lastRoom!==inside){
       const span=inside?9.3:19
       Object.assign(sun.shadow.camera,{left:-span,right:span,top:span,bottom:-span})
       sun.shadow.camera.updateProjectionMatrix()
       lastRoom=inside
     }
+    const west=inside?0:T.MathUtils.smoothstep(-p.x,5,29)
+    sun.target.position.copy(p).multiplyScalar(32).round().multiplyScalar(1/32)
+    sun.position.copy(sun.target.position);sun.position.x-=14+13*west;sun.position.y+=18-9*west;sun.position.z-=18-12*west
+    if(inside){sun.position.x+=9;sun.position.y-=4}
+    if(!inside&&high){
+      sun.target.updateMatrixWorld()
+      sun.updateMatrixWorld()
+      sun.shadow.updateMatrices(sun)
+      return sun.shadow.getFrustum()
+    }
+  }
+  function render(camera,player,high){
+    const p=player.p
+    const inside=!!player.room
+    const west=inside?0:T.MathUtils.smoothstep(-p.x,5,29)
     // Carry the quality of the late sun / reef light into each shop.
     // At sea the two grades fade into the original Vesper moonlight.
     const town=player.room?.city?.id
@@ -91,9 +107,6 @@ export function lighting(renderer,scene){
       const strength=(src.power??3.7)*(1-T.MathUtils.smoothstep(d,6,12))
       light.intensity=high||inside&&i<3?strength*T.MathUtils.smoothstep(far-d,0,inside?1.25:2):0
     })
-    sun.target.position.copy(p).multiplyScalar(32).round().multiplyScalar(1/32)
-    sun.position.copy(sun.target.position);sun.position.x-=14+13*west;sun.position.y+=18-9*west;sun.position.z-=18-12*west
-    if(inside){sun.position.x+=9;sun.position.y-=4}
     aura.intensity=player.portrait?2.06:inside?3.27:4.1
     aura.position.lerpVectors(p,camera.position,.28);aura.position.y=p.y+1.96;aura.position.x-=.6
     // A wall can shorten the camera boom to less than a meter. Keep the
@@ -115,6 +128,7 @@ export function lighting(renderer,scene){
       back.position.y+=.76
     }
     scene.userData.reflect?.(renderer,camera,p,high)
+    boundLights(locals,p,camera.matrixWorldInverse)
     if(!high){renderer.render(scene,camera);return}
     renderer.setRenderTarget(target)
     renderer.render(scene,camera)
@@ -122,5 +136,5 @@ export function lighting(renderer,scene){
     renderer.setRenderTarget(null)
     quad.render(renderer)
   }
-  return {resize,render}
+  return {resize,prepareSun,render}
 }

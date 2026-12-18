@@ -159,14 +159,16 @@ export function footSolver(body){
     const vertical=Math.hypot(ankle.x,ankle.y)
     const bend=2*Math.acos(clamp(ankle.length()/(-2*shin.position.y),0,1))
     const thigh=-Math.atan2(ankle.z,vertical)-bend*.5
-    const foot=motion?.feet[s<0?0:1],leading=s===(motion?.lead??1)
+    const foot=motion?.feet[s<0?0:1],lead=s*(motion?.lead??1)
     const glide=motion?.glide??0
-    const tuck=T.MathUtils.lerp(leading?-1.1-.26*lift:.075-.21*lift,leading?-.42:.07,glide)
+    const front=(1+lead)*.5,fold=motion?.coil??0,crest=motion?.apex??0
+    const thighArc=T.MathUtils.lerp(.075-.21*lift,-1.1-.26*lift,front)
+    const tuck=T.MathUtils.lerp(thighArc-.41*fold-.16*crest,.07-.49*front,glide)
     leg.rotation.x=T.MathUtils.lerp(thigh,tuck,fly)-skate*s*.31
     leg.rotation.z=Math.atan2(ankle.x,-ankle.y)+s*(skate*.32+fly*.11)
-    shin.rotation.x=T.MathUtils.lerp(bend,(leading?1.34:1.57)+.15*lift-.49*glide,fly)
+    shin.rotation.x=T.MathUtils.lerp(bend,1.57-.23*front+.15*lift-.49*glide+.46*fold+.17*crest,fly)
     const toeRoll=foot?.pitch??raise*(.99+.47*lean)
-    toe.set(toeRoll+fly*(leading?.27:.76),foot?.swivel??(s*.19*relax+.16*turn-.53*skate),.24*turn*skate)
+    toe.set(toeRoll+fly*(.76-.49*front+.18*fold+.1*lift),foot?.swivel??(s*.19*relax+.16*turn-.53*skate),.24*turn*skate)
     sole.copy(body.quaternion).multiply(leg.quaternion).multiply(shin.quaternion).invert()
     paw.quaternion.setFromEuler(toe).premultiply(sole)
   }
@@ -256,7 +258,7 @@ export function createNyx(scene){
       attend=lookUp=trail=tailFloat=locks.rotation.z=0
     }
     const {heading,phase,run,turn,lean,fly,skate,focus,glide,lift,relax,transfer,aboard,
-      rest,settle,push,brake,reach,tuck,lead}=m
+      rest,settle,push,brake,reach,tuck,lead,coil,sweep,apex,extend}=m
     root.position.copy(state.p);root.rotation.set(0,heading,0)
     if(state.deckUp&&state.quest?.trip?.phase==='cruise'){
       root.quaternion.premultiply(tilt.setFromUnitVectors(upright,state.deckUp))
@@ -302,10 +304,10 @@ export function createNyx(scene){
       .032*push+.079*brake+.032*Math.abs(bank)+.042*reach
     const shift=.018*sway+.022*aboard*Math.sin(t*2.4)-plant*(.042-.012*lean)*Math.cos(phase-.21)
     const spring=run*(.016+.026*m.pace+.016*lean)*bounce
-    body.rotation.set(pitch+pitchPulse-.074*fly+.06*transfer,
-      -.118*twist-.063*m.follow-skate*.72+focus*.31-.28*aboard+.047*sway+.145*transfer,
-      -.088*bank+.049*skate-.039*relax+.029*sway+.082*transfer+.037*support*plant,'YXZ')
-    body.scale.y=1-.038*settle+.021*fly
+    body.rotation.set(pitch+pitchPulse-.074*fly+.06*transfer-.103*extend+.113*coil-.081*sweep,
+      -.118*twist-.063*m.follow-skate*.72+focus*.31-.28*aboard+.047*sway+.145*transfer-.17*tuck*lead,
+      -.088*bank+.049*skate-.039*relax+.029*sway+.082*transfer+.037*support*plant+.11*coil*lead,'YXZ')
+    body.scale.y=1-.038*settle+.021*fly+.016*extend-.047*coil+.022*sweep
     body.position.set(0,.597*body.scale.y,0).applyQuaternion(body.quaternion).negate()
     body.position.x+=shift+.041*bank+.023*relax+.044*balance
     body.position.y+=.603+drift*.009*breath-spring-drop
@@ -315,7 +317,7 @@ export function createNyx(scene){
     chest.rotation.set(
       working*.126+(.032+.081*m.pace)*run+.151*lean+.117*push-.225*brake+.17*settle+
         skate*(.124-lift*.15)+.063*focus+.096*aboard+.078*transfer+
-        .16*tuck+.202*glide+.136*reach+.019*drift*breath-.63*pitchPulse,
+        .16*tuck+.202*glide+.136*reach+.019*drift*breath-.63*pitchPulse+.151*coil-.086*apex,
       .118*twist+plant*(.126+.066*lean)*Math.sin(phase-.31)+.224*bank+
         .064*turn-.10*skate+.06*focus-.031*aboard+.035*sway+.21*tuck*lead+.083*attend,
       -.199*bank-.06*plant*Math.cos(phase-.35)+.043*aboard*Math.sin(t*2.4)+
@@ -331,13 +333,13 @@ export function createNyx(scene){
     hairLag=damp(hairLag,run*.139*Math.sin(phase*2)-lean*.21-skate*.109+.41*settle-.12*lift-.18*drive,23,dt)
     locks.rotation.x=hairLag
     locks.rotation.z=damp(locks.rotation.z,.172*m.follow-.046*run*Math.sin(phase-.96)+.008*drift*breath,13,dt)
-    earLag=damp(earLag,-.18*run-.18*fly-.32*skate-.46*lean+.142*bounce*run+.34*settle-.26*aboard-.18*drive,18,dt)
-    skirtLag=damp(skirtLag,run*.28+fly*(.37-.117*lift)+skate*.34+lean*.34+.19*settle+aboard*.29+.21*glide+.12*drive,11,dt)
+    earLag=damp(earLag,-.18*run-.18*fly-.32*skate-.46*lean+.142*bounce*run+.34*settle-.26*aboard-.18*drive-.21*extend-.24*coil,18,dt)
+    skirtLag=damp(skirtLag,run*.28+fly*(.37-.117*lift)+skate*.34+lean*.34+.19*settle+aboard*.29+.21*glide+.12*drive+.23*sweep,11,dt)
     expression(dt,t,focus,lean,fly,drift,turn,pose,attend,lookUp,working)
     for(let i=0;i<2;i++){
       const {s,arm,elbow,wrist,fingers}=components[i]
       const cycle=s*run*Math.sin(phase-.17),lag=s*run*Math.sin(phase-.63)
-      const leading=s===lead?1:-1
+      const leading=s*lead
       ears[i].rotation.x=earLag+.151*Math.pow(Math.max(0,Math.cos(3*t+s)),24)*drift-.14*lookUp+.068*attend*s+.048*lag
       ears[i].rotation.z=-s*(.051+.041*breath+.14*m.follow*s+(i?.39:.05)*listen)
       const f=m.feet[i]
@@ -348,11 +350,11 @@ export function createNyx(scene){
       arm.position.z=-.025*cycle-.026*s*bank
       const open=Math.max(0,-bank*s)
       arm.rotation.z=s*(.263+.039*breath+.081*run+.087*lean+.37*open+.215*brake+
-        fly*(.92-lift*.59-.22*leading)+skate*(1.19+.15*s)+focus*.61+.61*aboard)
+        fly*(.92-lift*.59-.22*leading)+skate*(1.19+.15*s)+focus*.61+.61*aboard+.22*apex+.45*sweep)
         +.38*transfer+.083*sway+.252*balance+(s<0?-.616*pose:.884*offer)
       arm.rotation.x=cycle*(.62+.363*m.pace+.238*lean)+.044+run*.36+fly*(.21+.68*leading)-
         skate*s*.46-.44*focus-.28*brake+.16*push-(s<0?.519:.263)*pose+.094*sway*s+.278*aboard*s-.51*s*transfer
-      elbow.rotation.x=-.22-run*(.47+.32*m.pace+.284*lean)-fly*.51-.23*skate-.35*focus-.086*sway*s+.29*lag-.14*push
+      elbow.rotation.x=-.22-run*(.47+.32*m.pace+.284*lean)-fly*.51-.23*skate-.35*focus-.086*sway*s+.29*lag-.14*push-.39*coil+.27*sweep
       arm.rotation.z=T.MathUtils.lerp(arm.rotation.z,s*(1.57+.072*Math.sin(5.2*t))+.14*m.follow,glide)
       arm.rotation.x=T.MathUtils.lerp(arm.rotation.x,.22+s*.12*turn,glide)
       elbow.rotation.x+=.47*glide
@@ -383,11 +385,11 @@ export function createNyx(scene){
     // base after the shoulders have already changed direction.
     const swish=-.42*turn+.94*m.swish
     trail=damp(trail,run*.126*beat+working*.22-lean*.085,8.6,dt)
-    tailFloat=damp(tailFloat,.17*brake-.11*push-.143*lift+.205*settle,8,dt)
+    tailFloat=damp(tailFloat,.17*brake-.11*push-.143*lift+.205*settle-.29*coil+.2*sweep,8,dt)
     tail.root.rotation.set(.013+.045*breath+run*(-.066+.106*Math.sin(phase-1))-.103*skate-.12*fly-.099*lean+tailFloat,
       swish*(1-.68*skate)+.396-.139*relax+.144*Math.sin(t*1.92)+run*.147*Math.sin(phase*.5)+.62*skate+.17*lean+.21*listen+trail,
       .13*Math.cos(t*2)+.133*m.follow+.045*run*Math.sin(phase-.71))
-    const arc=.58*(m.swish-m.follow)+.17*run*Math.sin(phase-1.74)
+    const arc=.58*(m.swish-m.follow)+.17*run*Math.sin(phase-1.74)+.215*lead*(apex+sweep)
     const flare=-.092*run-.146*lean+.19*brake+.13*glide-.093*lift+.067*run*Math.sin(phase*2-1.19)
     tail.wave(t,.093+.057*run+.048*fly,arc,flare)
     tail.glow.material.opacity=.435+.093*breath+.31*focus

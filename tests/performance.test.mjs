@@ -4,7 +4,7 @@ import * as T from 'three'
 import {batcher,geo} from '../src/art.js'
 import {createBloom,pairedTaps} from '../src/bloom.js'
 import {prepareScenery} from '../src/distance.js'
-import {localLights} from '../src/lamplight.js'
+import {boundLights,localLights} from '../src/lamplight.js'
 import {splitBuildings,tileSurface} from '../src/visibility.js'
 
 function aim(camera,z){
@@ -181,12 +181,108 @@ test('bloom retains all five scales without intermediate depth or a full-size bl
   assert.equal(renderer.autoClear,true)
 })
 
-test('finite light cutoff wraps only the point response and preserves the shadow loop',()=>{
-  const shader={fragmentShader:'#include <lights_fragment_begin>'}
+test('light rejection keeps Three’s shadow filters, spotlights and clearcoat path',()=>{
+  const shader={fragmentShader:'#include <lights_fragment_begin>',uniforms:{}}
+  localLights(shader)
   localLights(shader)
   const code=shader.fragmentShader
   assert.match(code,/pointLight\.distance <= 0\.0/)
   assert.match(code,/getPointLightInfo[\s\S]*getPointShadow[\s\S]*RE_Direct\(/)
-  const tail='#if ( NUM_SPOT_LIGHTS'
-  assert.equal(code.slice(code.indexOf(tail)),T.ShaderChunk.lights_fragment_begin.slice(T.ShaderChunk.lights_fragment_begin.indexOf(tail)))
+  const original=T.ShaderChunk.lights_fragment_begin
+  const spot=s=>s.slice(s.indexOf('#if ( NUM_SPOT_LIGHTS'),s.indexOf('#if ( NUM_DIR_LIGHTS'))
+  assert.equal(spot(code),spot(original))
+  const tail='#if ( NUM_RECT_AREA_LIGHTS'
+  assert.equal(code.slice(code.indexOf(tail)),original.slice(original.indexOf(tail)))
+  assert.equal(code.match(/uniform vec4 localVolume;/g).length,1)
+  assert.match(code,/#ifdef USE_CLEARCOAT[\s\S]*getDirectionalLightInfo[\s\S]*getShadow\([\s\S]*RE_Direct\(/)
+  for(const line of original.split('\n').filter(l=>l.includes('directLight.color *=')))assert.ok(code.includes(line))
+})
+
+test('finite local light volume includes every contributing point in camera space',()=>{
+  const camera=new T.PerspectiveCamera(),p=new T.Vector3(-31,3,24)
+  camera.position.set(73,11,59);camera.lookAt(p);camera.updateMatrixWorld()
+  const lights=[new T.PointLight(0xffffff,1,4.2),new T.PointLight(0xddddff,2,6.8)]
+  lights[0].position.copy(p).add(new T.Vector3(-.55,1.2,.61))
+  lights[1].position.copy(p).add(new T.Vector3(5,2,-11))
+  const sphere=boundLights(lights,p,camera.matrixWorldInverse)
+  const center=new T.Vector3(sphere.x,sphere.y,sphere.z)
+  for(const light of lights){
+    const q=light.position.clone().applyMatrix4(camera.matrixWorldInverse)
+    assert.ok(q.distanceTo(center)+light.distance<=sphere.w)
+  }
+  lights[1].intensity=0
+  assert.ok(boundLights(lights,p,camera.matrixWorldInverse).w<6)
+  lights[0].distance=0
+  assert.ok(boundLights(lights,p,camera.matrixWorldInverse).w<0)
+})
+
+test('offscreen architecture still casts into the street and glass IDs follow each transform',()=>{
+  const scene=new T.Scene(),batch=batcher(scene)
+  for(let i=0;i<240;i++){
+    const z=i%2?18:-18
+    batch.put(['pane','gilt','walnut'][i%3],0xab0010+i,i*.001,0,z,.32,1,.55)
+  }
+  batch.flush()
+  const update=prepareScenery(scene),eye=new T.PerspectiveCamera(50,1,.075,70)
+  const sun=new T.OrthographicCamera(-9,9,9,-9,.1,40)
+  const shadow=new T.Frustum()
+  for(const side of [-1,1]){
+    aim(eye,side);aim(sun,-side)
+    shadow.setFromProjectionMatrix(new T.Matrix4().multiplyMatrices(sun.projectionMatrix,sun.matrixWorldInverse))
+    update(0,eye,null,shadow)
+    const face=scene.children.find(m=>m.visible&&!m.castShadow)
+    const depth=scene.children.find(m=>m.visible&&m.castShadow)
+    assert.equal(face.count,120)
+    assert.equal(depth.count,0)
+    depth.onBeforeShadow()
+    assert.equal(depth.count,120)
+    for(let i=0;i<face.count;i++){
+      const m=new T.Matrix4()
+      face.getMatrixAt(i,m)
+      assert.equal(m.elements[14],18*side)
+      const id=Math.round(m.elements[12]*1000)
+      assert.equal(face.geometry.attributes.finishId.getX(i),[6,3,2][id%3])
+      const tint=new T.Color()
+      face.getColorAt(i,tint)
+      assert.equal(tint.getHex(),0xab0010+id)
+      depth.getMatrixAt(i,m)
+      assert.equal(m.elements[14],-18*side)
+    }
+    depth.onAfterShadow()
+    const old=[face,depth].map(m=>m.instanceMatrix.version)
+    update(1,eye,null,shadow)
+    assert.deepEqual([face,depth].map(m=>m.instanceMatrix.version),old)
+    scene.userData.reduced=true
+    update(2,eye,null,shadow)
+    assert.ok(!depth.visible)
+    scene.userData.reduced=false
+  }
+})
+
+test('covered triangles stay available below the sea and shoreline triangles remain visible',()=>{
+  const scene=new T.Scene(),geometry=new T.PlaneGeometry(2,2,1,1)
+  geometry.translate(0,0,-6)
+  const land=new T.Mesh(geometry,new T.MeshBasicMaterial())
+  scene.add(land)
+  const cull=tileSurface(land,10,0,{mask:[1,1,1,0],height:.5})
+  const eye=new T.PerspectiveCamera(60,1,.05,50)
+  for(const [height,count] of [[2,3],[0,6],[1,3]]){
+    eye.position.y=height;aim(eye,-6);cull(0,eye)
+    const visible=scene.children.filter(s=>s.visible)
+    assert.equal(visible.reduce((n,s)=>n+s.geometry.drawRange.count,0),count)
+    const draw=visible[0].geometry
+    const start=draw.drawRange.start
+    assert.ok(draw.index.array.slice(start,start+3).includes(3))
+  }
+})
+
+test('smaller full-detail groups keep their original vertex counts far from the camera',()=>{
+  const scene=new T.Scene(),batch=batcher(scene)
+  for(let i=0;i<79;i++)batch.put('orb',0x457a68,i*.02,0,-48,.125)
+  batch.flush()
+  const update=prepareScenery(scene)
+  update(0,new T.PerspectiveCamera())
+  assert.equal(scene.children.length,1)
+  assert.equal(scene.children[0].geometry,geo.orb)
+  assert.equal(scene.children[0].count,79)
 })

@@ -150,6 +150,7 @@ export function botany(scene){
       list.forEach(([mat,col],i)=>{obj.setMatrixAt(i,mat);obj.setColorAt(i,col)})
       obj.receiveShadow=true
       obj.userData.rosettes=type==='leaves'
+      obj.userData.aquatic=type!=='leaves'
       scene.add(obj)
     }
     return t=>time.value=t
