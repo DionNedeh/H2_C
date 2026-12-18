@@ -111,7 +111,7 @@ export function cameraBoom({obstacles=[],walkers=[],range:measure=cameraRange}){
     yaw=angle;pitch=elevation
     // Bound prediction around cuts, teleports and sudden reversals.
     const travel=Math.hypot(dx,dy,dz)
-    const lead=Math.min(.2/dt,2.45/Math.max(.001,travel),1.24/Math.max(.001,Math.abs(turn),Math.abs(tilt)))
+    const lead=Math.min(.22/dt,2.45/Math.max(.001,travel),1.55/Math.max(.001,Math.abs(turn),Math.abs(tilt)))
     const sweep=lead*(travel+requested*(Math.abs(turn)+Math.abs(tilt)))
     const steps=travel>1.5||sweep<.012?0:11
     // Also check the old lens position while zooming in. The requested
@@ -123,10 +123,10 @@ export function cameraBoom({obstacles=[],walkers=[],range:measure=cameraRange}){
     }
     const hard=cast(target,angle,elevation,span)
     let goal=Math.min(hard,requested)
-    // A narrow fan gives clearance even when starting a turn at rest
-    // right beside a post. Rays farther off centre have less influence.
+    // Give the lens room to ease in even when turning from rest next to
+    // a post. Keep the same ray count, tapering out to either side.
     for(let i=1;i<=10;i++){
-      const a=i*.061
+      const a=i*.077
       const stop=Math.min(cast(target,angle-a,elevation,requested),cast(target,angle+a,elevation,requested))
       if(stop<goal)goal=Math.min(goal,soften(stop,requested,i/11))
     }
@@ -138,9 +138,9 @@ export function cameraBoom({obstacles=[],walkers=[],range:measure=cameraRange}){
     }
     // Slow pans need gentler damping than a sprint past the same post.
     const speed=(2*travel+2.5*Math.abs(turn)+1.8*Math.abs(tilt))/dt
-    const rate=goal<zoom?Math.min(42,8+speed*4):5.4
+    const rate=goal<zoom?Math.min(32,7+speed*2.15):5.4
     const eased=goal*(zoom/goal)**Math.exp(-rate*dt)
-    const inward=dt*(13+Math.min(83,6.8*speed))
+    const inward=dt*(8+Math.min(40,1.95*speed))
     return Math.min(hard,Math.max(eased,zoom-inward))
   }
   return {step,reset(){last=null}}

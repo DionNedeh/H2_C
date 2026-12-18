@@ -24,7 +24,7 @@ import {travelTo} from './progress.js'
 import {fieldUI,routeTask} from './field-ui.js'
 import {fieldPrompt} from './voyage.js'
 import panorama from '../assets/vesper.png'
-import {lookControls,createOrbit} from './look.js'
+import {lookControls,createOrbit,orbitAngle} from './look.js'
 import {soundscape,soundSettings} from './sound.js'
 import {settingsUI,viewSettings} from './settings.js'
 
@@ -32,7 +32,7 @@ const el=id=>document.getElementById(id)
 const key=new Set(),pressed=new Set()
 let pause=false,t=0,messageUntil=0,hidden=false
 const settings=viewSettings(()=>window.localStorage),{view}=settings
-let yaw=Math.PI,pitch=.245,distance=5.37,turnTime=-10,intro=1,framing=1
+let viewYaw=Math.PI,viewPitch=.245,distance=5.37,turnTime=-10,intro=1,framing=1
 let renderer,stargazing=false,skyTilt=0
 try{
   renderer=new T.WebGLRenderer({antialias:true,powerPreference:'high-performance'})
@@ -61,9 +61,8 @@ const book=journalUI(el,player,{
   save:saves.flush,panorama,
   travel(area){
     if(!travelTo(player,area))return
-    yaw=viewYaw=player.yaw=heading(visitGoal(player).p.clone().sub(player.p))
-    pitch=viewPitch=.245;focusY=player.p.y+1.22
-    orbit.reset(yaw,pitch)
+    player.yaw=heading(visitGoal(player).p.clone().sub(player.p))
+    cutView(player.yaw,.245)
     intro=framing=vista=track=boost=station=previewLift=0
     zoom=distance;turnTime=t;previous.copy(player.p);priorYaw=player.yaw
     boom.reset()
@@ -96,7 +95,7 @@ let savedView
 const showMap=mapChoices(el,player,atlas(el('atlas')))
 const refreshMap=()=>showMap(viewYaw)
 if(player.journal.restored&&(player.journal.earned.size>1||player.p.distanceToSquared(v(0,0,10))>.01)){
-  intro=framing=0;yaw=player.yaw
+  intro=framing=0;viewYaw=player.yaw
   el('region').textContent=player.floor.name
 }else player.yaw=.477
 function resize(){
@@ -119,7 +118,7 @@ function event(kind,data){
       sound(392,.85);sound(523,.87,.25)
       break
     case 'arrive':
-      face(player.yaw,.19)
+      if(!manualRide&&!view.steady)face(player.yaw,.19)
       message(data,3.8)
       ;[392,493,659,784].forEach((n,i)=>sound(n,.8,i*.13))
       break
@@ -137,14 +136,12 @@ function event(kind,data){
       break
     case 'land':if(!player.room)fx.burst(at,13,0xffc289,1.5);break
     case 'door':{
-      if(data)savedView={yaw,pitch,region:el('region').textContent}
+      if(data)savedView={yaw:viewYaw,pitch:viewPitch,region:el('region').textContent}
       el('region').textContent=data?data.name:savedView?.region||player.floor.name
-      viewYaw=yaw=data?Math.PI:savedView?savedView.yaw+Math.PI:player.yaw
-      viewPitch=pitch=data ? .19 : savedView?.pitch??.245
-      orbit.reset(yaw,pitch)
+      cutView(data?Math.PI:savedView?savedView.yaw+Math.PI:player.yaw,data ? .19 : savedView?.pitch??.245)
       previous.copy(player.p);priorYaw=player.yaw
       intro=framing=vista=track=boost=previewLift=0
-      zoom=data?4.66:3.16;focusY=player.p.y+1.22
+      zoom=data?4.66:3.16
       boom.reset();roomBoom.reset()
       messageUntil=0;turnTime=t
       el('veil').animate([{opacity:1},{opacity:0}],{duration:510,easing:'ease-in'})
@@ -250,8 +247,7 @@ el('viewStars').onclick=()=>{
 }
 el('home').onclick=()=>{
   visits.exit();player.rescue(true);previous.copy(player.p);priorYaw=player.yaw
-  viewYaw=yaw=player.yaw;viewPitch=pitch=.245;focusY=player.p.y+1.22
-  orbit.reset(yaw,pitch)
+  cutView(player.yaw,.245)
   el('region').textContent=player.floor.name
   togglePause(false)
 }
@@ -317,26 +313,44 @@ document.addEventListener('visibilitychange',()=>{
   if(document.hidden)saves.flush()
 })
 const canvas=renderer.domElement
-// Absolute targets take the short way around. Relative mouse and key turns
-// retain their direction, including a long sweep through the ±π seam.
+const orbit=createOrbit(viewYaw,viewPitch)
+let rideAngle=0,manualRide=null
+function cutView(angle,tilt){
+  viewYaw=angle;viewPitch=tilt;focusY=player.p.y+1.22
+  orbit.reset(angle,tilt)
+  rideAngle=0;manualRide=null
+}
+function takeControl(){
+  // Take over from the last displayed frame, including the Koi arc. The
+  // simulation can already be up to a tick ahead of this pose.
+  if(orbit.automatic||rideAngle){
+    viewYaw+=rideAngle;rideAngle=0
+    orbit.reset(viewYaw,viewPitch)
+  }
+  manualRide=player.ride||player.quest.trip
+  turnTime=t
+}
 function face(angle,tilt){
-  yaw=viewYaw+angleDiff(viewYaw,angle)
-  pitch=tilt;turnTime=t
+  takeControl()
+  orbit.face(angle,tilt)
 }
 const look=lookControls(canvas,()=>pause,()=>{intro=0;unlock()},(dx,dy)=>{
   if(player.visits.dialog)return
   stargazing=false
-  yaw-=dx*.00345*view.sensitivity/100
-  pitch=clamp(pitch+dy*.0031*view.sensitivity/100*(view.invert?-1:1),-.16,1.005)
-  turnTime=t
-})
+  takeControl()
+  const scale=view.sensitivity/100
+  orbit.turn(-dx*.00345*scale,dy*.0031*scale*(view.invert?-1:1))
+},()=>orbit.reset(viewYaw,viewPitch))
 canvas.onwheel=e=>{intro=0;distance=clamp(distance+e.deltaY*.004,2.94,9.4)}
 function keys(dt,remaining){
   const axis=(a,b)=>Number(key.has(a))-Number(key.has(b))
   const x=axis('KeyD','KeyA'),z=axis('KeyW','KeyS')
   const turn=axis('ArrowLeft','ArrowRight'),tilt=axis('ArrowDown','ArrowUp')
-  if(!player.visits.dialog&&(turn||tilt)){yaw+=turn*dt*2.58;pitch=clamp(pitch+tilt*dt*1.39,-.16,1.005);turnTime=t}
-  orbit.step(dt,yaw,pitch,remaining)
+  if(!player.visits.dialog&&(turn||tilt)){
+    takeControl()
+    orbit.turn(turn*dt*2.58,tilt*dt*1.39)
+  }
+  orbit.advance(dt,remaining)
   const steer=orbit.yaw
   const ahead=forward(steer),move=ahead.clone().multiplyScalar(z).addScaledVector(forward(steer-Math.PI/2),x).normalize()
   const note=['KeyA','KeyS','KeyD'].findIndex(code=>pressed.has(code))
@@ -367,8 +381,7 @@ function indoorCamera(dt,s){
   camera.updateProjectionMatrix();camera.updateMatrixWorld()
 }
 let vista=0,station=0
-let viewYaw=yaw,viewPitch=pitch,focusY=player.p.y+1.25,zoom=distance,boost=0,track=0,previewLift=0
-const orbit=createOrbit(yaw,pitch)
+let focusY=player.p.y+1.25,zoom=distance,boost=0,track=0,previewLift=0
 let finalShot=false
 function follow(dt,player){
   const {steady}=view
@@ -390,28 +403,32 @@ function follow(dt,player){
   framing=damp(framing,steady?0:intro,3.32,dt)
   if(player.room){indoorCamera(dt,player);return}
   const trip=player.quest.trip
-  const direct=!!trip&&t-turnTime>1.2&&!steady
+  // Once the player pans on a ride, leave them in control through the exit.
+  const vehicle=player.ride||trip
+  if(!vehicle)manualRide=null
+  const tracking=vehicle&&vehicle!==manualRide&&!steady
+  const direct=trip&&tracking&&t-turnTime>1.2
   const crossing=direct&&trip.phase!=='cruise'
   station=damp(station,crossing?1:0,4,dt)
   if(direct){
     const remote=trip.line&&(trip.returning?trip.phase!=='exit':trip.phase==='exit')
     const shot=crossing?(remote?(trip.line.city.id===1?1.97:2.78):1.02):player.yaw
-    yaw+=angleDiff(yaw,shot)*(1-Math.exp(-3.4*dt))
-    pitch=damp(pitch,crossing?.18:.296,3,dt)
-  }
-  if(player.ride&&t-turnTime>1.2&&!steady){
-    yaw+=angleDiff(yaw,player.yaw)*(1-Math.exp(-3*dt))
-    pitch=damp(pitch,.31,3,dt)
-  }
+    orbit.follow(dt,shot,crossing?.18:.296)
+  }else if(player.ride&&tracking&&t-turnTime>1.2){
+    orbit.follow(dt,player.yaw,.31)
+  }else orbit.endFollow()
   const speed=steady?0:player.ride ? .71:Math.min(.35,player.vel.length()/23)+.26*player.sprint
   boost=damp(boost,speed,5.2,dt)
   const p=player.p
   focusY=damp(focusY,p.y+1.22,player.ride||player.ground?18:8.7,dt)
   // Bank out to a tracking shot mid-flight, then look into the landing.
-  const cinematic=player.ride&&!steady&&t-turnTime>.3
+  const cinematic=player.ride&&tracking&&t-turnTime>.3
   track=damp(track,cinematic?Math.sin(Math.PI*player.ride.u)**2:0,10,dt)
   previewLift=damp(previewLift,player.aim?.hoop ? .165 : 0,9,dt)
-  const angle=viewYaw+.105*framing+(1.53+clamp(Math.sin(player.yaw-viewYaw),-.56,.56))*track
+  const side=cinematic?(1.53+clamp(Math.sin(player.yaw-viewYaw),-.56,.56))*track:0
+  rideAngle=orbitAngle(rideAngle,side,dt,14,3.6)
+  if(rideAngle<.0001)rideAngle=0
+  const angle=viewYaw+.105*framing+rideAngle
   const f=forward(angle)
   const q=player.quest
   const dx=q.inn.x-p.x,dz=q.inn.z-p.z
@@ -433,7 +450,7 @@ function follow(dt,player){
   // When a wall pins the lens above the ears, keep a strip of the street
   // ahead in frame. Ease out of the wider lens before normal orbit resumes.
   const tight=1-T.MathUtils.smoothstep(zoom,.51,2.52)
-  const sight=target.clone().addScaledVector(forward(viewYaw),(1.61-.97*framing+.11*track)*(1-.56*close)+.88*tight)
+  const sight=target.clone().addScaledVector(forward(viewYaw+rideAngle),(1.61-.97*framing+.11*track)*(1-.56*close)+.88*tight)
   // Tilt from the collision-checked camera, keeping the lens above ground.
   if(skyTilt>.001){
     const rise=Math.hypot(camera.position.x-sight.x,camera.position.z-sight.z)*.53
@@ -603,7 +620,7 @@ function frame(now){
 }
 if(__QA__)window.debugNyx={
   player,visits,addresses,obstacles,look,camera,scene,renderer,keys:key,press:pressed,time:()=>t,
-  warp:(x,y,z,a)=>{player.p.set(x,y,z);player.vel.set(0,0,0);yaw=viewYaw=a;orbit.reset(a,pitch);focusY=y+1.22},
-  orbit:(a,b,d)=>{yaw=viewYaw=a;pitch=viewPitch=b;orbit.reset(a,b);distance=zoom=d;intro=framing=0;turnTime=t;focusY=player.p.y+1.22}
+  warp:(x,y,z,a)=>{player.p.set(x,y,z);player.vel.set(0,0,0);cutView(a,viewPitch)},
+  orbit:(a,b,d)=>{cutView(a,b);distance=zoom=d;intro=framing=0;turnTime=t}
 }
 T.DefaultLoadingManager.onLoad=()=>{T.DefaultLoadingManager.onLoad=undefined;requestAnimationFrame(frame)}

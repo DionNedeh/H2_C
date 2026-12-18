@@ -13,9 +13,9 @@ test('Holding W through a continuous mouse turn follows the same arc across unev
     const dt=1/120,rate=2.25
     for(let i=0,j=0;i<240;){
       const n=Math.min(240-i,frames[j++%frames.length])
-      const target=(i+n)*dt*rate
+      orbit.turn(n*dt*rate,0)
       for(let remaining=n;remaining>0;remaining--){
-        orbit.step(dt,target,.245,remaining)
+        orbit.advance(dt,remaining)
         const steer=forward(orbit.yaw)
         s.step(dt,{move:steer,aim:steer})
         if(i>60)assert.ok(Math.abs((orbit.yaw-orbit.previousYaw)/dt-rate)<.001)
@@ -50,7 +50,7 @@ test('Long mouse sweeps keep their direction through a half-turn and settle at t
     let yaw=start
     for(let i=0;i<hz;i++){
       const next=orbitAngle(yaw,goal,1/hz)
-      assert.ok(next>=yaw&&next<=goal&&next-yaw<=14/hz+1e-10)
+      assert.ok(next>=yaw&&next<=goal&&next-yaw<=9/hz+1e-10)
       yaw=next
     }
     assert.ok(Math.abs(goal-yaw)<.0001)
@@ -60,28 +60,112 @@ test('Long mouse sweeps keep their direction through a half-turn and settle at t
   assert.ok(Math.abs(a-orbitAngle(orbitAngle(goal,start,.15),start,.1))<1e-10)
 })
 
-test('Mouse look discards a lone lock jump but keeps ordinary motion and confirmed fast swipes',()=>{
-  const doc=new EventTarget(),node=new EventTarget(),deltas=[]
+function mouse(turn,locked=true,stop){
+  const doc=new EventTarget(),node=new EventTarget()
   node.ownerDocument=doc;node.classList={toggle(){}}
   doc.getElementById=()=>({nextElementSibling:{}})
   function lock(value){
     doc.pointerLockElement=value
     doc.dispatchEvent(new Event('pointerlockchange'))
   }
-  node.requestPointerLock=()=>lock(node)
+  if(locked)node.requestPointerLock=()=>lock(node)
   doc.exitPointerLock=()=>lock(null)
-  const controls=lookControls(node,()=>false,()=>{},(x,y)=>deltas.push([x,y]))
+  const controls=lookControls(node,()=>false,()=>{},turn,stop)
   function move(time,x,y){
     const ev=Object.assign(new Event('mousemove'),{movementX:x,movementY:y})
     Object.defineProperty(ev,'timeStamp',{value:time})
     doc.dispatchEvent(ev)
   }
   node.dispatchEvent(Object.assign(new Event('click'),{button:0}))
+  return {move,controls}
+}
+
+test('Mouse look discards a lone lock jump but keeps ordinary motion and confirmed fast swipes',()=>{
+  const deltas=[]
+  const {move,controls}=mouse((x,y)=>deltas.push([x,y]))
   move(1,7,2);move(4,-950,-480);move(7,6,1)
   move(8,-143,25);move(9,5,1)
   move(11,240,0);move(15,205,-2)
   controls.escape();move(18,6,1)
   assert.deepEqual(deltas,[[7,2],[6,1],[5,1],[240,0],[205,-2]])
+})
+
+test('Repeated mouse orbits keep their direction through paired recenter spikes, with and without pointer lock',()=>{
+  const dt=1/120
+  for(const locked of [true,false])for(const sign of [-1,1]){
+    const orbit=createOrbit(sign*3.11,.245)
+    const {move,controls}=mouse((dx,dy)=>orbit.turn(-dx*.00345,dy*.0031),locked,
+      ()=>orbit.reset(orbit.yaw,orbit.pitch))
+    for(let j=0;j<720;j++){
+      const spike=j===95||j===96?465:j===320||j===321?220:0
+      move(j*dt*1000,sign*(spike||-6),spike?41:0)
+      orbit.advance(dt)
+      const delta=sign*(orbit.yaw-orbit.previousYaw)
+      assert.ok(delta>0&&delta<=6*.00345+1e-10)
+      assert.equal(orbit.pitch,.245)
+    }
+    assert.ok(sign*orbit.yaw>3.11+4*Math.PI)
+    controls.escape()
+    const released=orbit.yaw
+    orbit.advance(dt)
+    assert.equal(orbit.yaw,released)
+  }
+})
+
+test('A backlog at high sensitivity cannot turn a single frame into a spin or swallow a reversal',()=>{
+  const dt=1/120
+  for(const sign of [-1,1]){
+    const orbit=createOrbit(0,.25)
+    for(let i=0;i<25;i++)orbit.turn(sign*.23,.08)
+    for(let i=0;i<4;i++){
+      orbit.advance(dt,4-i)
+      assert.ok(sign*orbit.yaw<=9*dt*(i+1))
+      assert.ok(orbit.pitch<=.25+4.5*dt*(i+1))
+    }
+    const atTurn=orbit.yaw
+    for(let i=0;i<12;i++){orbit.turn(-sign*.04,0);orbit.advance(dt)}
+    assert.ok(sign*(orbit.yaw-atTurn)<0)
+  }
+})
+
+test('Recenter and ride tracking stay on one side of the seam and yield immediately to a manual turn',()=>{
+  const dt=1/120
+  for(const sign of [-1,1]){
+    const base=sign*10*Math.PI,orbit=createOrbit(base,.245)
+    for(let i=0;i<180;i++){
+      const angle=sign*(i%2?-.999:.999)*Math.PI
+      orbit.follow(dt,angle,.31)
+      orbit.advance(dt)
+      const delta=sign*(orbit.yaw-orbit.previousYaw)
+      assert.ok(delta>=0&&delta<=3.4*dt+1e-10)
+    }
+    assert.ok(sign*(orbit.yaw-base)>2.9)
+    orbit.endFollow()
+    orbit.face(sign*(-Math.PI+.1),.19)
+    for(let i=0;i<100;i++)orbit.advance(dt)
+    assert.ok(Math.abs(orbit.yaw-base-sign*(Math.PI+.1))<1e-6)
+    orbit.face(sign*.5,.245)
+    for(let i=0;i<18;i++)orbit.advance(dt)
+    assert.ok(sign*(orbit.yaw-orbit.previousYaw)<0)
+    orbit.turn(sign*.04,0)
+    orbit.advance(dt)
+    assert.ok(sign*(orbit.yaw-orbit.previousYaw)>0)
+  }
+})
+
+test('A close orbit anticipates the post before the lens has to pull in sharply',()=>{
+  const p=new Vector3(0,1.22,.909),obstacles=[{x:0,y:0,z:0,r:.419,h:4}]
+  for(const hz of [30,60,120]){
+    const boom=cameraBoom({obstacles})
+    let zoom=5.37
+    for(let i=-hz;i<=hz;i++){
+      const angle=i*2.88/hz
+      const next=boom.step(1/hz,p,angle,.245,5.37,zoom)
+      assert.ok(next<=cameraRange(p,direction(angle,.245),5.37,obstacles,[])+1e-8)
+      assert.ok(zoom-next<24/hz,'abrupt pull-in at '+hz+' Hz')
+      zoom=next
+    }
+  }
 })
 
 test('Turning while walking or running eases past posts, trees and shops without ever crossing the current sight limit',()=>{
