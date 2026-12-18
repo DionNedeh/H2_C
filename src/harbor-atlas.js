@@ -12,7 +12,10 @@ export const tile={
 
 let shared
 export function harborAtlas(){
-  if(!shared)shared=paintAtlas()
+  if(!shared){
+    shared=paintAtlas()
+    shared.anisotropy=4
+  }
   return shared
 }
 function paintAtlas(){

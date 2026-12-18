@@ -1,17 +1,21 @@
 import * as T from 'three'
 import {joint,mesh,batcher,texture} from './art.js'
+import {stamp} from './tradesigns.js'
 
 // One physical sign, repainted only on entry. The line below the shop
 // name tells the player where this particular door leads.
 export function lintel(root){
-  const map=texture(512,()=>{})
+  const map=texture(1024,()=>{},256)
+  map.anisotropy=4
   const board=mesh(root,new T.PlaneGeometry(4.01,1.003),new T.MeshBasicMaterial({map}),0,5.076,6.52)
   board.rotation.y=Math.PI
   const ctx=map.image.getContext('2d')
   const trim=batcher(root)
   trim.put('walnut',0x381c31,0,5.076,6.64,4.12,1.13,.232)
   for(const s of [-1,1]){
-    trim.put('copper',0xf2c676,s*1.62,5.73,6.65,.037,.53,.048)
+    // Fix the hangers to the ceiling timber and carry them into the frame.
+    trim.put('copper',0xf2c676,s*1.62,5.975,6.65,.037,.934,.048)
+    for(const h of [5.677,6.338])trim.put('giltPost',0xe8a951,s*1.62,h,6.65,.094,.124,.093)
     trim.put('bud',0xf7af66,s*2.07,5.076,6.61,.14)
     trim.put('gem',0xffdc84,s*2.192,5.076,6.61,.066,.178,.066)
   }
@@ -19,9 +23,9 @@ export function lintel(root){
   return room=>{
     const area=room.city?.id||0
     ctx.fillStyle=['#331832','#423026','#142641'][area]
-    ctx.fillRect(0,0,512,512)
+    ctx.fillRect(0,0,1024,256)
     ctx.save()
-    ctx.scale(1,4)
+    ctx.scale(2,2)
     ctx.strokeStyle='#e1ad67'
     for(const r of [2,7]){
       ctx.lineWidth=r===2?3:1
@@ -30,10 +34,14 @@ export function lintel(root){
     ctx.textAlign='center'
     ctx.fillStyle='#ffe4ac'
     ctx.font='italic 39px Georgia'
-    ctx.fillText(room.name,256,59,428)
+    ctx.fillText(room.name,256,59,352)
+    for(const x of [49,463]){
+      ctx.save();ctx.translate(x,64);ctx.scale(.25,.25)
+      stamp(ctx,room.trade);ctx.restore()
+    }
     ctx.fillStyle=['#f7bbba','#ffd079','#a3faff'][area]
     ctx.font='bold 17px Georgia'
-    ctx.fillText('✦    '+(room.city?.name||'Vesper').toUpperCase().split('').join('  ')+'    ✦',256,98)
+    ctx.fillText('✦    '+(room.city?.name||'Vesper').toUpperCase().split('').join('  ')+'    ✦',256,98,346)
     ctx.restore()
     map.needsUpdate=true
   }

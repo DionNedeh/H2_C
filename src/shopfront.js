@@ -1,5 +1,7 @@
 import * as T from 'three'
 import {shops} from './places.js'
+import {medallion} from './inlay.js'
+import {tradeSigns} from './tradesigns.js'
 import {mesh,texture,joint,lit,halo,batcher} from './art.js'
 import {tau,v} from './motion.js'
 
@@ -34,6 +36,7 @@ export function doorway(put,color){
 
 // Pack the entire high street's hand-lettered fascia into one canvas and mesh.
 export function highStreet(scene,updates,street=shops){
+  const seals=tradeSigns(scene)
   const signs=texture(1024,c=>{
     c.textAlign='center';c.textBaseline='middle'
     street.forEach((shop,i)=>{
@@ -61,6 +64,7 @@ export function highStreet(scene,updates,street=shops){
   const positions=[],uv=[],indices=[],rewards=[]
   function hang(shop,g,put){
     doorway(put,shop.tint)
+    seals.add(shop.trade,g.matrix)
     // Street level is independent of storey height. Keep the lowest
     // tread, brass nosing and glazed threshold tile together at the curb.
     const curb=(shop.city?.09:.12)/g.scale.y
@@ -104,7 +108,12 @@ export function highStreet(scene,updates,street=shops){
       put('gilt',gold,sign*1.364,2.646,1.954,.054,.051,.949,.192)
       put('copper',gold,sign*1.364,2.026,2.355,.043,.718,.043)
       put('bud',glow,sign*1.364,1.679,2.355,.089,.136,.089,0,0,0,true)
+      for(const h of [1.556,1.794])put('giltPost',gold,sign*1.364,h,2.355,.09,.044,.09)
+      put('gem',gold,sign*1.364,1.481,2.355,.043,.069,.043)
       put('walnut',ink,sign*1.077,.4,1.696,.928,.413,.577)
+      // Sill, brackets and raised edging all sit on the same box.
+      put('gilt',gold,sign*1.077,.593,1.706,.973,.044,.602)
+      for(const dx of [-.29,.29])put('walnut',wood,sign*1.077+dx,.207,1.637,.073,.448,.081,.665)
       for(let j=-2;j<=2;j++){
         put('bud',j%2?0x337670:0x488a61,sign*1.077+j*.155,.653,1.839,.186,.132,.163)
         put('bud',j%2?0xffb490:0xe490bc,sign*1.077+j*.165,.727+.043*Math.sin(j*4),1.976,.098,.084,.081)
@@ -119,6 +128,7 @@ export function highStreet(scene,updates,street=shops){
     rewards.push([shop.id,v(0,3.151,2.013).applyMatrix4(g.matrix)])
   }
   function finish(){
+    seals.finish()
     const board=new T.BufferGeometry()
     board.setAttribute('position',new T.Float32BufferAttribute(positions,3))
     board.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
@@ -156,6 +166,7 @@ export function platform(scene,updates){
   const deck=joint(scene,11.8,6.01,-58.65)
   const {put,flush}=batcher(deck)
   put('enamel',ink,0,0,0,1.106,.045,1.106)
+  medallion(deck,0,0,.027,0,1.09)
   for(const r of [.31,.81,1,1.11])put('ring',gold,0,.034,0,r,r,.5,Math.PI/2)
   for(let i=0;i<24;i++){
     const a=i*tau/24

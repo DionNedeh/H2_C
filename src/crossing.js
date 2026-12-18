@@ -4,7 +4,7 @@ import {cities,spot,islandAt} from './isles.js'
 
 const {smoothstep,smootherstep,clamp}=MathUtils
 const origin=rail.getPointAt(0),boarding=here(11.8,-58.65)
-const offset=2.396
+export const roofHeight=2.396
 // The car centres, rail ties and Nyx's soles all use this arc-length survey.
 // The switch starts tangent to the loop. The tail of the train stays on
 // the original line until its final axle has passed through the switch.
@@ -69,7 +69,7 @@ export function intercity(s,dt,signal){
       line.at(r.metres,target)
       line.at(r.metres+.18,along).sub(target)
       face(s,along.multiplyScalar(returning?-1:1),dt)
-      target.y+=offset
+      target.y+=roofHeight
       s.transfer=0;s.ground=true
     }else{
       const t=out?elapsed-duration:time
@@ -79,7 +79,7 @@ export function intercity(s,dt,signal){
       const foot=remote?line.step:boarding,roof=remote?line.stop:origin
       const f=clamp((t-.16)/1.26,0,1),u=out?1-f:f,lift=Math.sin(Math.PI*f)
       target.lerpVectors(foot,roof,smootherstep(u,.42,1))
-      target.y=MathUtils.lerp(foot.y,roof.y+offset,smootherstep(u,0,1))+2.88*lift*lift
+      target.y=MathUtils.lerp(foot.y,roof.y+roofHeight,smootherstep(u,0,1))+2.88*lift*lift
       face(s,along.subVectors(roof,foot).multiplyScalar(out?-1:1),dt)
       if(t<.16)s.impact=.54*Math.sin(Math.PI*t/.16)
       const flying=f>0&&f<1

@@ -1,4 +1,4 @@
-import {intercity} from './crossing.js'
+import {intercity,roofHeight} from './crossing.js'
 import {MathUtils,Vector3} from 'three'
 import {here,rail,carriageGap} from './land.js'
 
@@ -44,7 +44,7 @@ export class Trail{
 // At the belfry the first passenger car stops over the same mooring at
 // both ends of the loop. The step on the promenade sits clear of the track.
 const step=here(11.8,-58.65),roof=rail.getPointAt(0)
-roof.y+=2.396
+roof.y+=roofHeight
 const heading=rail.getTangentAt(0).setY(0).normalize()
 const cruiseSpeed=.053,ramp=1.28,loopTime=1/cruiseSpeed+ramp
 const prepare=.16,flight=1.27,transferTime=prepare+flight+.17
@@ -245,7 +245,7 @@ export function journey(signal){
       trip.phase='cruise'
       const u=distanceAt(t-transferTime)
       q.engine=(u+carriageGap)%1
-      rail.getPointAt(u,s.p);s.p.y+=2.396
+      rail.getPointAt(u,s.p);s.p.y+=roofHeight
       const tangent=rail.getTangentAt(u)
       face(s,tangent.x,tangent.z,dt)
       s.vel.set(0,0,0)

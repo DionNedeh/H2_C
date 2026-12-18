@@ -103,6 +103,47 @@ function viaduct({put}){
   }
 }
 
+// Two slender ribs run down the outside of the existing diagonal braces.
+// Each shoe straddles its pier, and each spandrel meets the underside of
+// the rail slab. Following the survey keeps the arch on the curved grade.
+function seaArches({put,glow},line){
+  const warm=line.city.id===1
+  const berths=line.piers.slice(warm?3:2,-1)
+  const tint=warm?0xd18a50:0x7eb3bb
+  function depth(d){
+    const {x,y,z}=line.at(d)
+    return Math.min(3.62,y-2.17-Math.max(seaLevel(x,z),elevation(x,z)))
+  }
+  for(const d of berths){
+    const {x,y,z,yaw}=frame(line,d),h=y-depth(d)
+    put('enamel',line.paint,x,h,z,.532,.334,.532)
+    for(const s of [-1,1])put('giltPost',tint,x,h+s*.151,z,.542,.071,.542)
+    put('casing',tint,x,h,z,1.245,.251,.371,0,yaw)
+  }
+  for(let i=1;i<berths.length;i++){
+    const start=berths[i-1],end=berths[i],lo=depth(start),hi=depth(end)
+    const segments=16
+    for(const s of [-1,1]){
+      let previous
+      for(let k=0;k<=segments;k++){
+        const f=k/segments,p=frame(line,start+f*(end-start))
+        const fall=.761+((1-f)*lo+f*hi-.761)*(2*f-1)**2
+        const x=p.x+s*.492*p.nx,z=p.z+s*.492*p.nz
+        const shoe={x,y:p.y-fall,z}
+        if(previous)beam(put,'casing',line.paint,previous,shoe,.119,.168,.029)
+        if(k%2===0&&k!==0&&k!==segments){
+          put('copper',tint,x,p.y-(fall+.103)/2,z,.043,fall-.071,.043)
+          if(k===segments/2){
+            put('casing',tint,x,shoe.y,z,.201,.236,.327,0,p.yaw)
+            glow('gem',line.light,x+s*.104*p.nx,shoe.y,z+s*.104*p.nz,.051,.11,.082,0,p.yaw)
+          }else glow('gem',line.light,x+s*.043*p.nx,shoe.y,z+s*.043*p.nz,.067,.152,.082,0,p.yaw)
+        }
+        previous=shoe
+      }
+    }
+  }
+}
+
 function buffer({put,glow,solid},line){
   const {x,y,z,nx,nz,yaw}=frame(line,line.length-.339)
   put('casing',ink,x,y+.396,z,1.802,.389,.223,0,yaw)
@@ -121,6 +162,7 @@ export function railwayStructure(ctx){
       const d=(i+.5)*line.length/n
       if(!line.closed&&d<switchDistance+.6)continue
       const {x,y,z,pitch,yaw}=frame(line,d)
+      ctx.put('walnut',0x82484a,x,y+.019,z,1.323,.055,.19,pitch,yaw)
       ctx.put('gilt',bronze,x,y-.18,z,1.729,.121,.157,pitch,yaw)
       if(line.closed)continue
       if(i%2&&d>10&&line.piers.every(p=>Math.abs(p-d)>reach+.32)){
@@ -130,7 +172,10 @@ export function railwayStructure(ctx){
       }
     }
     for(const d of line.piers)pier(ctx,line,d)
-    if(!line.closed)buffer(ctx,line)
+    if(!line.closed){
+      seaArches(ctx,line)
+      buffer(ctx,line)
+    }
   }
   viaduct(ctx)
 }

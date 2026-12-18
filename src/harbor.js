@@ -148,7 +148,7 @@ export function harbor({scene,put,glow,foliage,updates}){
     for(const [x,z] of [[6.95,-29.2],[-.15,-31.8],[21.8,-61],[-20,-58],[30,-15.6]]){
       const y=elevation(x,z)
       put('post',ink,x,y+1.18,z,.048,2.36,.048)
-      for(const h of [.19,1.97,2.67])put('giltPost',copper,x,y+h,z,.176,.107,.176)
+      for(const h of [.19,1.97,2.67])put('giltPost',copper,x,y+h,z,.193,.107,.193)
       for(let i=0;i<6;i++){
         const a=i*tau/6,dx=Math.sin(a),dz=Math.cos(a)
         put('pole',ink,x+.162*dx,y+2.314,z+.162*dz,.011,.662,.011)
@@ -156,6 +156,9 @@ export function harbor({scene,put,glow,foliage,updates}){
       }
       put('giltPost',ink,x,y+.015,z,.224,.298,.224)
       put('bud',light,x,y+2.992,z,.06,.085,.06)
+      for(const h of [.34,1.77])put('giltPost',copper,x,y+h,z,.082,.103,.082)
+      put('giltPost',ink,x,y+2.658,z,.264,.048,.264)
+      put('giltPost',copper,x,y+2.91,z,.087,.086,.087)
       glow('post',0xffcd82,x,y+2.32,z,.162,.62,.162)
       put('spike',copper,x,y+2.81,z,.262,.297,.262)
       halo(scene,x,y+2.32,z,2.34,0xff9746,.71)
@@ -165,7 +168,8 @@ export function harbor({scene,put,glow,foliage,updates}){
       shadow(scene,x,y+.04,z,1.71,.98,.72)
       for(let i=0;i<3;i++){
         const ox=x+(i-1)*.34,h=.23+(i%2)*.156
-        put('walnut',0x8a4b42,ox,y+h,z,.319,h*2,.428)
+        const foot=Math.min(y,elevation(ox-.16,z),elevation(ox+.16,z))-.066
+        put('walnut',0x8a4b42,ox,(foot+y+2*h)/2,z,.319,y+2*h-foot,.428)
         for(let j=0;j<3;j++)put('walnut',0x582938,ox,y+j*h,z,.34,.038,.439)
         for(const s of [-1,1]){
           put('walnut',0xb77859,ox,y+h,z+s*.221,.029,h*1.89,.021,0,0,.332)

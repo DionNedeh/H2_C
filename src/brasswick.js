@@ -1,0 +1,258 @@
+import * as T from 'three'
+import {batcher,joint,mesh,lit} from './art.js'
+import {medallion} from './inlay.js'
+import {tau,v} from './motion.js'
+import {spot} from './isles.js'
+import {beam} from './structure.js'
+
+const gold=0xf7bd64,ivory=0xffe5ae,ink=0x331e39,half=Math.PI/2
+
+// Tooth pitch and phase are shared by the two shafts. The tips are
+// narrower than the hollows, with room for the brass bevel at full mesh.
+const arbors=[[0,.66],[.48,-.89]]
+const separation=v(...arbors[1],0).sub(v(...arbors[0],0))
+const pitch=separation.length()/30,engage=Math.atan2(separation.y,separation.x)
+
+// The repaired clock picks up where it was rocking, even if the player
+// stood in the square for a long time before winding it.
+export function clockDrive(rate,amplitude){
+  let offset
+  return (time,stage)=>{
+    if(stage<5){
+      offset=undefined
+      return Math.sin(time*rate)*amplitude
+    }
+    offset??=Math.sin(time*rate)*amplitude-time
+    return time+offset
+  }
+}
+
+function gear(count,color){
+  const r=count*pitch,step=tau/count
+  const wheel=new T.Shape()
+  for(let i=0;i<count;i++){
+    for(const [f,d] of [[-.5,-.079],[-.235,-.079],[-.171,.057],[.171,.057],[.235,-.079]]){
+      const a=(i+f)*step
+      const x=(r+d)*Math.cos(a),y=(r+d)*Math.sin(a)
+      if(!i&&f===-.5)wheel.moveTo(x,y)
+      else wheel.lineTo(x,y)
+    }
+  }
+  wheel.closePath()
+  // A solid pierced wheel makes the spoke roots, rim and teeth one casting.
+  for(let i=0;i<count;i+=3){
+    const slot=new T.Path(),a=i*step,b=a+3*step
+    slot.absarc(0,0,.184,a+.19,b-.19,false)
+    slot.absarc(0,0,r-.183,b-.065,a+.065,true)
+    slot.closePath()
+    wheel.holes.push(slot)
+  }
+  const shape=new T.ExtrudeGeometry(wheel,{depth:.117,curveSegments:10,
+    bevelThickness:.009,bevelSize:.007,bevelSegments:1}).translate(0,0,-.0585)
+  const model=new T.Mesh(shape,new T.MeshStandardMaterial({color,metalness:.35,roughness:.38}))
+  model.name='Escapement · '+count
+  mesh(model,'ring',lit(ivory),0,0,.064,r-.139,r-.139,.71)
+  return model
+}
+
+export function clockworks(ctx,g){
+  const {far,put,updates,metal,roof}=ctx,{x,y,z}=g.position
+  const wheels=[gear(18,metal),gear(12,0xe8a249)],drive=clockDrive(2,.21)
+  for(let k=0;k<4;k++){
+    const a=k*half,dx=Math.sin(a),dz=Math.cos(a)
+    const frame=joint(g,dx*1.962,3.66,dz*1.962)
+    frame.rotation.y=a
+    // The posts occupy just the corners. Both the broadest swing of a
+    // pendulum and the entire working face of a gear now clear them.
+    const u=x+1.53*(dx+dz),w=z+1.53*(dz-dx)
+    far('copper',metal,u,y+3.71,w,.185,4.113,.185)
+    for(const h of [1.802,5.58]){
+      far('enamel',roof,u,y+h,w,.227,.203,.227)
+      put('giltPost',gold,u,y+h,w,.247,.069,.247)
+    }
+    if(k%2===1){
+      const [big,small]=wheels.map((model,i)=>{
+        const [u,h]=arbors[i]
+        const wheel=model.clone()
+        wheel.position.set(u,h,0);frame.add(wheel)
+        far('enamel',ink,x+dx*1.81+dz*u,y+3.66+h,z+dz*1.81-dx*u,.129,.667,.129,half,a)
+        far('giltPost',gold,x+dx*2.088+dz*u,y+3.66+h,z+dz*2.088-dx*u,.093,.15,.093,half,a)
+        put('gem',ivory,x+dx*2.165+dz*u,y+3.66+h,z+dz*2.165-dx*u,.051,.068,.032,0,a,0,true)
+        return wheel
+      })
+      const turn=travel=>{
+        big.rotation.z=engage+travel
+        small.rotation.z=engage+Math.PI+Math.PI/12-1.5*travel
+      }
+      turn(0)
+      updates.push((t,cam,s)=>turn(.52*drive(t,s.voyage.stage)))
+    }else{
+      mesh(frame,'cube',metal,0,2.014,0,.361,.381,.289)
+      mesh(frame,'post',ink,0,1.95,.058,.126,.494,.126).rotation.x=half
+      const pendulum=joint(frame,0,1.95,.078)
+      mesh(pendulum,'post',gold,0,-1.401,0,.049,2.82,.049)
+      mesh(pendulum,'orb',metal,0,-2.72,0,.489,.489,.19)
+      mesh(pendulum,'post',gold,0,-2.72,.112,.431,.107,.431).rotation.x=half
+      medallion(pendulum,1,0,-2.72,.167,.42).rotation.x=0
+      mesh(pendulum,'gem',lit(ivory),0,-2.72,.2,.061,.196,.046)
+      updates.push(t=>pendulum.rotation.z=.31*Math.sin(t*2.47))
+    }
+  }
+}
+
+export function towerCase({far,put,metal,roof},{x,y,z}){
+  // Bridge the round shaft to the square, four-sided gallery. The clocks
+  // rest against its walls, with a separate plinth beneath each corner.
+  far('casing',roof,x,y+8.96,z,4.39,5.802,4.39)
+  for(const h of [6.14,11.772]){
+    far('casing',ink,x,y+h,z,4.85,.206,4.85)
+    far('gilt',metal,x,y+h+.104,z,4.889,.056,4.889)
+  }
+  for(const s of [-1,1])for(const t of [-1,1]){
+    const u=x+2.19*s,w=z+2.19*t
+    far('copper',metal,u,y+8.967,w,.117,5.61,.117)
+    for(const sign of [-1,1]){
+      const h=8.967+2.53*sign
+      far('enamel',ink,u,y+h,w,.19,.43,.19)
+      put('giltPost',gold,u,y+h,w,.228,.109,.228)
+      put('gem',ivory,u,y+h-.242*sign,w,.169,.237,.169,0,0,0,true)
+    }
+    beam(far,'gilt',metal,v(x+1.46*s,y+5.13,z+1.46*t),v(u,y+6.12,w),.155)
+  }
+  for(let j=0;j<16;j++){
+    const a=(j+.5)*tau/16,dx=Math.sin(a),dz=Math.cos(a)
+    // Bright mullions and tiny capstones on the lantern gallery.
+    put('copper',metal,x+dx*1.866,y+14.065,z+dz*1.866,.06,2.83,.06)
+    put('gem',gold,x+dx*1.919,y+15.178,z+dz*1.919,.138,.255,.067,0,a)
+    const u=x+2.258*dx,w=z+2.258*dz
+    put('casing',ink,u,y+1.011,w,.563,.848,.079,0,a)
+    put('gilt',metal,u+.042*dx,y+1.011,w+.042*dz,.349,.349,.04,0,a,.785)
+    put('casing',roof,u+.068*dx,y+1.011,w+.068*dz,.263,.263,.036,0,a,.785)
+    put('gem',j%2?0xfbb562:0xa6ece8,u+.091*dx,y+1.011,w+.091*dz,.072,.143,.046,0,a,0,true)
+  }
+}
+
+// Set each mill between two lots on the outer crescent. The full sail
+// disk faces the open sea, clear of both attics and the east avenue.
+export const millSites=[15.5,-2.5].map(i=>{
+  const bearing=tau*i/38
+  return {bearing,u:31*Math.sin(bearing),w:31*Math.cos(bearing)}
+})
+
+function millHouse({put,far,lamps,metal,roof},h,bearing){
+  const {x,y,z}=h
+  far('limestone',0xc37656,x,y+3.9,z,1.42,8.91,1.42)
+  far('enamel',ink,x,y-.168,z,1.548,.812,1.548)
+  for(const high of [.2,1.4,5.2,7.67])far('giltPost',metal,x,y+high,z,1.571,.137,1.571)
+  far('giltPost',metal,x,y+8.042,z,1.791,.137,1.791)
+  far('spike',roof,x,y+9.79,z,1.761,3.5,1.761)
+  far('copper',metal,x,y+11.572,z,.059,1.043,.059)
+  far('gem',ivory,x,y+12.112,z,.127,.284,.127,0,0,0,true)
+  lamps.light(x,y+12.112,z,1.93,0xffc276,.74)
+  for(let k=0;k<9;k++){
+    const a=k*tau/9,dx=Math.sin(a),dz=Math.cos(a)
+    beam(put,'gilt',metal,v(x+1.767*dx,y+8.062,z+1.767*dz),v(x,y+11.556,z),.065)
+  }
+  // Recessed brass lanterns. The lowest course leaves an arched hatch on
+  // the city side. The sail shaft replaces one window at the front.
+  for(let k=0;k<8;k++){
+    const a=bearing+k*tau/8,dx=Math.sin(a),dz=Math.cos(a)
+    const panel=(type,tint,t,r,wid,ht,d,light=false)=>
+      put(type,tint,x+dx*r,y+t,z+dz*r,wid,ht,d,0,a,0,light)
+    for(const t of k?[k===4?3.58:3.29,6.571]:[3.29]){
+      panel('walnut',ink,t,1.373,.729,1.458,.157)
+      panel('pane',ivory,t,1.449,.603,1.334,.037,true)
+      panel('gilt',metal,t,1.485,.048,1.417,.058)
+      panel('gilt',metal,t+.257,1.483,.71,.052,.057)
+      panel('gilt',metal,t-.73,1.436,.857,.102,.22)
+      panel('gem',gold,t+.718,1.466,.132,.21,.042)
+    }
+    if(k!==4)continue
+    panel('walnut',ink,1.211,1.432,1.048,2.007,.176)
+    panel('printed',0x447371,1.211,1.523,.932,1.944,.032)
+    panel('gilt',gold,1.211,1.546,.028,1.934,.033)
+    for(const t of [.56,1.716,2.212])panel('gilt',metal,t,1.552,1.067,.067,.061)
+    panel('gem',gold,1.121,1.574,.107,.158,.048)
+    panel('bud',ink,2.169,1.421,.524,.501,.091)
+    panel('bud',0xffc989,2.161,1.479,.438,.426,.051,true)
+    for(let j=-2;j<=2;j++){
+      const b=.609*j,r=1.538,l=.215*Math.sin(b)
+      put('gilt',metal,x+r*dx+l*dz,y+2.21+.215*Math.cos(b),z+r*dz-l*dx,.042,.439,.043,0,a,-b)
+    }
+  }
+}
+
+export function windmills(ctx){
+  const {city,main,solid,metal,updates}=ctx
+  for(const {u,w,bearing} of millSites){
+    const h=spot(city,u,w)
+    solid(h.x,h.y-.591,h.z,1.565,13.067)
+    millHouse(ctx,h,bearing)
+    const frame=joint(main,h.x,h.y+7,h.z)
+    frame.name='Brasswick · Mill';frame.rotation.y=bearing
+    mesh(frame,'post',ink,0,0,1.651,.185,1.248,.185).rotation.x=half
+    mesh(frame,'post',metal,0,0,1.419,.363,.244,.363).rotation.x=half
+    mesh(frame,'post',gold,0,0,2.127,.267,.172,.267).rotation.x=half
+    const hub=joint(frame,0,0,2.24),b=batcher(hub)
+    hub.name='Striped sails'
+    for(let i=0;i<4;i++){
+      const sail=b.inFrame(new T.Matrix4().makeRotationZ(i*half))
+      sail('walnut',ink,0,2.3,0,.103,4.66,.113)
+      sail('gilt',gold,0,2.306,.057,.034,4.635,.017)
+      for(let j=0;j<9;j++)sail('printed',j%4?ivory:0xe35043,.436,1.57+j*.357,-.157,.958,.357,.084,0,.34)
+      sail('gilt',gold,.879,3,-.311,.061,3.243,.069)
+      for(const level of [1.409,3,4.585])sail('walnut',ink,.44,level,-.155,1,.071,.139,0,.34)
+      for(const level of [1.996,3.949]){
+        sail('gilt',metal,.436,level,-.157,.35,.35,.112,0,.34,.785)
+        sail('casing',0x286078,.436,level,-.157,.266,.266,.136,0,.34,.785)
+      }
+      sail('gilt',gold,0,.648,0,.172,.196,.188)
+      sail('gem',ivory,0,.648,.093,.073,.128,.059,0,0,0,true)
+      sail('gilt',gold,0,4.604,0,.148,.14,.142)
+    }
+    b.put('gilt',metal,0,0,.053,.683,.683,.157,0,0,.785)
+    b.put('casing',ink,0,0,.123,.568,.568,.079,0,0,.785)
+    b.put('lustre',gold,0,0,.18,.236)
+    b.flush()
+    updates.push(t=>hub.rotation.z=t*.34)
+  }
+}
+
+// Little sunflowers keep slightly different time along the five avenues.
+// Plant them in pairs on the verge, facing the nearest stretch of road.
+export function clockflowers({city,routes,street,free,fine,put}){
+  const planted=[]
+  for(const [j,road] of routes.entries()){
+    let pairs=0
+    for(let i=14;i<road.length-1&&pairs<2;i+=9){
+      const p=road[i],side=pairs?1:-1,dir=road[i+1].clone().sub(p).normalize()
+      const offset=side*((j?1.43:2.04)+.86)
+      const x=p.x+offset*dir.z,z=p.z-offset*dir.x
+      if(Math.hypot(x-city.x,z-city.z)>25||street(x,z)<.63||!free(x,z,.68))continue
+      if(planted.some(q=>q.distanceToSquared(p)<10**2))continue
+      planted.push(p)
+      pairs++
+      for(const s of [-1,1]){
+        const root=spot(city,x-city.x+s*.253*dir.x,z-city.z+s*.253*dir.z)
+        const height=s<0?.64:.909,yaw=Math.atan2(-dir.z*side,dir.x*side)+.18*s
+        put('copper',0x537049,root.x,root.y+height*.5-.043,root.z,.021,height+.086,.021)
+        for(const k of [-1,1]){
+          const r=k*.087
+          put('leaf',k<0?0x778d47:0x40653a,root.x+r*Math.cos(yaw),root.y+.287+k*.093,
+            root.z-r*Math.sin(yaw),.106,.239,.046,.128,yaw,-.91*k)
+        }
+        const matrix=new T.Matrix4().makeRotationFromEuler(new T.Euler(-.36,yaw,0,'YXZ'))
+        matrix.setPosition(root.x,root.y+height,root.z)
+        const add=fine.inFrame(matrix)
+        for(let k=0;k<12;k++){
+          const a=k*tau/12
+          add('gem',k%3?gold:0xff9761,.173*Math.sin(a),.173*Math.cos(a),0,.047,.079,.038,0,0,-a)
+        }
+        add('enamel',ink,0,0,0,.128,.094,.128,half)
+        for(const h of [0,(j+2*s+6)*tau/12]){
+          add('gem',ivory,.051*Math.sin(h),.051*Math.cos(h),.055,.016,.063,.015,0,0,-h,true)
+        }
+      }
+    }
+  }
+}

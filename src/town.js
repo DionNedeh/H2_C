@@ -2,9 +2,11 @@ import * as T from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {express} from './express.js'
 import {guideways,railwayStructure} from './railway.js'
+import {leadingLights} from './seamarks.js'
 import {beam} from './structure.js'
 import {shops} from './places.js'
 import {doorway,highStreet,platform} from './shopfront.js'
+import {tradeSigns} from './tradesigns.js'
 import {v,tau,damp,obstacles} from './motion.js'
 import {elevation,tide} from './land.js'
 import {mesh,lit,halo,batcher,joint,geo,random} from './art.js'
@@ -121,7 +123,11 @@ function walker({scene},color,scale,offset,main){
   const facade={x:0,y:-30,z:0,angle:0,scale}
   scene.userData.movingFacades.push(facade)
   const keeper=main?resident(house,'owl',0,2.67,1.94,.88):null
-  if(main)doorway(put,0x754158)
+  if(main){
+    doorway(put,0x754158)
+    const seal=tradeSigns(house)
+    seal.add('inn');seal.finish()
+  }
   put('walnut',lead,0,-.11,0,3.62,.32,3.19)
   put('gilt',brass,0,-.268,0,3.41,.077,3)
   for(const s of [-1,1]){
@@ -248,7 +254,8 @@ function railway(context){
   const {scene,updates}=context
   platform(scene,updates)
   railwayStructure(context)
-  const loop=guideways[0],front=v(),back=v()
+  leadingLights(context)
+  const loop=guideways[0]
   const cars=[],steam=[],coach=express()
   for(let i=0;i<5;i++){
     const g=joint(scene),{put,flush}=batcher(g)
@@ -302,27 +309,17 @@ function railway(context){
     coach.trim(g,i,put)
     flush();cars.push(g)
   }
+  const place=coach.couple(scene,cars)
   updates.push((t,camera,s)=>{
     const trip=s.quest.trip
     const branch=trip?.line&&trip.phase!=='approach'?trip.line:s.quest.parked
     const metres=trip?.line&&branch?trip.metres:branch?.length
-    const route=branch??loop
-    const engine=branch?metres+3.46:s.quest.engine*loop.length
-    coach.spin(branch?metres/branch.length:s.quest.engine,route.length)
+    place(branch??loop,branch?metres:s.quest.engine*loop.length-3.46)
     steam.forEach((glow,j)=>{
       const phase=(t*.721+j/steam.length)%1
       glow.position.set(.237*Math.sin(j+t*2)*phase,3.09+phase*2.12,1-phase*(s.quest.train?3.34:.31))
       glow.scale.setScalar(.932+phase*1.53)
       glow.material.opacity=(1-phase)**1.5*.243
-    })
-    cars.forEach((g,i)=>{
-      // Centre the carriage on its middle axle and align it to the two
-      // outer axles. A forward-only tangent swings the rear off tight bends.
-      const d=engine-i*3.46
-      route.at(d,g.position)
-      route.at(d-.95,back)
-      route.at(d+.95,front)
-      g.lookAt(front.sub(back).add(g.position))
     })
   })
 }
@@ -376,17 +373,41 @@ export function town(context){
       glow('cube',honey,x-.219*Math.sin(a),h-.042,z-.219*Math.cos(a),1.31,.023,.035,0,a)
       for(let k=-4;k<=4;k++){
         const height=.28+.29*rnd()
-        put('cube',[0xc78057,0x285569,0x87507c,0xa34145][Math.floor(rnd()*4)],x+.141*k*Math.cos(a)-.158*Math.sin(a),h+height/2,z-.141*k*Math.sin(a)-.158*Math.cos(a),.13,height,.26,0,a)
+        const u=x+.141*k*dz-.158*dx,w=z-.141*k*dx-.158*dz
+        put('binding',[0xc78057,0x285569,0x87507c,0xa34145][Math.floor(rnd()*4)],u,h+height/2,w,.13,height,.26,0,a)
+        if((k+j)%3===0){
+          put('gilt',brass,u-.131*dx,h+height*.71,w-.131*dz,.116,.021,.009,0,a)
+          put('gem',ivory,u-.134*dx,h+height*.42,w-.134*dz,.032,.052,.009,0,a)
+        }
       }
     }
   }
   for(const s of [-1,1]){
     put('printed',0x705575,7.6+s*1.73,.362,-1.2,.743,.736,2.239)
     put('printed',0x60486c,7.6+s*2,.781,-1.2,.279,.793,2.227)
+    put('walnut',lead,7.6+s*1.73,.096,-1.2,.783,.209,2.27)
+    put('gilt',brass,7.6+s*1.73,.198,-1.2,.794,.033,2.279)
+    for(let i=-1;i<=1;i++){
+      const z=-1.2+i*.721
+      solid(7.6+s*1.73,-.04,z,.414,1.224)
+      put('printed',i?0xa46c89:0xc38298,7.6+s*1.608,.738,z,.55,.122,.69)
+      put('bud',i?0xa16b94:0x855589,7.6+s*1.88,1.035,z,.157,.331,.396,0,0,-s*.253)
+      put('bud',brass,7.6+s*1.729,1.039,z,.023,.041,.041)
+      put('gilt',brass,7.6+s*1.334,.416,z,.033,.562,.039)
+    }
   }
   solid(7.6,0,-1.2,1.02,2.25)
   put('giltPost',brass,7.6,.53,-1.2,.216,1.06,.216)
+  for(const h of [.075,.917]){
+    put('enamel',teal,7.6,h,-1.2,.569,.161,.569)
+    put('giltPost',brass,7.6,h+.056,-1.2,.601,.036,.601)
+  }
   put('post',0x534053,7.6,1.067,-1.2,1.07,.119,1.07)
   glow('post',honey,7.6,1.121,-1.2,1.082,.043,1.082)
+  put('enamel',teal,7.6,1.135,-1.2,1.025,.047,1.025)
+  for(let i=0;i<24;i++){
+    const a=tau*i/24
+    put('gem',i%3?brass:honey,7.6+.832*Math.sin(a),1.161,-1.2+.832*Math.cos(a),.045,.014,i%3?.083:.185,0,a)
+  }
   railway(context)
 }

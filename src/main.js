@@ -9,6 +9,8 @@ import {moon,whales} from './creatures.js'
 import {lunaStep,nearMemory} from './luna.js'
 import {lunaUI} from './luna-ui.js'
 import {notes,phrases,berths,landing} from './journey.js'
+import {seatPassenger} from './express.js'
+import {guideways} from './railway.js'
 import {elevation as terrainY} from './land.js'
 import {atlas} from './atlas.js'
 import {allAddresses as addresses,inn,furniture} from './places.js'
@@ -501,6 +503,7 @@ function ui(){
 let last=performance.now(),debt=0
 const previous=player.p.clone(),renderPose=Object.create(player)
 renderPose.p=v()
+renderPose.deckUp=v(0,1,0)
 let priorYaw=player.yaw
 function frame(now){
   const dt=Math.max(.001,Math.min((now-last)*.001,.085));last=now
@@ -522,6 +525,12 @@ function frame(now){
     viewPitch=T.MathUtils.lerp(orbit.previousPitch,orbit.pitch,f)
     renderPose.p.lerpVectors(previous,player.p,f)
     renderPose.yaw=priorYaw+angleDiff(priorYaw,player.yaw)*f
+    const trip=player.quest.trip
+    if(trip?.phase==='cruise'){
+      const track=trip.line??guideways[0]
+      const d=trip.line?trip.metres:player.quest.engine*track.length-3.46
+      seatPassenger(renderPose.p,renderPose.deckUp,track,d)
+    }else renderPose.deckUp.set(0,1,0)
     const time=t+debt
     outside.visible=!player.room
     outside.userData.reduced=!high
