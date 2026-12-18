@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {localLights} from './lamplight.js'
+import {medallion} from './inlay.js'
 import {v,tau,obstacles} from './motion.js'
 import {here,elevation} from './land.js'
 import {brass,cities,spot,postRuns,wards} from './isles.js'
@@ -128,8 +129,13 @@ function terminal(ctx){
   const yaw=city===brass?0:-Math.PI/2
   const x=p.x-2.27*Math.sin(yaw),y=p.y,z=p.z-2.27*Math.cos(yaw)
   const arch=joint(main,x,y,z);arch.rotation.y=yaw;arch.updateMatrix()
+  // Keep the entire lintel clear of orchard canopies, even behind the sign.
+  ctx.gateway=new T.Box2().setFromCenterAndSize(new T.Vector2(x,z),
+    city===brass?new T.Vector2(5.47,.35):new T.Vector2(.35,5.47))
   const frame=ctx.frame.inFrame(arch.matrix)
+  arch.name=city.name+' · station gateway'
   far('enamel',roof,p.x,y+.013,p.z,1.21,.066,1.21)
+  medallion(main,city.id,p.x,y+.051,p.z,1.064)
   for(const r of [.66,1.04,1.2])glow('ring',accent,p.x,y+.066,p.z,r,r,.57,half)
   for(let j=0;j<12;j++){
     const a=j*tau/12
@@ -137,23 +143,58 @@ function terminal(ctx){
   }
   for(const s of [-1,1]){
     const u=x+2.54*Math.cos(yaw)*s,w=z-2.54*Math.sin(yaw)*s
-    far('limestone',wall,u,y+2.16,w,.227,4.86,.227)
-    solid(u,y-.51,w,.35,5.3)
+    const foot=Math.min(y,elevation(u,w))-.31
+    far('limestone',wall,u,(foot+y+4.59)/2,w,.227,y+4.59-foot,.227)
+    solid(u,foot,w,.35,y+4.83-foot)
+    far('enamel',roof,u,(foot+y+.55)*.5,w,.311,y+.55-foot,.311)
     for(const h of [.2,.59,3.56,4.16,4.52])far('giltPost',metal,u,y+h,w,.34,.19,.34)
     far('enamel',roof,u,y+4.633,w,.197,.33,.197)
     far('giltPost',metal,u,y+4.799,w,.234,.092,.234)
     far('gem',accent,u,y+5.06,w,.299,.557,.299,0,0,0,true)
     lamps.light(u,y+5,w,2.6,accent)
     frame('gilt',metal,s*1.914,3.27,0,.097,1.79,.081,0,0,s*.761)
+    // Inset ribs on both faces, with collars at the lower brace joints.
+    for(const j of [-1,1]){
+      frame('gilt',metal,s*2.54,1.99,j*.224,.081,2.86,.039)
+      frame('gem',accent,s*2.54,1.57,j*.242,.105,.294,.042,0,0,0,true)
+      frame('gem',metal,s*2.54,1.57,j*.23,.173,.381,.034)
+    }
+    frame('giltPost',metal,s*2.54,2.609,0,.264,.15,.264)
+    frame('giltPost',metal,s*2.54,3.33,0,.267,.084,.267)
+    frame('gilt',metal,s*1.917,3.365,0,.063,.461,.068)
+    frame('bud',accent,s*1.917,3.33,0,.111,.162,.109,0,0,0,true)
   }
   frame('gilt',metal,0,4.21,0,5.31,1.32,.19)
-  const map=texture(512,(ctx,n)=>{
-    ctx.fillStyle='#211a39';ctx.fillRect(0,0,n,n)
-    ctx.strokeStyle='#dca55b';ctx.lineWidth=4;ctx.strokeRect(4,4,n-8,n-8)
-    ctx.scale(1,4);ctx.textAlign='center';ctx.fillStyle='#fff0bd'
-    ctx.font='italic 57px Georgia';ctx.fillText(city.name,256,64)
-    ctx.font='19px Georgia';ctx.fillStyle='#f6c387';ctx.fillText('✦    T O   V E S P E R    ✦',256,101)
-  })
+  for(const h of [3.551,4.869])frame('casing',roof,0,h,0,5.467,.079,.35)
+  const map=texture(1024,(c,n)=>{
+    const warm=city===brass
+    c.scale(2,2)
+    const paint=c.createLinearGradient(0,0,0,128)
+    paint.addColorStop(0,warm?'#813935':'#274d6a')
+    paint.addColorStop(.55,'#221934');paint.addColorStop(1,warm?'#502136':'#294465')
+    c.fillStyle=paint;c.fillRect(0,0,512,128)
+    c.strokeStyle='#ffcb83'
+    for(const k of [4,9]){
+      c.lineWidth=k===4?3:1;c.strokeRect(k,k,512-k*2,128-k*2)
+    }
+    for(const x of [58,454]){
+      c.save();c.translate(x,64)
+      c.strokeStyle=warm?'#ffc269':'#97e7ee'
+      for(let j=0;j<16;j++){
+        c.rotate(tau/16)
+        c.beginPath();c.ellipse(0,-23,j%2?4:6,j%2?9:15,0,0,tau);c.stroke()
+      }
+      c.fillStyle='#ffde99'
+      c.beginPath();c.arc(0,0,10,0,tau);c.fill()
+      c.restore()
+    }
+    c.textAlign='center';c.fillStyle='#fff3c8'
+    c.shadowColor=warm?'#f07b37':'#51b3d6';c.shadowBlur=11
+    c.font='italic 55px Georgia';c.fillText(city.name,256,65,300)
+    c.font='18px Georgia';c.fillStyle=warm?'#ffcf8c':'#c5ffff'
+    c.fillText('✦    T O   V E S P E R    ✦',256,101)
+  },256)
+  map.anisotropy=4
   for(const s of [-1,1])mesh(arch,new T.PlaneGeometry(5.14,1.21),new T.MeshBasicMaterial({map}),0,4.21,s*.11).rotation.y=s===1?0:Math.PI
 }
 function gardens(ctx){
@@ -166,7 +207,7 @@ function gardens(ctx){
   for(let i=0,n=0;i<190&&n<14;i++){
     const a=rnd()*tau,r=10+rnd()*19
     const {x,y,z}=spot(c,r*Math.cos(a),r*Math.sin(a))
-    if(street(x,z)<1.18||!free(x,z,1.62))continue
+    if(street(x,z)<1.18||!free(x,z,1.62)||ctx.gateway.distanceToPoint(new T.Vector2(x,z))<5)continue
     const scale=.71+rnd()*.64,h=(warm?4.01:4.66)*scale
     solid(x,y-.41,z,.366*scale,h+.63);n++
     lamps.pool(x,y,z,3.81,3.74)

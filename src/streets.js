@@ -100,7 +100,7 @@ function teatime(ctx,origin,angle,color,wonder){
 export function teaTables(ctx){
   const c=ctx.city
   const spots=c?c===brass?[[-8,-12,1.21],[6,18,2.73]]:[[-14,2,.49],[19,11,-.8]]:
-    [[-5.32,7.37,1.7],[9.47,-36.4,2.7],[32.26,-9.73,-1.4],[-12.2,-53.3,1.4]]
+    [[-5.32,7.37,1.7],[9.63,-38.44,2.7],[32.26,-9.73,-1.4],[-12.2,-53.3,1.4]]
   for(const [u,w,a] of spots){
     const p=here((c?.x||0)+u,(c?.z||0)+w)
     if(ctx.free&&!ctx.free(p.x,p.z,.49))continue

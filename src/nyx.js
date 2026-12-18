@@ -246,6 +246,7 @@ export function createNyx(scene){
   const clasp=skyClasp(chest)
   const sample=strideController()
   const hand=v(),tailTip=v()
+  const upright=v(0,1,0),tilt=new T.Quaternion()
   let idle=0,earLag=0,hairLag=0,skirtLag=0,listen=0,working=0,toolAngle=0,reply=0
   let attend=0,lookUp=0,trail=0,tailFloat=0
   function animate(dt,t,state){
@@ -256,7 +257,10 @@ export function createNyx(scene){
     }
     const {heading,phase,run,turn,lean,fly,skate,focus,glide,lift,relax,transfer,aboard,
       rest,settle,push,brake,reach,tuck,lead}=m
-    root.position.copy(state.p);root.rotation.y=heading
+    root.position.copy(state.p);root.rotation.set(0,heading,0)
+    if(state.deckUp&&state.quest?.trip?.phase==='cruise'){
+      root.quaternion.premultiply(tilt.setFromUnitVectors(upright,state.deckUp))
+    }
     clasp(t,state.voyage?.stage??0,glide,turn)
     const beat=Math.sin(phase),support=Math.cos(phase),bounce=Math.cos(2*phase-.28)
     const breath=Math.sin(t*2.7),drive=push-brake,plant=run*(1-.65*brake)

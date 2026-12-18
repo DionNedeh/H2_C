@@ -5,6 +5,7 @@ import {here,elevation} from './land.js'
 import {wildlife,chapter} from './almanac.js'
 import {brass,pearl,spot} from './isles.js'
 import {v,tau,angleDiff} from './motion.js'
+import {localLights} from './lamplight.js'
 
 // Fireflies live in small pockets. Blinks propagate in waves out from the
 // centre, and the insects rise out of Nyx's way as he brushes past.
@@ -58,6 +59,14 @@ const palettes={
 }
 const nylon=new T.MeshStandardMaterial({vertexColors:true,roughness:.62,side:T.DoubleSide})
 const guard=new T.MeshStandardMaterial({vertexColors:true,roughness:.82,side:T.DoubleSide})
+guard.onBeforeCompile=localLights
+nylon.onBeforeCompile=shader=>{
+  localLights(shader)
+  shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+    float velvet=1.-abs(dot(normalize(vViewPosition),normal));
+    outgoingLight+=vec3(.22,.13,.39)*velvet*velvet*velvet;
+    #include <opaque_fragment>`)
+}
 function down(g,x,y,z,w,h,d,base,high){
   const geom=latitudes(19,29,(f,a)=>{
     const b=Math.PI*(f-.5),u=Math.cos(b)
@@ -70,32 +79,67 @@ function down(g,x,y,z,w,h,d,base,high){
 function wings(body,kind,s,base,trim,accent){
   const wing=joint(body,s*.168,.02,-.051)
   const moth=kind==='moth'
-  const membrane=latitudes(21,23,(f,a)=>{
+  const smooth=T.MathUtils.smoothstep
+  const membrane=latitudes(moth?38:24,moth?36:24,(f,a)=>{
     const t=Math.sin(Math.PI*f),w=Math.cos(a),k=Math.sin(a)
     const ridge=.54+.46*Math.cos(f*26+2.83*w)
     const shade=rgb(base).lerp(rgb(trim),.36+.4*ridge+.18*f).lerp(rgb(accent),Math.pow(Math.abs(w),12))
     const u=f*(moth?.66:.83)
     const p=moth?v(u*s,.33*f+.293*t*w,.059*k*t-.164*f-.052*f*w):
       v(u*s,.03*k*(1-f)+.151*f*f,.475*(1-f)**.69*w-.48*f*f)
+    // Pigment follows both faces of each sweep, including at the curled
+    // tips, so none of the eye markings detach as the wings beat.
+    if(moth){
+      const spot=Math.hypot((u-.437)/.113,(p.y-.264)/.11)
+      shade.lerp(rgb(0x4a214d),1-smooth(spot,1,1.25))
+        .lerp(rgb(accent),1-smooth(spot,.84,1))
+        .lerp(rgb(0x371840),1-smooth(spot,.61,.79))
+        .lerp(rgb(0xfff2b2),1-smooth(spot,.23,.43))
+      shade.lerp(rgb(0xffedc7),.56*smooth(f,.88,.98))
+    }else{
+      const stripe=Math.cos(f*23+2.6*w)
+      shade.lerp(rgb(0x372569),.54*smooth(stripe,.18,.94))
+        .lerp(rgb(accent),.73*smooth(Math.abs(w),.76,.97))
+    }
     return [p,shade]
   })
   mesh(wing,membrane,nylon)
   if(moth){
     mesh(wing,'orb',trim,s*.29,-.093,-.031,.288,.196,.044).rotation.z=-.51*s
-    for(const k of [1,-1]){
-      const u=s*(k>0?.437:.388),h=k>0?.264:-.154,z=k>0?-.027:.022
-      mesh(wing,'bud',base,u,h,z,.104,.117,.024)
-      mesh(wing,'ring',lit(accent),u,h,z+.024,.104,.119,.57)
-      mesh(wing,'bud',lit(accent),u,h,z+.042,.064,.064,.021)
-    }
+    const u=.388*s
+    mesh(wing,'bud',base,u,-.154,.005,.104,.102,.024)
+    mesh(wing,'hoop',lit(accent),u,-.154,.008,.094,.092,.183)
+    mesh(wing,'bud',lit(accent),u,-.154,.025,.055,.055,.013)
   }else{
     for(let i=0;i<7;i++){
       const u=i/8
-      mesh(wing,'bud',lit(accent),s*.83*u,.042+.124*u*u,.29*(1-u)**.69-.48*u*u,.026,.013,.037)
+      const h=.03*(1-u)*Math.sqrt(1-(.29/.475)**2)+.151*u*u
+      mesh(wing,'bud',lit(accent),s*.83*u,h,.29*(1-u)**.69-.48*u*u,.026,.013,.037)
     }
   }
   return wing
 }
+// One continuous fur rim and recessed pink lining. The centre line starts
+// vertical, opens out, then curls back a little without approaching the face.
+function pollenEar(ear,side,base,trim,cream){
+  const smooth=T.MathUtils.smoothstep
+  const shell=latitudes(26,24,(f,a)=>{
+    const t=.5-.5*Math.cos(Math.PI*f),r=Math.sin(Math.PI*f)
+    const u=Math.sin(a),front=Math.cos(a)
+    const curl=.128*smooth(t,.034,.78)-.039*smooth(t,.77,1)
+    const fold=(1-smooth(Math.abs(u),.47,.763))*smooth(front,.1,.67)
+      *smooth(t,.085,.24)*(1-smooth(t,.837,.965))
+    const color=rgb(base).lerp(rgb(cream),.2+.53*t)
+      .lerp(rgb(trim).lerp(rgb(0xb64b79),.65*(1-t)),fold)
+    const x=side*curl+.121*r*(.83+.3*t)*u
+    return [v(x,.702*t-.029,r*(.078*front-.043*fold)+.046*t*t-.021*r),color]
+  })
+  comb(mesh(ear,shell,nylon),430,side+654,(d,p)=>{
+    d.set(side*.24,1,-.17)
+    return p.z>.012?.007:.019
+  },guard)
+}
+
 // Each species has its own joints, eye close, ear or bell shape and gait.
 // The same articulated little rays lead the nursery walk in Pearlveil.
 export function familiar(scene,kind,size=1){
@@ -113,10 +157,13 @@ export function familiar(scene,kind,size=1){
       mesh(body,'orb',cream,sign*.132,-.232,.103,.113,.091,.145)
       mesh(body,'orb',base,sign*.22,-.052,.125,.076,.126,.061).rotation.z=sign*-.56
       mesh(body,'orb',cream,sign*.047,.093,.327,.079,.062,.062)
-      const ear=joint(body,sign*.149,.37,.051)
-      const height=kind==='hare'?.32:.154,width=kind==='hare'?.119:.166
-      mesh(ear,'orb',base,0,height,0,width,height+.028,.079)
-      mesh(ear,'orb',trim,0,height,.043,width*.69,height*.79,.046)
+      const ear=kind==='hare'?joint(body,sign*.149,.37,.051):joint(body,sign*.204,.35,-.046)
+      ear.name='ear'+sign
+      if(kind==='hare')pollenEar(ear,sign,base,trim,cream)
+      else{
+        mesh(ear,'orb',base,0,.154,0,.166,.182,.079)
+        mesh(ear,'orb',trim,0,.154,.043,.1145,.122,.046)
+      }
       ears.push(ear)
     }
     mesh(body,'bud',0x47223c,0,.136,.385,.036,.027,.031)
@@ -131,8 +178,14 @@ export function familiar(scene,kind,size=1){
       mesh(body,'post',0x312035,0,.449,.109,.114,.166,.111)
       mesh(body,'post',0x3b2539,0,.417,.109,.152,.022,.15)
       mesh(body,'post',accent,0,.456,.109,.117,.031,.112)
+      mesh(body,'gem',lit(0xffe19a),0,.458,.224,.031,.043,.018)
+      mesh(body,'ring',accent,0,.532,.109,.114,.114,.283).rotation.x=Math.PI/2
       tube(body,[v(0,-.14,-.28),v(.08,-.18,-.5),v(.21,.117,-.57),v(.398,.123,-.37)],.015,accent,24)
       mesh(body,'hoop',accent,.394,.117,-.37,.087)
+      mesh(body,'post',0x4f2742,.394,.117,-.37,.083,.022,.083).rotation.x=Math.PI/2
+      mesh(body,'cube',cream,.394,.144,-.355,.008,.054,.011)
+      mesh(body,'cube',accent,.414,.11,-.355,.046,.008,.011).rotation.z=-.336
+      mesh(body,'bud',lit(cream),.394,.117,-.346,.011)
       for(let i=0;i<12;i++){
         const a=i*tau/12
         mesh(body,'gem',lit(accent),.394+.09*Math.cos(a),.117+.09*Math.sin(a),-.37,.018,.034,.023).rotation.z=a+1.57
@@ -142,10 +195,12 @@ export function familiar(scene,kind,size=1){
     mesh(body,'orb',base,0,0,0,.308,ray?.157:.272,ray?.459:.266)
     mesh(body,'orb',cream,0,-.061,.119,.274,.128,ray?.35:.18)
     if(bell){
-      const cap=latitudes(19,38,(t,a)=>{
+      const cap=latitudes(19,60,(t,a)=>{
         const b=t*Math.PI*.5,r=(.43+.027*Math.cos(12*a))*Math.cos(b)
+        const seam=(.5+.5*Math.cos(a*12))**5
         return [v(r*Math.sin(a),.08+.39*Math.sin(b)+.041*Math.sin(6*a)*(1-t)**7,r*Math.cos(a)),
-          rgb(trim).lerp(rgb(accent),.19+.14*Math.sin(12*a)+.61*(1-t)**5)]
+          rgb(trim).lerp(rgb(accent),.19+.14*Math.sin(12*a)+.61*(1-t)**5)
+            .lerp(rgb(cream),.49*seam+.36*t*t)]
       })
       mesh(body,cap,nylon)
       for(let i=0;i<8;i++){
@@ -153,6 +208,10 @@ export function familiar(scene,kind,size=1){
         const h=.38+.14*Math.cos(i*2)
         mesh(tail,sweep([v(),v(.045,-h*.42,0),v(-.063,-h*.74,.021),v(0,-h,.069)],[.042,.026,.031,.009]),trim)
         mesh(tail,'bud',lit(accent),0,-h,.071,.037)
+        if(i%2===0){
+          mesh(tail,'bud',lit(cream),.045,-h*.42,0,.027)
+          mesh(tail,'bud',lit(cream),-.063,-h*.74,.021,.027)
+        }
         tails.push(tail)
       }
     }else{
@@ -193,7 +252,13 @@ export function familiar(scene,kind,size=1){
     body.scale.y=1+idle*(bell?1.94:.55)
     for(let i=0;i<2;i++){
       eyes[i].scale.y=1-.957*Math.max(0,Math.sin(t*1.98))**97
-      if(ears[i])ears[i].rotation.z=(i?1:-1)*(.391-.237*attention+.181*Math.sin(4*t+i))
+      if(ears[i]){
+        const hare=kind==='hare',side=i?1:-1
+        // Positive rotation tips an upright ear towards negative X.
+        const spread=hare?.095-.064*attention+.024*Math.sin(4*t+i):.394-.127*attention+.093*Math.sin(4*t+i)
+        ears[i].rotation.z=-side*spread
+        ears[i].rotation.x=hare?-.105*hop*(1-attention)+.064*Math.cos(3*t+side):0
+      }
       if(sails[i])sails[i].rotation.z=(i?1:-1)*(ray?.45*Math.sin(t*4.42):.18+.87*Math.cos(t*10.42))
     }
     tails.forEach((tail,i)=>tail.rotation[ray?'y':'z']=.47*Math.sin(3.17*t+i*1.122))

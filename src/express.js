@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {mesh,texture,random} from './art.js'
 import {tau} from './motion.js'
+import {roofHeight} from './crossing.js'
 
 const brass=0xcf8e50,edge=0xf7d59b,blue=0x144063,dark=0x272235
 // A single etched roof skin, shared by all carriages. The two halves
@@ -90,6 +91,128 @@ function spokes(){
     }
   }
 }
+// One flexible gangway per coupling. The two end frames are taken directly
+// from their coaches, so the outside of a bend can open as the inside folds.
+function gangways(scene,cars){
+  const section=[[-.31,.33],[.31,.33],[.399,.57],[.399,1.603],
+    [.301,1.749],[0,1.817],[-.301,1.749],[-.399,1.603]]
+  const steps=12,sides=section.length,stride=sides*(steps+1)
+  const coords=new T.BufferAttribute(new Float32Array(3*stride*(cars.length-1)),3)
+  coords.setUsage(T.DynamicDrawUsage)
+  const indices=[],colors=[],profile=[],tint=new T.Color()
+  for(let k=0;k<=steps;k++){
+    const band=k===1||k===steps-1,outer=k%2===1
+    const pigment=band?0xc48656:outer?0x644660:0x251c36
+    for(const [x,y] of section){
+      const scale=outer?1.116:1
+      profile.push(new T.Vector3(x*scale,1+(y-1)*scale,0))
+      tint.set(pigment).multiplyScalar(.38+.39*y)
+      colors.push(tint.r,tint.g,tint.b)
+    }
+  }
+  for(let i=0;i<cars.length-1;i++)for(let k=0;k<steps;k++)for(let j=0;j<sides;j++){
+    const p=i*stride+k*sides,q=p+j,r=p+(j+1)%sides
+    indices.push(q,q+sides,r,r,q+sides,r+sides)
+  }
+  const g=new T.BufferGeometry()
+  g.setAttribute('position',coords)
+  g.setAttribute('color',new T.Float32BufferAttribute(Array(cars.length-1).fill(colors).flat(),3))
+  g.setIndex(indices)
+  g.boundingSphere=new T.Sphere(new T.Vector3(),12)
+  const m=mesh(scene,g,new T.MeshBasicMaterial({vertexColors:true}))
+  m.name='Midnight express · concertina connections'
+  const a=new T.Vector3(),b=new T.Vector3()
+  return ()=>{
+    g.boundingSphere.center.copy(cars[2].position)
+    for(let i=1;i<cars.length;i++)for(let j=0;j<stride;j++){
+      a.copy(profile[j]).setZ(-1.536).applyMatrix4(cars[i-1].matrix)
+      b.copy(profile[j]).setZ(1.536).applyMatrix4(cars[i].matrix)
+      a.lerp(b,Math.floor(j/sides)/steps)
+      coords.setXYZ((i-1)*stride+j,a.x,a.y,a.z)
+    }
+    coords.needsUpdate=true
+  }
+}
+
+function spacing(route,midpoint){
+  if(route.city?.id!==2)return 3.46
+  // Unfold the sleeves progressively through Pearlveil's double bend.
+  // Allow for the second turn before the first has fully straightened.
+  const ease=(a,b)=>T.MathUtils.smoothstep(midpoint,a,b)
+  return 3.46+.13*ease(.4,1.73)+.89*ease(1.73,6.17)-.51*ease(10.1,16)-.51*ease(17,24)
+}
+
+// The chord through the two outer axles defines both the coach's pitch
+// and the passenger's support plane. Use the same frame in both directions.
+const frontAxle=new T.Vector3(),rearAxle=new T.Vector3(),up=new T.Vector3(0,1,0)
+const basis=new T.Matrix4()
+function coachFrame(line,d){
+  line.at(d+.95,frontAxle);line.at(d-.95,rearAxle)
+  return basis.lookAt(frontAxle,rearAxle,up)
+}
+
+// The journey simulation measures roof height vertically. Tilt the
+// interpolated render pose about the axle, retaining its sub-frame motion.
+export function seatPassenger(position,normal,line,d){
+  normal.setFromMatrixColumn(coachFrame(line,d),1)
+  position.addScaledVector(up,-roofHeight).addScaledVector(normal,roofHeight)
+}
+
+// Car 1 carries the player. It follows the exact journey survey while the
+// other cars take up slack outwards from it. The separating plane bisects
+// the rolling axes. Check the full cornice as well as the low chassis.
+export function consist(scene,cars,wheels=[]){
+  const join=gangways(scene,cars)
+  const axis=new T.Vector3(),a=new T.Vector3()
+  const travelled=[],angles=cars.map(()=>0)
+  let lastRoute,lastStation
+  function project(matrix,column){
+    const m=matrix.elements
+    return axis.x*m[column]+axis.y*m[column+1]+axis.z*m[column+2]
+  }
+  function reach(matrix,side){
+    const pitch=side*project(matrix,4)
+    return .836*Math.abs(project(matrix,0))+1.668*Math.abs(project(matrix,8))+
+      Math.max(.22*pitch,2.426*pitch)
+  }
+  function pose(line,d,car){
+    line.at(d,car.position)
+    car.quaternion.setFromRotationMatrix(coachFrame(line,d))
+    car.updateMatrix()
+  }
+  function axle(i,d,route){
+    if(lastRoute===route){
+      let delta=d-travelled[i]
+      if(route.closed)delta-=Math.round(delta/route.length)*route.length
+      angles[i]+=delta/.262
+    }
+    travelled[i]=d
+    wheels[i]?.(angles[i])
+  }
+  return (route,station)=>{
+    if(route===lastRoute&&lastStation===station)return
+    pose(route,station,cars[1])
+    axle(1,station,route)
+    for(let i=0;i<cars.length;i++){
+      if(i===1)continue
+      const side=i===0?1:-1,prior=i+side,base=cars[prior].matrix,car=cars[i]
+      let d=travelled[prior]+side*spacing(route,travelled[prior]+side*1.73)
+      // Extend just enough to clear both corners. A fixed iteration bound
+      // keeps even the short reverse bend on the north line inexpensive.
+      for(let j=0;j<6;j++){
+        pose(route,d,car)
+        axis.setFromMatrixColumn(base,2).add(a.setFromMatrixColumn(car.matrix,2)).normalize()
+        const gap=side*(project(car.matrix,12)-project(base,12))-reach(base,side)-reach(car.matrix,-side)
+        if(gap>=.018||j===5)break
+        d+=side*(.019-gap)
+      }
+      axle(i,d,route)
+    }
+    join()
+    lastRoute=route;lastStation=station
+  }
+}
+
 export function express(){
   const {roof,finish}=carriageLivery(),axles=spokes()
   const wheels=[]
@@ -97,23 +220,22 @@ export function express(){
     const shell=mesh(g,roof,finish)
     shell.receiveShadow=true
     wheels.push(axles(g))
-    // End vestibules and bellows between cars.
+    // Fixed collars seat the flexible folds. Only the two outer bumpers
+    // project beyond the wooden end wall.
     for(const side of [-1,1]){
       const front=side===1
       const cap=i===0&&front,tail=i===4&&!front
       if(!cap&&!tail){
-        put('walnut',dark,0,1.136,side*1.583,.644,1.123,.124)
-        put('pane',0xffbf7e,0,1.307,side*1.652,.422,.469,.023,0,0,0,true)
-        put('gilt',brass,0,1.307,side*1.672,.021,.49,.017)
-        put('casing',0x32273c,0,.581,side*1.71,.784,.132,.38)
-        for(const s of [-1,1])put('copper',brass,s*.287,1.141,side*1.654,.023,1.098,.023)
+        put('walnut',dark,0,1.108,side*1.553,.873,1.39,.087)
+        for(const s of [-1,1])put('copper',brass,s*.433,1.124,side*1.585,.029,1.373,.029)
+      }else{
+        put('casing',dark,0,.383,side*1.62,.866,.166,.222)
+        put('enamel',dark,0,.409,side*1.765,.122,.241,.122,Math.PI*.5)
       }
-      put('casing',dark,0,.383,side*1.62,.866,.166,.222)
-      put('enamel',dark,0,.409,side*1.765,.122,.241,.122,Math.PI*.5)
       for(const s of [-1,1]){
-        put('giltPost',brass,.542*s,.504,1.618*side,.117,.156,.117,Math.PI*.5)
-        put('enamel',dark,.542*s,.504,1.712*side,.135,.067,.135,Math.PI*.5)
         if(cap||tail){
+          put('giltPost',brass,.542*s,.504,1.618*side,.117,.156,.117,Math.PI*.5)
+          put('enamel',dark,.542*s,.504,1.712*side,.135,.067,.135,Math.PI*.5)
           put('gilt',brass,s*.592,1.19,1.558*side,.099,1.222,.091)
           put('bud',tail?0xff6471:0xffec99,s*.59,.762,1.633*side,.074,.085,.072,0,0,0,true)
         }
@@ -172,12 +294,5 @@ export function express(){
       }
     }
   }
-  let last=null,total=0
-  function spin(u,length){
-    if(u===last)return
-    if(last!==null)total+=((u-last+1.5)%1-.5)*length/.262
-    last=u
-    for(const move of wheels)move(total)
-  }
-  return {trim,spin}
+  return {trim,couple:(scene,cars)=>consist(scene,cars,wheels)}
 }

@@ -23,11 +23,13 @@ import {creatures} from './nightlife.js'
 import {grove} from './grove.js'
 import {harbor} from './harbor.js'
 import {installFinishes} from './finishes.js'
+import {medallion} from './inlay.js'
+import {wisteria} from './wisteria.js'
 const warm=0xffce92,trim=0xcf8866
 const choose=(r,items)=>items[Math.floor(r()*items.length)]
 export function createGarden(scene){
   installFinishes()
-  const lamps=lanternField(scene)
+  const lamps=lanternField(scene),flowers=wisteria(scene)
   const rnd=random(738),pick=items=>choose(rnd,items)
   const {put,flush}=batcher(scene),updates=[skyAndWater(scene)],foliage=grove(scene),garden=botany(scene)
   obstacles.length=0
@@ -121,7 +123,9 @@ export function createGarden(scene){
         else tip.x=Math.max(tip.x,p.x+limit)
       }
       obstacles.push({x:tip.x,y:tip.y-.41*s,z:tip.z,r:.82*s,h:1.05*s,koiOnly:true})
-      b([trunk[2],point(.64+dx*.21,3.18,dz*.35),point(.55+dx*.65,h-.4,dz*.7),tip],[.192,.149,.094,.016])
+      const branch=[trunk[2],point(.64+dx*.21,3.18,dz*.35),point(.55+dx*.65,h-.4,dz*.7),tip]
+      b(branch,[.192,.149,.094,.016])
+      if(i%2===0&&z> -3&&Math.abs(x)<10)flowers.drape(branch,s,i)
       for(let j=0;j<9;j++){
         const a=rnd()*tau,l=rnd()*1.16,xx=tip.x+s*Math.cos(a)*l,zz=tip.z+s*Math.sin(a)*l
         put('crown',pick([0x243452,0x542251,0x263151,0x633467,0x14363c]),xx,tip.y+s*rnd()*.45,zz,.51*s,.34*s,.51*s,rnd(),a,.14)
@@ -175,7 +179,7 @@ export function createGarden(scene){
   creatures(context)
   keepsakes(context)
   teaTables(context)
-  updates.push(highTide(scene),foliage.build(),garden.build(roadAt))
+  updates.push(highTide(scene),flowers.bloom(),foliage.build(),garden.build(roadAt))
   flush()
   weatherStone(scene)
   roadAt.groundContacts()
@@ -208,7 +212,8 @@ function architecture({scene,put,glow,solid,lamp,plants,rnd,pick,updates,foliage
       }
       for(let i=0;i<4;i++){
         const a=i*tau/4
-        lamp(x+Math.sin(a)*(r+.24),y,z+Math.cos(a)*(r+.24))
+        const u=x+Math.sin(a)*(r+.57),w=z+Math.cos(a)*(r+.57)
+        lamp(u,elevation(u,w),w,.86)
       }
     }
     for(const k of [.04,.7,.91,1]){
@@ -243,9 +248,9 @@ function architecture({scene,put,glow,solid,lamp,plants,rnd,pick,updates,foliage
     }
     for(let j=0;j<10;j++){
       const a=j*tau/10,xx=x+Math.cos(a)*r,zz=z+Math.sin(a)*r
-      solid(xx,y,zz,.16,4)
-      foliage.vine(xx,y+4.13,zz,1.57-a,.87)
       const foot=Math.min(elevation(xx,zz),y)-.18
+      solid(xx,foot,zz,.168,y+4.11-foot)
+      foliage.vine(xx,y+4.13,zz,1.57-a,.87)
       put('limestone',stone,xx,(foot+y+4.23)/2,zz,.152,y+4.23-foot,.152)
       put('limestone',stone,xx,y+.031,zz,.258,.211,.258)
       put('giltPost',trim,xx,y+4.081,zz,.244,.363,.244)
@@ -253,7 +258,18 @@ function architecture({scene,put,glow,solid,lamp,plants,rnd,pick,updates,foliage
       beam(put,'gilt',trim,v(x+.703*r*Math.cos(a),y+4.163,z+.703*r*Math.sin(a)),
         v(x+1.17*r*Math.cos(a),y+4.163,z+1.17*r*Math.sin(a)),.092,.147)
       for(const h of [.23,3.75])put('giltPost',trim,xx,y+h,zz,.22,.24,.22)
-      glow('bud',warm,xx,y+3.3,zz,.21)
+      // The diagonal brackets land in the soffit, on the chord between
+      // adjacent columns. Leave the centre of every opening clear.
+      for(const side of [-1,1]){
+        const u=a+side*tau/10
+        const socket=v(xx,y+3.53,zz)
+        const seat=v(x+r*Math.cos(u),y+4.1,z+r*Math.sin(u)).lerp(v(xx,y+4.1,zz),.68)
+        beam(put,'gilt',trim,socket,seat,.068,.105)
+        put('giltPost',trim,seat.x,y+4.046,seat.z,.117,.131,.117)
+      }
+      for(const h of [.405,2.99,3.58])put('giltPost',trim,xx,y+h,zz,.18,.051,.18)
+      for(const h of [3.103,3.497])put('giltPost',trim,xx,y+h,zz,.211,.075,.211)
+      glow('post',warm,xx,y+3.3,zz,.186,.364,.186)
       halo(scene,xx,y+3.3,zz,1.6,0xff8744)
     }
     for(const h of [0,3.94,4.31]){
@@ -264,18 +280,36 @@ function architecture({scene,put,glow,solid,lamp,plants,rnd,pick,updates,foliage
     mesh(scene,new T.RingGeometry(r*.71,r*1.18,80),canopy,x,y+4.23,z).rotation.x=Math.PI/2
     for(const k of [.71,1.18])mesh(scene,new T.CylinderGeometry(r*k,r*k,.152,80,1,true),canopy,x,y+4.157,z)
     mesh(scene,new T.RingGeometry(r*.71,r*1.18,80),canopy,x,y+4.081,z).rotation.x=Math.PI/2
+    for(const h of [4.074,4.237])medallion(scene,0,x,y+h,z,r*1.167)
     mesh(scene,new T.CylinderGeometry(r*1.06,r*1.06,.198,80,1,true),canopy,x,y+4.031,z)
     for(const k of [.71,.73,1.16])mesh(scene,'ring',lit(0xffb366),x,y+4.18,z,r*k).rotation.x=Math.PI/2
     for(let i=0;i<5;i++)mesh(scene,new T.TorusGeometry(r,.031,8,42,Math.PI),trim,x,y+4.25,z,1,.45,1).rotation.y=i*Math.PI/5
     const globe=joint(scene,x,y+1.92,z)
-    for(let j=0;j<3;j++)mesh(globe,'ring',j===0?lit(0xffc677):0xffc377,0,0,0,.84+j*.19).rotation.set(.5+j*1.43,.1+j*.38,j)
+    globe.name=y?'Belfry · suspended sphere':'Celestial Garden · orrery'
+    const moons=[]
+    for(let j=0;j<3;j++){
+      const radius=.82+j*.175
+      const track=mesh(globe,'ring',j===0?lit(0xffc677):0xffc377,0,0,0,radius)
+      track.rotation.set(.5+j*1.43,.1+j*.38,j)
+      const planet=mesh(track,'bud',lit([0xff8978,0x85faff,0xffd098][j]),1,0,0,.067)
+      moons.push(planet)
+    }
     mesh(globe,'orb',lit(0xc7acff),0,0,0,.34)
     halo(globe,0,0,.05,4.7,0x954bff,1)
-    updates.push(t=>{globe.rotation.set(.51*t,.327*t,0);globe.position.y=y+2+Math.sin(t*1.25)*.18})
+    updates.push(t=>{
+      globe.rotation.set(.51*t,.327*t,0)
+      // The lower sphere clears the reading table even at full tilt.
+      // Its twin stays below the clapper of the swinging bell.
+      globe.position.y=y?y+2+Math.sin(t*1.25)*.18:2.52+Math.sin(t*1.25)*.074
+      moons.forEach((moon,i)=>{
+        const a=i*2.4+t*(.98-i*.221)
+        moon.position.set(Math.cos(a),Math.sin(a),0)
+      })
+    })
   }
   gazebo(7.6,0,-1.2,2.73)
   tower(9,2,-35,1.4,6,true);tower(-20,3,-48,1.78,5.51,true);tower(-12,3,-56,1.61,7,true)
-  tower(15,6,-68,1.76,8.3,true);gazebo(17,6,-65,2.31)
+  tower(12,elevation(12,-68),-68,1.76,8.3,true);gazebo(17,6,-65,2.31)
   for(const [x,y,z] of [[-16,3,-48],[-22.5,3,-56.97],[-15,3,-60],[20,6,-59]]){
     for(let i=-4;i<=4;i++){
       put('printed',i%2?0xa22f62:0xffce98,x+i*.316,y+2.35,z,.316,.16,2.28,.13)
@@ -284,6 +318,7 @@ function architecture({scene,put,glow,solid,lamp,plants,rnd,pick,updates,foliage
     const floor=Math.min(y,elevation(x-1.25,z),elevation(x+1.25,z))-.16
     for(const s of [-1,1]){
       const u=x+1.25*s
+      solid(u,floor,z,.087,y+2.32-floor)
       put('copper',trim,u,(floor+y+2.32)*.5,z,.061,y+2.32-floor,.061)
       put('giltPost',trim,u,y+.092,z,.117,.279,.117)
       put('walnut',0x673444,u,y+2.241,z,.109,.124,2.203,.13)
@@ -291,7 +326,24 @@ function architecture({scene,put,glow,solid,lamp,plants,rnd,pick,updates,foliage
       for(const side of [-1,1])beam(put,'gilt',trim,v(u,y+1.641,z),v(u,y+2.241-side*.083,z+side*.64),.064)
     }
     put('walnut',0x9b5b59,x,(floor+y+.81)/2,z,2.45,y+.81-floor,1.33)
-    solid(x,y,z,1,1)
+    put('walnut',0x563549,x,y+.784,z,2.63,.098,1.49)
+    for(const s of [-1,1]){
+      const front=z+s*.672
+      put('gilt',trim,x,y+.705,front,2.48,.044,.046)
+      for(let i=-1;i<=1;i++){
+        const u=x+i*.776
+        put('casing',i?0x693456:0x21444f,u,y+.416,front,.719,.458,.039)
+        put('gilt',trim,u,y+.416,front+s*.027,.223,.223,.036,0,0,.785)
+        put('gem',warm,u,y+.416,front+s*.049,.063,.112,.036)
+      }
+      const u=x+s*1.044
+      put('copper',trim,u,y+1.926,z+.993,.018,.358,.018)
+      put('giltPost',trim,u,y+1.766,z+.993,.103,.082,.103)
+      glow('bud',warm,u,y+1.609,z+.993,.11,.167,.11)
+      put('gem',trim,u,y+1.439,z+.993,.057,.088,.057)
+    }
+    // Fit the counter along the frontage without blocking the aisle.
+    for(const i of [-1,0,1])solid(x+.672*i,floor,z,.698,y+.84-floor)
     obstacles.push({x,y:y+2.15,z,r:1.34,h:.43,koiOnly:true})
     for(let i=-1;i<=1;i++)plants(x+i*.67,y+.73,z,.64)
     lamp(x+1.88,elevation(x+1.88,z),z)

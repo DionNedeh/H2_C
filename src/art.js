@@ -42,9 +42,9 @@ export function taper(g,col,x,y,z,top,bottom,h,n=32){
 export function tube(g,points,r,col,n=20,rad=8){
   return mesh(g,new T.TubeGeometry(new T.CatmullRomCurve3(points),n,r,rad),col)
 }
-export function texture(n,paint){
+export function texture(n,paint,height=n){
   const canvas=document.createElement('canvas')
-  canvas.width=canvas.height=n;paint(canvas.getContext('2d'),n)
+  canvas.width=n;canvas.height=height;paint(canvas.getContext('2d'),n)
   const map=new T.CanvasTexture(canvas)
   map.colorSpace=T.SRGBColorSpace;return map
 }

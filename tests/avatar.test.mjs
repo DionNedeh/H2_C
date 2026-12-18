@@ -149,7 +149,7 @@ test('sky whales have clearance from the train, belfry and floating lagoon',t=>{
       const near=track.filter(node=>node.distanceToSquared(body.position)<26**2)
       sampleSurface(body,q=>{
         if((q.x-37)**2+(q.z+14)**2<36**2)highest=Math.max(highest,q.y)
-        bell=Math.min(bell,(q.x-15)**2+(q.z+68)**2)
+        bell=Math.min(bell,(q.x-12)**2+(q.z+68)**2,(q.x-17)**2+(q.z+65)**2)
         for(const node of near)gap=Math.min(gap,(q.x-node.x)**2+(q.z-node.z)**2)
       },2)
     }

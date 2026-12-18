@@ -6,6 +6,7 @@ import {pip,chimes,nursery,conductor,berths} from './journey.js'
 import {batchRig,comb,latitudes,profile} from './groom.js'
 import {goggles} from './resident-optics.js'
 import {wingLobes} from './resident-silk.js'
+import {localLights} from './lamplight.js'
 
 const gold=0xe4a65a,silk=0xffddae,night=0x28192e,ivory=0xffecd1
 const smooth=T.MathUtils.smoothstep
@@ -22,9 +23,19 @@ const cloth=new T.MeshStandardMaterial({vertexColors:true,roughness:.88})
 const enamel=new T.MeshStandardMaterial({vertexColors:true,roughness:.32,metalness:.31})
 const luminous=new T.MeshBasicMaterial({vertexColors:true})
 const skin=cloth.clone(),fibres=cloth.clone()
+enamel.onBeforeCompile=localLights
+cloth.onBeforeCompile=shader=>{
+  localLights(shader)
+  // A low satin sheen across the turned edges of the embroidered fabric.
+  shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+    float nap=1.-clamp(abs(dot(normal,normalize(vViewPosition))),0.,1.);
+    outgoingLight+=nap*nap*nap*(vec3(.043,.031,.063)+diffuseColor.rgb*.19);
+    #include <opaque_fragment>`)
+}
 fibres.side=T.DoubleSide
 for(const mat of [skin,fibres]){
   mat.onBeforeCompile=shader=>{
+    localLights(shader)
     if(mat===fibres)shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_maps>',`
       #include <normal_fragment_maps>
       normal*=gl_FrontFacing?1.:-1.;
@@ -481,8 +492,9 @@ function ears(head,kind,detail){
         const [w,d]=profile(shape,t),u=Math.sin(a),f=Math.cos(a)
         const inside=(1-smooth(Math.abs(u),.56,.77))*smooth(f,0,.44)*smooth(t,.04,.29)*(1-smooth(t,.81,.959))
         const col=rgb(root).lerp(rgb(fur),smooth(f,-.09,.63)).lerp(rgb(0xed9197).lerp(rgb(0xb94b76),t),inside)
-        const tip=rabbit?(s===1?-.19:.154)*t*t*t:-.061*t
-        return [v(s*(.163*t+.03)+w*u,height*t,d*f-.045*inside+tip),col]
+        const tip=rabbit?(s===1?-.121:.093)*t*t*t:-.061*t
+        const spread=rabbit?.174*smooth(t,0,.79)-.029*smooth(t,.76,1):.163*t
+        return [v(s*(spread+.03)+w*u,height*t,d*f-.045*inside+tip),col]
       })
       if(detail)comb(mesh(ear,shell,skin),676,390,(d,p)=>{d.set(s*.4,1,.26);return .026},fibres)
       else mesh(ear,shell,skin)
@@ -1178,6 +1190,10 @@ function tailor(root,variant,kind,city){
   const flower=kind==='mouse'||kind==='moth'
   const pin=part(root.getObjectByName('head'),'pin',flower?.345:-.338,flower?.149:.156,.248)
   pin.rotation.y=flower?.56:-.52
+  // A short stem goes into the hair. Seat the separate petals on a
+  // backing disk so the fastening still reads from the side.
+  piece(pin,'post',0x653e4b,0,0,-.069,.017,.127,.017,enamel).rotation.x=Math.PI/2
+  bead(pin,gold,0,0,-.016,.046,.043,.014,enamel)
   if(city===1){
     // A tiny escapement rosette with an enamel face.
     for(let i=0;i<10;i++){
@@ -1186,6 +1202,8 @@ function tailor(root,variant,kind,city){
     }
     bead(pin,gold,0,0,.001,.043,.043,.018)
     bead(pin,0x195460,0,0,.011,.035,.035,.013)
+    piece(pin,'hoop',gold,0,0,.017,.035,.035,.076,enamel)
+    for(const s of [-1,1])bead(pin,ivory,.025*s,0,.024,.004)
     jewel(pin,0,0,.025,.013,.026,0xffc26c)
   }else if(city===2){
     for(let i=-3;i<=3;i++){
@@ -1194,6 +1212,7 @@ function tailor(root,variant,kind,city){
       bead(pin,gold,.079*Math.sin(a),.079*Math.cos(a),0,.006)
     }
     bead(pin,0xffefdf,0,0,.012,.026)
+    bead(pin,0xfffcf7,-.009,.01,.035,.006)
     jewel(pin,0,-.036,.019,.012,.019,0x95ffe9)
   }else if(variant===1){
     for(let i=0;i<6;i++){
@@ -1366,7 +1385,7 @@ export function resident(parent,kind,x,y,z,size=1,{trade='',variant=0,detail=tru
         brow.rotation.z=s*(.014+.031*talk*Math.sin(time*4.18))+.034*glance
       }
       const twitch=Math.max(0,Math.cos(time*2.17+s*1.26))**33
-      ear.rotation.z=-s*(.033*breath+.181*twitch+.062*attention)
+      ear.rotation.z=-s*((kind==='rabbit'?.041:0)+.033*breath+.181*twitch+.062*attention)
       ear.rotation.x=.071*Math.cos(time*2.5+s)+.19*talk*twitch+.057*s*swing
       const free=s<0||!(otter||kind==='mouse')
       const gesture=s<0?1:.19
