@@ -1,6 +1,8 @@
 import {notes} from './journey.js'
-import {memories} from './luna.js'
-import {addresses} from './places.js'
+import {conversations,heard} from './luna.js'
+import {allAddresses as addresses} from './places.js'
+import {chapter,lockedPort,fieldPins} from './almanac.js'
+import {cityOf} from './isles.js'
 import {districtPins,nextGoal,stops,destinations} from './progress.js'
 import {visitGoal} from './visits.js'
 
@@ -54,15 +56,28 @@ export function mapChoices(el,s,draw){
   const locations=addresses.slice().sort((a,b)=>a.label.localeCompare(b.label)||a.name.localeCompare(b.name))
   function refresh(yaw){
     const item=(label,value)=>new Option(label,value)
+    const city=cityOf(s.last),voyage=s.voyage
+    const active=chapter[voyage.stage]
+    el('mapTitle').textContent=s.quest.trip?.line?'Skytrain · Intercity':(city?.name||'Vesper')+' · Next stop'
+    el('shopKey').hidden=!!s.quest.trip?.line
+    el('mapKey').textContent=s.quest.trip?.line?'Gold line · Current route     Violet arrow · Nyx':
+      city?'✦ Discovered · ⊙ Postbox · Violet arrow · Nyx':'✦ Discovered · Red dot · Inn · Violet arrow · Nyx'
+    if(s.quest.roundTrip){
+      el('storyName').textContent=active?.name||'A moon of our own'
+      el('storyBrief').textContent=active?active.hint+' Open Moon atlas in the journal for the full route.':'The night is yours. Trace the last lights, deliver letters or replay the ending at the garden orrery.'
+    }
+    const allowed=p=>!lockedPort(s,p.city)
     menu.replaceChildren(item('Journey  ·  '+nextGoal(s).label,''),...districtPins.map(p=>
       item((s.journal.earned.has(p.id)?'✦  ':'')+'District  ·  '+p.name,p.id)),...stops.map(p=>item(p.name,p.id)),
-      ...memories.filter(m=>!s.luna.memories.has(m.region)).map(m=>item('Luna  ·  '+m.name,m.id)),...locations.map(r=>
-      item((a.best.has(r.id)?'✉  ':a.done.has(r.id)?'✦  ':a.orders.has(r.id)?'◐  ':'')+r.label+'  ·  '+r.name,r.id)))
+      ...fieldPins.filter(allowed).map(p=>item((voyage.marks.has(p.id)?'✦  ':'')+(p.city?.name||'Vesper')+' · '+p.name,p.id)),
+      ...conversations.filter(m=>allowed(m)&&!heard(s.luna,m)).map(m=>item('Luna  ·  '+m.name,m.id)),...locations.filter(allowed).map(r=>
+      item((a.best.has(r.id)?'✉  ':a.done.has(r.id)?'✦  ':a.orders.has(r.id)?'◐  ':'')+(r.city?.name||r.label)+'  ·  '+r.name,r.id)))
     menu.value=a.pin?.id||''
-    menu.disabled=!!a.post
+    menu.disabled=!!(a.post||voyage.run||voyage.panel||s.quest.trip)
     el('ledger').textContent=a.done.size+' / '+addresses.length+' orders served  ·  '+a.orders.size+' in progress  ·  '+a.best.size+' letters sent'
     draw(s,yaw)
-    el('destination').textContent=s.quest.trip?'Riding the midnight express':(s.room?s.room.name+'  ·  ':'')+visitGoal(s).label
+    const trip=s.quest.trip
+    el('destination').textContent=trip?.line?'Skytrain to '+(trip.returning?'Vesper':trip.line.city.name):trip?'Riding the midnight express':(s.room?s.room.name+'  ·  ':'')+visitGoal(s).label
   }
   return yaw=>{
     menu.onchange=()=>{

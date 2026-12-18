@@ -3,7 +3,7 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {mesh,joint,sweep,halo,rgb} from './art.js'
 import {v,clamp,damp,angleDiff} from './motion.js'
 import {portrait} from './portrait.js'
-import {tailoring,limbs} from './tailoring.js'
+import {tailoring,limbs,skyClasp} from './tailoring.js'
 import {batchRig,comb} from './groom.js'
 import {strideController} from './stride.js'
 
@@ -241,6 +241,7 @@ export function createNyx(scene){
   const tails=panels.map(bindHem)
   const moonLight=v(25,25,25)
   shade(root,moonLight)
+  const clasp=skyClasp(chest)
   const sample=strideController()
   const hand=v(),tailTip=v()
   let idle=0,earLag=0,hairLag=0,skirtLag=0,listen=0,working=0,toolAngle=0,reply=0
@@ -254,11 +255,13 @@ export function createNyx(scene){
     const {heading,phase,run,turn,lean,fly,skate,focus,glide,lift,relax,transfer,aboard,
       rest,settle,push,brake,reach,tuck,lead}=m
     root.position.copy(state.p);root.rotation.y=heading
+    clasp(t,state.voyage?.stage??0,glide,turn)
     const beat=Math.sin(phase),support=Math.cos(phase),bounce=Math.cos(2*phase-.28)
     const breath=Math.sin(t*2.7),drive=push-brake,plant=run*(1-.65*brake)
     const drift=Math.max(0,1-run-skate-fly-focus-aboard)
     const pose=state.title??0
-    reply=damp(reply,state.luna?.chat?.index%2===1?1:0,9,dt)
+    const panel=state.voyage?.panel,line=panel?.lines?.[panel.index]?.[0]
+    reply=damp(reply,line==='Nyx'||state.luna?.chat?.index%2===1?1:0,9,dt)
     const work=state.room&&state.visits?.dialog
     const active=work&&!state.portrait
     working=damp(working,active?1:0,10,dt)
@@ -270,7 +273,8 @@ export function createNyx(scene){
     // At rest one ear catches a sound, then the head turns to listen. The
     // magician's outstretched palm belongs exclusively to the opening shot.
     const curious=idle%10.76
-    const speaker=state.visits?.speaking?.p||(state.luna?.chat?state.luna.look:null)
+    const speaker=line==='Luna'||line==='Nyx'?state.luna.look:
+      state.visits?.speaking?.p||panel?.creature?.p||(state.luna?.chat?state.luna.look:null)
     const targetAngle=speaker?angleDiff(heading,Math.atan2(speaker.x-state.p.x,speaker.z-state.p.z)):0
     const train=state.quest?.trip?.phase
     const stargaze=rest&&!active&&!pose&&!speaker&&curious>7.85&&curious<9.63

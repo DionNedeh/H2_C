@@ -1,3 +1,4 @@
+import {intercity} from './crossing.js'
 import {MathUtils,Vector3} from 'three'
 import {here,rail,carriageGap} from './land.js'
 
@@ -108,7 +109,7 @@ export function journey(signal){
   function listen(){
     q.stage='music';q.playing=true;q.callTime=-.31;q.beat=-1;q.progress=0
   }
-  function interact(s){
+  function interact(s,destination){
     if(!prompt(s))return false
     const p=s.p
     if(near(p,pip)){
@@ -119,7 +120,7 @@ export function journey(signal){
     }else if(near(p,conductor)){
       if(q.finale){
         q.trip=callTrain(p,q.engine)
-        signal('say','Cato  ·  One loop of Vesper. Jump off wherever you like!')
+        if(!destination)signal('say','Cato  ·  One loop of Vesper. Jump off wherever you like!')
       }else signal('say','Cato  ·  The inn is lost! I’ll sound the whistle once it’s safe in port.')
     }else if(near(p,nursery)){
       q.nursery=!q.nursery
@@ -167,7 +168,7 @@ export function journey(signal){
   }
   const target=new Vector3()
   function tick(s,dt){
-    if(q.train&&!q.trip){
+    if(q.train&&!q.trip&&!q.parked){
       departure+=dt
       q.engine=(q.engine+cruiseSpeed*smoothstep(departure,0,ramp)*dt)%1
     }
@@ -226,6 +227,7 @@ export function journey(signal){
     trip.time+=dt
     s.bank=MathUtils.damp(s.bank,0,8,dt)
     const t=trip.time
+    if(trip.line&&(t>=0||trip.returning))return intercity(s,dt,signal)
     if(t<0){
       const f=(t+trip.wait)/trip.wait
       const v=Math.min(trip.gap*2,trip.wait*cruiseSpeed)
@@ -259,9 +261,11 @@ export function journey(signal){
       const time=t-transferTime-loopTime
       transfer(s,dt,time,true)
       if(time>=transferTime){
+        const first=!q.roundTrip
         q.trip=null;q.roundTrip=true;departure=0
         s.p.copy(step);s.vel.set(0,0,0)
-        signal('say','Luna  ·  Cato, keep my seat. Nyx and I have a little more night left.')
+        signal('say',first?'Cato  ·  A letter from Brasswick! Their clock has stopped. Press E for the east line.':
+          'Luna  ·  Cato, keep my seat. Nyx and I have a little more night left.')
       }
     }
     return true

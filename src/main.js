@@ -11,13 +11,15 @@ import {lunaUI} from './luna-ui.js'
 import {notes,phrases,berths,landing} from './journey.js'
 import {elevation as terrainY} from './land.js'
 import {atlas} from './atlas.js'
-import {addresses,inn,furniture} from './places.js'
+import {allAddresses as addresses,inn,furniture} from './places.js'
 import {installVisits,visitGoal,outsidePrompt,roomTask} from './visits.js'
 import {interiors} from './interiors.js'
 import {mapChoices,serviceUI} from './service-ui.js'
 import {installSave} from './save.js'
 import {journalUI} from './journal.js'
 import {travelTo} from './progress.js'
+import {fieldUI,routeTask} from './field-ui.js'
+import {fieldPrompt} from './voyage.js'
 import panorama from '../assets/vesper.png'
 import {lookControls} from './look.js'
 
@@ -78,6 +80,7 @@ const book=journalUI(el,player,{
   }
 })
 const service=serviceUI(el,player)
+const instrument=fieldUI(el,player)
 let savedView
 const showMap=mapChoices(el,player,atlas(el('atlas')))
 const refreshMap=()=>showMap(viewYaw)
@@ -112,15 +115,30 @@ function message(text,hold=2){
 function event(kind,data){
   const at=player.p.clone()
   switch(kind){
+    case 'crossing':
+      message('Next stop   ·   '+data,2.9)
+      sound(392,.85);sound(523,.87,.25)
+      break
+    case 'arrive':
+      yaw=player.yaw;pitch=.19;turnTime=t
+      message(data,3.8)
+      ;[392,493,659,784].forEach((n,i)=>sound(n,.8,i*.13))
+      break
+    case 'aurora':
+      fx.burst(at.add(v(0,2,0)),118,0x9bfff8,7.4)
+      ;[262,392,523,659,784,988,1047,1319,1568].forEach((n,i)=>sound(n,2.26,i*.21,.031))
+      player.luna.cheer=2.2
+      break
     case 'place':el('region').textContent=data;break
     case 'hint':message(data);break
     case 'jump':sound(440,.25);sound(659,.22,.052);if(!player.room)fx.burst(at,12,0xfab4ff,1.5);break
     case 'land':if(!player.room)fx.burst(at,13,0xffc289,1.5);sound(145,.16,0,.022);break
     case 'door':{
       if(data)savedView={yaw,pitch,region:el('region').textContent}
-      el('region').textContent=data?data.name:savedView.region
-      viewYaw=yaw=data?Math.PI:savedView.yaw+Math.PI
-      viewPitch=pitch=data ? .19 : savedView.pitch
+      el('region').textContent=data?data.name:savedView?.region||player.floor.name
+      viewYaw=yaw=data?Math.PI:savedView?savedView.yaw+Math.PI:player.yaw
+      viewPitch=pitch=data ? .19 : savedView?.pitch??.245
+      previous.copy(player.p);priorYaw=player.yaw
       intro=framing=vista=track=boost=previewLift=0
       zoom=data?4.66:3.16;focusY=player.p.y+1.22
       messageUntil=0;turnTime=t
@@ -206,9 +224,14 @@ el('viewStars').onclick=()=>{
   togglePause(false)
   intro=0;yaw=Math.PI;pitch=.245;turnTime=t
   stargazing=true
-  message('The Astral Fox   ✦   Move to return',3)
+  message(player.voyage.marks.size?'Nyx & Luna   ✦   Move to return':'The Astral Fox   ✦   Move to return',3)
 }
-el('home').onclick=()=>{visits.exit();player.rescue(true);togglePause(false)}
+el('home').onclick=()=>{
+  visits.exit();player.rescue(true);previous.copy(player.p);priorYaw=player.yaw
+  viewYaw=yaw=player.yaw;viewPitch=pitch=.245;focusY=player.p.y+1.22
+  el('region').textContent=player.floor.name
+  togglePause(false)
+}
 el('sound').onclick=()=>{toggleAudio();el('sound').blur()}
 el('quality').onclick=()=>{high=!high;resize();el('quality').textContent='Detail · '+(high?'High':'Light')}
 el('steady').onclick=()=>{steady=!steady;el('steady').textContent='Camera · '+(steady?'Steady':'Flow')}
@@ -305,7 +328,21 @@ function indoorCamera(dt,s){
 }
 let vista=0,station=0
 let viewYaw=yaw,viewPitch=pitch,focusY=player.p.y+1.25,zoom=distance,boost=0,track=0,previewLift=0
+let finalShot=false
 function follow(dt,player){
+  const panel=player.voyage.panel
+  const reveal=panel?.kind==='finale'&&panel.index>=3
+  if(reveal!==finalShot){
+    finalShot=reveal
+    el('veil').animate([{opacity:.94},{opacity:0}],{duration:520,easing:'ease-out'})
+  }
+  if(reveal){
+    const rise=steady?1:T.MathUtils.smootherstep(9-player.voyage.flare,0,6)
+    camera.position.set(9.5,6.11+rise*1.3,4.76+rise*1.8)
+    camera.lookAt(6.9,7.51+rise*2.64,-8.4)
+    camera.fov=58;camera.updateProjectionMatrix();camera.updateMatrixWorld()
+    return
+  }
   skyTilt=damp(skyTilt,stargazing?1:0,stargazing?4:9,dt)
   framing=damp(framing,steady?0:intro,3.32,dt)
   if(player.room){indoorCamera(dt,player);return}
@@ -314,7 +351,8 @@ function follow(dt,player){
   const crossing=direct&&trip.phase!=='cruise'
   station=damp(station,crossing?1:0,4,dt)
   if(direct){
-    const shot=crossing?1.02:player.yaw
+    const remote=trip.line&&(trip.returning?trip.phase!=='exit':trip.phase==='exit')
+    const shot=crossing?(remote?(trip.line.city.id===1?1.97:2.78):1.02):player.yaw
     yaw+=angleDiff(yaw,shot)*(1-Math.exp(-3.4*dt))
     pitch=damp(pitch,crossing?.18:.296,3,dt)
   }
@@ -360,10 +398,22 @@ function follow(dt,player){
   camera.fov=56+boost*8+previewLift*18-5*framing+9.5*vista;camera.updateProjectionMatrix();camera.updateMatrixWorld()
 
 }
+let hintsUntil=0,lastRoom,tagWidth=0
 function ui(){
-  luna.update(stargazing)
   const s=player,tag=el('tag'),q=s.quest
-  el('note').style.opacity=t<messageUntil?1:0
+  const {panel,run}=s.voyage
+  const action=fieldPrompt(s)
+  const hud=el('hud')
+  if(framing>.15||s.room!==lastRoom){hintsUntil=t+(s.room?5:7);lastRoom=s.room}
+  const busy=!!(panel||s.visits.dialog||q.stage==='choose'||q.stage==='music')
+  const notice=!busy&&t<messageUntil
+  hud.classList.toggle('reading',busy)
+  hud.classList.toggle('quiet',busy||stargazing||!!q.trip||!!run||t>hintsUntil)
+  hud.classList.toggle('cinema',stargazing||panel?.kind==='finale')
+  hud.classList.toggle('announcing',notice)
+  hud.classList.toggle('speaking',s.luna.voice>0)
+  luna.update(stargazing||busy||notice||!!run)
+  el('note').style.opacity=notice?1:0
   const next=visitGoal(s),goal=next.p,label=next.label
   const option=s.room?null:outsidePrompt(s)
   const nearby=s.room?'':q.prompt(s)
@@ -379,11 +429,18 @@ function ui(){
   let task=nearby||guide[q.stage]||''
   if(s.near&&!nearby&&!playing&&!choosing&&!s.aim&&(q.stage==='open'||q.stage==='shoal'&&!s.unlocked))task='E to ride the wake'+(s.unlocked?'   ·   Hold Q to draw a shortcut':'')
   if(q.stage==='lead'&&!nearby&&(s.p.x>-9||s.p.z< -46||s.p.z> -4||s.p.x< -45))task='Return to the western shallows to continue your road'
-  if(s.visits.pin&&!nearby)task='Follow the marker to '+s.visits.pin.name+'   ·   G to change destination'
+  if(s.visits.pin&&!nearby)task=next.hint||'Follow the marker to '+s.visits.pin.name+'   ·   G to change destination'
   if(nearMemory(s)&&s.visits.pin?.region!=null)task='L  ·  Talk to Luna here'
   if(option)task=nearby?nearby+'   ·   B  '+option.action:(option.place===inn?'B':'E')+'  ·  '+option.action
   if(s.visits.post&&!s.room)task='Night Post   ·   '+s.visits.post.elapsed.toFixed(1)+' s   ·   '+(s.visits.post.index===s.visits.post.route.length-1?'Reach the postbox':'Run through the chimes')+'   ·   X to stop'
   if(q.trip)task={approach:'Cato is calling the train to the belfry…',board:'All aboard the midnight express',cruise:'Midnight express  ·  Space to leap off  ·  Stay aboard to return',exit:'Arriving at the High Belfry'}[q.trip.phase]
+  if(q.trip?.line){
+    const dest=q.trip.returning?'Vesper':q.trip.line.city.name
+    task=(q.trip.phase==='cruise'?'Skytrain   ✦   ':q.trip.phase==='exit'?'Arriving in ':'Boarding for ')+dest
+  }
+  if(action)task='E  ·  '+action.action
+  if(s.visits.post&&nearby.includes('Board'))task='E  ·  Ride the loop     X  ·  Return letter'
+  if(run)task=routeTask(run)
   if(s.ride)task=s.unlocked?'Space to leap off early':'Ride to the pier to learn Koi Leap'
   if(s.aim){
     const bend=s.aim.aligned?'Ring aligned  ✦  Release Q':s.aim.hoop?'A / D bend through ring':'A / D bend'
@@ -395,7 +452,9 @@ function ui(){
   if(s.room)task=roomTask(s)
   service()
   const modal=el('encounter')
-  modal.hidden=!choosing&&!playing
+  modal.hidden=!choosing&&!playing&&!panel
+  const controls=instrument()
+  if(panel)task=controls
   if(playing||choosing){
     const title=playing?'The inn’s call  ·  '+(q.round+1)+' / 2':'Orla  ·  Where shall we open tonight?'
     const detail=playing?(q.playing?'Listen for the three bells':'Echo the notes with A, S and D'):
@@ -417,14 +476,20 @@ function ui(){
   }
   if(el('task').textContent!==task)el('task').textContent=task
   const dest=goal.clone().add(v(0,s.room?(s.visits.target==='host'?2.47:1.93):q.stage==='arrival'?2.05:2.51,0)).project(camera)
-  tag.hidden=!!(stargazing||s.luna.chat||framing>.23||q.trip||playing||choosing||s.ride||s.aim||(!s.room&&!s.visits.post&&(nearby||option||q.stage==='docking'))||s.visits.dialog||s.room&&task.startsWith('E  ·'))
+  tag.hidden=!!(stargazing||action||panel||s.luna.chat||framing>.23||q.trip||playing||choosing||s.ride||s.aim||(!s.room&&!s.visits.post&&!run&&(nearby||option||q.stage==='docking'))||s.visits.dialog||s.room&&task.startsWith('E  ·'))
   if(!tag.hidden){
     const back=dest.z>1
     const x=clamp(back?(dest.x>0?-1:1):dest.x,-.81,.81)
     const text=(x<=-.81?'‹  ':'')+label+'  ·  '+Math.round(goal.distanceTo(s.p))+' m'+(x>=.81?'  ›':'')
-    if(tag.textContent!==text)tag.textContent=text
-    tag.style.left=50+x*50+'%'
-    tag.style.top=back?'45%':clamp(50-dest.y*50,19,69)+'%'
+    if(tag.textContent!==text||!tagWidth){tag.textContent=text;tagWidth=tag.offsetWidth}
+    // Keep long place names on screen. When looking along the route,
+    // lift the marker above Nyx's ears and clear both corner panels.
+    const pad=Math.min(.41,(tagWidth*.5+14)/innerWidth)
+    const across=clamp(.5+x*.5,pad,1-pad)
+    const edge=T.MathUtils.smoothstep(Math.abs(across-.5),.115,.25)
+    const y=back?46:50-dest.y*50
+    tag.style.left=100*across+'%'
+    tag.style.top=clamp(y,17+edge*(s.luna.voice||!el('award').hidden?19:8),28+40*edge)+'%'
   }
 }
 let last=performance.now(),debt=0
@@ -443,7 +508,8 @@ function frame(now){
       if(!intro)lunaStep(player,step,input,luna.signal)
       saves.step(step);t+=step;debt-=step
     }
-    book.step(dt)
+    book.step(dt,t<messageUntil||player.visits.dialog||player.voyage.panel||player.voyage.run||
+      player.quest.trip||player.luna.voice>0||stargazing)
     // Blend the two simulation poses for displays above or below 120 Hz.
     const f=previous.distanceToSquared(player.p)>4?1:debt*120
     renderPose.p.lerpVectors(previous,player.p,f)

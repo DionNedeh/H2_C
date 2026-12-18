@@ -1,4 +1,5 @@
 import {MathUtils,Vector3,CatmullRomCurve3} from 'three'
+import {islandAt,terrace,wards,wardAt} from './isles.js'
 const {smoothstep:fade,lerp}=MathUtils
 // The promenade climbs from the garden through the port. At the western
 // shore it sinks gently below the shallows, with two dry berths for the inn.
@@ -7,6 +8,8 @@ export function shore(x,z){
   return Math.hypot((x+2)/59,(z+29)/55)+.022*Math.sin(.27*x+.08*z)+.019*Math.cos(.3*z-.09*x)
 }
 export function elevation(x,z){
+  const city=islandAt(x,z,2)
+  if(city)return terrace(city,x,z)
   const west=-x+.99*Math.sin(.31*z)+.43*Math.sin(.65*z)
   const north=-z+.83*Math.sin(.3*x)
   let h=2*fade(north,8,26)+fade(north,37,46)+3*fade(north,39,56)*fade(x,-10,9)
@@ -33,7 +36,10 @@ export const districts=[
   ['The Walking Quarter',-21,-30,11],
   ['Poppy Cove',-36,-10,7]
 ].map(([name,x,z,r],id)=>({name,id,p:here(x,z),r}))
+export const allDistricts=[...districts,...wards]
 export function districtAt(x,z){
+  const city=islandAt(x,z)
+  if(city)return wardAt(city,x,z)
   let region=0,d=Infinity
   for(const place of districts){
     const delta=(x-place.p.x)**2+(z-place.p.z)**2

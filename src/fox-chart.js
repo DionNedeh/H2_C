@@ -21,12 +21,40 @@ foxLines.push([49,38],[53,35])
 // The sky reveals a contiguous range of segments as their endpoints light.
 foxLines.sort((a,b)=>Math.max(...a)-Math.max(...b))
 
-export function engraving(count){
-  const lines=foxLines.map(([a,b])=>`<path d="M${foxStars[a]}L${foxStars[b]}" class="${a<count&&b<count?'lit':''}"/>`).join('')
-  const stars=foxStars.map(([x,y],i)=>{
+// A crescent and its three orbiting stars. Draw the outer edge before
+// the cutout, so even the first few lights describe the moon's curve.
+export const moonStars=[],moonLines=[]
+function path(count,point){
+  const start=moonStars.length
+  for(let i=0;i<count;i++){
+    moonStars.push(point(i/count).map(x=>+x.toFixed(3)))
+    if(i)moonLines.push([start+i-1,start+i])
+  }
+  moonLines.push([start,start+count-1])
+}
+path(30,t=>{
+  const a=t*30
+  if(a<18){
+    const r=1.18+(Math.PI*2-2.36)*a/18
+    return [114+47*Math.cos(r),56+47*Math.sin(r)]
+  }
+  const r=-Math.PI/2-Math.PI*(a-18)/12
+  return [132+36*Math.cos(r),56+43.452*Math.sin(r)]
+})
+for(const [x,y,r] of [[143,52,17],[181,28,11],[54,83,9]]){
+  path(8,t=>{
+    const h=t*8%2?r*.29:r
+    return [x+.79*h*Math.sin(t*2*Math.PI),y+h*Math.cos(t*2*Math.PI)]
+  })
+}
+
+export function engraving(count,lunar=false){
+  const points=lunar?moonStars:foxStars,links=lunar?moonLines:foxLines
+  const lines=links.map(([a,b])=>`<path d="M${points[a]}L${points[b]}" class="${a<count&&b<count?'lit':''}"/>`).join('')
+  const stars=points.map(([x,y],i)=>{
     const bright=i<count,r=i===count-1?4.7:i%5===0?2.9:1.65
     return `<g transform="translate(${x},${y})" class="${bright?'lit':''}">
       <circle r="${r*.62}"/>${bright||i%5===0?'<path d="M0 -1.55 Q.11 -.1 1.25 0 Q.11 .1 0 1.55 Q-.11 .1 -1.25 0 Q-.11 -.1 0 -1.55" transform="scale('+r+')"/>':''}</g>`
   }).join('')
-  return `<svg viewBox="0 0 242 112" aria-label="Astral Fox constellation, ${count} stars lit" role="img">${lines}${stars}</svg>`
+  return `<svg viewBox="0 0 242 112" aria-label="${lunar?'Borrowed Moon':'Astral Fox'} constellation, ${count} stars lit" role="img">${lines}${stars}</svg>`
 }

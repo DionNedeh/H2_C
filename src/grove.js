@@ -4,8 +4,10 @@ import {tau} from './motion.js'
 import flora from '../assets/botanical.png'
 import slate from '../assets/slate.png'
 
+let pavement
 export function paving(){
-  const map=new T.TextureLoader().load(slate)
+  if(pavement)return pavement
+  const map=pavement=new T.TextureLoader().load(slate)
   map.colorSpace=T.SRGBColorSpace
   map.wrapT=map.wrapS=T.MirroredRepeatWrapping
   map.anisotropy=8

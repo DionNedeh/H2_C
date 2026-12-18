@@ -9,7 +9,7 @@ import {resident} from './citizens.js'
 
 const brass=0xc28549,lead=0x352736,ivory=0xeecba5,honey=0xffcc78,teal=0x204c64
 // Little narrow houses, with a curved mansard, a glazed shop and lamps.
-function townhouse(g,color,roof,detailed,block=batcher(g)){
+export function townhouse(g,color,roof,detailed,block=batcher(g)){
   const {put,flush}=block
   const glow=(type,x,y,z,w,h,d)=>put(type,honey,x,y,z,w,h,d,0,0,0,true)
   put('lime',color,0,2.48,0,3.46,4.96,2.87)
@@ -68,7 +68,7 @@ function townhouse(g,color,roof,detailed,block=batcher(g)){
   }
   window(0,5.767,1.476,0,.926,.967)
   for(let i=-5;i<=5;i++){
-    const c=i%2?0xb43442:ivory
+    const c=i%2?(block.stripe??0xb43442):ivory
     put('printed',c,i*.331,2.313,1.84,.334,.093,1.125,.365)
     put('bud',c,i*.331,2.018,2.35,.176,.237,.06)
   }
@@ -279,7 +279,10 @@ function railway({scene,put,glow,updates,solid}){
     flush();cars.push(g)
   }
   updates.push((t,camera,s)=>{
-    coach.spin(s.quest.engine,line.getLength())
+    const trip=s.quest.trip
+    const branch=trip?.line&&trip.phase!=='approach'?trip.line:s.quest.parked
+    const metres=trip?.line&&branch?trip.metres:branch?.length
+    coach.spin(branch?metres/branch.length:s.quest.engine,branch?.length??line.getLength())
     steam.forEach((glow,j)=>{
       const phase=(t*.721+j/steam.length)%1
       glow.position.set(.237*Math.sin(j+t*2)*phase,3.09+phase*2.12,1-phase*(s.quest.train?3.34:.31))
@@ -287,6 +290,12 @@ function railway({scene,put,glow,updates,solid}){
       glow.material.opacity=(1-phase)**1.5*.243
     })
     cars.forEach((g,i)=>{
+      if(branch){
+        const d=metres+(1-i)*3.46
+        branch.at(d,g.position)
+        g.lookAt(branch.at(d+.19))
+        return
+      }
       const u=(s.quest.engine+1-i*carriageGap)%1
       g.position.copy(line.getPointAt(u))
       g.lookAt(line.getPointAt((u+.003)%1))

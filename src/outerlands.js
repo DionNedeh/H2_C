@@ -113,7 +113,7 @@ function seaMist(scene,clock){
         #include <colorspace_fragment>
       }`
   })
-  for(const [r,y,h] of [[179,4,24],[98,5.72,13]]){
+  for(const [r,y,h] of [[179,4,24],[148,2.41,14]]){
     const veil=mesh(scene,g,m,globe.x,y,globe.z,r,h,r)
     veil.renderOrder=-10
   }

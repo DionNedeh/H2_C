@@ -90,7 +90,8 @@ article p{font-size:14px;color:#ded3ed}article button{padding:9px 21px;margin:4p
   </div>
 </div>
 <div id="tag"></div><div id="note" aria-live="polite"></div>
-<div id="encounter" hidden><small id="speaker"></small><div id="phrase"></div><div id="phraseKeys"></div></div>
+<div id="encounter" hidden><small id="speaker"></small><div id="phrase"></div><div id="phraseKeys"></div>
+<div id="beatTrack" hidden><i id="beatBand"></i><i id="beatNeedle"></i></div><div id="fieldReply" hidden></div></div>
 <section id="service" aria-live="polite" hidden>
 <small id="serviceTitle"></small><div id="speech"></div><div id="items"></div>
 <div id="timing" hidden><i id="band"></i><i id="needle"></i></div><div id="feedback"></div>
@@ -99,8 +100,8 @@ article p{font-size:14px;color:#ded3ed}article button{padding:9px 21px;margin:4p
 <footer><span><kbd>WASD</kbd> Move</span><span><kbd id="lookKey">Click</kbd><span> Look</span></span><span><kbd>Space</kbd> Jump</span><span><kbd>Shift</kbd> Sprint</span><span><kbd>E</kbd> Interact</span><span><kbd>T</kbd> Face marker</span><span id="koiKeys"><kbd>Q</kbd> Koi Leap</span><span id="roomKeys" hidden><kbd>B</kbd> Leave</span><span><kbd>G</kbd> Map · pause</span></footer>
 </div>
 <div id="overlay" hidden><article><section>
-<small>Nyx &amp; Luna: The Borrowed Sky</small><h2>The Wandering Inn</h2>
-<p>Luna missed the midnight train. Without her light, Orla’s inn is wandering the salt lake. Talk to Pip by the pond, lead the fry to the bells and echo the inn’s call. Choose a berth and show the inn the way.</p>
+<small>Nyx &amp; Luna: The Borrowed Sky</small><h2 id="storyName">The Wandering Inn</h2>
+<p id="storyBrief">Luna missed the midnight train. Without her light, Orla’s inn is wandering the salt lake. Talk to Pip by the pond, lead the fry to the bells and echo the inn’s call. Choose a berth and show the inn the way.</p>
 <dl><dt>Move · walk slowly</dt><dd>WASD · C</dd>
 <dt>Look · release · zoom</dt><dd>Click · Esc · wheel</dd>
 <dt>Turn with keys</dt><dd>Arrows</dd>
@@ -117,9 +118,9 @@ article p{font-size:14px;color:#ded3ed}article button{padding:9px 21px;margin:4p
 <button id="resume">Resume</button><button id="mapJournal">Journal · J</button><button id="home">Back to garden</button>
 <button id="quality">Detail · High</button><button id="steady">Camera · Flow</button>
 </section>
-<section id="overview"><small>Vesper · Next stop</small><div id="destination"></div>
-<canvas id="atlas" width="920" height="900" aria-label="Map of Vesper with Nyx, the inn, the current objective and the roads you have taught"></canvas>
-<div id="mapInfo"><span>◆ Shop</span> · <span>◆ Started</span> · <span>◆ Served</span> · ✉ Sent<br>✦ Discovered · Red dot · Inn · Violet arrow · Nyx</div>
+<section id="overview"><small id="mapTitle">Vesper · Next stop</small><div id="destination"></div>
+<canvas id="atlas" width="920" height="900" aria-label="Local map with Nyx, the current objective, streets and shops"></canvas>
+<div id="mapInfo"><div id="shopKey"><span>◆ Shop</span> · <span>◆ Started</span> · <span>◆ Served</span> · ✉ Sent</div><div id="mapKey">✦ Discovered · Red dot · Inn · Violet arrow · Nyx</div></div>
 <div id="ledger"></div>
 <label for="route"><small>Track a destination outside</small></label>
 <select id="route"></select>

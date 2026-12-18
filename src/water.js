@@ -9,7 +9,7 @@ const surface=dusk+`
 uniform vec3 planet;
 uniform float live;
 uniform vec3 walker[2],feet;
-uniform vec4 ports[9];
+uniform vec4 ports[11];
 uniform sampler2D image,contour;
 uniform mat4 mirrorView;
 varying vec3 pos;
@@ -20,7 +20,7 @@ vec3 harborLight(vec3 base,vec2 p,vec2 sight,float distanceToEye,vec2 ripple){
   float fade=smoothstep(31.,66.,length(p-planet.xy));
   if(fade<.001)return base;
   vec3 water=base;
-  for(int j=0;j<9;j++){
+  for(int j=0;j<11;j++){
     vec4 port=ports[j];
     if(port.z<=0.)continue;
     vec2 delta=port.xy-p;
@@ -123,7 +123,7 @@ export function waters(scene,common){
   const reflection=new T.WebGLRenderTarget(512,320,{type:T.HalfFloatType})
   mirror.layers.set(2)
   const view=new T.Matrix4(),enabled={value:0},steps={value:v()},legs=[v(800),v(800)]
-  const ports=Array.from({length:9},()=>new T.Vector4(0,0,0,0))
+  const ports=Array.from({length:11},()=>new T.Vector4(0,0,0,0))
   const contour={value:null}
   const uniforms={...common,image:{value:reflection.texture},mirrorView:{value:view},live:enabled,walker:{value:legs},feet:steps,
     ports:{value:ports},planet:{value:v(globe.x,globe.z,globe.coast)},contour}

@@ -1,6 +1,8 @@
-import {districts,districtAt} from './land.js'
-import {addresses,inn} from './places.js'
-import {memories} from './luna.js'
+import {districts,districtAt,allDistricts} from './land.js'
+import {cityOf,cities} from './isles.js'
+import {fieldPins,observeVoyage,voyageGoal,passageGoal,wardPins,chapter,wildlife,doors,entryById} from './almanac.js'
+import {addresses,allAddresses,guestHouses,inn} from './places.js'
+import {conversations} from './luna.js'
 import {berths,nursery,conductor,chimes,pip} from './journey.js'
 
 // The same identifiers drive the star chart, milestones, history and save.
@@ -35,17 +37,23 @@ export function travelStatus(s){
   const stars=s.journal.earned
   if(rankAt(stars.size)<2||!stars.has('rail'))return 'Level 3 and a full Skytrain ride unlock fast travel to known districts.'
   if(s.visits.post)return 'Finish your delivery before travelling.'
+  if(s.voyage?.run||s.voyage?.panel)return 'Finish the activity before travelling.'
+  if(cityOf(s.last)&&s.voyage.stage<chapter.length)return 'Take the Skytrain to travel between cities.'
   if(s.room)return 'Step outside to travel.'
   if(s.quest.trip||s.ride||s.aim||!s.ground)return 'Touch down to travel.'
   if(s.quest.stage!=='open')return 'Finish guiding the inn to travel.'
   return ''
 }
 export function travelTo(s,id){
-  if(!Number.isInteger(id)||!landings[id]||!s.journal.earned.has(areaKey(id))||travelStatus(s))return false
-  const [x,z]=landings[id],inn=s.quest.inn
+  if(!Number.isInteger(id)||travelStatus(s))return false
+  const ward=wardPins.find(w=>w.area===id)
+  if(ward){
+    if(s.voyage.stage<chapter.length||!s.voyage.marks.has(ward.id))return false
+  }else if(!landings[id]||!s.journal.earned.has(areaKey(id)))return false
+  const [x,z]=ward?[ward.p.x,ward.p.z]:landings[id],inn=s.quest.inn
   if(Math.hypot(inn.x-x,inn.z-z)<4.25)return false
   s.restore(x,z,Math.PI)
-  if(s.visits.pin===districtPins[id])s.visits.pin=null
+  if(s.visits.pin===(ward||districtPins[id]))s.visits.pin=null
   s.visits.speaking=null
   s.journal.dirty=true
   return true
@@ -55,7 +63,7 @@ export const stops=[
   {id:'pip',name:'Pip · Garden',p:pip},{id:'pier',name:'Tideglass bells',p:chimes},
   {id:'tide',name:'Nell · Lagoon',p:nursery},{id:'rail',name:'Cato · Skytrain',p:conductor}
 ]
-export const destinations=[...addresses,...districtPins,...stops,...memories]
+export const destinations=[...allAddresses,...districtPins,...stops,...conversations,...fieldPins]
 export const placeOf=(s,r)=>{
   const p=r===inn?s.quest.inn:r.door
   return districtAt(p.x,p.z)
@@ -72,7 +80,7 @@ export const awardKeys=[
 export function describeStar(key,where){
   const [type,id]=key.split('/')
   const r=addresses.find(r=>r.id===id)
-  const place=districts[where].name
+  const place=allDistricts[where].name
   switch(type){
     case 'order':return {title:r.item+' for '+r.guest,place:r.name+' · '+place}
     case 'post':return {title:r.guest+'’s letter delivered',place:r.name+' · '+place+' → Garden postbox'}
@@ -84,13 +92,28 @@ export function nextFestival(s){
   const first=s.journal.earned.get('moor')
   return first===2?1:0
 }
-// After the story, offer a concrete next objective. A chosen pin or an
-// active delivery always takes precedence over this suggestion.
+// After the story offer a nearby objective before routing back to Vesper.
+function unfinished(s,city){
+  const m=s.voyage.marks,v=s.visits
+  const match=r=>r.city===city
+  const visit=wardPins.find(w=>match(w)&&!m.has(w.id))
+  if(visit)return {p:visit.p,label:visit.name,hint:'Discover '+visit.name+' in '+city.name}
+  const nature=wildlife.find(e=>match(e)&&!m.has(e.id))
+  if(nature)return {p:nature.p,label:nature.name,hint:'Stand still by the '+nature.name.toLowerCase()+' and press E to watch'}
+  const riddle=doors.find(e=>match(e)&&!m.has(e.id))
+  if(riddle)return {p:riddle.p,label:riddle.name,hint:'Solve the riddle behind the little door'}
+  const rooms=guestHouses.filter(match)
+  const house=rooms.find(r=>v.orders.has(r.id))||rooms.find(r=>!v.done.has(r.id))||rooms.find(r=>!v.best.has(r.id))
+  if(house)return {p:house.door,label:house.name,hint:(v.done.has(house.id)?'Carry a letter from ':'Finish the order at ')+house.name}
+}
 export function nextGoal(s){
   const j=s.journal,q=s.quest
   if(!j||q.stage!=='open')return q.goal()
   const has=k=>j.earned.has(k)
   if(!has('rail'))return {...q.goal(),hint:'Ride the midnight express all the way back to Cato'}
+  const onward=voyageGoal(s)
+  if(onward)return j.earned.size===totalStars?{...onward,hint:'All stars lit in Vesper · '+onward.hint}:onward
+  if(cityOf(s.last))return unfinished(s,cityOf(s.last))||passageGoal(s,{p:conductor})
   if(!has('festival'))return {p:q.inn,label:'Orla · Walking inn',hint:'Bring Orla to '+berths[nextFestival(s)].name+' for the second festival'}
   if(!has('tide'))return {p:nursery,label:'Nell · Lagoon',hint:'Ask Nell to lift the tide at Lotus Lagoon'}
   const missing=districtPins.find(r=>!has(r.id))
@@ -102,11 +125,17 @@ export function nextGoal(s){
     return {p:shop===inn?q.inn:shop.door,label:shop.name,hint:action+shop.name}
   }
   if(!has('weave')||!has('ring'))return {p:chimes,label:'Koi Leap · Tideglass',hint:has('weave')?'Bend a long Koi Leap through a sky ring':'Draw a shortcut between two districts with Q'}
-  return {p:pip,label:'Pip · Garden',hint:'All stars lit · Look north above the garden for the Astral Fox'}
+  if(s.voyage.marks.size<entryById.size){
+    for(const city of [null,...cities]){
+      const goal=unfinished(s,city)
+      if(goal)return passageGoal(s,goal)
+    }
+  }
+  return {p:pip,label:'Pip · Garden',hint:'Both constellations complete · J to see the sky'}
 }
 export function trackedGoal(s){
   const pin=s.visits.pin
-  return pin?{p:pin===inn?s.quest.inn:pin.door||pin.p,label:pin.name}:nextGoal(s)
+  return pin?passageGoal(s,{p:pin===inn?s.quest.inn:pin.door||pin.p,label:pin.name}):nextGoal(s)
 }
 
 export function newJournal(){
@@ -132,6 +161,12 @@ function award(s,key,area){
 // A passing train, indoor coordinates and Koi previews never count.
 export function observeProgress(s){
   const j=s.journal,q=s.quest,a=s.visits
+  observeVoyage(s)
+  if(cityOf(s.last)||s.room?.city){
+    if(s.links.length>1)award(s,'weave',s.links[1].b)
+    if(s.rings>0)award(s,'ring',s.last)
+    return
+  }
   if(q.stage==='choose'&&a.pin===inn)a.pin=null
   if(s.room){
     const area=placeOf(s,s.room)

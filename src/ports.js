@@ -1,0 +1,341 @@
+import * as T from 'three'
+import {v,tau,obstacles} from './motion.js'
+import {here,elevation} from './land.js'
+import {brass,cities,spot,postRuns,wards} from './isles.js'
+import {branches} from './crossing.js'
+import {chase,chapter,clock,shell,keepers,prisms,doors,wildlife,floats} from './almanac.js'
+import {guestHouses,ramblers} from './places.js'
+import {townhouse} from './town.js'
+import {highStreet} from './shopfront.js'
+import {clocktower,nacreCourt,dial,wardSeals} from './landmarks.js'
+import {quays,rails} from './quays.js'
+import {borders,teaTables,paperFlights} from './streets.js'
+import {resident} from './citizens.js'
+import {lit,joint,mesh,batcher,random,texture,sweep,rgb} from './art.js'
+import {masonry} from './harbor-mesh.js'
+import {harborAtlas,tile} from './harbor-atlas.js'
+import {lanternField} from './lanterns.js'
+import {prepareScenery} from './distance.js'
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
+
+const honey=0xffdb8b,half=Math.PI/2
+const themes=[
+  {metal:0xd1974e,accent:0xffbc63,roof:0x234a57,wall:0xbe6854,flowers:[0xffb872,0xffedb0,0xe67171,0xffa295]},
+  {metal:0xe4b899,accent:0x91ffee,roof:0x39366f,wall:0x736cb0,flowers:[0x90fbff,0x9c99ff,0xf59de4,0xa7dfff]}
+]
+// Tall residential crescents are a single textured mesh. Keep an open sea
+// view between groups, particularly on the approaches to the two stations.
+function crescent({city:c,main,material,metal,roof,rnd,solid,lamps,foliage,free,street}){
+  const m=masonry(main,material),warm=c===brass
+  for(let j=0;j<38;j++){
+    const a=j*tau/38,dx=Math.sin(a),dz=Math.cos(a)
+    if(j%7===0||j%7===1||warm&&dx<-.72&&dz>-.12||!warm&&dz>.81)continue
+    const {x,y,z}=spot(c,31.3*dx,31.3*dz)
+    if(!free(x,z,2.18)||street(x,z)<.62)continue
+    const w=3.46+rnd()*.85,h=4.46+rnd()*4.63,angle=a+Math.PI
+    const col=warm?[0xffc1a6,0xf59783,0xc68f8e][j%3]:[0xc6b2ff,0x8acbd6,0xedc0e1][j%3]
+    const style=warm?[tile.ochre,tile.rose,tile.ochre]:[tile.lilac,tile.slate,tile.lilac]
+    m.block(x,y-.73,z,w,.99,3.48,angle,tile.panel,col)
+    m.block(x,y+.21,z,w,h,3.19,angle,style[j%3],col,roof)
+    m.block(x,y+.15+h,z,w+.3,.17,3.62,angle,tile.panel,metal)
+    for(const k of [.33,.66])m.block(x,y+h*k,z,w+.18,.13,3.32,angle,0,metal)
+    let tip=y+h+.28
+    if(!warm||j%3===0){
+      m.drum(x,tip,z,1.48,1.94,16,tile.gallery,col,1.32,4)
+      tip+=1.94
+      m.turn(x,tip,z,[[1.721,0],[1.59,.56],[1.31,1.29],[.938,1.83],[.18,2.38],[0,2.51]],20,tile.dome,warm?0x80c2a7:0x9e8adf,1.39,4)
+      tip+=2.47
+    }else{
+      m.roof(x,tip,z,w+.23,2.97,3.64,angle,0x93bfba,j%3)
+      tip+=j%3===1?3.71:2.85
+    }
+    m.turn(x,tip,z,[[.16,0],[.05,1.22],[.19,1.35],[0,1.58]],7,0,metal,2)
+    lamps.light(x,tip+1.34,z,1.95,warm?0xffab55:0xff92d9)
+    foliage.vine(x-dx*1.71,y+h+.16,z-dz*1.71,angle,1.33)
+    solid(x,y-.74,z,2.19,tip-y+2.51)
+  }
+  m.flush(c.name+' · Sea wall residences')
+}
+function highRoad(ctx){
+  const {city:c,main,close,updates,fine,solid,foliage,lamps,roof,wall,metal,accent}=ctx
+  const houses=guestHouses.filter(r=>r.city===c),signs=highStreet(close,updates,houses)
+  const skyline=masonry(main,ctx.material)
+  for(const r of houses){
+    const {x,z,angle,variant}=r,y=elevation(x,z)
+    const g=new T.Object3D()
+    g.position.set(x,y-.09,z)
+    g.rotation.y=angle;g.scale.set(1,1+.089*variant,1);g.updateMatrix()
+    const put=fine.inFrame(g.matrix)
+    const color=rgb(wall).lerp(rgb(r.tint),.23+variant*.124)
+    const top=variant===2?0x533858:roof
+    // Vesper sees all six mansards and their warm windows in one draw.
+    // Use the full fabric and glasswork as the train approaches.
+    const far=skyline.branch(g,angle)
+    far.block(0,0,0,3.46,4.96,2.87,0,c===brass?tile.rose:tile.lilac,color.getHex())
+    far.roof(0,4.96,0,3.78,2.58,3.34,0,top,1)
+    if(c===brass)far.turn(0,7.41,0,[[.08,0],[.53,.8],[.04,1.84]],8,0,metal)
+    else far.turn(0,6.06,0,[[1.17,0],[1.19,1.17],[.07,2.63]],12,tile.dome,0x8e80c1)
+    townhouse(g,color,top,false,{put,flush(){},stripe:c===brass?0xac3437:0x4a3c85})
+    signs.hang(r,g,put)
+    solid(x,y-.43,z,2.01,8.41*g.scale.y,{x,y:y-.09,z,angle,scale:1,stretch:g.scale.y})
+    // A hanging brass conservatory or a pearly observatory above the attic.
+    if(c===brass){
+      for(let j=0;j<4;j++){
+        const a=j*Math.PI/4
+        put('ring',metal,0,8.142,0,.81,.814,1.27,0,a)
+      }
+      put('gem',accent,0,8.12,0,.291,.651,.291,0,0,0,true)
+      put('gilt',metal,0,9,0,.066,1.05,.066)
+    }else{
+      put('lustre',roof,0,7.09,0,1.19,1.31,1.18)
+      for(let j=0;j<6;j++)put('ring',metal,0,7.1,0,1.2,1.34,1.28,0,j*Math.PI/6)
+      put('bud',accent,0,8.51,0,.142,.242,.142,0,0,0,true)
+    }
+    for(const k of [-1,1]){
+      const u=x+1.72*k*Math.cos(angle)+1.71*Math.sin(angle),w=z-1.72*k*Math.sin(angle)+1.71*Math.cos(angle)
+      foliage.vine(u,y+4.92,w,angle,1.04)
+      foliage.bush(u,elevation(u,w),w,1.22)
+      for(let i=0;i<5;i++)put('bud',k<0?0xffbd92:0xf8a1db,1.81*k,1+i*.39,1.41,.13,.14,.127)
+    }
+    lamps.light(r.door.x,y+2,r.door.z,3.28,accent,.39)
+    lamps.pool(x,y,z,6.17,5.72,.81)
+    ctx.source(r.door.x,y+2.48,r.door.z,accent,5)
+    if(r.trade==='clockworks'){
+      const face=joint(close,x,y+5.72*g.scale.y,z)
+      face.rotation.y=angle
+      mesh(face,new T.CircleGeometry(.612,48),dial(),0,0,1.633)
+      mesh(face,'hoop',metal,0,0,1.64,.634,.634,.6)
+      const hand=joint(face,0,0,1.7)
+      mesh(hand,'gem',lit(honey),0,.172,0,.045,.32,.062)
+      updates.push(t=>hand.rotation.z=-t*.62)
+    }
+  }
+  signs.finish()
+  ctx.distantShops=skyline.flush(c.name+' · Lantern street')
+}
+function terminal(ctx){
+  const {main,city,far,put,glow,metal,accent,wall,roof,solid,lamps}=ctx
+  const {step:p}=branches[city.id-1]
+  const yaw=city===brass?0:-Math.PI/2
+  const x=p.x-2.27*Math.sin(yaw),y=p.y,z=p.z-2.27*Math.cos(yaw)
+  const arch=joint(main,x,y,z);arch.rotation.y=yaw;arch.updateMatrix()
+  const frame=ctx.frame.inFrame(arch.matrix)
+  far('enamel',roof,p.x,y+.013,p.z,1.21,.066,1.21)
+  for(const r of [.66,1.04,1.2])glow('ring',accent,p.x,y+.066,p.z,r,r,.57,half)
+  for(let j=0;j<12;j++){
+    const a=j*tau/12
+    put('gem',metal,p.x+.846*Math.sin(a),y+.056,p.z+.846*Math.cos(a),.046,.026,.122,0,a)
+  }
+  for(const s of [-1,1]){
+    const u=x+2.54*Math.cos(yaw)*s,w=z-2.54*Math.sin(yaw)*s
+    far('limestone',wall,u,y+2.16,w,.227,4.86,.227)
+    solid(u,y-.51,w,.35,5.3)
+    for(const h of [.2,.59,3.56,4.16,4.52])far('giltPost',metal,u,y+h,w,.34,.19,.34)
+    far('gem',accent,u,y+5.06,w,.299,.557,.299,0,0,0,true)
+    lamps.light(u,y+5,w,2.6,accent)
+    frame('gilt',metal,s*1.914,3.27,0,.097,1.79,.081,0,0,s*.761)
+  }
+  frame('gilt',metal,0,4.21,0,5.31,1.32,.19)
+  const map=texture(512,(ctx,n)=>{
+    ctx.fillStyle='#211a39';ctx.fillRect(0,0,n,n)
+    ctx.strokeStyle='#dca55b';ctx.lineWidth=4;ctx.strokeRect(4,4,n-8,n-8)
+    ctx.scale(1,4);ctx.textAlign='center';ctx.fillStyle='#fff0bd'
+    ctx.font='italic 57px Georgia';ctx.fillText(city.name,256,64)
+    ctx.font='19px Georgia';ctx.fillStyle='#f6c387';ctx.fillText('✦    T O   V E S P E R    ✦',256,101)
+  })
+  for(const s of [-1,1])mesh(arch,new T.PlaneGeometry(5.14,1.21),new T.MeshBasicMaterial({map}),0,4.21,s*.11).rotation.y=s===1?0:Math.PI
+}
+function gardens(ctx){
+  const {city:c,rnd,street,free,foliage,far,put,glow,solid,main,lamps,flowers,accent,routes}=ctx
+  const warm=c===brass
+  const flower=()=>flowers[Math.floor(rnd()*flowers.length)]
+  const timber=[]
+  // The orchard grows pendulous fruit. On the north shore, coral branches
+  // open into fans of translucent leaves and suspended strings of pearls.
+  for(let i=0,n=0;i<190&&n<14;i++){
+    const a=rnd()*tau,r=10+rnd()*19
+    const {x,y,z}=spot(c,r*Math.cos(a),r*Math.sin(a))
+    if(street(x,z)<1.18||!free(x,z,1.62))continue
+    const scale=.71+rnd()*.64,h=(warm?4.01:4.66)*scale
+    solid(x,y-.41,z,.366*scale,h+.63);n++
+    lamps.pool(x,y,z,3.81,3.74)
+    const branch=(pts,radii)=>timber.push(sweep(pts,radii,1,9,13,
+      (f,a)=>rgb(warm?0x45253a:0x3a3864).lerp(rgb(warm?0xab6247:0xef98ce),.06+.69*f+.085*Math.sin(6*a+f*8))))
+    const base=v(x,y-.36,z),fork=v(x-.24*scale,y+.52*h,z)
+    branch([base,v(x+.19,y+.214*h,z+.077),fork,v(x,y+h,z)],[.441,.29,.21,.042])
+    for(let j=0;j<7;j++){
+      const turn=j*2.4+a,dx=Math.sin(turn),dz=Math.cos(turn),reach=(1.03+rnd()*1.46)*scale
+      const u=x+dx*reach,w=z+dz*reach,top=y+h*(.741+rnd()*.37)
+      branch([fork,v(x+.49*reach*dx,y+.71*h,z+.39*reach*dz),v(u,top-.53,w),v(u+.15*dx,top,w+.26*dz)],[.161,.113,.079,.015])
+      foliage.bough(u,top,w,scale*(warm?1.41:1.07),warm?1.44:1.96)
+      for(let k=0;k<9;k++){
+        const b=k*2.39,xx=u+.34*Math.cos(b),zz=w+.34*Math.sin(b)
+        put('leaf',warm?(k%2?0x958741:0xb74f45):flower(),xx,top,zz,.243,(warm?.73:1.14)*scale,.096,.659+rnd(),b)
+        if(k%3===0)put('bud',warm?0xf58138:0x73dbea,xx,top-.36,zz,.142,.164,.139)
+      }
+      glow('bud',accent,u,top-.52,w,.07,.126,.07)
+      lamps.light(u,top-.49,w,1.29,accent,.42)
+      if(!warm){
+        for(let k=0;k<8;k++)put('bud',k%2?0xf7d7ec:0xc37de3,u+.063*Math.sin(k),top-.091-k*.149,w,.05)
+      }
+      far('crown',warm?0x9e4646:0x69469e,u,top-.02,w,.78*scale,.423*scale,.766*scale,0,turn)
+    }
+  }
+  if(timber.length){
+    const bark=new T.MeshStandardMaterial({vertexColors:true,roughness:.89})
+    bark.onBeforeCompile=shader=>{
+      shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`
+        #include <color_fragment>
+        float p=vBranch.x*6.283+sin(vBranch.y*9.)*.109+sin(vBranch.y*48.)*.037;
+        float ridge=.6*cos(16.*p+2.*sin(3.*p))+.29*cos(41.*p)+.11*cos(106.*p);
+        diffuseColor.rgb*=1.+(.31*ridge+.052*sin(p*169.))*(1.-smoothstep(8.,29.,length(vViewPosition)));
+      `)
+      shader.fragmentShader='varying vec2 vBranch;\n'+shader.fragmentShader
+      shader.vertexShader='varying vec2 vBranch;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvBranch=uv;')
+    }
+    const trunk=mesh(main,mergeGeometries(timber),bark)
+    trunk.castShadow=trunk.receiveShadow=true
+  }
+  for(let i=0;i<430;i++){
+    const a=tau*rnd(),r=Math.sqrt(rnd())*32.91
+    const {x,y,z}=spot(c,Math.sin(a)*r,Math.cos(a)*r)
+    if(street(x,z)<.39||!free(x,z,.37))continue
+    const s=.26+.79*rnd()
+    foliage.bush(x,y,z,s)
+    const hue=flower()
+    put('rock',warm?0x67454a:0x314565,x,y-.093,z,s*.59,s*.31,s*.64,.18,a)
+    for(let k=0;k<7;k++){
+      const b=k*2.399,u=x+.33*s*Math.sin(b),w=z+.33*s*Math.cos(b),h=y+s*(.182+.276*rnd())
+      put('leaf',warm?0x6f845a:0x228687,u,y+.184*s,w,.072,.266*s,.116,.651,b)
+      put('bud',hue,u,h,w,.071*s,.149*s,.088*s,.37,b)
+      if(k===3)glow('gem',accent,u,h+.121,w,.026,.079,.026)
+    }
+    if(i%9===0)lamps.light(x,y+s*.36,z,1.6,hue,.34)
+  }
+  const used=[]
+  routes.forEach((path,index)=>{
+    for(let j=12;j<path.length-1;j+=32){
+      const a=path[j],dir=path[j+1].clone().sub(a).normalize()
+      const side=(used.length%2?-1:1)*(index?1.812:2.39)
+      const {x,y,z}=here(a.x+dir.z*side,a.z-dir.x*side)
+      if(!free(x,z,.46)||used.some(p=>p.distanceTo(a)<5.32)||street(x,z)<.182)continue
+      used.push(a)
+      const h=used.length%3?1.27:2.93
+      solid(x,y-.163,z,.154,h+.56)
+      put('copper',ctx.metal,x,y+h*.49,z,.052,h,.052)
+      put('enamel',ctx.roof,x,y+.17,z,.207,.44,.207)
+      for(const k of [.061,.36,h])put('giltPost',ctx.metal,x,y+k,z,.223,.074,.223)
+      far('bud',accent,x,y+h+.27,z,.192,.32,.192,0,0,0,true)
+      put('spike',ctx.roof,x,y+h+.697,z,.319,.332,.319)
+      put('gem',ctx.metal,x,y+h+.92,z,.071,.16,.071)
+      for(const k of [.45,.86,1])put('giltPost',ctx.metal,x,y+h*k,z,.081,.056,.081)
+      for(let i=0;i<5;i++){
+        const a=i*tau/5,dx=Math.sin(a),dz=Math.cos(a)
+        put('copper',ctx.metal,x+.193*dx,y+h+.26,z+.193*dz,.012,.527,.012)
+        put('gem',ctx.metal,x+.201*dx,y+h+.087,z+.201*dz,.036,.106,.029,0,a)
+        put('leaf',ctx.metal,x+.141*dx,y+h+.65,z+.141*dz,.036,.199,.029,-.96,a)
+      }
+      ctx.garden.rosette(x,y,z,.61)
+      foliage.bush(x,y,z,.46)
+      lamps.light(x,y+h+.25,z,2.98,accent,.77)
+      lamps.pool(x,y,z,2.79,2.79,.28,accent)
+      ctx.source(x,y+h+.25,z,accent,4.68)
+    }
+  })
+}
+function neighbours({city:c,close,updates}){
+  for(const walk of ramblers.filter(r=>r.city===c)){
+    let phase=walk.sketch,last=0,feet=0,animate,model,local
+    updates.push((t,cam,s)=>{
+      local??=s.visits.locals.find(r=>r.name===walk.name)
+      if(!local)return
+      const dt=Math.min(.08,t-last);last=t
+      const {center:p,dx,dz}=walk
+      if(p.distanceToSquared(s.p)>28**2){
+        if(model)model.visible=false
+        return
+      }
+      if(!animate){
+        animate=resident(close,walk.kind,...p.toArray(),.87,{city:c.id,variant:walk.sketch%2,detail:false})
+        model=animate(t,s);model.name=walk.name
+      }
+      model.visible=true
+      const talk=s.visits.speaking===local
+      if(!talk)phase+=dt*.41
+      const x=p.x+dx*Math.sin(phase)+.47*Math.cos(phase)
+      const z=p.z+dz*Math.sin(phase)-.53*Math.cos(phase)
+      const vx=dx*Math.cos(phase)-.47*Math.sin(phase)
+      const vz=dz*Math.cos(phase)+.53*Math.sin(phase)
+      const speed=talk?0:.41*Math.hypot(vx,vz)
+      const angle=talk?Math.atan2(s.p.x-x,s.p.z-z):Math.atan2(vx,vz)
+      feet+=dt*speed*6.83
+      local.p.set(x,elevation(x,z),z)
+      model.position.copy(local.p)
+      animate(t,s,angle,talk,Math.sin(feet)*Math.min(1,speed),null,Math.cos(feet)*Math.min(1,speed))
+    })
+  }
+  const cast=keepers.filter(k=>k.city===c).map((k,i)=>({k,i}))
+  updates.push((t,camera,s)=>{
+    for(const actor of cast){
+      const {k,i}=actor,p=k.p
+      if(p.distanceToSquared(s.p)>30**2){
+        if(actor.root)actor.root.visible=false
+        continue
+      }
+      if(!actor.animate){
+        actor.animate=resident(close,k.kind,...p.toArray(),i?1.03:1.16,{variant:i%2+1,detail:true,city:c.id})
+        actor.root=actor.animate(t,s,i*2.4)
+        actor.root.name=k.name
+      }
+      actor.root.visible=true
+      const d=s.voyage.panel
+      const talking=s.visits.speaking===k&&d?.lines?.[d.index]?.[0]===k.name
+      const angle=talking||p.distanceToSquared(s.p)<36?Math.atan2(s.p.x-p.x,s.p.z-p.z):i*2.4+.247*Math.sin(t*.91)
+      actor.animate(t,s,angle,talking)
+    }
+  })
+}
+// Skyline and walkable detail have separate batches. The gardens and fine
+// metalwork are culled as a group before the costs of their shadow passes.
+export function ports(context){
+  const {scene,updates,foliage,solid}=context
+  scene.userData.harbors.push(...cities)
+  rails(context)
+  const material=new T.MeshBasicMaterial({map:harborAtlas(),vertexColors:true})
+  const anchors=[clock,shell,...chase,...floats,...postRuns.flat(),...keepers.map(r=>r.p),
+    ...doors.map(r=>r.p),...wildlife.map(r=>r.p),...prisms.map(r=>r.p),chapter[8].p,
+    ...guestHouses.map(r=>r.door),...branches.map(b=>b.step),...wards.map(w=>w.p)]
+  for(const r of ramblers)for(const offset of [-1,-.5,0,.5,1]){
+    anchors.push(r.center.clone().add(v(r.dx*offset,0,r.dz*offset)))
+  }
+  for(const city of cities){
+    const main=joint(scene),close=joint(main),frame=batcher(main),fine=batcher(close)
+    const detail=[],lamps=lanternField(close),rnd=random(7128*city.id)
+    const glow=(type,col,x,y,z,a,b=a,c=a,rx=0,ry=0,rz=0)=>fine.put(type,col,x,y,z,a,b,c,rx,ry,rz,true)
+    const source=(x,y,z,color,power)=>scene.userData.lanterns.push(Object.assign(v(x,y,z),{color,power}))
+    const free=(x,z,r)=>{
+      if(anchors.some(p=>(p.x-x)**2+(p.z-z)**2<(r+1.43)**2))return false
+      if(obstacles.some(o=>(x-o.x)**2+(z-o.z)**2<(r+o.r+.41)**2))return false
+      return true
+    }
+    const ctx={main,close,city,frame,fine,far:frame.put,put:fine.put,glow,solid,free,updates:detail,foliage,lamps,material,
+      ...themes[city.id-1],source,rnd,garden:context.garden}
+    main.name=city.name
+    Object.assign(ctx,quays(ctx))
+    highRoad(ctx);terminal(ctx);wardSeals(ctx)
+    if(city===brass)clocktower(ctx)
+    else nacreCourt(ctx)
+    crescent(ctx);teaTables(ctx);gardens(ctx);borders(ctx);neighbours(ctx);paperFlights(ctx)
+    fine.flush();frame.flush()
+    detail.push(lamps.finish(),prepareScenery(close))
+    const center=spot(city,0,0),distant=ctx.distantShops
+    updates.push((t,camera,s)=>{
+      const d=center.distanceToSquared(camera.position)
+      const cutoff=scene.userData.reduced?62:77
+      close.visible=d<(cutoff+(close.visible?2:0))**2
+      distant.visible=!close.visible
+      close.userData.reduced=scene.userData.reduced
+      if(d<156**2)for(const update of detail)update(t,camera,s)
+    })
+  }
+}

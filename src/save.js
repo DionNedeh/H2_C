@@ -1,5 +1,7 @@
-import {districts,shore} from './land.js'
-import {addresses} from './places.js'
+import {districts,allDistricts,shore} from './land.js'
+import {cityOf,islandAt} from './isles.js'
+import {entryById,chapter,prisms} from './almanac.js'
+import {allAddresses as addresses,guestHouses} from './places.js'
 import {v,natural,passage} from './motion.js'
 import {postalRun} from './post.js'
 import {newJournal,observeProgress,awardKeys,destinations,rankAt} from './progress.js'
@@ -10,6 +12,7 @@ const roomById=new Map(addresses.map(r=>[r.id,r]))
 const integer=(x,limit)=>Number.isInteger(x)&&x>=0&&x<limit
 const finite=x=>Number.isFinite(x)&&Math.abs(x)<1e7
 const ground=(x,z)=>finite(x)&&finite(z)&&shore(x,z)<=1.02
+const walkable=(x,z)=>ground(x,z)||!!islandAt(x,z)
 const position=p=>Array.isArray(p)&&p.length===3&&p.every(finite)&&Math.abs(p[0])<100&&Math.abs(p[1])<60&&Math.abs(p[2])<110
 const vector=p=>v().fromArray(p)
 const track=path=>path.keys.map(k=>[...k.p.toArray(),k.s])
@@ -26,21 +29,24 @@ function savedLink(line){
   return {a:line.a,b:line.b,points:line.curve.points.map(p=>p.toArray()),hoop:line.hoop?.toArray()}
 }
 function readLink({a,b,points,hoop}){
-  if(!integer(a,districts.length)||!integer(b,districts.length)||a===b||!Array.isArray(points)||points.length!==6||
-     !points.every(position)||hoop&&!position(hoop))throw Error('Invalid shortcut')
+  const city=cityOf(a)
+  const valid=city?p=>Array.isArray(p)&&p.length===3&&p.every(finite)&&Math.abs(p[1])<60&&islandAt(p[0],p[2],9)===city:position
+  if(!integer(a,allDistricts.length)||!integer(b,allDistricts.length)||city!==cityOf(b)||a===b||!Array.isArray(points)||points.length!==6||
+     !points.every(valid)||hoop&&!valid(hoop))throw Error('Invalid shortcut')
   const line=passage(a,b,points.map(vector))
   if(!(line.curve.getLength()>.5))throw Error('Empty shortcut')
-  line.bName=districts[b].name
+  line.bName=allDistricts[b].name
   if(hoop)line.hoop=vector(hoop)
   return line
 }
 // A checkpoint is the last patch of solid ground. Inside a shop use the
 // outside of the door. A reload never places Nyx mid-jump or inside a train.
 function encode(s,checkpoint){
-  const q=s.quest,a=s.visits,j=s.journal
+  const q=s.quest,a=s.visits,j=s.journal,v=s.voyage
   const stage=q.stage==='music'?'shoal':q.stage==='choose'?(q.finale?'open':'arrival'):q.stage
   return JSON.stringify({
     version:1,checkpoint,earned:[...j.earned],trail:j.trail,auto:j.auto,rings:s.rings,memories:[...s.luna.memories],
+    voyage:{marks:[...v.marks],prisms:v.prisms,best:v.best,postcards:[...s.luna.postcards]},
     orders:[...a.orders].map(([id,o])=>[id,o.progress]),best:[...a.best],
     pin:a.pin?.id,post:a.post&&[a.post.id,a.post.index,a.post.elapsed,a.post.origin],
     stage,inn:q.inn.toArray(),berth:stage==='open'?q.docked:q.berth,docked:q.docked,finale:q.finale,
@@ -52,10 +58,10 @@ function encode(s,checkpoint){
 // damaged or newer save stays untouched, even if another session is opened.
 function decode(raw){
   const d=JSON.parse(raw)
-  if(d?.version!==1||!Array.isArray(d.checkpoint)||d.checkpoint.length!==3||!d.checkpoint.every(finite)||!ground(d.checkpoint[0],d.checkpoint[1])||!phases.includes(d.stage)||
+  if(d?.version!==1||!Array.isArray(d.checkpoint)||d.checkpoint.length!==3||!d.checkpoint.every(finite)||!walkable(d.checkpoint[0],d.checkpoint[1])||!phases.includes(d.stage)||
     !position(d.inn)||!ground(d.inn[0],d.inn[2])||!integer(d.berth,2)||!integer(d.finale,1e7)||
     (d.finale?!integer(d.docked,2):d.docked!==null)||typeof d.nursery!=='boolean'||!integer(d.rings,1e7)||
-    !finite(d.travel)||d.travel<0||!Array.isArray(d.links)||d.links.length>21)throw Error('Unknown chapter')
+    !finite(d.travel)||d.travel<0||!Array.isArray(d.links)||d.links.length>27)throw Error('Unknown chapter')
   const pairs=rows=>Array.isArray(rows)&&rows.every(row=>Array.isArray(row)&&row.length===2)
   if(!pairs(d.earned)||!pairs(d.best)||!pairs(d.orders)||typeof d.auto!=='boolean'||
     d.pin!=null&&!destinations.some(p=>p.id===d.pin)||
@@ -66,20 +72,22 @@ function decode(raw){
   const earned=new Map(d.earned)
   if(earned.size!==d.earned.length||earned.get('district/0')!==0)throw Error('Missing discovery')
   for(const [key,region] of earned){
-    if(!awardKeys.includes(key)||!integer(region,districts.length))throw Error('Invalid star')
+    if(!awardKeys.includes(key)||!integer(region,['weave','ring'].includes(key)?allDistricts.length:districts.length))throw Error('Invalid star')
   }
   if(!integer(d.trail,rankAt(earned.size)+1))throw Error('Invalid trail color')
-  const done=new Set(addresses.filter(r=>earned.has('order/'+r.id)).map(r=>r.id))
+  const extra=readVoyage(d,earned)
+  const has=(r,prefix)=>(r.city?extra.marks:earned).has(prefix+r.id)
+  const done=new Set(addresses.filter(r=>has(r,'order/')).map(r=>r.id))
   const best=new Map(d.best),orders=new Map()
   for(const [id,speed] of best){
-    if(!done.has(id)||!finite(speed)||speed<=0||!earned.has('post/'+id))throw Error('Invalid delivery')
+    if(!done.has(id)||!finite(speed)||speed<=0||!has(roomById.get(id),'post/'))throw Error('Invalid delivery')
   }
   for(const [id,progress] of d.orders){
     if(!roomById.has(id)||done.has(id)||!integer(progress,4))throw Error('Invalid order')
     orders.set(id,{id,progress})
   }
   if(orders.size!==d.orders.length||best.size!==d.best.length||
-     addresses.some(r=>earned.has('post/'+r.id)!==best.has(r.id)))throw Error('Inconsistent ledger')
+     addresses.some(r=>has(r,'post/')!==best.has(r.id)))throw Error('Inconsistent ledger')
   const school=pathData(d.school),road=pathData(d.road)
   if(['lead','docking'].includes(d.stage)&&!road.length)throw Error('Missing route')
   if(d.stage==='open'&&!d.finale)throw Error('Missing mooring')
@@ -89,17 +97,36 @@ function decode(raw){
     if(!done.has(id)||!finite(elapsed)||elapsed<0)throw Error('Invalid post')
     post=postalRun(roomById.get(id))
     if(!integer(index,post.route.length))throw Error('Missing chime')
-    if(origin!=null&&!integer(origin,districts.length))throw Error('Invalid origin')
+    if(origin!=null&&!integer(origin,allDistricts.length))throw Error('Invalid origin')
+    if(islandAt(d.checkpoint[0],d.checkpoint[1])!==(roomById.get(id).city||null))throw Error('Delivery on wrong island')
     Object.assign(post,{index,elapsed,origin})
   }
-  return {...d,school,road,earned,done,orders,best,post,links:d.links.map(readLink)}
+  return {...d,extra,school,road,earned,done,orders,best,post,links:d.links.map(readLink)}
+}
+function readVoyage(d,earned){
+  const v=d.voyage===undefined?{marks:[],prisms:[0,0,0],best:0}:d.voyage
+  if(!Array.isArray(v?.marks)||!v.marks.every(k=>entryById.has(k))||new Set(v.marks).size!==v.marks.length||
+    !Array.isArray(v.prisms)||v.prisms.length!==3||!v.prisms.every(n=>integer(n,4))||
+    !finite(v.best)||v.best<0)throw Error('Invalid moon chart')
+  const marks=new Set(v.marks),stage=chapter.filter(e=>marks.has(e.id)).length
+  const postcards=v.postcards??[]
+  if(!Array.isArray(postcards)||postcards.some(id=>!integer(id,allDistricts.length)||id<districts.length||
+    !marks.has('ward/'+id))||new Set(postcards).size!==postcards.length)throw Error('Invalid postcards')
+  const city=islandAt(d.checkpoint[0],d.checkpoint[1])
+  if(chapter.slice(0,stage).some(e=>!marks.has(e.id))||
+    ((stage||city)&&!earned.has('rail'))||city&&d.stage!=='open'||city?.id===2&&stage<5||
+    stage>=2&&!marks.has('order/'+guestHouses[0].id)||stage>=7&&!marks.has('order/'+guestHouses[6].id)||
+    stage>=8&&prisms.some((p,i)=>p.target!==v.prisms[i]))throw Error('Incomplete voyage')
+  return {marks,stage,prisms:v.prisms,best:v.best}
 }
 function restore(s,d){
   const j=s.journal,q=s.quest
+  Object.assign(s.voyage,d.extra)
   Object.assign(j,{earned:d.earned,trail:d.trail,auto:d.auto!==false,restored:true})
   Object.assign(s.visits,{done:d.done,orders:d.orders,best:d.best,post:d.post,pin:destinations.find(r=>r.id===d.pin)||null})
   s.restore(...d.checkpoint)
   s.luna.memories=new Set(d.memories)
+  s.luna.postcards=new Set(d.voyage?.postcards)
   s.unlocked=d.earned.has('leap')
   s.finished=d.finale>0;s.rings=d.rings;s.links.push(...d.links)
   s.luna.seenRings=d.rings
@@ -131,7 +158,7 @@ export function installSave(s,storage){
     if(a.returnPoint){
       const {p,yaw}=a.returnPoint
       checkpoint=[p.x,p.z,yaw+Math.PI]
-    }else if(!s.room&&s.ground&&!q.trip&&!s.ride&&ground(s.p.x,s.p.z)){
+    }else if(!s.room&&s.ground&&!q.trip&&!s.ride&&walkable(s.p.x,s.p.z)){
       checkpoint[0]=s.p.x;checkpoint[1]=s.p.z;checkpoint[2]=s.yaw
     }
   }
@@ -154,11 +181,12 @@ export function installSave(s,storage){
     }
   }
   let previousStage=q.stage,previousPost=a.post,previousIndex=a.post?.index,previousOrders=a.orders.size,previousStep=a.active?.progress
-  let memories=s.luna.memories.size
+  let memories=s.luna.memories.size+s.luna.postcards.size
   function step(dt){
     groundPoint()
     observeProgress(s)
-    if(memories!==s.luna.memories.size){memories=s.luna.memories.size;j.dirty=true}
+    const total=s.luna.memories.size+s.luna.postcards.size
+    if(memories!==total){memories=total;j.dirty=true}
     delay+=dt
     if(q.stage!==previousStage||a.post!==previousPost||a.post?.index!==previousIndex||
       a.orders.size!==previousOrders||a.active?.progress!==previousStep)j.dirty=true

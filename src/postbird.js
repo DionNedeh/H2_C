@@ -1,10 +1,11 @@
 import * as T from 'three'
+import {postRuns} from './isles.js'
 import {box,postalGoal} from './post.js'
 import {tau,v} from './motion.js'
 import {batcher,mesh,joint,shadow,halo,lit,taper,tube,rgb} from './art.js'
 
 const red=0xb73546,ink=0x362134,gold=0xeab36a,ivory=0xffdb9d,sky=0x97ffff
-function postbox({scene,solid}){
+function postbox({scene,solid},box){
   const root=joint(scene,box.x,box.y,box.z)
   root.rotation.y=-.83
   const {put,flush}=batcher(root)
@@ -155,11 +156,11 @@ function chime(root){
   }
 }
 export function nightMail(context){
-  const boxUpdate=postbox(context)
+  const boxes=[box,...postRuns.map(r=>r.at(-1))].map(p=>postbox(context,p))
   const flock=joint(context.scene),target=joint(flock)
   let guide,ring,previous=0
   return (t,camera,s)=>{
-    boxUpdate(t,s)
+    for(const update of boxes)update(t,s)
     flock.visible=!!s.visits.post
     if(!flock.visible)return
     if(!guide){guide=swallow(flock);ring=chime(target)}

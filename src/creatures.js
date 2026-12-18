@@ -1,7 +1,8 @@
 import * as T from 'three'
 import {v,tau} from './motion.js'
 import {moonlight} from './moonlight.js'
-import {joint,mesh,halo,lit,sweep,rgb} from './art.js'
+import {postcards} from './luna.js'
+import {joint,mesh,halo,lit,sweep,rgb,batcher} from './art.js'
 import {batchRig,latitudes} from './groom.js'
 
 const smooth=T.MathUtils.smoothstep
@@ -130,6 +131,14 @@ export function moon(scene,nyx){
   const g=joint(scene,1.17,1.64,9.97),body=joint(g)
   g.name='Crescent';body.name='Crescent face'
   const {eyes,brows,jaw,star}=crescent(body)
+  const crown=joint(body,-.086,.242,0),enamel=batcher(crown)
+  for(let i=0;i<6;i++){
+    const a=i*tau/6
+    enamel.put('bud',i%2?0xffd492:0xa2f9f6,.119*Math.sin(a),.031,.086*Math.cos(a),.021)
+    enamel.put('gem',0xf9b762,.096*Math.sin(a),.012,.079*Math.cos(a),.016,.038,.014,0,a)
+  }
+  enamel.put('hoop',0xffc462,0,0,0,.107,.078,.124,Math.PI/2)
+  enamel.flush()
   const aura=halo(g,0,0,0,1.59,0xffb750,.53)
   const gems=[]
   for(let i=0;i<3;i++)gems.push(mesh(g,'gem',lit(0xffdb70),0,0,0,.034,.068,.034))
@@ -139,10 +148,16 @@ export function moon(scene,nyx){
   let room,wasHidden=false,talk=0,lead=0,glide=0,sleep=0,joy=0,flight=0
   return (t,dt,p,camera,goal)=>{
     const l=p.luna,opening=smooth(p.title||0,.01,.98)
-    const speaking=l.voice>0&&l.speaker==='Luna'
+    crown.visible=l.postcards.size===postcards.length
+    if(crown.visible){
+      crown.rotation.set(.22,.57*t,.39,'ZXY')
+      crown.position.y=.259+.011*Math.cos(t*2.7)
+    }
+    const panel=p.voyage?.panel,actor=panel?.lines?.[panel.index]?.[0]
+    const speaking=actor?actor==='Luna':l.voice>0&&l.speaker==='Luna'
     g.visible=!p.portrait
     const riding=!!(p.ride||p.quest.trip)
-    const close=!!l.chat&&!p.room&&!riding
+    const close=(!!l.chat||actor==='Luna'||actor==='Nyx')&&!p.room&&!riding
     talk=damp(talk,close?1:0,6.5,dt)
     flight=damp(flight,riding?1:0,9,dt)
     glide=damp(glide,l.gliding?1:0,l.gliding?9:15,dt)
@@ -188,8 +203,9 @@ export function moon(scene,nyx){
     const stretch=joy*.061*Math.sin(12*t)
     body.scale.set(scale*(1-stretch),scale*(1+stretch),scale)
     body.lookAt(camera.position)
-    const syllable=speaking?Math.max(0,Math.sin(21*l.age)+.44*Math.cos(13*l.age))*
-      Math.min(1,l.voice*4)*(1-smooth(l.age,2.3,3.3)):0
+    const age=actor?panel.time:l.age
+    const syllable=speaking?Math.max(0,Math.sin(21*age)+.44*Math.cos(13*age))*
+      (actor?1:Math.min(1,l.voice*4))*(1-smooth(age,2.3,3.3)):0
     body.rotateZ(.114*Math.sin(t*1.71)+.066*(p.bank||0)-.26*talk+.54*sleep+.34*joy*Math.sin(8*t)-.19*flight)
     body.rotateY(.066*Math.sin(t*1.45)-.12*talk-.045*opening+.14*lead)
     body.rotateX(.18*sleep+.072*syllable+.18*glide)

@@ -1,5 +1,6 @@
 import {here} from './land.js'
 import {phrases} from './journey.js'
+import {wards} from './isles.js'
 
 // A memory is a conversation at a real place. These are separate from the
 // 54 stars, so an existing completed constellation stays complete.
@@ -43,20 +44,41 @@ export const memories=[
 
 export const duet=['We’ve seen every district. What do you want to do now?',
   'I asked for one night on the ground. Can we borrow tomorrow, too?']
+// These six conversations have a separate album. Finding new places
+// never changes the requirements for Luna's original gifts.
+export const postcards=[
+  ['Two halves of a ticket','I tore our ticket by mistake. You can have the half with the seat number.',
+    'What did you get?','The part that says we’re travelling together.'],
+  ['A spare second','The clock gave me a second for helping. I put it in a jar.',
+    'What are you saving it for?','The next time we have to say goodbye.'],
+  ['The apricot thief','That windmill has a sticky blade. I know who’s been eating the apricots.',
+    'And the jam on your nose?','A very small windmill.'],
+  ['The train below','There goes our train, swimming along under the glass.',
+    'It’s a reflection, Luna.','I know. I’m waving to the two of us who stayed aboard.'],
+  ['A very small sea','I could carry an ocean in a thimble if I left out the waves.',
+    'Where would the rays sleep?','Oh. We’d better take the whole thing. Have you got a second thimble?'],
+  ['The sound of a pearl','You can hear the sea in a shell. Do you know what the sea hears?',
+    'What?','You and me, standing here whispering.']
+].map(([name,...lines],i)=>{
+  const w=wards[i]
+  return {id:'postcard/'+i,city:w.city,region:w.id,p:w.p,name,lines,hint:'Find the floating letter in '+w.name+' · Press L to talk.'}
+})
+export const conversations=[...memories,...postcards]
+export const heard=(l,m)=>(m.city?l.postcards:l.memories).has(m.region)
 export function newLuna(){
-  return {memories:new Set(),chat:null,line:'',speaker:'Luna',voice:0,guide:0,cheer:0,
+  return {memories:new Set(),postcards:new Set(),chat:null,line:'',speaker:'Luna',voice:0,guide:0,cheer:0,
     echo:-1,echoTime:0,gliding:false,quiet:0,age:0,idle:0,nap:false,
     thought:0,aside:0,seenRings:0,onTrain:false,onKoi:false,look:null,room:null}
 }
 export function nearMemory(s){
-  const m=memories[s.last]
-  if(!m||s.luna.memories.has(m.region)||s.visits.post||s.room||!s.ground||s.ride||s.quest.trip)return null
+  const m=conversations[s.last]
+  if(!m||heard(s.luna,m)||s.visits.post||s.voyage?.run||s.room||!s.ground||s.ride||s.quest.trip)return null
   if(s.visits.pin&&s.visits.pin!==m)return null
   return m.p.distanceToSquared(s.p)<3.5**2?m:null
 }
 export function lunaAction(s){
   const q=s.quest,l=s.luna
-  if(s.visits.dialog||q.stage==='choose')return ''
+  if(s.visits.dialog||s.voyage?.panel||q.stage==='choose')return ''
   if(q.stage==='music')return q.playing?'':'Echo a note'
   if(l.chat)return l.chat.index===l.chat.lines.length-1?'Close':'Next'
   if(s.aim)return s.aim.hoop&&l.memories.size>=3?'Tune ring':''
@@ -110,7 +132,7 @@ export function lunaStep(s,dt,k,signal){
     l.room=s.room;l.guide=0;end()
     if(s.room&&l.quiet<=0)say(visits[trades.indexOf(s.room.trade)]||'Shall we go in?')
   }
-  if(a.dialog||q.stage==='choose'||q.stage==='music'){
+  if(a.dialog||s.voyage?.panel||q.stage==='choose'||q.stage==='music'){
     end();l.guide=0
     if(k.call&&q.stage==='music'&&!q.playing){
       l.echo=phrases[q.round][q.progress];l.echoTime=1.1
@@ -138,14 +160,15 @@ export function lunaStep(s,dt,k,signal){
     if(spot){
       l.guide=0
       if(!l.chat){
-        const last=l.memories.size===memories.length-1
+        const last=!spot.city&&l.memories.size===memories.length-1
         l.chat={spot,index:0,lines:last?[...spot.lines,...duet]:spot.lines}
         a.speaking=null
       }else if(++l.chat.index>=l.chat.lines.length){end();return}
       const i=l.chat.index
       say(l.chat.lines[i],i%2?'Nyx':'Luna',i===l.chat.lines.length-1?8:Infinity)
       if(i===2){
-        l.memories.add(spot.region);l.cheer=1.25
+        const album=spot.city?l.postcards:l.memories
+        album.add(spot.region);l.cheer=1.25
         if(a.pin===spot)a.pin=null
         signal('memory',spot)
       }
@@ -167,9 +190,14 @@ export function lunaStep(s,dt,k,signal){
   if(!l.voice)l.line=''
   // Occasional unsolicited lines only while unoccupied, never over a host
   // or a timed challenge. Re-entering a room does not restart a conversation.
-  if(!a.post&&!a.speaking&&l.quiet<=0&&!l.voice){
+  if(!a.post&&!a.speaking&&!s.voyage?.run&&l.quiet<=0&&!l.voice){
     if(l.idle>=9&&l.idle<10&&l.aside<musings.length)say(musings[l.aside++], 'Luna',5)
-    else if(q.trip?.phase==='cruise'&&!l.onTrain){l.onTrain=true;say(railTalk[0])}
+    else if(q.trip?.phase==='cruise'&&!l.onTrain){
+      l.onTrain=true
+      const trip=q.trip
+      say(!trip.line?railTalk[0]:trip.returning?'There’s our little garden. I can pick out Pip’s lantern from here.':
+        trip.line.city.id===1?'See that clock? It’s been a minute to midnight for an hour.':'Those pearls are full of sky. I can feel them pulling at my points.')
+    }
     else if(s.ride&&!l.onKoi){l.onKoi=true;say(koiTalk[0])}
     else if(s.rings>l.seenRings)say('A perfect circle! I’ve always wanted to try being one.')
   }

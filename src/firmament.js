@@ -2,7 +2,7 @@
 // are in world space, so the moons remain in the same part of the sky.
 export const dusk=`
 uniform sampler2D panorama,weather;
-uniform float west,clock;
+uniform float west,clock,aurora,secondMoon;
 
 float sunlight(vec3 ray){
   return smoothstep(.23,.99,-ray.x-.115*ray.z);
@@ -66,6 +66,37 @@ vec3 heavens(vec3 ray){
     }
     float dawn=length(p-vec2(.312,-1.209));
     space+=vec3(1.14,.46,.15)*(.136/(dawn+.12)+1.91*(1.-smoothstep(.072,.087,dawn)))*smoothstep(.69,.91,d);
+  }
+  // Light from the windows settles into a permanent veil across the north.
+  // Use a world direction so the same strands are visible through glass
+  // and in the sea as Nyx travels between the islands.
+  if(aurora>.001&&ray.y>0.03){
+    float k=ray.x*4.+ray.z*1.64;
+    float fold=sin(k*1.67+clock*.13)+.42*sin(k*4.07-clock*.26);
+    float band=ray.y-.356-.051*fold;
+    float threads=texture2D(weather,vec2(k*.73+band*.77+clock*.017,band*.21+.04*sin(k))).r;
+    float light=smoothstep(-.03,.027,band)*(1.-smoothstep(.02,.32,band));
+    vec3 silk=mix(vec3(.073,.884,.71),vec3(.7,.17,.94),smoothstep(.027,.235,band));
+    space+=aurora*light*silk*(.083+.4*threads*threads)*(.59-.41*ray.z);
+    // The last lanterns make a little moon. The unlit side still catches
+    // the blue of the sea. This function also shades the reflected sky.
+    vec3 pole=normalize(vec3(-.397,.426,-1.));
+    if(secondMoon>0.&&dot(ray,pole)>.937){
+      vec3 tangent=normalize(cross(pole,vec3(0.,1.,0.)));
+      vec2 xy=vec2(dot(ray,tangent),dot(ray,cross(tangent,pole)))*12.7;
+      float radius=length(xy);
+      vec3 color=space+vec3(.36,.24,.43)*exp(-1.46*abs(radius-1.));
+      if(radius<1.02){
+        vec3 n=vec3(xy,sqrt(max(0.,1.-dot(xy,xy))));
+        vec2 uv=n.xy*.23+.017*clock*vec2(.21,0.);
+        float dust=texture2D(weather,uv).b+.46*texture2D(weather,uv*4.3).r;
+        float phase=smoothstep(.022,.104,dot(n,normalize(vec3(-.96,.26,-.43))));
+        vec3 disc=mix(vec3(.146,.171,.42),vec3(1.51,1.18,.81),phase)*(.66+.55*dust);
+        disc+=pow(1.-n.z,3.)*vec3(.32,.68,.91);
+        color=mix(color,disc,1.-smoothstep(.991,1.008,radius));
+      }
+      space=mix(space,color,secondMoon);
+    }
   }
   // At train height the viewer sees farther down the curve of the sea.
   // The lower atmosphere and ocean share the same scattering color.

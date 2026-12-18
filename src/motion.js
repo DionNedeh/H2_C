@@ -1,4 +1,6 @@
-import {districts,here,elevation,shore,districtAt,rail,carriageGap} from './land.js'
+import {branches} from './crossing.js'
+import {islandAt,cityOf,wards} from './isles.js'
+import {districts,allDistricts,here,elevation,shore,districtAt,rail,carriageGap} from './land.js'
 import {journey} from './journey.js'
 import {newLuna} from './luna.js'
 import { Vector3, CatmullRomCurve3, MathUtils } from 'three'
@@ -41,21 +43,23 @@ function contact(a,b,o){
 }
 const track=rail.getSpacedPoints(262).map(({x,y,z})=>({x,y:y-.12,z,r:.63,h:.32}))
 const cars=Array.from({length:10},()=>({r:.99,h:2.44}))
-let lastEngine=-1
+let lastEngine=-1,lastBranch=null
 function obstruction(a,b,q){
   let first=Infinity
   for(const o of obstacles)first=Math.min(first,contact(a,b,o))
   const {x,y,z}=q.inn
   first=Math.min(first,contact(a,b,{x,y,z,r:2.08,h:q.stage==='open'?9.25:11.24}))
-  if(Math.max(a.y,b.y)+height<9.6)return first
-  for(const o of track)first=Math.min(first,contact(a,b,o))
-  if(lastEngine!==q.engine){
+  const branch=q.parked
+  if(Math.max(a.y,b.y)+height<(branch?branch.stop.y-.2:9.6))return first
+  if(!branch)for(const o of track)first=Math.min(first,contact(a,b,o))
+  if(lastEngine!==q.engine||lastBranch!==branch){
     for(let i=0;i<cars.length;i++){
-      const u=q.engine-Math.floor(i/2)*carriageGap+(i%2?1:-1)*carriageGap*.234
-      const {x,y,z}=rail.getPointAt((1+u)%1)
+      const offset=-Math.floor(i/2)+(i%2?1:-1)*.234
+      const u=q.engine+offset*carriageGap
+      const {x,y,z}=branch?branch.at(branch.length+(1+offset)*3.46):rail.getPointAt((1+u)%1)
       Object.assign(cars[i],{x,y,z})
     }
-    lastEngine=q.engine
+    lastEngine=q.engine;lastBranch=branch
   }
   for(const o of cars)first=Math.min(first,contact(a,b,o))
   return first
@@ -72,15 +76,17 @@ function previewContact(curve,q){
   return null
 }
 export function surface(p){
-  if(shore(p.x,p.z)>1.02)return
+  if(shore(p.x,p.z)>1.02&&!islandAt(p.x,p.z))return
   const id=districtAt(p.x,p.z)
-  return {p:here(p.x,p.z),id,name:districts[id].name}
+  return {p:here(p.x,p.z),id,name:allDistricts[id].name}
 }
 // The landing is on the near side of a terrace. Measure the actual span.
 function inReach(dist,isle){return dist-isle.r*.53<=37}
 function curveTarget(p,dir,from){
   let best=.78, dest
-  for(const isle of districts){
+  const city=cityOf(from)
+  for(const isle of city?wards:districts){
+    if(city&&isle.city!==city)continue
     const delta=isle.p.clone().sub(p).setY(0)
     const dist=delta.length()
     if(isle.id===from||!inReach(dist,isle)||dist<isle.r)continue
@@ -104,6 +110,14 @@ function makeArc(p,dir,from,bend){
     const side=Math.sign(aim)*MathUtils.smoothstep(Math.abs(aim),.035,.395)*Math.min(island.r*.51,range*.5)
     end.addScaledVector(toward,Math.sqrt(range*range-side*side)).addScaledVector(right,side)
   }else end.addScaledVector(dir,13)
+  const city=cityOf(from)
+  if(city){
+    const d=Math.hypot(end.x-city.x,end.z-city.z)
+    if(d>city.r-1){
+      end.x=city.x+(end.x-city.x)*(city.r-1)/d
+      end.z=city.z+(end.z-city.z)*(city.r-1)/d
+    }
+  }
   end.y=elevation(end.x,end.z)+.09
   const normal=end.clone().sub(start).setY(0).normalize().cross(up)
   const points=[start]
@@ -151,7 +165,7 @@ export function createPlayer(signal=()=>{}){
     if(floor.id>=0){
       if(floor.id!==state.last)signal('place',floor.name)
       state.last=floor.id
-      if(shore(p.x,p.z)<.97)safe.copy(p)
+      if(shore(p.x,p.z)<.97||islandAt(p.x,p.z,-.4))safe.copy(p)
     }
     coyote=.115;airTime=0
   }
@@ -160,6 +174,13 @@ export function createPlayer(signal=()=>{}){
     state.quest.trip=null
     state.quest.menu({cancel:true})
     p.copy(homeward?home:safe);vel.set(0,0,0)
+    if(homeward){
+      state.quest.parked=null
+      if(state.voyage){
+        state.voyage.panel=state.voyage.run=null
+        if(state.visits.post?.port)state.visits.post=null
+      }
+    }
     state.ride=null;state.sprint=state.transfer=0;state.aim=null;state.yaw=Math.PI
     state.near=null;jumpBuffer=departure=0
     land(surface(p),false);signal('rescue')
@@ -245,7 +266,7 @@ export function createPlayer(signal=()=>{}){
         }
         state.ride=null;vel.multiplyScalar(.33);vel.y=-1
         const floor=surface(p)
-        if(floor&&p.y<floor.p.y+.4)land(floor,false)
+        if(floor&&cityOf(floor.id)===cityOf(state.last)&&p.y<floor.p.y+.4)land(floor,false)
       }
       return
     }
@@ -285,8 +306,16 @@ export function createPlayer(signal=()=>{}){
         p.z=q.inn.z+(p.z-q.inn.z)*2.4/r
       }
     }
+    const city=cityOf(state.last)
+    if(city){
+      const d=Math.hypot(p.x-city.x,p.z-city.z)
+      if(d>city.r-.76){
+        p.x=city.x+(p.x-city.x)*(city.r-.76)/d
+        p.z=city.z+(p.z-city.z)*(city.r-.76)/d
+      }
+    }
     const floor=surface(p)
-    if(!floor){
+    if(!floor||cityOf(floor.id)!==city){
       rescue()
       signal('hint','The tide carries you back to shore')
     }else if((state.ground&&vel.y<=0&&Math.abs(floor.p.y-old)<.42)||
@@ -315,6 +344,10 @@ export function createPlayer(signal=()=>{}){
     state.impact=state.bank=state.transfer=state.sprint=0
     coyote=.115;jumpBuffer=departure=airTime=rideTime=bend=0
     state.floor=surface(p);state.last=state.floor.id;state.yaw=angle
+    const city=cityOf(state.last)
+    state.quest.parked=city?branches[city.id-1]:null
+    if(city)state.quest.engine=carriageGap
   }
-  return Object.assign(state,{step,rescue,restore})
+  function clearJump(){jumpBuffer=departure=airTime=0;coyote=.115}
+  return Object.assign(state,{step,rescue,restore,clearJump})
 }

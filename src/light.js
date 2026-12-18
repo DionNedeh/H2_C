@@ -52,22 +52,28 @@ export function lighting(renderer,scene){
     bloom.setSize(Math.floor(size.x*.67),Math.floor(size.y*.67))
     sun.castShadow=high
   }
+  const amber=new T.Color(0xffac71),lagoon=new T.Color(0x83ecff),peach=new T.Color(0xffb4af)
   let lastRoom=false
   function render(camera,player,high){
     const p=player.p
     const inside=!!player.room
     const west=inside?0:T.MathUtils.smoothstep(-p.x,5,29)
     if(lastRoom!==inside){
-      hemi.color.set(inside?0xffdbbe:0xbad3ff)
-      hemi.groundColor.set(inside?0xb58ca5:0x825097)
-      sun.color.set(inside?0xc0c9ff:0xffc6ae)
-      rim.color.set(inside?0xffc083:0x758aff)
       const span=inside?9.3:19
       Object.assign(sun.shadow.camera,{left:-span,right:span,top:span,bottom:-span})
       sun.shadow.camera.updateProjectionMatrix()
       lastRoom=inside
     }
-    hemi.intensity=inside?.66:.63+.244*west
+    // Carry the quality of the late sun / reef light into each shop.
+    // At sea the two grades fade into the original Vesper moonlight.
+    const town=player.room?.city?.id
+    const copper=inside?Number(town===1)*.62:T.MathUtils.smoothstep(p.x,58,87)
+    const reef=inside?Number(town===2)*.63:T.MathUtils.smoothstep(-p.z,92,117)
+    hemi.color.set(inside?0xffdbbe:0xbad3ff).lerp(amber,.32*copper).lerp(lagoon,.38*reef)
+    hemi.groundColor.set(inside?0xb58ca5:0x825097).lerp(peach,.21*copper)
+    sun.color.set(inside?0xc0c9ff:0xffc6ae).lerp(amber,.5*copper).lerp(lagoon,.58*reef)
+    rim.color.set(inside?0xffc083:0x758aff).lerp(lagoon,.71*copper).lerp(peach,.88*reef)
+    hemi.intensity=inside?.66:.63+.244*west+.11*reef
     sun.intensity=inside?1.63:2.46+.56*west
     rim.intensity=inside?.5:.76+.22*west
     const sources=scene.userData.lanterns

@@ -1,7 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {createPlayer,v,flat,forward} from '../src/motion.js'
-import {inn,shops,addresses,furniture} from '../src/places.js'
+import {inn,shops,addresses,allAddresses,furniture} from '../src/places.js'
 import {installVisits,visitGoal,outsidePrompt,roomTask} from '../src/visits.js'
 import {lookControls} from '../src/look.js'
 
@@ -50,13 +50,15 @@ function finishAction({s,step,interact}){
   assert.equal(a.active.progress,initial+1)
 }
 
-test('Every address has a reachable door and a unique host. All 19 orders can be served on foot.',()=>{
+test('Every address has a reachable door and a unique host. All 31 orders can be served on foot.',()=>{
   const g=game(),{s,step,interact,walk}=g,a=s.visits
   assert.equal(addresses.length,19)
-  assert.equal(new Set(addresses.map(r=>r.host)).size,19)
-  for(const room of addresses){
+  assert.equal(allAddresses.length,31)
+  assert.equal(new Set(allAddresses.map(r=>r.host)).size,31)
+  for(const room of allAddresses){
     const door=room===inn?s.quest.inn.clone().add(v(3,0,0)):room.door
-    s.p.copy(door)
+    if(room.city)s.restore(door.x,door.z,0)
+    else s.p.copy(door)
     a.pin=room
     assert.equal(outsidePrompt(s)?.place,room)
     assert.equal(visitGoal(s).label,room.name)
@@ -90,7 +92,7 @@ test('Every address has a reachable door and a unique host. All 19 orders can be
     assert.ok(s.p.distanceTo(door)<.001)
     assert.equal(s.quest.stage,'intro')
   }
-  assert.equal(a.done.size,19)
+  assert.equal(a.done.size,31)
   assert.equal(a.orders.size,0)
 })
 test('An order survives an exit, another visit, and an inn in motion without teaching it an indoor path',()=>{

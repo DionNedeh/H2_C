@@ -14,6 +14,10 @@ import {citizens} from './citizens.js'
 import {outerLands} from './outerlands.js'
 import {nightMail} from './postbird.js'
 import {town} from './town.js'
+import {ports} from './ports.js'
+import {keepsakes} from './keepsakes.js'
+import {teaTables} from './streets.js'
+import {creatures} from './nightlife.js'
 import {grove} from './grove.js'
 import {harbor} from './harbor.js'
 import {installFinishes} from './finishes.js'
@@ -28,7 +32,7 @@ export function createGarden(scene){
   scene.userData.lanterns=[]
   scene.userData.movingFacades=[]
   const glow=(type,col,x,y,z,a,b=a,c=a,rx=0,ry=0,rz=0)=>put(type,col,x,y,z,a,b,c,rx,ry,rz,true)
-  const solid=(x,y,z,r,h,facade)=>obstacles.push({x,y,z,r,h,facade})
+  const solid=(x,y,z,r,h,facade,koiOnly=false)=>obstacles.push({x,y,z,r,h,facade,koiOnly})
   function lamp(x,y,z,s=1){
     scene.userData.lanterns.push(v(x,y+.61*s,z))
     put('enamel',0x65425a,x,y+.17*s,z,.212*s,.33*s,.21*s)
@@ -131,7 +135,7 @@ export function createGarden(scene){
     glow('bud',warm,x,y+.22*s,z,.102*s)
     lamps.light(x,y+.26*s,z,1.17*s,0xff9ad6,.8)
   }
-  const context={scene,put,glow,solid,lamp,plants,rnd,pick,updates,foliage,tree}
+  const context={scene,put,glow,solid,lamp,plants,rnd,pick,updates,foliage,tree,garden,lamps}
   const roadAt=terrain(context)
   updates.push(meadow(scene,roadAt))
   tree(-4.62,0,9.15,1.46);tree(6.12,0,7.9,1.17,-1);tree(-9,elevation(-9,.6),.6,1.26)
@@ -163,6 +167,10 @@ export function createGarden(scene){
   town(context)
   updates.push(nightMail(context))
   citizens(context)
+  ports(context)
+  creatures(context)
+  keepsakes(context)
+  teaTables(context)
   updates.push(highTide(scene),foliage.build(),garden.build(roadAt))
   flush()
   weatherStone(scene)

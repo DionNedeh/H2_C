@@ -5,6 +5,7 @@ import {resident} from './citizens.js'
 import {loadFabrics,parlour} from './parlour.js'
 import {furnish,stock,finish} from './furnishings.js'
 import {mobiles} from './mobiles.js'
+import {automata,lintel} from './housemarks.js'
 import {benches,workshops} from './workshop.js'
 import {furniture,stationKeys} from './places.js'
 
@@ -22,11 +23,13 @@ const themes={
 const tints=[0xffffff,0xffefa9,0xbec8ff]
 function fabricsFor(room){
   const {velvet,wall,rug}=themes[room.trade]
-  const hue=[0,.087,-.118][room.variant]
+  const region=room.city?.id||0
+  const tone=new T.Color(tints[room.variant]).multiply(new T.Color([0xffffff,0xffd7ac,0xbdeaff][region]))
+  const hue=[0,.087,-.118][room.variant]+[0,-.061,.178][region]
   return {
     velvet:new T.Color(velvet).offsetHSL(hue,0,0),
-    wall:new T.Color(wall).multiply(new T.Color(tints[room.variant])),
-    rug:new T.Color(rug).multiply(new T.Color(tints[room.variant]))
+    wall:new T.Color(wall).multiply(tone),
+    rug:new T.Color(rug).multiply(tone)
   }
 }
 
@@ -59,7 +62,8 @@ function sightLine(){
 }
 function actor(g,room,host){
   const target=host?'host':'guest',p=furniture[target],kind=host?room.kind:themes[room.trade].guest
-  const animate=resident(g,kind,p.x,0,p.z,host?1.18:1.07,{trade:host?room.trade:'',variant:host?room.variant:1,detail:true})
+  const animate=resident(g,kind,p.x,0,p.z,host?1.18:1.07,
+    {trade:host?room.trade:'',variant:host?room.variant:1,detail:true,city:room.city?.id})
   const root=animate(0,true,0),gift=host?null:parcel(root)
   return (t,s,occluded)=>{
     const talking=s.visits.dialog?.target===target
@@ -91,15 +95,15 @@ function guidance(root,lamps){
   rays.flush()
   const fade=burst.children[0].material=lit(0xffffff).clone()
   fade.transparent=true;fade.depthWrite=false;fade.blending=T.AdditiveBlending
-  let previous,roomId,rewardAt=-1
+  let previous,visit,rewardAt=-1
   return (t,dt,s)=>{
     const {target,done,dialog}=s.visits,desk=stationKeys.includes(target),p=furniture[target]
     const complete=done.has(s.room.id)
-    if(roomId!==s.room.id||previous!==target){
-      const hit=roomId===s.room.id&&stationKeys.includes(previous)
+    if(visit!==s.visits.returnPoint||previous!==target){
+      const hit=visit===s.visits.returnPoint&&stationKeys.includes(previous)
       rewardAt=hit?t:-1
       if(hit)burst.position.copy(furniture[previous])
-      roomId=s.room.id;previous=target;focus.scale.setScalar(.001)
+      visit=s.visits.returnPoint;previous=target;focus.scale.setScalar(.001)
     }
     const progress=(t-rewardAt)/.91
     burst.visible=progress<1
@@ -129,10 +133,12 @@ function guidance(root,lamps){
 export function interiors(scene,firmament){
   const maps=loadFabrics(),root=new T.Group(),lamps=[],trades=new Map(),hosts=new Map()
   const look=sightLine()
-  let shell,fire,guide,current,host,footprint
+  const towns=[]
+  let shell,fire,guide,current,host,footprint,sign,decor
   function decorate(){
     const fabrics=maps()
     shell=parlour(root,fabrics,lamps)
+    sign=lintel(root)
     const batch=batcher(root)
     benches(root,batch)
     fire=furnish(root,batch,fabrics,lamps,firmament)
@@ -145,21 +151,24 @@ export function interiors(scene,firmament){
   function enter(room){
     if(!shell)decorate()
     // Detaching unused branches skips their matrix and skeleton walks.
-    if(current)root.remove(current.g,host.g)
+    if(current)root.remove(current.g,host.g,decor.g)
+    const id=room.city?.id||0
+    decor=towns[id]??=automata(root,id)
+    sign(room)
     if(!trades.has(room.trade)){
       const g=new T.Group()
       stock(g,room.trade)
-      const stands=workshops(g,room.trade),guest=actor(g,room,false)
+      const stands=workshops(g,room.trade)
       if(themes[room.trade].guest==='owl')shadow(g,3.65,.015,2.6,1.55,1.211,.51)
-      trades.set(room.trade,{g,stands,guest,display:mobiles(g,room.trade)})
+      trades.set(room.trade,{g,stands,display:mobiles(g,room.trade)})
     }
     if(!hosts.has(room.id)){
       const g=new T.Group()
-      hosts.set(room.id,{g,update:actor(g,room,true),palette:fabricsFor(room)})
+      hosts.set(room.id,{g,update:actor(g,room,true),guest:actor(g,room,false),palette:fabricsFor(room)})
     }
     current=trades.get(room.trade)
     host=hosts.get(room.id)
-    root.add(current.g,host.g)
+    root.add(current.g,host.g,decor.g)
   }
   return (t,dt,s,camera)=>{
     if(!s.room){
@@ -173,10 +182,11 @@ export function interiors(scene,firmament){
     footprint.material.opacity=.62/(1+Math.max(0,s.p.y))
     footprint.position.set(s.p.x,.022,s.p.z)
     shell(t,camera,host.palette)
+    decor.tick(t)
     fire(t)
     current.stands(t,s.visits.dialog,occluded)
     current.display(t,camera)
-    current.guest(t,s,occluded)
+    host.guest(t,s,occluded)
     host.update(t,s,occluded)
     guide(t,dt,s)
     return lamps

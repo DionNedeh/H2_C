@@ -19,7 +19,7 @@ const pelts={
   mouse: [0x735564,0xc29894,0x226364,0xd35772,0x7bcb7c,0xfed9b9]
 }
 const cloth=new T.MeshStandardMaterial({vertexColors:true,roughness:.88})
-const enamel=new T.MeshStandardMaterial({vertexColors:true,roughness:.36,metalness:.27})
+const enamel=new T.MeshStandardMaterial({vertexColors:true,roughness:.32,metalness:.31})
 const luminous=new T.MeshBasicMaterial({vertexColors:true})
 const skin=cloth.clone(),fibres=cloth.clone()
 fibres.side=T.DoubleSide
@@ -137,7 +137,8 @@ function brocade(){
     }
   })
   fabric.wrapS=fabric.wrapT=T.RepeatWrapping;fabric.anisotropy=4
-  cloth.map=cloth.bumpMap=fabric;cloth.bumpScale=.00136
+  cloth.map=cloth.bumpMap=fabric;cloth.bumpScale=.00146
+  cloth.roughness=.78
 }
 let pelt
 function undercoat(){
@@ -1143,6 +1144,9 @@ function model(kind,trade,detail){
   return wardrobe.get(key).clone()
 }
 const dyes=new WeakMap()
+// Dye only the woven layer. Metallic thread, fur and glasses keep their
+// original values, including on the simplified street silhouettes.
+const offsets=[0,.121,-.17,.045,-.069,.252,-.245,.381,-.427]
 function tailorDye(root,variant){
   if(!variant)return
   root.traverse(m=>{
@@ -1153,7 +1157,7 @@ function tailorDye(root,variant){
     if(!options.has(variant)){
       const tint=base.clone(),c=tint.attributes.color,color=rgb(0xffffff)
       for(let i=0;i<c.count;i++){
-        color.fromBufferAttribute(c,i).offsetHSL(variant===1?.121:-.17,.013,.015)
+        color.fromBufferAttribute(c,i).offsetHSL(offsets[variant],.013,.015)
         c.setXYZ(i,color.r,color.g,color.b)
       }
       options.set(variant,tint)
@@ -1161,9 +1165,9 @@ function tailorDye(root,variant){
     m.geometry=options.get(variant)
   })
 }
-function tailor(root,variant,kind){
-  if(!variant)return
-  tailorDye(root,variant)
+function tailor(root,variant,kind,city){
+  if(!variant&&!city)return
+  tailorDye(root,variant+3*city)
   const left=root.getObjectByName('ear-1'),right=root.getObjectByName('ear1')
   if(variant===1){
     left.scale.set(.92,1.043,.94);right.scale.set(.94,.88,.93)
@@ -1174,7 +1178,24 @@ function tailor(root,variant,kind){
   const flower=kind==='mouse'||kind==='moth'
   const pin=part(root.getObjectByName('head'),'pin',flower?.345:-.338,flower?.149:.156,.248)
   pin.rotation.y=flower?.56:-.52
-  if(variant===1){
+  if(city===1){
+    // A tiny escapement rosette with an enamel face.
+    for(let i=0;i<10;i++){
+      const a=i*tau/10
+      bead(pin,gold,.043*Math.sin(a),.043*Math.cos(a),0,.011,.018,.014).rotation.z=-a
+    }
+    bead(pin,gold,0,0,.001,.043,.043,.018)
+    bead(pin,0x195460,0,0,.011,.035,.035,.013)
+    jewel(pin,0,0,.025,.013,.026,0xffc26c)
+  }else if(city===2){
+    for(let i=-3;i<=3;i++){
+      const a=.336*i
+      bead(pin,i%2?0x6ab9d0:0xe2c4ee,.037*Math.sin(a),.035*Math.cos(a),-.004,.013,.046,.01).rotation.z=-a
+      bead(pin,gold,.079*Math.sin(a),.079*Math.cos(a),0,.006)
+    }
+    bead(pin,0xffefdf,0,0,.012,.026)
+    jewel(pin,0,-.036,.019,.012,.019,0x95ffe9)
+  }else if(variant===1){
     for(let i=0;i<6;i++){
       const a=i*tau/6
       bead(pin,i%2?0xffb3ab:0xfa8aa6,.041*Math.cos(a),.041*Math.sin(a),0,.017,.039,.016).rotation.z=a-Math.PI/2
@@ -1250,10 +1271,10 @@ function distanceRig(kind){
   }
   return distantModels.get(kind).clone()
 }
-export function resident(parent,kind,x,y,z,size=1,{trade='',variant=0,detail=true}={}){
+export function resident(parent,kind,x,y,z,size=1,{trade='',variant=0,detail=true,city=0}={}){
   const moth=kind==='moth',owl=kind==='owl',otter=kind==='otter'
   const root=model(kind,trade,detail)
-  tailor(root,variant,kind)
+  tailor(root,variant,kind,city)
   root.position.set(x,y,z);root.scale.setScalar(size);parent.add(root)
   if(!owl||trade)shadow(root,0,.022,0,1.44,1.13,.57)
   const part=name=>root.getObjectByName(name)
@@ -1268,7 +1289,7 @@ export function resident(parent,kind,x,y,z,size=1,{trade='',variant=0,detail=tru
   for(const {s} of sides)part('cornea'+s).material=glass
   const far=!trade&&kind!=='rabbit'&&kind!=='mouse'?distanceRig(kind):null
   if(far){
-    tailorDye(far,variant)
+    tailorDye(far,variant+3*city)
     root.add(far)
     far.visible=false
     if(moth)for(const side of sides)side.fold=far.getObjectByName('wing'+side.s)
@@ -1276,7 +1297,7 @@ export function resident(parent,kind,x,y,z,size=1,{trade='',variant=0,detail=tru
   const shaft=part('shaft'),hand=v(),upright=new T.Quaternion()
   const steam=part('steam'),light=part('lamp-light')
   if(light)light.material=light.material.clone()
-  const phase=x*.317+z+variant*2.755
+  const phase=x*.317+z+variant*2.755+city*1.65
   const hairs=[]
   root.traverse(m=>{if(m.userData.fibres)hairs.push(m)})
   let last=null,talk=0,attention=0,walk=0,hover=1,carry=0
@@ -1319,7 +1340,8 @@ export function resident(parent,kind,x,y,z,size=1,{trade='',variant=0,detail=tru
       gift.scale.setScalar(.25+.75*carry)
     }
     body.position.y=lift+.013*breath+.012*talk*Math.sin(time*6.57)+(moth?0:.023*swing*swing)
-    body.rotation.y=.037*Math.sin(time*1.9)-.092*walk
+    const emphasis=talk*Math.sin(time*4.19)
+    body.rotation.y=.037*Math.sin(time*1.9)-.092*walk+.041*emphasis
     body.rotation.z=.045*swing+.025*talk*Math.sin(time*4.16)
     head.rotation.set(.057*Math.cos(time*1.86)-.093*attention+.093*talk*Math.sin(time*6.33),
       .185*Math.sin(time)*(1-.79*attention)+.082*talk*Math.sin(time*4.19),
@@ -1331,7 +1353,7 @@ export function resident(parent,kind,x,y,z,size=1,{trade='',variant=0,detail=tru
     const blink=1-.989*Math.max(eyelid(pulse-.193),eyelid(pulse-3.971),eyelid(pulse-4.243))
     const aperture=blink*(1-.033*talk*Math.sin(time*6.21)-.022*attention)
     const glance=pulse>2.27&&pulse<3.52?1:pulse>5.92&&pulse<6.81?-1:0
-    lookX=damp(lookX,.039*glance*(1-.52*attention)+head.rotation.y*.32,21,dt)
+    lookX=damp(lookX,.039*glance*(1-.52*attention)+head.rotation.y*.32-.011*emphasis,21,dt)
     lookY=damp(lookY,.018*glance-.035*attention,15,dt)
     gaze.repeat.set(1,aperture)
     gaze.offset.set(lookX,.43*(1-aperture)+lookY)

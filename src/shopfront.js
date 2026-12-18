@@ -31,14 +31,15 @@ export function doorway(put,color){
 }
 
 // Pack the entire high street's hand-lettered fascia into one canvas and mesh.
-export function highStreet(scene,updates){
+export function highStreet(scene,updates,street=shops){
   const signs=texture(1024,c=>{
     c.textAlign='center';c.textBaseline='middle'
-    shops.forEach((shop,i)=>{
+    street.forEach((shop,i)=>{
       c.save();c.translate(i%2*512,Math.floor(i/2)*112)
       const color='#'+shop.tint.toString(16).padStart(6,'0')
-      const grad=c.createLinearGradient(0,0,0,112)
-      grad.addColorStop(0,'#65404a');grad.addColorStop(.3,'#362237');grad.addColorStop(1,'#181329')
+      const grad=c.createLinearGradient(0,0,0,112),port=shop.city?.id||0
+      grad.addColorStop(0,['#65404a','#874935','#285970'][port])
+      grad.addColorStop(.3,['#362237','#42222a','#252348'][port]);grad.addColorStop(1,'#181329')
       c.fillStyle=grad;c.fillRect(0,0,512,112)
       c.lineWidth=4;c.strokeStyle='#ebb26d';c.strokeRect(5,5,502,102)
       c.lineWidth=2;c.strokeStyle=color;c.strokeRect(12,12,488,88)
@@ -58,9 +59,24 @@ export function highStreet(scene,updates){
   const positions=[],uv=[],indices=[],rewards=[]
   function hang(shop,g,put){
     doorway(put,shop.tint)
-    const i=shops.indexOf(shop),l=i%2*.5,t=1-Math.floor(i/2)*112/1024
+    const i=street.indexOf(shop),l=i%2*.5,t=1-Math.floor(i/2)*112/1024
     put('gilt',gold,0,2.447,2.382,2.979,.666,.083)
+    // Decorative fanlight, painted shutters and a pair of enamel troughs.
+    // All the minute trim shares the wall batches and the same sign atlas.
+    put('gilt',gold,0,5.146,1.59,1.38,.081,.174)
+    for(let j=-3;j<=3;j++){
+      const a=j*.388
+      put('gilt',gold,.216*Math.sin(a),6.187+.216*Math.cos(a),1.591,.027,.419,.036,0,0,-a)
+    }
+    put('gem',shop.tint,0,6.201,1.631,.088,.111,.043,0,0,0,true)
     for(const sign of [-1,1]){
+      put('casing',shop.tint,sign*1.586,3.554,1.571,.225,1.38,.082,0,sign*.38)
+      for(let j=0;j<8;j++)put('walnut',wood,sign*1.586,3.013+.154*j,1.635,.203,.041,.061,.26,sign*.38)
+      put('gilt',gold,sign*1.077,.428,1.997,.861,.032,.023)
+      for(let j=-2;j<=2;j++){
+        put('gem',shop.tint,sign*1.077+.157*j,.436,2.019,.046,.092,.024)
+        put('leaf',0x42876c,sign*1.067+.143*j,.707,1.969,.062,.213,.069,.692,0,j*.34)
+      }
       put('bud',gold,sign*1.518,2.45,2.38,.088,.107,.105)
       put('copper',gold,sign*1.364,2.026,2.355,.043,.718,.043)
       put('bud',glow,sign*1.364,1.679,2.355,.089,.136,.089,0,0,0,true)
@@ -74,7 +90,7 @@ export function highStreet(scene,updates){
       const p=v((u-.5)*2.936,2.447+(w-.5)*.626,2.427).applyMatrix4(g.matrix)
       positions.push(p.x,p.y,p.z);uv.push(l+.002+u*.496,t-.106+w*.104)
     }
-    const j=i*4
+    const j=rewards.length*4
     indices.push(j,j+1,j+2,j,j+2,j+3)
     rewards.push([shop.id,v(0,3.151,2.013).applyMatrix4(g.matrix)])
   }
@@ -103,7 +119,7 @@ export function highStreet(scene,updates){
       const done=s.visits.done
       let n=0
       for(const [id,p] of rewards)if(done.has(id))add(p,n++,t)
-      if(done.has('inn'))add(s.quest.inn.clone().add(v(0,s.quest.stage==='open'?9.96:11.95,0)),n++,t)
+      if(street===shops&&done.has('inn'))add(s.quest.inn.clone().add(v(0,s.quest.stage==='open'?9.96:11.95,0)),n++,t)
       earned.count=n
       if(n)earned.instanceMatrix.needsUpdate=true
     })

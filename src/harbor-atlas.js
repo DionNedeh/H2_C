@@ -10,7 +10,12 @@ export const tile={
   dome:12,shingles:13,beacon:14,cliffs:15
 }
 
+let shared
 export function harborAtlas(){
+  if(!shared)shared=paintAtlas()
+  return shared
+}
+function paintAtlas(){
   const rand=random(18479)
   return texture(1024,c=>{
     function paint(id,draw){

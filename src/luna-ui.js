@@ -1,4 +1,4 @@
-import {lunaAction,memories} from './luna.js'
+import {lunaAction,memories,postcards} from './luna.js'
 import {v} from './motion.js'
 
 export function lunaUI(el,s,fx,sound,message){
@@ -17,14 +17,16 @@ export function lunaUI(el,s,fx,sound,message){
         const unlock=count===1?'Moonfall · Hold Space while falling to glide':
           count===3?'Ring tune · Tap L while aiming Q at a ring':
           count===memories.length?'All seven memories · Aurora wings unlocked':data.name
-        message(unlock,5.4)
+        const n=l.postcards.size
+        const stamp=n===postcards.length?'All six postcards · Luna’s pearl crown':data.name+' · Postcard '+n+' / '+postcards.length
+        message(data.city?stamp:unlock,5.4)
         fx.burst(s.p.clone().add(v(0,1.35,0)),55,0xffdd81,3.6)
         ;[659,784,988,1318].forEach((f,i)=>sound(f,.72,.18+i*.115,.028))
         break
       }
     }
   }
-  let last=''
+  let last=null
   function update(stargazing){
     const action=lunaAction(s)
     const speaking=l.voice>0&&!s.visits.dialog&&!s.visits.speaking

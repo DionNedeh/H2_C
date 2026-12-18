@@ -12,8 +12,8 @@ const pi=Math.PI
 // The gaps on the western side preserve the long view to sunset over the lake.
 const capitals=[
   [-32,105,13.2,2.4,'beacon'],[-5,91,16.9,3.7,'belfry'],[22,104,14.3,6.2,'orrery'],
-  [54,96,12.9,3.8,'beacon'],[82,100,16.3,6.9,'court'],[112,90,14.1,2.2,'belfry'],
-  [148,108,17.2,4.8,'orrery'],[179,97,13.6,3.6,'court'],[211,109,15.7,6.4,'beacon']
+  [54,96,12.9,3.8,'beacon'],[82,161,16.3,6.9,'court'],[112,90,14.1,2.2,'belfry'],
+  [148,108,17.2,4.8,'orrery'],[179,162,13.6,3.6,'court'],[211,109,15.7,6.4,'beacon']
 ]
 function anchor([degree,d,r,h,landmark],far=false){
   const a=degree*pi/180
@@ -497,10 +497,12 @@ export function archipelago(scene,updates,leaves){
   const far=[],rand=random(1071)
   for(let i=0;i<14;i++){
     const degree=-39+i*20+(rand()-.5)*6
-    far.push(anchor([degree,134+rand()*46,11+rand()*9,1.63+rand()*4.37,'far'],true))
+    const behind=Math.abs(degree-82)<14||Math.abs(degree-179)<14
+    far.push(anchor([degree,behind?198+rand()*9:152+rand()*33,11+rand()*9,1.63+rand()*4.37,'far'],true))
   }
   const cities=[...near,...far]
-  near.forEach((place,i)=>quarter(group,material,signals,place,i,updates,botanical,near[i+1]))
+  near.forEach((place,i)=>quarter(group,material,signals,place,i,updates,botanical,
+    [3,4,6,7].includes(i)?null:near[i+1]))
   far.forEach((place,i)=>quarter(group,material,signals,place,i+near.length,updates,botanical,i%3===2?null:far[i+1]))
   liner(group,material,updates,.84,85,30.8,0xffb8ed,.017)
   liner(group,material,updates,3.04,119,29.1,0xffce88,-.023)

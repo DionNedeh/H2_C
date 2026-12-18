@@ -1,6 +1,8 @@
 import {trackedGoal} from './progress.js'
+import {newVoyage,voyageGoal} from './almanac.js'
+import {stepVoyage} from './voyage.js'
 import {startPost,tickPost,postalGoal} from './post.js'
-import {inn,shops,furniture,stationKeys,residents} from './places.js'
+import {inn,allShops,furniture,stationKeys,residents} from './places.js'
 import {angleDiff,clamp,damp,heading,flat,v} from './motion.js'
 
 const sequence={
@@ -41,10 +43,10 @@ export function activity(room,stage){
 
 export function outsidePrompt(s){
   const q=s.quest
-  if(s.aim||s.ride||!s.ground||q.trip||q.stage==='music'||q.stage==='choose')return null
+  if(s.aim||s.ride||!s.ground||s.voyage?.run||s.voyage?.panel||q.trip||q.stage==='music'||q.stage==='choose')return null
   if(flat(q.inn,s.p)<4.65&&Math.abs(q.inn.y-s.p.y)<3)return {place:inn,action:'Enter the inn'}
   let near=2.21,place,local
-  for(const shop of shops){
+  for(const shop of allShops){
     const d=flat(shop.door,s.p)
     if(d<near&&Math.abs(shop.door.y-s.p.y)<1.7){
       near=d;place=shop
@@ -61,6 +63,7 @@ export function visitGoal(s){
   const a=s.visits
   if(s.room)return {p:furniture[a.target],label:label(s.room,a.target)}
   if(a.post)return postalGoal(a.post)
+  if(s.voyage?.run)return voyageGoal(s)
   return trackedGoal(s)
 }
 function nearStation(p){
@@ -73,7 +76,7 @@ function nearStation(p){
 }
 export function roomTask(s){
   const a=s.visits,r=s.room,d=a.dialog
-  if(d?.kind==='chat'&&d.target==='guest'&&a.done.has(r.id)&&!a.post)return 'E  ·  Close    /    P  ·  Carry a letter to the garden'
+  if(d?.kind==='chat'&&d.target==='guest'&&a.done.has(r.id)&&!a.post)return 'E  ·  Close    /    P  ·  Carry a letter to the '+(r.city?'city postbox':'garden')
   if(d)return {
     offer:'E  ·  Take the order     X  ·  Later',chat:'E  ·  Close',delivery:'E  ·  Deliver '+r.item+'     X  ·  Later',
     pick:'A / S / D  ·  Choose     X  ·  Step back',time:'E  ·  Time it     X  ·  Step back',
@@ -125,10 +128,13 @@ function moveInside(s,dt,k,signal){
 // Interior motion and the story operate in separate coordinate spaces.
 // Store a full return point, leaving the outside trail buffers untouched.
 export function installVisits(s,signal=()=>{}){
+  s.voyage=newVoyage()
   const a=s.visits={target:'host',pin:null,post:null,lastPosted:null,best:new Map(),locals:residents(),done:new Set(),orders:new Map(),speaking:null,voice:0,dialog:null,active:null}
   s.room=null
   const stop=()=>{
     s.vel.set(0,0,0);s.ground=true;s.sprint=s.bank=s.impact=0
+    s.luna.voice=s.luna.guide=s.transfer=0;s.luna.chat=null;s.luna.gliding=false
+    s.clearJump()
     s.aim=s.ride=s.near=null
   }
   const update=()=>{
@@ -137,6 +143,8 @@ export function installVisits(s,signal=()=>{}){
     a.target=a.active?sequence[s.room.trade][a.active.progress]||'guest':a.done.has(s.room.id)?'exit':'host'
   }
   function enter(room){
+    if(s.room||!s.ground||s.aim||s.quest.trip||s.ride||s.voyage.run||s.voyage.panel||
+      s.quest.stage==='choose'||s.quest.stage==='music')return
     a.returnPoint={p:s.p.clone(),yaw:s.yaw}
     s.room=room;a.speaking=null
     if(a.pin===room)a.pin=null
@@ -206,13 +214,16 @@ export function installVisits(s,signal=()=>{}){
   }
   function step(dt,k){
     if(!s.room){
+      if(stepVoyage(s,dt,k,signal))return
       if(a.speaking&&((a.voice-=dt)<=0||s.p.distanceTo(a.speaking.p)>3.4))a.speaking=null
       if(k.door||(k.catch&&!k.cast&&!s.quest.prompt(s))){
         const next=outsidePrompt(s)
         if(next?.place){enter(next.place);return}
         if(next?.local){
           a.speaking=next.local;a.voice=5.7;s.vel.set(0,0,0)
-          signal('say',next.local.name+'  ·  '+next.local.line);return
+          const local=next.local
+          const known=local.after&&s.voyage.marks.has('sketch/'+local.sketch)
+          signal('say',local.name+'  ·  '+(known?local.after:local.line));return
         }
       }
       tickPost(s,dt,k,signal)

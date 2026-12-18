@@ -1,3 +1,4 @@
+import {deliveryRoute} from './isles.js'
 import {here,districtAt} from './land.js'
 
 export const box=here(5.07,2.18)
@@ -10,13 +11,14 @@ const regions={
 }
 for(const id in regions)regions[id]=[...regions[id].map(p=>here(...p)),box]
 export function postalRun(place){
+  if(place.city)return {id:place.id,from:place.guest,route:deliveryRoute(place),port:place.city.name,index:0,elapsed:0}
   const {x,z}=place
   const region=place.trade==='inn'?'lake':z<=-45?(x<2?'quay':'belfry'):z< -22?'pier':'lagoon'
   return {id:place.id,from:place.guest,route:regions[region],index:0,elapsed:0,region}
 }
 export function postalGoal(post){
   const p=post.route[post.index]
-  return {p,label:p===box?'Garden postbox':'Wind chime '+(post.index+1)+' / '+(post.route.length-1)}
+  return {p,label:post.index===post.route.length-1?(post.port||'Garden')+' postbox':'Wind chime '+(post.index+1)+' / '+(post.route.length-1)}
 }
 export function startPost(s,origin,signal){
   const a=s.visits
@@ -24,7 +26,7 @@ export function startPost(s,origin,signal){
   const door=origin.trade==='inn'?s.quest.inn:origin.door
   a.post.origin=districtAt(door.x,door.z)
   a.pin=null
-  signal('say',origin.guest+'  ·  Follow the chimes to the garden postbox. My letter knows the way!')
+  signal('say',origin.guest+'  ·  Follow the chimes to the '+(origin.city?.name||'garden')+' postbox. My letter knows the way!')
 }
 export function tickPost(s,dt,keys,signal){
   const a=s.visits,post=a.post
@@ -34,8 +36,9 @@ export function tickPost(s,dt,keys,signal){
   }
   post.elapsed+=dt
   const point=post.route[post.index]
-  const close=Math.hypot(s.p.x-point.x,s.p.z-point.z)<(point===box?2.23:1.95)
-  if(!close||Math.abs(s.p.y-point.y)>(point===box?2.7:5.6))return
+  const last=post.index===post.route.length-1
+  const close=Math.hypot(s.p.x-point.x,s.p.z-point.z)<(last?2.23:1.95)
+  if(!close||Math.abs(s.p.y-point.y)>(last?2.7:5.6))return
   post.index++
   if(post.index<post.route.length){signal('chime',post.index);return}
   const best=a.best.get(post.id)??Infinity

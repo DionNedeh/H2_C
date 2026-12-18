@@ -1,11 +1,42 @@
 import * as T from 'three'
-import {mesh,texture,joint,random,rgb,lit} from './art.js'
+import {mesh,texture,joint,random,rgb,lit,batcher} from './art.js'
 import {v,tau} from './motion.js'
 import {profile,latitudes,comb,velvet} from './groom.js'
 
 const seam=0x806177,braid=0x40283e,lining=0x201728,stitching=0xb48388
 const silver=new T.MeshStandardMaterial({color:0xdcc2c1,metalness:.42,roughness:.29})
 const engraving=new T.MeshStandardMaterial({vertexColors:true,metalness:.46,roughness:.33})
+// The original star clasp stays in the centre. Two gilt fans unfold as
+// Nyx glides. Small inlaid pearls record the return of the tide.
+export function skyClasp(chest){
+  const brooch=joint(chest,0,1.119-chest.position.y,-.239)
+  const fans=[-1,1].map(s=>{
+    const hinge=joint(brooch,s*.055,0,0),gold=batcher(hinge)
+    for(let i=0;i<3;i++){
+      const a=s*(1.081+i*.364)
+      const x=.058*Math.sin(a),y=.058*Math.cos(a)
+      gold.put('gem',0xeab466,x,y,.005,.022,.065-i*.006,.012,0,0,-a)
+      gold.put('gem',i===1?0x803d54:0x1a4c67,x,y,-.001,.014,.049-i*.006,.009,0,0,-a)
+    }
+    gold.flush()
+    const pearl=mesh(hinge,'bud',lit(0x96ffec),s*.085,.01,-.009,.014)
+    return {hinge,pearl,s}
+  })
+  const chain=joint(brooch,0,-.061,0)
+  mesh(chain,'hoop',silver,0,-.01,0,.015,.022,.033)
+  mesh(chain,'gem',lit(0xffd6ad),0,-.058,0,.019,.036,.012)
+  return (t,level,glide,turn)=>{
+    brooch.visible=level>=5
+    if(!brooch.visible)return
+    for(const {hinge,pearl,s} of fans){
+      hinge.rotation.z=s*(.27-.51*glide)
+      hinge.rotation.y=s*(.072+.28*glide)
+      pearl.visible=level>=10
+    }
+    chain.visible=level>=12
+    chain.rotation.z=.133*Math.sin(t*4.1)-.41*turn
+  }
+}
 function brocade(){
   const map=texture(512,(c,n)=>{
     const rnd=random(97)
