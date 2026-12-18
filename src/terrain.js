@@ -1,8 +1,10 @@
 import * as T from 'three'
+import {localLights} from './lamplight.js'
 import {tidepools} from './tidepools.js'
+import {tileSurface} from './visibility.js'
 import {weather} from './noise.js'
 import {v,tau,obstacles} from './motion.js'
-import {paving} from './grove.js'
+import {paving,pavingRelief} from './grove.js'
 import {elevation,here,plazas,roadPaths as paths,shore,tide} from './land.js'
 import {shops,shopWalks} from './places.js'
 import {mesh,lit,random,rgb} from './art.js'
@@ -59,9 +61,11 @@ export function terrain({scene,foliage,put,lamp,plants,glow,tree,updates}){
   land.setAttribute('color',new T.Float32BufferAttribute(colors,3))
   land.computeVertexNormals()
   const ground=mesh(scene,land,new T.MeshStandardMaterial({map,bumpMap:map,bumpScale:.071,vertexColors:true,
-    roughnessMap:map,roughness:.77,metalness:.14}))
+    roughness:.77,metalness:.14}))
   land.setAttribute('edge',new T.Float32BufferAttribute(edges,1))
   ground.material.onBeforeCompile=shader=>{
+    localLights(shader)
+    pavingRelief(shader)
     shader.uniforms.loam={value:weather()}
     shader.vertexShader='attribute float edge;varying float turf;varying vec2 site;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
@@ -84,7 +88,7 @@ export function terrain({scene,foliage,put,lamp,plants,glow,tree,updates}){
     `)
     shader.fragmentShader=shader.fragmentShader
       .replace('#include <roughnessmap_fragment>',`
-        #include <roughnessmap_fragment>
+        float roughnessFactor=roughness*sampledDiffuseColor.g;
         roughnessFactor=mix(clamp(roughnessFactor+.068*loamMap.g,.27,.65),.852,turf);
       `)
       .replace('#include <metalnessmap_fragment>',`
@@ -93,6 +97,7 @@ export function terrain({scene,foliage,put,lamp,plants,glow,tree,updates}){
       `)
   }
   ground.receiveShadow=true
+  updates.push(tileSurface(ground,14))
   for(const [i,{width,route}] of paths.entries()){
     for(const s of [-1,1]){
       let thread=[]

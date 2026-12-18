@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {localLights} from './lamplight.js'
 import {v,tau} from './motion.js'
 export const rgb=c=>new T.Color(c)
 export const random=seed=>()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296)
@@ -110,7 +111,9 @@ export function batcher(g){
       const model=surface?shape.clone():shape
       if(surface)model.setAttribute('finishId',new T.InstancedBufferAttribute(Float32Array.from(entries,e=>e[2]),1))
       const material=surface&&finishes.enamel?finishes.enamel:light?lit(0xffffff):new T.MeshLambertMaterial()
+      if(material.isMeshLambertMaterial)material.onBeforeCompile=localLights
       const m=new T.InstancedMesh(model,material,entries.length)
+      m.userData.architecture=surface||shape===geo.cube||shape===geo.post||shape===geo.pole||shape===geo.spike
       entries.forEach(([matrix,c],i)=>{m.setMatrixAt(i,matrix);m.setColorAt(i,c)})
       m.castShadow=!light&&[geo.post,geo.pole,geo.rock,geo.ford,geo.crown,geo.spike,geo.cube].includes(shape)
       m.receiveShadow=!light&&(surface||[geo.rock,geo.crown,geo.bud,geo.leaf,geo.post].includes(shape))

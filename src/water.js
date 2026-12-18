@@ -29,6 +29,8 @@ vec3 harborLight(vec3 base,vec2 p,vec2 sight,float distanceToEye,vec2 ripple){
     float across=abs(crossTrack)/port.z;
     if(along<0.||along>62.||across>1.36)continue;
     float footprint=length(delta)-port.z;
+    // The longest contributor here is the 34 m quay shadow.
+    if(footprint>=34.)continue;
     float waves=.64+.36*ripple.x;
     float mass=(1.-smoothstep(.2,1.22,across))*(1.-smoothstep(.4,34.,footprint));
     water=mix(water,vec3(.039,.042,.122),mass*.72*fade);
@@ -69,9 +71,12 @@ void main(){
     for(int i=0;i<3;i++){
       vec3 origin=i==2?feet:walker[i];
       vec2 away=p-origin.xz;
+      // Both envelopes are exactly zero beyond their outer radius.
+      float radiusMax=i==2?1.46:3.68;
+      if(dot(away,away)>=radiusMax*radiusMax||abs(pos.y-origin.y)>=.67)continue;
       float dist=length(away);
       float ring=.5+.5*cos(13.*dist-clock*6.5+.38*swell.r);
-      float amp=pow(ring,8.)*(1.-smoothstep(.11,i==2?1.46:3.68,dist))*(1.-smoothstep(.15,.67,abs(pos.y-origin.y)));
+      float amp=pow(ring,8.)*(1.-smoothstep(.11,radiusMax,dist))*(1.-smoothstep(.15,.67,abs(pos.y-origin.y)));
       rings+=amp;
       bend+=away/max(.1,dist)*amp*.081;
     }
@@ -133,8 +138,12 @@ export function waters(scene,common){
       gl_Position=projectionMatrix*viewMatrix*vec4(pos,1.);}`,
     fragmentShader:surface
   })
-  mesh(scene,seaMesh(),material)
-  mesh(scene,new T.CircleGeometry(3.94,72),material,27,.934,-11).rotation.x=-Math.PI/2
+  // Let opaque coastline and buildings reject the expensive reflection
+  // shader before it runs. Water still writes depth before the sky (16).
+  const lagoon=mesh(scene,new T.CircleGeometry(3.94,72),material,27,.934,-11)
+  lagoon.rotation.x=-Math.PI/2
+  lagoon.renderOrder=9
+  mesh(scene,seaMesh(),material).renderOrder=10
   scene.userData.steps=legs
   const dir=v(),clear=rgb(0)
   // Limit the reflected scene to walking houses. Their actual leg positions

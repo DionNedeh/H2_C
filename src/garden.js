@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {localLights} from './lamplight.js'
 import {v,tau,obstacles,natural} from './motion.js'
 import {mesh,lit,halo,random,batcher,joint,sweep,rgb} from './art.js'
 import {elevation,tide} from './land.js'
@@ -82,6 +83,7 @@ export function createGarden(scene){
     const limbs=[]
     const bark=new T.MeshStandardMaterial({vertexColors:true,roughness:.83})
     bark.onBeforeCompile=shader=>{
+      localLights(shader)
       shader.uniforms.barkField={value:weather()}
       shader.vertexShader='varying vec2 trunkUV;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\ntrunkUV=uv;')
       shader.fragmentShader='uniform sampler2D barkField; varying vec2 trunkUV;\n'+shader.fragmentShader.replace('#include <color_fragment>',`

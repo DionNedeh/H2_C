@@ -1,9 +1,11 @@
 import * as T from 'three'
+import {localLights} from './lamplight.js'
 import {brass,cityRoutes,nearestStreet,quaySurvey,terrace,wards} from './isles.js'
 import {guestHouses} from './places.js'
 import {clock,shell,keepers,wildlife,doors,prisms,chase,floats,chapter} from './almanac.js'
 import {courses} from './structure.js'
-import {paving} from './grove.js'
+import {tileSurface} from './visibility.js'
+import {paving,pavingRelief} from './grove.js'
 import {weather} from './noise.js'
 import {mesh,rgb} from './art.js'
 
@@ -64,6 +66,8 @@ export function quays(ctx){
   const time={value:0}
   ctx.updates.push(t=>time.value=t)
   floor.onBeforeCompile=shader=>{
+    localLights(shader)
+    pavingRelief(shader)
     shader.uniforms.quayInk={value:weather()}
     shader.uniforms.threadColor={value:rgb(accent)}
     shader.uniforms.court={value:new T.Vector3(yard.x,yard.z,warm?1:0)}
@@ -111,7 +115,9 @@ export function quays(ctx){
       totalEmissiveRadiance+=threadColor*(thread*.38+glint*.53);
     `)
   }
-  mesh(main,g,floor).receiveShadow=true
+  const pavement=mesh(main,g,floor)
+  pavement.receiveShadow=true
+  const cullPavement=tileSurface(pavement,14)
   const street=(x,z)=>field[Math.round((z-c.z)*scale+n/2)*(n+1)+Math.round((x-c.x)*scale+n/2)]??-1
   // One closed survey for the coping, fence, lanterns and masonry below.
   // Radius increases outwards, so the right-hand normal points inland.
@@ -141,5 +147,5 @@ export function quays(ctx){
     }
     if(i%8===0)far('limestone',wall,x+.93*dx,y-height*.5-.42,z+.93*dz,1.13,height,1.13)
   }
-  return {street,routes}
+  return {street,routes,cullPavement}
 }

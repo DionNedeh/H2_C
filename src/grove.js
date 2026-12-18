@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {localLights} from './lamplight.js'
 import {random,rgb} from './art.js'
 import {tau} from './motion.js'
 import flora from '../assets/botanical.png'
@@ -13,6 +14,18 @@ export function paving(){
   map.anisotropy=8
   return map
 }
+
+// Paving uses the same slate texture and UVs for colour and height.
+// Reuse the filtered centre sample for Three's forward bump gradient.
+export function pavingRelief(shader){
+  shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_maps>',`
+    vec2 dx=dFdx(vMapUv),dy=dFdy(vMapUv);
+    float h=bumpScale*sampledDiffuseColor.r;
+    vec2 slope=bumpScale*vec2(texture2D(map,vMapUv+dx).r,texture2D(map,vMapUv+dy).r)-h;
+    normal=perturbNormalArb(-vViewPosition,normal,slope,faceDirection);
+  `)
+}
+
 // Bent, crossed sprays at fixed world orientations keep the canopy dimensional
 // as the camera moves. Only the free end responds to the wind field.
 export function grove(scene){
@@ -73,6 +86,7 @@ export function grove(scene){
       g.computeVertexNormals()
       const mat=new T.MeshLambertMaterial({map,alphaTest:.58,alphaToCoverage:true,side:T.DoubleSide})
       mat.onBeforeCompile=shader=>{
+        localLights(shader)
         shader.uniforms.windTime=time
         shader.vertexShader='uniform float windTime; attribute float bend; varying float lightFactor;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
           #include <begin_vertex>

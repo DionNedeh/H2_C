@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {localLights} from './lamplight.js'
 import {texture,random,finishes} from './art.js'
 import giltURL from '../assets/gilt.png'
 
@@ -75,6 +76,7 @@ export function installFinishes(){
   const mat=new T.MeshStandardMaterial({roughness:.77,metalness:0})
   const vary='varying vec2 localUV; varying vec2 faceSize; flat varying float surfaceKind, paneCell;\n'
   mat.onBeforeCompile=shader=>{
+    localLights(shader)
     shader.uniforms.craft={value:atlas}
     shader.uniforms.recess={value:recess}
     shader.vertexShader=vary+'attribute float finishId;\n'+shader.vertexShader.replace('#include <begin_vertex>',`

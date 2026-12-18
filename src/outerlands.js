@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {tileSurface} from './visibility.js'
 import {seaLevel,globe} from './world.js'
 import {mesh,random,rgb} from './art.js'
 import {tau} from './motion.js'
@@ -81,7 +82,7 @@ function mountains(scene){
       outgoingLight*=1.+.17*fleck.x+.115*bevel*smoothstep(4.,14.,ridge.y);
       #include <opaque_fragment>`)
   }
-  mesh(scene,g,m)
+  return tileSurface(mesh(scene,g,m),68)
 }
 
 function seaMist(scene,clock){
@@ -119,9 +120,9 @@ function seaMist(scene,clock){
   }
 }
 export function outerLands(scene){
-  mountains(scene)
+  const cull=mountains(scene)
   const clock={value:0}
   seaMist(scene,clock)
   const clouds=cloudBanks(scene)
-  return t=>{clock.value=t;clouds(t)}
+  return (t,camera)=>{clock.value=t;clouds(t);cull(t,camera)}
 }

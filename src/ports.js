@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {localLights} from './lamplight.js'
 import {v,tau,obstacles} from './motion.js'
 import {here,elevation} from './land.js'
 import {brass,cities,spot,postRuns,wards} from './isles.js'
@@ -16,6 +17,7 @@ import {masonry} from './harbor-mesh.js'
 import {harborAtlas,tile} from './harbor-atlas.js'
 import {lanternField} from './lanterns.js'
 import {prepareScenery} from './distance.js'
+import {splitBuildings,tileSurface} from './visibility.js'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 
 const honey=0xffdb8b,half=Math.PI/2
@@ -194,6 +196,7 @@ function gardens(ctx){
   if(timber.length){
     const bark=new T.MeshStandardMaterial({vertexColors:true,roughness:.89})
     bark.onBeforeCompile=shader=>{
+      localLights(shader)
       shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`
         #include <color_fragment>
         float p=vBranch.x*6.283+sin(vBranch.y*9.)*.109+sin(vBranch.y*48.)*.037;
@@ -205,6 +208,7 @@ function gardens(ctx){
     }
     const trunk=mesh(main,mergeGeometries(timber),bark)
     trunk.castShadow=trunk.receiveShadow=true
+    tileSurface(trunk,29)
   }
   for(let i=0;i<430;i++){
     const a=tau*rnd(),r=Math.sqrt(rnd())*32.91
@@ -339,11 +343,14 @@ export function ports(context){
     else nacreCourt(ctx)
     crescent(ctx);teaTables(ctx);gardens(ctx);borders(ctx);neighbours(ctx);paperFlights(ctx)
     fine.flush();frame.flush()
+    splitBuildings(main)
     detail.push(lamps.finish(),prepareScenery(close))
     const center=spot(city,0,0),distant=ctx.distantShops
     updates.push((t,camera,s)=>{
       const d=center.distanceToSquared(camera.position)
       const cutoff=scene.userData.reduced?62:77
+      // The quays are still visible from across the water when detail sleeps.
+      ctx.cullPavement(t,camera)
       close.visible=d<(cutoff+(close.visible?2:0))**2
       distant.visible=!close.visible
       close.userData.reduced=scene.userData.reduced
