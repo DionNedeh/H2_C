@@ -50,6 +50,9 @@ export function automata(root,region){
     const main=joint(arm,0,y,0)
     const frame=batcher(arm),wheel=batcher(main)
     const put=frame.put
+    // Bridge the forward offset from the curtain rail to the moving pin.
+    put('giltPost',bronze,0,0,-.194,.042,.489,.042,Math.PI/2)
+    put('bud',gold,0,0,0,.079)
     put('copper',bronze,0,y*.5,0,.014,-y,.014)
     for(let i=0;i<4;i++){
       put('bud',gold,0,y+.64+i*.118,0,i%2?.029:.056)

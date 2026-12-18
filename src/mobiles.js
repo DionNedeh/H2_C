@@ -34,12 +34,18 @@ function canopy({put}){
     put('bud',col,j*.213,-.037,.416,.111,.153,.088)
     put('bud',gold,j*.213,-.183,.419,.027)
   }
-  for(const s of [-1,1])put('pole',brass,s*.73,-.506,.139,.014,.917,.017)
+  put('giltPost',brass,0,.322,0,.024,.442,.024)
+  for(const s of [-1,1])put('pole',brass,s*.73,-.411,.139,.016,1.112,.017)
   put('cube',0x8f4a33,0,-.949,.141,1.684,.081,.413)
   for(let j=-1;j<=1;j++)pastry(put,j*.487,-.901,.167,.174,[pink,cream,0xea8035][j+1])
 }
 function gears({put,g,tick},i){
   put('post',brass,0,.442,-.053,.038,.971,.039)
+  put('copper',gold,0,.831,.054,.034,.266,.034,pi/2)
+  for(const [x,y] of [[-.223,-.01],[.515,.285]]){
+    put('gilt',brass,x/2,y,-.061,Math.abs(x)+.078,.052,.045)
+    put('copper',brass,x,y,.013,.039,.216,.039,pi/2)
+  }
   const hour=wheel(g,-.223,-.01,.029,.526,12,i===2?0xc37842:gold)
   const minute=wheel(g,.515,.285,.091,.34,8,0x8eb7cf)
   put('ring',gold,0,0,.15,.873,.873,1.152)
@@ -86,6 +92,7 @@ function paperKoi({put,g},i){
   halo(g,0,.079,.231,2.38,color,.61)
 }
 function pages({put},i){
+  put('copper',brass,0,.514,.088,.023,.218,.023,pi/2)
   const tint=[0x35857b,0x974361,0x5565af][i]
   for(const s of [-1,1]){
     put('cube',tint,s*.365,0,0,.777,1.047,.127,0,s*.34,s*.039)
@@ -119,8 +126,11 @@ function pour({put,g,tick},i){
 }
 const art={inn:innSign,bakery:canopy,clockworks:gears,apothecary:vines,lanterns:paperKoi,library:pages,teahouse:pour}
 export function mobiles(root,trade){
-  const tick=[],rack=joint(root)
+  const tick=[],rack=joint(root),mounts=batcher(rack)
   for(const [i,[x,z,a]] of [[-3.217,-3.33,.429],[3.217,-3.33,-.429],[5.53,2.566,-1.571]].entries()){
+    mounts.put('giltPost',brass,x,6.364,z,.149,.1,.149)
+    mounts.put('copper',brass,x,6.181,z,.036,.382,.036)
+    mounts.put('bud',gold,x,6.01,z,.087)
     const hook=joint(rack,x,6.013,z),g=joint(hook,0,i===2?-2.54:-1.989,0),batch=batcher(g)
     const put=batch.put
     const cord=-g.position.y
@@ -137,5 +147,6 @@ export function mobiles(root,trade){
       g.rotation.y=a+.232*Math.sin(.818*time+i*2.866)
     })
   }
+  mounts.flush()
   return (time,camera)=>{for(const update of tick)update(time,camera)}
 }

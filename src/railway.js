@@ -1,0 +1,136 @@
+import {Mesh,MeshBasicMaterial,MeshLambertMaterial} from 'three'
+import {rail,elevation,shore} from './land.js'
+import {branches,switchDistance} from './crossing.js'
+import {islandAt} from './isles.js'
+import {seaLevel} from './world.js'
+import {beam,courses} from './structure.js'
+
+const gold=0xd29858,bronze=0x906048,ink=0x422e47
+const circuit=rail.getLength(),bay=circuit*7/132
+const reach=2.24
+export const viaductStart=10*bay,viaductEnd=191
+const overrun=6.4
+const loop={
+  length:circuit,closed:true,
+  at:(d,out)=>rail.getPointAt((1+d/circuit)%1,out),
+  // Leave the inn's two moorings and its path across the shallows open.
+  piers:[...Array.from({length:10},(_,i)=>(i+1)*bay),viaductEnd,15*bay,16*bay,17*bay,18*bay,circuit-3.6],
+  paint:0x52394a,light:0xffb96a
+}
+export const guideways=[loop,...branches.map(({at,length,city},i)=>({
+  city,at,length:length+overrun,
+  // Stations along each route in metres, clear of the lower loop, the
+  // two seawalls, street entrances and the passenger transfer arcs.
+  piers:[...(i?[14,27,41,54,67,80.6]:[12,21,40,54,68,80]),length+3.5],
+  paint:i?0x2a4164:0x593447,light:i?0x94f9ff:0xffbd71
+}))]
+
+function frame(line,d){
+  const p=line.at(d),t=line.at(d+.055).sub(line.at(d-.055)).normalize()
+  const yaw=Math.atan2(t.x,t.z)
+  return {x:p.x,y:p.y,z:p.z,nx:Math.cos(yaw),nz:-Math.sin(yaw),yaw,pitch:-Math.asin(t.y)}
+}
+export function deckRows(line){
+  const start=line.closed?0:switchDistance
+  const n=Math.ceil((line.length-start)/.6)
+  const distances=new Set()
+  for(let i=0;i<n;i++)distances.add(start+i*(line.length-start)/n)
+  if(!line.closed)distances.add(line.length)
+  for(const d of line.piers)for(const k of [-reach,0,reach])distances.add(d+k)
+  return [...distances].sort((a,b)=>a-b).map(d=>frame(line,d))
+}
+
+function roadway(scene,line){
+  const rows=deckRows(line)
+  // Treads at ±.69, height .391 minus the wheel radius of .262.
+  const steel=[[line.paint,0,1.54,-.151,.005],[ink,0,.58,-.31,-.138]]
+  const light=[]
+  for(const side of [-1,1]){
+    steel.push([gold,side*.69,.178,-.012,.129],[bronze,side*.735,.104,-.172,-.081])
+    light.push([line.light,side*.782,.023,.014,.079])
+  }
+  for(const [profiles,Material] of [[steel,MeshLambertMaterial],[light,MeshBasicMaterial]]){
+    const road=new Mesh(courses(rows,profiles,line.closed),new Material({vertexColors:true}))
+    road.receiveShadow=road.castShadow=profiles===steel
+    road.name=(line.city?.name??'Vesper')+(profiles===steel?' · Skytrain':' · running lights')
+    scene.add(road)
+  }
+}
+
+function pier(ctx,line,d){
+  const {put,glow,solid}=ctx,{x,y,z,nx,nz,yaw,pitch}=frame(line,d)
+  const wet=!islandAt(x,z)&&shore(x,z)>.98
+  const floor=wet?seaLevel(x,z):elevation(x,z)
+  const base=floor-.64,top=y-.61
+  put('limestone',0x806487,x,(top+base)/2,z,.31,top-base,.31)
+  put('giltPost',bronze,x,floor-.055,z,.524,1.012,.524)
+  put('giltPost',gold,x,floor+.462,z,.427,.13,.427)
+  if(!wet)solid(x,base,z,.436,y-base)
+  // A level capital carries a narrow, pitched saddle. Its upper face
+  // beds inside the central girder, including on the steep approaches.
+  put('giltPost',bronze,x,y-.819,z,.427,.374,.427)
+  put('giltPost',gold,x,y-.648,z,.594,.175,.594)
+  put('casing',line.paint,x,y-.48,z,.53,.441,.38,0,yaw)
+  put('gilt',gold,x,y-.298,z,1.66,.334,.888,pitch,yaw)
+  put('giltPost',gold,x,y-2.29,z,.388,.38,.388)
+  for(const s of [-1,1]){
+    const b=frame(line,d+s*reach)
+    const seat={x:b.x,y:b.y-.303,z:b.z}
+    put('gilt',bronze,seat.x,seat.y,seat.z,.729,.185,.428,b.pitch,b.yaw)
+    beam(put,'gilt',gold,{x,y:y-2.29,z},seat,.161,.176,.058)
+    put('giltPost',bronze,x+.345*s*nx,y-2.29,z+.345*s*nz,.175,.159,.175,Math.PI/2,yaw+Math.PI/2)
+    glow('bud',line.light,x+.415*s*nx,y-2.29,z+.415*s*nz,.101)
+  }
+}
+
+// A shallow lattice carries the span above the Walking Quarter without
+// putting columns on the route the player draws for the inn.
+function viaduct({put}){
+  const start=viaductStart,end=viaductEnd,n=Math.ceil((end-start)/1.45)
+  for(const s of [-1,1]){
+    let last
+    for(let i=0;i<=n;i++){
+      const p=frame(loop,start+i*(end-start)/n)
+      const foot={x:p.x+s*.604*p.nx,y:p.y-.647,z:p.z+s*.604*p.nz}
+      const head={...foot,y:p.y-.107}
+      if(last){
+        beam(put,'casing',loop.paint,last.foot,foot,.111,.134)
+        beam(put,'gilt',gold,i%2?last.head:last.foot,i%2?foot:head,.074)
+      }
+      beam(put,'gilt',bronze,head,foot,.082)
+      last={foot,head}
+    }
+  }
+}
+
+function buffer({put,glow,solid},line){
+  const {x,y,z,nx,nz,yaw}=frame(line,line.length-.339)
+  put('casing',ink,x,y+.396,z,1.802,.389,.223,0,yaw)
+  for(const s of [-1,1]){
+    const u=x+s*.64*nx,w=z+s*.64*nz
+    put('gilt',gold,u,y+.266,w,.214,.763,.496,0,yaw)
+    glow('bud',0xff8876,u,y+.678,w,.099)
+  }
+  solid(x,y-.21,z,.864,.998,undefined,true)
+}
+export function railwayStructure(ctx){
+  for(const line of guideways){
+    roadway(ctx.scene,line)
+    const n=Math.ceil(line.length/1.49)
+    for(let i=0;i<n;i++){
+      const d=(i+.5)*line.length/n
+      if(!line.closed&&d<switchDistance+.6)continue
+      const {x,y,z,pitch,yaw}=frame(line,d)
+      ctx.put('gilt',bronze,x,y-.18,z,1.729,.121,.157,pitch,yaw)
+      if(line.closed)continue
+      if(i%2&&d>10&&line.piers.every(p=>Math.abs(p-d)>reach+.32)){
+        ctx.put('copper',gold,x,y-.356,z,.042,.212,.042)
+        ctx.put('giltPost',gold,x,y-.439,z,.112,.08,.112)
+        ctx.glow('gem',line.light,x,y-.604,z,.099,.215,.099)
+      }
+    }
+    for(const d of line.piers)pier(ctx,line,d)
+    if(!line.closed)buffer(ctx,line)
+  }
+  viaduct(ctx)
+}

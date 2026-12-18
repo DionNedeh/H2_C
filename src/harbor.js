@@ -76,7 +76,7 @@ export function harbor({scene,put,glow,foliage,updates}){
           put('bud',copper,x+Math.sin(a)*r*1.13,y+h*k+.404,z+Math.cos(a)*r*1.13,.046,.067,.046)
           if(k>.1)put('gilt',0xa16a5d,x+Math.sin(a)*r*1.067,y+h*k-.214,z+Math.cos(a)*r*1.067,.113,.456,.101,.661,a)
         }
-        put('pole',0x8f635b,x+Math.sin(a)*r*1.13,y+h*k+.208,z+Math.cos(a)*r*1.13,.013,.313,.013)
+        put('pole',0x8f635b,x+Math.sin(a)*r*1.139,y+h*k+.216,z+Math.cos(a)*r*1.139,.017,.361,.017)
       }
     }
     for(let j=0;j<9;j++){
@@ -84,8 +84,8 @@ export function harbor({scene,put,glow,foliage,updates}){
       for(let w=.15;w<.98;w+=.21){
         const center=y+h*w
         const X=x+dx*(r+.06),Z=z+dz*(r+.06)
-        put('cube',ink,X,center,Z,.027,h*.117,.025,0,a)
-        put('cube',ink,X,center+.093,Z,r*.2,.025,.025,0,a)
+        put('cube',ink,X,center,Z,.027,h*.117,.056,0,a)
+        put('cube',ink,X,center+.093,Z,r*.2,.025,.056,0,a)
         put('gilt',stone,X,center-h*.053,Z,r*.26,.063,.113,0,a)
         if((j%3)===1&&w<.58){
           put('gilt',copper,X,center+h*.059,Z,r*.24,.032,.124,0,a)
@@ -145,7 +145,8 @@ export function harbor({scene,put,glow,foliage,updates}){
   }
   // Handrail lamps, florist's crates and a suspended bell on the upper pier.
   function details(){
-    for(const [x,y,z] of [[6.95,2,-29.2],[-.15,2,-31.8],[21.8,6,-61],[-20,3,-58],[30,1,-15.6]]){
+    for(const [x,z] of [[6.95,-29.2],[-.15,-31.8],[21.8,-61],[-20,-58],[30,-15.6]]){
+      const y=elevation(x,z)
       put('post',ink,x,y+1.18,z,.048,2.36,.048)
       for(const h of [.19,1.97,2.67])put('giltPost',copper,x,y+h,z,.176,.107,.176)
       for(let i=0;i<6;i++){
@@ -153,7 +154,7 @@ export function harbor({scene,put,glow,foliage,updates}){
         put('pole',ink,x+.162*dx,y+2.314,z+.162*dz,.011,.662,.011)
         put('gem',copper,x+.177*dx,y+2.371,z+.177*dz,.044,.123,.016,0,a)
       }
-      put('giltPost',ink,x,y+.082,z,.224,.164,.224)
+      put('giltPost',ink,x,y+.015,z,.224,.298,.224)
       put('bud',light,x,y+2.992,z,.06,.085,.06)
       glow('post',0xffcd82,x,y+2.32,z,.162,.62,.162)
       put('spike',copper,x,y+2.81,z,.262,.297,.262)
@@ -179,10 +180,13 @@ export function harbor({scene,put,glow,foliage,updates}){
     }
     // Suspend the bell from the crown, clear of the orbiting rings below.
     const rotator=joint(scene,17,10.919,-65)
-    put('pole',ink,17,11.156,-65,.042,.367,.042)
+    put('pole',ink,17,11.123,-65,.054,.466,.054)
+    put('giltPost',copper,17,10.919,-65,.079,.461,.079,Math.PI/2)
     put('giltPost',copper,17,11.288,-65,.182,.087,.182)
     put('bud',copper,17,11.413,-65,.118,.149,.118)
     mesh(rotator,'hoop',copper,0,-.041,0,.164)
+    mesh(rotator,'post',copper,0,-.183,0,.116,.129,.116)
+    mesh(rotator,'post',ink,0,-.241,0,.076,.167,.076)
     lathe(rotator,0,0,0,copper,[[.482,-1.028],[.546,-.953],[.512,-.883],[.382,-.813],[.337,-.673],[.25,-.27],[.173,-.172],[.004,-.16]])
     for(const y of [-.942,-.808,-.336])mesh(rotator,'ring',0xffc679,0,y,0,y<-.9?.553:y<-.6?.4:.286).rotation.x=pi/2
     const clapper=joint(rotator,0,-.273,0)

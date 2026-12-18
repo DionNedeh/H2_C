@@ -6,6 +6,7 @@ import {tau,v} from './motion.js'
 const gold=0xd79a57,ink=0x301f32,wood=0x733c46,glow=0xffdc92
 // A recessed double door, fluted jambs, etched brass panels and round transom.
 export function doorway(put,color){
+  put('walnut',wood,0,1.043,1.512,1.354,2.086,.326)
   put('walnut',ink,0,.99,1.705,1.28,1.967,.172)
   put('gilt',gold,0,1.852,1.798,1.307,.087,.077)
   for(const sign of [-1,1]){
@@ -23,7 +24,8 @@ export function doorway(put,color){
   put('walnut',ink,0,.147,1.911,1.432,.184,.715)
   put('gilt',gold,0,.223,2.25,1.436,.046,.062)
   put('cube',glow,0,.126,2.28,1.331,.026,.048,0,0,0,true)
-  put('ring',gold,0,1.34,1.946,.374,.374,.879)
+  put('enamel',ink,0,1.34,1.906,.377,.054,.377,Math.PI/2)
+  put('ring',gold,0,1.34,1.938,.374,.374,.879)
   for(let k=0;k<8;k++){
     const a=k*tau/8
     put('gem',glow,.382*Math.sin(a),1.34+.382*Math.cos(a),1.954,.032,.051,.028,0,0,-a,true)
@@ -83,6 +85,7 @@ export function highStreet(scene,updates,street=shops){
     for(const sign of [-1,1]){
       // Small side window boxes also dress the street-facing gable ends.
       put('walnut',wood,1.953*sign,2.697,0,.335,.235,1.42)
+      for(const end of [-1,1])put('gilt',gold,1.872*sign,2.472,end*.542,.089,.463,.083,0,0,-sign*.856)
       put('gilt',gold,2.124*sign,2.772,0,.024,.041,1.45)
       for(let k=-3;k<=3;k++){
         const y=2.839+.044*Math.cos(k*2)
@@ -97,9 +100,11 @@ export function highStreet(scene,updates,street=shops){
         put('leaf',0x42876c,sign*1.067+.143*j,.707,1.969,.062,.213,.069,.692,0,j*.34)
       }
       put('bud',gold,sign*1.518,2.45,2.38,.088,.107,.105)
+      put('walnut',ink,sign*1.364,2.576,1.91,.091,.103,.975)
+      put('gilt',gold,sign*1.364,2.646,1.954,.054,.051,.949,.192)
       put('copper',gold,sign*1.364,2.026,2.355,.043,.718,.043)
       put('bud',glow,sign*1.364,1.679,2.355,.089,.136,.089,0,0,0,true)
-      put('walnut',ink,sign*1.077,.4,1.754,.928,.413,.461)
+      put('walnut',ink,sign*1.077,.4,1.696,.928,.413,.577)
       for(let j=-2;j<=2;j++){
         put('bud',j%2?0x337670:0x488a61,sign*1.077+j*.155,.653,1.839,.186,.132,.163)
         put('bud',j%2?0xffb490:0xe490bc,sign*1.077+j*.165,.727+.043*Math.sin(j*4),1.976,.098,.084,.081)

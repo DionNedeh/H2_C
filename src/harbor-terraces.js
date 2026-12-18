@@ -153,7 +153,7 @@ function marina(m,green,glow,city,seed){
     const u=along+i*b,d=facade+.039
     const id=i===Math.floor(bays*.5)?tile.arcade:tile.quay
     m.face(point(u,y,d),point(u+b,y,d),point(u+b,.01,d),point(u,.01,d),id,0xfff4dd,.93,1.25)
-    block(u,y,d+.092,.196,.16-y,.279,0,0xbe8892,brass)
+    block(u,y,d+.092,.196,.214-y,.279,0,0xbe8892,brass)
     if(y<-2.1){
       block(u,y*.46,d+.102,.31,.093,.349,0,brass,light)
       block(u,y,d+.102,.29,.26,.333,0,0x644351,brass)
@@ -170,7 +170,7 @@ function marina(m,green,glow,city,seed){
   // A visible flight of stone steps, each tread joining the one below it.
   block(left-.45,y-.091,facade-2.17,.92,-y+.092,7.086,tile.cliffs,0xe2ccdc,stone)
   green.spill(...point(left-.479,.132,facade+1.454),a,1.21,1.01-y*.39)
-  const incline=facade+1.427
+  const incline=facade+1.361
   function rail(height,depth,width,hue){
     m.face(point(left,height,depth),point(along,y+height,depth),point(along,y+height+width,depth),
       point(left,height+width,depth),0,hue,.59,1.31)
@@ -182,12 +182,18 @@ function marina(m,green,glow,city,seed){
     const u=left+i*.318,top=y*i/steps
     const v=u+.159
     block(v,y-.079,facade+.78,.319,top-y+.084,1.238,tile.panel,0xffe6da,stone)
-    if(i%3===0){
+    if(i%3===0||i===steps-1){
       const foot=top+.452/steps*y
       m.drum(...point(v,foot-.119,incline),.052,.899,4,0,dark)
       m.turn(...point(v,foot+.718,incline),[[.088,0],[.106,.16],[0,.291]],5,0,light,1.54)
       glow(...point(v,foot+.883,incline),1.07,0xff9e51,.66)
     }
+  }
+  // Return the sloping rail into the landing on both levels.
+  for(const [u,h] of [[left,0],[along,y]]){
+    m.drum(...point(u,h-.166,incline),.077,1.016,6,0,dark)
+    m.drum(...point(u,h+.724,incline),.116,.105,6,0,brass)
+    block(u,h-.138,facade+.824,.176,.224,1.219,0,dark,brass)
   }
   for(let i=0;i<=7;i++){
     const u=left+(end-left)*i/7
@@ -212,7 +218,7 @@ function marina(m,green,glow,city,seed){
     const clew=point(center,line+.844,boat)
     m.face(...(side<0?[shot,clew,mast]:[clew,shot,mast]),null,0,side<0?0xff854a:0xffdea4,.73,1.43)
   }
-  m.drum(...point(center,line+.392,boat),.049,2.79,5,0,dark)
+  m.drum(...point(center,line+.392,boat),.049,2.952,5,0,dark)
   m.face(point(center,line+3.008,boat),point(center+.79,line+3.02,boat),point(center,line+3.337,boat),null,0,0xf95b49,.62,1.92)
   block(center,line+.912,boat,2.62,.055,.071,0,dark,light)
   glow(...point(center,line+1.03,boat),1.28,light,.86)

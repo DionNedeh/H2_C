@@ -1,19 +1,17 @@
 import * as T from 'three'
-import {brass,cityRoutes,nearestStreet,spot,terrace,wards} from './isles.js'
+import {brass,cityRoutes,nearestStreet,quaySurvey,terrace,wards} from './isles.js'
 import {guestHouses} from './places.js'
 import {clock,shell,keepers,wildlife,doors,prisms,chase,floats,chapter} from './almanac.js'
-import {branches} from './crossing.js'
-import {here} from './land.js'
+import {courses} from './structure.js'
 import {paving} from './grove.js'
 import {weather} from './noise.js'
 import {mesh,rgb} from './art.js'
-import {tau} from './motion.js'
 
 // Stamp the districts into a single continuous, walkable stone surface.
 // A signed distance channel lets copper and opal inlay follow curved streets
 // without drawing stacked polygons or casting a ray for each footstep.
 export function quays(ctx){
-  const {city:c,main,far,put,glow,rnd,lamps,foliage,accent,wall,metal,roof}=ctx
+  const {city:c,main,far,rnd,lamps,foliage,accent,wall,metal,roof}=ctx
   const warm=c===brass,n=180,w=c.r*2+2,scale=n/w
   const g=new T.PlaneGeometry(w,w,n,n)
   g.rotateX(-Math.PI/2);g.translate(c.x,0,c.z)
@@ -115,65 +113,33 @@ export function quays(ctx){
   }
   mesh(main,g,floor).receiveShadow=true
   const street=(x,z)=>field[Math.round((z-c.z)*scale+n/2)*(n+1)+Math.round((x-c.x)*scale+n/2)]??-1
-  // Scalloped breakwater. The vertical stone extends below the lowest
-  // water on the curved globe. Luminous slots show the depth from a train.
-  for(let i=0;i<124;i++){
-    const a=i*tau/124,dx=Math.sin(a),dz=Math.cos(a)
-    const {x,y,z}=spot(c,35*dx,35*dz),height=y+9
+  // One closed survey for the coping, fence, lanterns and masonry below.
+  // Radius increases outwards, so the right-hand normal points inland.
+  const rim=quaySurvey(c)
+  const masonry=courses(rim,[
+    [roof,-.46,1.44,-.58,.038],[metal,-.46,1.5,-.629,-.545],
+    [roof,0,.165,-.034,.194],[metal,0,.112,.169,.226],[metal,0,.083,.589,.664]
+  ],true)
+  mesh(main,masonry,new T.MeshLambertMaterial({vertexColors:true})).receiveShadow=true
+  const strip=courses(rim,[[accent,-1.19,.042,-.423,-.377]],true)
+  mesh(main,strip,new T.MeshBasicMaterial({vertexColors:true}))
+  for(const [i,p] of rim.entries()){
+    const {x:u,y,z:w,nx,nz}=p,dx=-nx,dz=-nz,a=Math.atan2(dx,dz)
+    const x=u+.46*dx,z=w+.46*dz,height=y+9
     far('lime',wall,x,y-height*.5-.13,z,1.91,height,1.04,0,a)
-    far('slate',roof,x,y-.29,z,1.95,.49,1.43,0,a)
-    far('gilt',metal,x,y-.57,z,1.94,.097,1.5,0,a)
-    far('cube',accent,x+.73*dx,y-.41,z+.73*dz,1.8,.046,.059,0,a,0,true)
-    put('gilt',metal,x-.46*dx,y+.63,z-.46*dz,1.83,.061,.07,0,a)
-    put('casing',roof,x-.46*dx,y+.128,z-.46*dz,1.82,.19,.114,0,a)
-    put('gilt',metal,x-.46*dx,y+.365,z-.46*dz,.058,.674,.069,0,a)
+    far('gilt',metal,u,y+.347,w,.074,.693,.09,0,a)
     if(i%2===0){
-      far('pane',accent,x+.56*dx,y-2.54,z+.56*dz,.784,1.88,.057,0,a)
-      far('post',roof,x+.58*dx,y-height*.5-.79,z+.58*dz,.284,height-.92,.284)
+      far('pane',accent,x+.53*dx,y-2.54,z+.53*dz,.784,1.88,.088,0,a)
+      far('post',roof,x+.58*dx,y-height*.5-.25,z+.58*dz,.284,height-.22,.284)
     }
     if(i%4===0){
-      far('copper',metal,x,y+.33,z,.152,1.06,.152)
-      glow('bud',accent,x,y+.866,z,.153,.213,.153)
-      lamps.light(x,y+.85,z,1.91,accent,.45)
-      foliage.vine(x+dx*.83,y-.58,z+dz*.83,a,1+rnd())
+      far('copper',metal,u,y+.33,w,.123,1.06,.123)
+      far('giltPost',metal,u,y+.714,w,.193,.11,.193)
+      far('bud',accent,u,y+.907,w,.153,.213,.153,0,0,0,true)
+      lamps.light(u,y+.91,w,1.91,accent,.45)
+      foliage.vine(x+dx*.674,y-.512,z+dz*.674,a,1+rnd())
     }
     if(i%8===0)far('limestone',wall,x+.93*dx,y-height*.5-.42,z+.93*dz,1.13,height,1.13)
   }
   return {street,routes}
-}
-
-// Aerial lines float on paired brass cantilevers and intermittent pylons.
-// Respect the roof's footprint, including its short overrun at the terminus.
-export function rails({put,glow,solid}){
-  for(const {at,length,city} of branches){
-    let prev=at(0)
-    const count=Math.ceil((length+5)/1.5)
-    for(let i=1;i<=count;i++){
-      const point=at(i*(length+5)/count)
-      const delta=point.clone().sub(prev),dir=delta.clone().normalize()
-      const a=Math.atan2(dir.x,dir.z),rx=-Math.asin(dir.y)
-      const {x,y,z}=point.clone().lerp(prev,.5)
-      const h=delta.length()
-      prev=point
-      put('casing',city===brass?0x593447:0x2a4164,x,y-.066,z,1.06,.143,h+.077,rx,a)
-      put('gilt',0xd29858,x,y-.16,z,1.59,.112,.161,rx,a)
-      for(const sign of [-1,1]){
-        const dx=sign*Math.cos(a),dz=-sign*Math.sin(a)
-        put('gilt',0xdb9955,x+.52*dx,y+.044,z+.52*dz,.091,.173,h+.076,rx,a)
-        glow('cube',city===brass?0xffbd71:0x94f9ff,x+.57*dx,y+.072,z+.57*dz,.026,.046,h+.072,rx,a)
-      }
-      if(i%9===0&&i>23&&i<count-6){
-        const base=here(x,z)
-        const water=city===brass?x>57&&x<70:z< -86&&z> -103
-        const floor=water?-6:base.y
-        const height=y-floor
-        put('limestone',0x806487,x,floor+height*.5-.55,z,.313,height-.67,.313)
-        put('giltPost',0xd99a59,x,y-.79,z,.816,.23,.816)
-        for(const s of [-1,1])put('gilt',0xc5874c,x+s*dir.x,y-1.53,z+s*dir.z,.159,3.54,.148,s*.84,a)
-        if(!water)solid(x,floor-.5,z,.381,height+.5)
-      }
-      if(i%2===0)glow('gem',city===brass?0xffc38a:0x8ff8ff,x,y-.43,z,.081,.211,.081)
-      if(i>5)solid(x,y-.22,z,.682,.41,undefined,true)
-    }
-  }
 }

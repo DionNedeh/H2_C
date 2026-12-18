@@ -1,4 +1,5 @@
 import {branches} from './crossing.js'
+import {guideways,viaductStart,viaductEnd} from './railway.js'
 import {shopContact} from './plots.js'
 import {islandAt,cityOf,wards} from './isles.js'
 import {districts,allDistricts,here,elevation,shore,districtAt,rail,carriageGap} from './land.js'
@@ -42,7 +43,14 @@ function contact(a,b,o){
   }else if(c>0)return Infinity
   return enter<=leave?enter:Infinity
 }
-const track=rail.getSpacedPoints(262).map(({x,y,z})=>({x,y:y-.12,z,r:.63,h:.32}))
+const track=guideways.flatMap(line=>{
+  const count=Math.ceil(line.length/.86)
+  return Array.from({length:count},(_,i)=>{
+    const d=(i+.5)*line.length/count,{x,y,z}=line.at(d)
+    const depth=line.closed&&d>=viaductStart&&d<=viaductEnd ? .72 : .32
+    return {x,y:y-depth,z,r:.781,h:depth+.15}
+  })
+})
 const cars=Array.from({length:10},()=>({r:.99,h:2.44}))
 let lastEngine=-1,lastBranch=null
 function obstruction(a,b,q){
@@ -51,8 +59,8 @@ function obstruction(a,b,q){
   const {x,y,z}=q.inn
   first=Math.min(first,contact(a,b,{x,y,z,r:2.08,h:q.stage==='open'?9.25:11.24}))
   const branch=q.parked
-  if(Math.max(a.y,b.y)+height<(branch?branch.stop.y-.2:9.6))return first
-  if(!branch)for(const o of track)first=Math.min(first,contact(a,b,o))
+  if(Math.max(a.y,b.y)+height<7.5)return first
+  for(const o of track)first=Math.min(first,contact(a,b,o))
   if(lastEngine!==q.engine||lastBranch!==branch){
     for(let i=0;i<cars.length;i++){
       const offset=-Math.floor(i/2)+(i%2?1:-1)*.234

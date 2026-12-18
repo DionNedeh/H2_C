@@ -1,9 +1,11 @@
 import * as T from 'three'
 import {express} from './express.js'
+import {guideways,railwayStructure} from './railway.js'
+import {beam} from './structure.js'
 import {shops} from './places.js'
 import {doorway,highStreet,platform} from './shopfront.js'
 import {v,tau,damp,obstacles} from './motion.js'
-import {elevation,tide,rail,carriageGap} from './land.js'
+import {elevation,tide} from './land.js'
 import {mesh,lit,halo,batcher,joint,geo,random,tube} from './art.js'
 import {resident} from './citizens.js'
 
@@ -31,6 +33,7 @@ export function townhouse(g,color,roof,detailed,block=batcher(g)){
     for(const y of [7.14,7.55])put('post',lead,s*1.26,y,-.74,.237,.137,.237)
   }
   put('facing',color,0,4.94,0,1.98,2.47,1.46)
+  put('walnut',lead,0,7.368,0,.184,.148,3.566)
   put('bud',brass,0,7.49,0,.143,.21,.143)
   const window=(x,y,z,turn,w,h)=>{
     const f=Math.cos(turn),r=Math.sin(turn)
@@ -48,8 +51,8 @@ export function townhouse(g,color,roof,detailed,block=batcher(g)){
         pane('bud',0xffdda6,s*w*.155,h*.156,.109,.057,.077,.029,true)
       }
     }
-    pane('walnut',lead,0,.129,.127,.051,h+w*.41,.037)
-    pane('walnut',lead,0,h*.4,.131,w+.06,.067,.057)
+    pane('walnut',lead,0,.129,.117,.051,h+w*.41,.069)
+    pane('walnut',lead,0,h*.4,.121,w+.06,.067,.077)
     pane('lime',ivory,0,-h*.55,.092,w+.226,.115,.211)
     if(detailed&&y>3&&y<5){
       pane('cube',0x765244,0,-h*.61,.21,w+.041,.24,.341)
@@ -69,8 +72,12 @@ export function townhouse(g,color,roof,detailed,block=batcher(g)){
   window(0,5.767,1.476,0,.926,.967)
   for(let i=-5;i<=5;i++){
     const c=i%2?(block.stripe??0xb43442):ivory
-    put('printed',c,i*.331,2.313,1.84,.334,.093,1.125,.365)
+    put('printed',c,i*.331,2.313,1.84,.331,.093,1.125,.365)
     put('bud',c,i*.331,2.018,2.35,.176,.237,.06)
+  }
+  put('walnut',lead,0,2.083,2.32,3.638,.072,.079)
+  for(const s of [-1,1]){
+    beam(put,'gilt',brass,v(s*1.687,1.704,1.412),v(s*1.687,2.083,2.32),.053)
   }
   if(detailed){
     for(const s of [-1,1]){
@@ -86,7 +93,11 @@ export function townhouse(g,color,roof,detailed,block=batcher(g)){
     for(let j=-5;j<=5;j++)put('copper',brass,j*.2,2.981,2.243,.021,.656,.023)
     put('gilt',brass,0,3.28,2.24,2.14,.055,.069)
     for(const s of [-1,1]){
-      put('copper',brass,1.54*s,1,2.13,.037,2.18,.037)
+      put('copper',brass,1.54*s,1.07,2.13,.042,2.215,.042)
+      put('gilt',brass,1.54*s,1.62,2.187,.068,.079,.227)
+      put('gilt',brass,1.54*s,.043,1.765,.118,.121,.849)
+      put('gilt',brass,.98*s,3.28,1.841,.057,.066,.847)
+      beam(put,'gilt',brass,v(.894*s,2.25,1.411),v(.894*s,2.61,2.174),.073)
       glow('orb',1.55*s,1.62,2.28,.126,.179,.126)
       halo(g,1.55*s,1.62,2.32,1.32,0xffaf52,.74)
     }
@@ -106,6 +117,10 @@ function walker({scene},color,scale,offset,main){
   if(main)doorway(put,0x754158)
   put('walnut',lead,0,-.11,0,3.62,.32,3.19)
   put('gilt',brass,0,-.268,0,3.41,.077,3)
+  for(const s of [-1,1]){
+    put('giltPost',brass,s*.927,-.292,0,.311,.207,.311)
+    put('enamel',lead,s*.927,-.39,0,.225,.312,.225,0,0,Math.PI/2)
+  }
   for(let i=-3;i<=3;i++){
     put('spike',brass,i*.455,-.38,1.21,.164,.38,.158,Math.PI)
     put('bud',honey,i*.455,-.56,1.21,.065,.095,.067,0,0,0,true)
@@ -135,7 +150,7 @@ function walker({scene},color,scale,offset,main){
     m.scale.set(w,temp.length(),w);m.quaternion.setFromUnitVectors(axis,temp.normalize())
   }
   group.rotation.y=1.7
-  let stride=0,last=0
+  let stride=0,last=0,stance=0
   return (t,camera,player)=>{
     const q=player.quest,move=!main||q.walking
     const x=main?q.inn.x:-32-10*offset+4*Math.cos(t*.18+offset)
@@ -150,20 +165,23 @@ function walker({scene},color,scale,offset,main){
     group.rotation.y=main?group.rotation.y+Math.atan2(Math.sin(a),Math.cos(a))*(1-Math.exp(-dt*4)):Math.atan2(-4*Math.sin(t*.18+offset),7*Math.cos(t*.18+offset))
     const resting=main&&q.stage==='open'
     const h=resting?1.67:3.66
-    house.position.y=damp(house.position.y||h,h,3,dt)
-    const lift=house.position.y+.117*stride*Math.cos(phase*2)
+    // Keep the floor, doorway, shell and leg bearings on the same frame.
+    stance=damp(stance||h,h,3,dt)
+    const lift=stance+.117*stride*Math.cos(phase*2)
+    house.position.y=lift
     house.rotation.z=.039*stride*Math.sin(phase)
     facade.x=x;facade.z=z;facade.y=group.position.y+lift*scale;facade.angle=group.rotation.y
-    body.position.y=lift-house.position.y
     keeper?.(t,player,0,q.stage==='choose')
-    invitation?.(lift,!move,Math.hypot(x-player.p.x,z-player.p.z),dt)
+    invitation?.(house.position.y,!move,Math.hypot(x-player.p.x,z-player.p.z),dt)
     for(let i=0;i<2;i++){
       const {s,thigh,shin,foot,knee,ripples}=legs[i]
       const phaseU=((phase/tau+i*.5)%1)
       const flight=phaseU<.5?Math.sin(phaseU*2*Math.PI):0
       const dz=(phaseU<.5?2*ease(phaseU*2)-1:3-4*phaseU)*1.45*stride
-      hip.set(s*.927,lift-.16,0)
-      foot.position.set(s*.99,flight*.99*stride,dz)
+      hip.set(s*.927,-.39,0).applyQuaternion(house.quaternion).add(house.position)
+      const pad=temp.set(s*.99,0,dz).applyQuaternion(group.quaternion).multiplyScalar(scale)
+      const grade=Math.max(tide,elevation(x+pad.x,z+pad.z))
+      foot.position.set(s*.99,(grade-group.position.y)/scale+flight*.99*stride,dz)
       foot.rotation.x=flight*.36*stride
       // Two equal brass links, the joint always folding toward the rear.
       const diff=temp.subVectors(hip,foot.position)
@@ -173,7 +191,7 @@ function walker({scene},color,scale,offset,main){
       rod(thigh,hip,knee.position,.115);rod(shin,knee.position,foot.position,.084)
       ripples.forEach((m,k)=>{
         const u=(phaseU+.5+k*.5)%1
-        m.position.set(foot.position.x,.035,dz)
+        m.position.set(foot.position.x,(grade-group.position.y)/scale+.035,dz)
         m.scale.set(1.96*u+.14,1.96*u+.14,.63)
         m.material.opacity=(1-u)*stride*(1-flight)
       })
@@ -184,6 +202,15 @@ function walker({scene},color,scale,offset,main){
 // Telescope a little gangway from the inn's front door when a visitor approaches.
 function foldingSteps(parent){
   const steps=joint(parent,0,0,1.93),{put,flush}=batcher(steps)
+  // Rails, stringers and treads share the unfolding frame. The landing
+  // shoes meet the ground at full extension regardless of the inn's lift.
+  for(const side of [-1,1]){
+    const x=side*.54
+    beam(put,'gilt',brass,v(x,.235,0),v(x,-.645,1.216),.067,.048)
+    beam(put,'walnut',lead,v(x,-.036,0),v(x,-.916,1.216),.114,.096)
+    put('giltPost',brass,x,-.926,1.216,.096,.081,.089)
+    put('giltPost',brass,x,.011,0,.076,.143,.076,0,0,Math.PI/2)
+  }
   for(let i=0;i<9;i++){
     const z=.152*i,y=-.11*i
     put('walnut',lead,0,y,z,1.12,.088,.184)
@@ -201,30 +228,20 @@ function foldingSteps(parent){
     steps.visible=slide>.025
     steps.position.y=h+.096
     steps.position.z=1.71+.41*slide
-    steps.scale.set(1,h*1.136*slide,slide*T.MathUtils.clamp((distance-2.55)/1.22,.07,1))
+    const run=slide*T.MathUtils.clamp((distance-2.55)/1.22,.07,1)
+    const reach=steps.position.z+run*1.216
+    const x=parent.position.x+reach*Math.sin(parent.rotation.y)
+    const z=parent.position.z+reach*Math.cos(parent.rotation.y)
+    const rise=parent.position.y+steps.position.y-Math.max(tide,elevation(x,z))
+    steps.scale.set(1,Math.max(.15,rise+.018)*slide/.9665,run)
   }
 }
 function ease(t){return t*t*(3-2*t)}
-function railway({scene,put,glow,updates,solid}){
+function railway(context){
+  const {scene,updates}=context
   platform(scene,updates)
-  const line=rail
-  const n=132,ds=line.getLength()/n
-  for(let i=0;i<n;i++){
-    const p=line.getPointAt(i/n),d=line.getTangentAt(i/n),a=Math.atan2(d.x,d.z)
-    put('cube',0x52394a,p.x,p.y,p.z,1.19,.191,ds+.08,-Math.asin(d.y),a)
-    for(const s of [-1,1])glow('cube',0xf4af62,p.x+s*.51*d.z,p.y+.129,p.z-s*.51*d.x,.042,.068,ds+.07,-Math.asin(d.y),a)
-    if(i%7===0&&!(p.x< -11&&p.z< -1&&p.z> -44)){
-      const h=p.y-elevation(p.x,p.z)
-      solid(p.x,p.y-h,p.z,.35,h)
-      put('post',0x836579,p.x,p.y-h*.5-.08,p.z,.286,h,.286)
-      put('giltPost',brass,p.x,p.y-h+.28,p.z,.549,.56,.549)
-      for(const side of [-1,1]){
-        put('gilt',brass,p.x+1.14*d.x*side,p.y-1.24,p.z+1.14*d.z*side,.143,3.19,.143,side*.827,a)
-        glow('bud',honey,p.x+.31*d.z*side,p.y-1.58,p.z-.31*d.x*side,.093)
-      }
-      for(let r=0;r<3;r++)put('giltPost',brass,p.x,p.y-.18-r*.32,p.z,.92-.18*r,.33,.92-.18*r)
-    }
-  }
+  railwayStructure(context)
+  const loop=guideways[0],front=v(),back=v()
   const cars=[],steam=[],coach=express()
   for(let i=0;i<5;i++){
     const g=joint(scene),{put,flush}=batcher(g)
@@ -282,7 +299,9 @@ function railway({scene,put,glow,updates,solid}){
     const trip=s.quest.trip
     const branch=trip?.line&&trip.phase!=='approach'?trip.line:s.quest.parked
     const metres=trip?.line&&branch?trip.metres:branch?.length
-    coach.spin(branch?metres/branch.length:s.quest.engine,branch?.length??line.getLength())
+    const route=branch??loop
+    const engine=branch?metres+3.46:s.quest.engine*loop.length
+    coach.spin(branch?metres/branch.length:s.quest.engine,route.length)
     steam.forEach((glow,j)=>{
       const phase=(t*.721+j/steam.length)%1
       glow.position.set(.237*Math.sin(j+t*2)*phase,3.09+phase*2.12,1-phase*(s.quest.train?3.34:.31))
@@ -290,15 +309,13 @@ function railway({scene,put,glow,updates,solid}){
       glow.material.opacity=(1-phase)**1.5*.243
     })
     cars.forEach((g,i)=>{
-      if(branch){
-        const d=metres+(1-i)*3.46
-        branch.at(d,g.position)
-        g.lookAt(branch.at(d+.19))
-        return
-      }
-      const u=(s.quest.engine+1-i*carriageGap)%1
-      g.position.copy(line.getPointAt(u))
-      g.lookAt(line.getPointAt((u+.003)%1))
+      // Centre the carriage on its middle axle and align it to the two
+      // outer axles. A forward-only tangent swings the rear off tight bends.
+      const d=engine-i*3.46
+      route.at(d,g.position)
+      route.at(d-.95,back)
+      route.at(d+.95,front)
+      g.lookAt(front.sub(back).add(g.position))
     })
   })
 }
@@ -332,6 +349,20 @@ export function town(context){
     const a=i*.435+.11,x=7.6+Math.sin(a)*3.18,z=-1.2+Math.cos(a)*3.18
     solid(x,0,z,.56,3.5)
     put('walnut',0x392638,x,1.78,z,1.436,3.57,.24,0,a)
+    // Finish the street-side arc of the orrery library. End stiles hide
+    // the mitres and tie the crown into the canopy above each case.
+    const dx=Math.sin(a),dz=Math.cos(a)
+    put('casing',teal,x+.149*dx,1.821,z+.149*dz,1.429,3.473,.082,0,a)
+    put('gilt',brass,x+.196*dx,1.841,z+.196*dz,.663,.663,.031,0,a,.785)
+    put('casing',teal,x+.219*dx,1.841,z+.219*dz,.597,.597,.034,0,a,.785)
+    put('gem',honey,x+.244*dx,1.841,z+.244*dz,.094,.269,.055,0,a)
+    for(const s of [-1,1]){
+      put('walnut',lead,x+.712*s*dz,1.797,z-.712*s*dx,.107,3.684,.538,0,a)
+      put('gilt',brass,x+.712*s*dz+.271*dx,1.797,z-.712*s*dx+.271*dz,.036,3.585,.035,0,a)
+    }
+    for(const h of [.119,3.574])put('walnut',lead,x,h,z,1.541,.224,.571,0,a)
+    put('gilt',brass,x,3.693,z,1.543,.058,.583,0,a)
+    beam(put,'gilt',brass,v(x,3.627,z),v(x-.321*dx,3.971,z-.321*dz),.123)
     for(let j=0;j<5;j++){
       const h=.37+j*.666
       put('gilt',brass,x,h,z,1.41,.051,.49,0,a)

@@ -8,20 +8,25 @@ const offset=2.396
 // The car centres, rail ties and Nyx's soles all use this arc-length survey.
 // The switch starts tangent to the loop. The tail of the train stays on
 // the original line until its final axle has passed through the switch.
+// Keep the whole locomotive on the same rails while boarding. The two
+// turnouts peel away to opposite sides before climbing above the loop.
+export const switchDistance=4.4
+const toe=rail.getPointAt(switchDistance/rail.getLength())
+const lead=toe.clone().addScaledVector(rail.getTangentAt(switchDistance/rail.getLength()),1.1)
 const bends=[
-  [[18,11.35,-58],[27,15.8,-50],[36,15,-40],[43,11,-32],[55,8.6,-20],[70,7.98,-8],[76,7.98,-4]],
-  [[18,11.35,-58],[27,15.8,-54],[33,16.7,-63],[29,13,-72],[21,9.6,-81],[10,8.6,-93],[2,8.4,-104],[0,8.4,-109]]
+  [[21.5,11.66,-55],[26.9,14.26,-48.3],[32,17.55,-43],[38,17.45,-38],[46,11,-30],[55,8.6,-20],[70,7.98,-8],[76,7.98,-4]],
+  [[21.7,11.56,-59.25],[28.9,14.76,-57.95],[33,16.7,-63],[29,13,-72],[21,9.6,-81],[10,8.6,-93],[2,8.4,-104],[0,8.4,-109]]
 ]
 export const branches=cities.map((city,i)=>{
   const stop=spot(city,...city.roof)
   stop.y+=4.88
-  const line=new CatmullRomCurve3([origin,...bends[i].map(p=>new Vector3(...p)),stop])
+  const line=new CatmullRomCurve3([toe,lead,...bends[i].map(p=>new Vector3(...p)),stop])
   line.arcLengthDivisions=420
-  const length=line.getLength(),end=line.getTangentAt(1)
+  const length=switchDistance+line.getLength(),end=line.getTangentAt(1)
   function at(d,out=new Vector3()){
-    if(d<0)return rail.getPointAt((1+d/rail.getLength())%1,out)
+    if(d<=switchDistance)return rail.getPointAt((1+d/rail.getLength())%1,out)
     if(d>length)return out.copy(stop).addScaledVector(end,d-length)
-    return line.getPointAt(d/length,out)
+    return line.getPointAt((d-switchDistance)/(length-switchDistance),out)
   }
   return {city,stop,at,length,duration:1.6+length/13.6,step:spot(city,...city.station)}
 })

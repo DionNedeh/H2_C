@@ -152,7 +152,7 @@ function timber(batch){
     }
   }
   for(const z of [-6.62,-3.35,0,3.35,6.62]){
-    batch.put('walnut',oak,0,6.17,z,13.98,.366,.25)
+    batch.put('walnut',oak,0,6.205,z,13.98,.432,.25)
     batch.put('gilt',brass,0,5.99,z,13.98,.044,.181)
     for(const side of [-1,1]){
       for(let i=0;i<9;i++){
@@ -255,7 +255,7 @@ function chandlery(root){
   for(const r of [.66,1.63,1.75])put('ring',gold,0,0,0,r,r,1.5,pi/2)
   for(let i=0;i<12;i++){
     const a=tau*i/12,x=Math.sin(a),z=Math.cos(a)
-    put('copper',brass,x*.839,.01,z*.839,.022,1.7,.021,pi/2,a)
+    put('copper',brass,x*.875,.01,z*.875,.022,1.788,.021,pi/2,a)
     put('gem',gold,x*.7,-.132,z*.7,.038,.159,.038)
     put('bud',brass,x*1.63,0,z*1.63,.114,.114,.114)
     if(i%2===0){
@@ -338,7 +338,10 @@ export function parlour(root,maps,lamps){
     put('spike',gold,2.49*side,1.683,-6.102,.098,.352,.097)
   }
   put('giltPost',brass,0,6.081,-6.31,.079,6.626,.079,0,0,pi/2)
-  for(const side of [-1,1])put('bud',gold,3.177*side,6.081,-6.313,.126)
+  for(const side of [-1,1]){
+    put('bud',gold,3.177*side,6.081,-6.313,.126)
+    put('copper',brass,3.177*side,6.081,-6.589,.052,.609,.052,pi/2)
+  }
   const orbit=lunette(root,batch,maps),sparkle=atmosphere(root),chandelier=chandlery(root)
   batch.flush()
   // Keep the roof from extinguishing the animated key light.

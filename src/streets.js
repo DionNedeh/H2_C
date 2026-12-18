@@ -26,11 +26,12 @@ export function borders({city,street,garden,foliage,routes,lamps,put,glow,flower
         const c=flowers[Math.floor(rnd()*flowers.length)]
         for(let n=0;n<3;n++){
           const b=rnd()*tau,u=x+Math.sin(b)*.234,w=z+Math.cos(b)*.234
+          const floor=elevation(u,w)
           const h=(.29+.28*rnd())*size
-          put('leaf',orchard?0x596338:0x256066,u,y+.46*h,w,.019,h*.63,.021)
-          put('bud',c,u,y+h,w,.064,.081,.064,.49,b)
-          if(n===0)glow('bud',accent,u,y+h+.064,w,.025)
-          else put('leaf',0xffd6c3,u,y+h+.044,w,.038,.059,.046,.93,b)
+          put('leaf',orchard?0x596338:0x256066,u,floor+.46*h,w,.019,h*.63,.021)
+          put('bud',c,u,floor+h,w,.064,.081,.064,.49,b)
+          if(n===0)glow('bud',accent,u,floor+h+.064,w,.025)
+          else put('leaf',0xffd6c3,u,floor+h+.044,w,.038,.059,.046,.93,b)
         }
         if(i%10===1)lamps.light(x,y+size*.63,z,1.28,accent,.45)
       }
@@ -50,7 +51,9 @@ function teatime(ctx,origin,angle,color,wonder){
   for(let i=0;i<6;i++){
     const a=i*2.39,r=i===0?0:.6+.13*i,u=r*Math.cos(a),w=r*Math.sin(a)
     const h=i===0?.63:.13+i*.049,R=h*(i===0?.77:.58)
-    add('bud',0xf4cdac,u,h*.42,w,.128*h,h*.54,.151*h)
+    const soil=elevation(x+u*Math.cos(angle)+w*Math.sin(angle),z-u*Math.sin(angle)+w*Math.cos(angle))-y
+    const top=Math.max(.96*h,soil+.03)
+    add('bud',0xf4cdac,u,(soil+top)/2-.028,w,.128*h,(top-soil)/2+.028,.151*h)
     add('bud',china,u,h*.84,w,R*.82,h*.084,R*.82)
     add('bud',i%3===1?0xaa73c9:color,u,h,w,R,h*.269,R)
     for(let k=0;k<8;k++){
@@ -58,8 +61,10 @@ function teatime(ctx,origin,angle,color,wonder){
       add('bud',0xffe5b3,u+.69*R*Math.sin(b),1.193*h,w+.69*R*Math.cos(b),R*.077,h*.024,.084*R)
     }
   }
+  add('post',gold,0,.754,0,.456,.055,.456)
+  add('post',color,0,.779,0,.431,.034,.431)
   for(let j=-1;j<=1;j++){
-    const u=j*.268,w=j===0?-.167:.106,h=.781+(j===0?.027:0)
+    const u=j*.268,w=j===0?-.167:.106,h=.805
     add('post',china,u,h,w,.146,.022,.146)
     add('ring',gold,u,h+.014,w,.128,.128,.313,Math.PI/2)
     add('bud',j===0?color:china,u,h+.084,w,.099,.094,.099)
@@ -131,6 +136,10 @@ export function paperFlights(ctx){
       if(!g.visible)return
       const u=t*.38+index*2.516
       g.position.set(center.x+span*Math.sin(u),center.y+4.67+.56*Math.sin(u*3),center.z+.63*span*Math.cos(u))
+      // A wing crossing the near plane can fill the view with one triangle.
+      const clearance=g.position.distanceToSquared(cam.position)
+      if(clearance<1.21){g.visible=false;return}
+      g.scale.setScalar(T.MathUtils.smoothstep(clearance,1.21,4.84))
       g.rotation.set(.074*Math.sin(t),Math.atan2(Math.cos(u),-.63*Math.sin(u)),-.28+.17*Math.cos(u*2),'YXZ')
       signs.forEach((a,i)=>a.rotation.z=(i?1:-1)*(.29+.44*Math.sin(4.37*t+index)))
     }

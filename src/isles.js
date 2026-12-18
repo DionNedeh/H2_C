@@ -22,6 +22,13 @@ export function spot(c,u,w){
   const x=c.x+u,z=c.z+w
   return new Vector3(x,terrace(c,x,z),z)
 }
+export function quaySurvey(c){
+  return Array.from({length:124},(_,i)=>{
+    const a=i*Math.PI*2/124,nx=-Math.sin(a),nz=-Math.cos(a)
+    const {x,y,z}=spot(c,-34.54*nx,-34.54*nz)
+    return {x,y,z,nx,nz}
+  })
+}
 export const wards=[
   [brass,'Pendulum Quay',-20,7],[brass,'Mainspring Square',0,1],[brass,'Apricot Heights',17,-12],
   [pearl,'The Glass Landing',2,19],[pearl,'Lacewater',-16,-4],[pearl,'The Nacre Court',13,-10]

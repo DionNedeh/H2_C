@@ -189,10 +189,12 @@ export function wheel(g,x,y,z,r,n,col){
 }
 function gearPress({g,put,tick}){
   put('walnut',wood,0,.154,0,1.32,.241,.519)
-  for(const s of [-1,1])put('giltPost',brass,s*.498,.75,-.142,.068,.911,.069)
+  for(const s of [-1,1])put('giltPost',brass,s*.498,.742,-.142,.068,1.011,.069)
   put('cube',navy,0,1.241,-.146,1.23,.094,.186)
   put('giltPost',gold,0,1.39,-.146,.046,.243,.046)
   put('giltPost',gold,0,1.5,-.146,.043,.597,.043,0,0,pi/2)
+  put('giltPost',brass,0,.741,-.142,.053,1.008,.053)
+  for(const s of [-1,0,1])put('giltPost',gold,s*.452,s?.559:.931,-.014,.038,.349,.038,pi/2)
   const gears=cogs.map((color,i)=>wheel(g,(i-1)*.452,i%2?.931:.559,.133,i%2?.366:.267,i%2?12:9,color))
   tick.push(t=>gears.forEach((m,i)=>m.rotation.z=(i%2?-.75:1)*t*.74))
 }

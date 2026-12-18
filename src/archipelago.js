@@ -44,22 +44,22 @@ function quarter(parent,material,lights,harbor,seed,updates,botanical,next){
     const finish=Math.floor(4*rnd()),lift=w*(.36+rnd()*.34)
     const style=far?0:(finish+seed)%3
     m.block(x,y,z,w,h,d,yaw,tile.rose+finish,0xffffff,night,1.24)
-    m.roof(x,y+h,z,w*1.11,lift,d*1.2,yaw,roofHue,style)
+    const ridge=m.roof(x,y+h,z,w*1.11,lift,d*1.2,yaw,roofHue,style)
     if(far)return
     function at(u,v,s){
       return [x+Math.cos(yaw)*u+Math.sin(yaw)*s,y+v,z-Math.sin(yaw)*u+Math.cos(yaw)*s]
     }
     if(style===1){
-      const roof=h+lift*1.27
-      m.turn(x,y+roof,z,[[w*.058,0],[w*.056,w*.086],[0,w*.36]],5,0,brass,1.61)
-      glow(x,y+roof+w*.129,z,.92,cream,.34)
+      m.turn(x,ridge-.028,z,[[w*.058,0],[w*.056,w*.086],[0,w*.36]],5,0,brass,1.61)
+      glow(x,ridge+w*.129,z,.92,cream,.34)
     }else{
       const q=polar(x,y+h,z,w*.31,yaw+1.51)
       m.block(...q,w*.115,w*.78,w*.121,yaw,tile.panel,0xffc2b7,brass)
       m.block(q[0],q[1]+w*.768,q[2],w*.161,w*.067,w*.163,yaw,0,brass,cream)
       // A recessed loft window and copper gable break the shingle pattern.
       const u=-w*.084,r=w*.162,lo=h+.248*lift,hi=h+.758*lift,peak=hi+.29*lift
-      m.block(...at(u,lo,d*.298),r*1.78,hi-lo,d*.394,yaw,tile.lantern,0xffd380,brass,.93)
+      m.block(...at(u,lo,d*.298),r*1.9,hi-lo,d*.466,yaw,tile.lantern,0xffd380,brass,.93)
+      m.block(...at(u,hi-.048,d*.322),r*2.09,.078,d*.456,yaw,0,brass,night)
       const left=at(u-r,hi,d*.531),right=at(u+r,hi,d*.531),top=at(u,peak,d*.531)
       m.face(left,right,top,null,0,0xe59e6c,.51,1.22)
       const back=at(u,peak,d*.083)
@@ -73,6 +73,14 @@ function quarter(parent,material,lights,harbor,seed,updates,botanical,next){
       if(finish%2===0){
         // Striped cafe awnings cast a warm band over the promenade.
         const a=h*.432,b=a-.168*w
+        for(const side of [-1,1]){
+          const u=side*w*.429
+          m.face(at(u,b-.016,d*.837),at(u,b-.015,d*.492),
+            at(u,b-.115*w,d*.492),null,0,brass)
+          m.face(at(u,b-.115*w,d*.492),at(u,b-.015,d*.492),
+            at(u,b-.016,d*.837),null,0,brass)
+        }
+        m.block(...at(0,b-.027,d*.843),w*.923,.062,d*.037,yaw,0,brass,night)
         for(let i=0;i<9;i++){
           const l=(i/9-.5)*w*.912,r=l+w*.10134
           const p=at(l,b,d*.858),q=at(r,b,d*.858),hue=i%2?0xe68480:0xffd299
@@ -297,7 +305,9 @@ function viaduct(parent,material,lights,from,to,plan,updates,city,green){
           [x-radius*.56,rise,front-.006],[x,rise+loft*.66,front-.006],0,cream,1.48,2)
       }
       const post=-width-.075
-      m.drum(x,y+.294,post,.084,.714,6,0,brass)
+      m.block(x,y+.192,post,.403,.284,.341,0,0,night,brass)
+      m.drum(x,y+.384,post,.084,.623,6,0,brass)
+      m.drum(x,y+.858,post,.213,.122,8,0,brass)
       m.turn(x,y+.924,post,[[.189,0],[.215,.337],[0,.52]],6,0,cream,2.3)
       lights.add(xp-w*post,y+1.09,zp+u*post,2.17,gold,.938)
       if(i%4!==1){
@@ -337,6 +347,8 @@ function viaduct(parent,material,lights,from,to,plan,updates,city,green){
     for(const sign of [-1,1]){
       const [s,t]=sign>0?[left,right]:[right,left],z=sign*rail
       m.face([s,deck(s)-.126,z],[t,deck(t)-.126,z],[t,deck(t)+.311,z],[s,deck(s)+.311,z],0,0xc59b96)
+      m.face([s,deck(s)-.126,sign*width],[t,deck(t)-.126,sign*width],
+        [t,deck(t)-.126,z],[s,deck(s)-.126,z],0,night)
       m.face([s,deck(s)+.311,z],[t,deck(t)+.311,z],[t,deck(t)+.42,z],[s,deck(s)+.42,z],0,gold,1.84)
     }
     m.face([left,deck(left)+.42,rail],[right,deck(right)+.42,rail],
@@ -360,6 +372,7 @@ function viaduct(parent,material,lights,from,to,plan,updates,city,green){
 function tram(parent,material,updates,plan,from,to,deck){
   const root=joint(parent),m=masonry(root,material)
   const enamel=plan===4?0x12556a:0x772348
+  for(const s of [-1,1])m.block(0,-.017,s*.561,4.46,.122,.154,0,0,brass,night)
   m.block(0,.049,0,4.84,.187,1.46,0,0,night,brass)
   m.block(0,.218,0,4.61,.456,1.56,0,0,enamel,brass)
   m.block(0,.667,0,4.66,.083,1.593,0,0,brass,brass)
@@ -461,6 +474,7 @@ function liner(parent,material,updates,polarAngle,radius,altitude,hue,speed){
       [.49*side,-3.854,-1.634],[.49*side,-3.854,1.634]],red)
     for(const z of [-1.989,1.989])hull.drum(side*.638,-2.51,z,.052,1.352,5,0,brass)
     for(const z of [-1.121,0,1.121])hull.drum(side*.705,-3.39,z,.051,.942,5,0,brass)
+    hull.block(0,-3.146,side*2.487,.226,.128,.349,0,0,red,brass)
     hull.turn(0,-3.104,side*2.599,[[.093,0],[.163,.174],[0,.261]],6,0,cream,2.31)
   }
   hull.block(0,-3.42,0,1.39,1.01,4.92,0,tile.lantern,0xffe1ae,brass,1.37)

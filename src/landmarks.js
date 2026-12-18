@@ -78,13 +78,13 @@ export function dial(){
 function cog(g,x,y,z,r,count,col){
   const wheel=joint(g,x,y,z),{put,flush}=batcher(wheel)
   put('hoop',col,0,0,0,r,r,2.15)
-  put('ring',ivory,0,0,.1,r*.86,r*.86,1)
+  put('ring',ivory,0,0,.051,r*.86,r*.86,1)
   put('giltPost',col,0,0,0,.185*r,.28,.185*r,half)
   for(let i=0;i<count;i++){
     const a=tau*i/count,dx=Math.sin(a),dy=Math.cos(a)
     put('gilt',col,dx*r*1.06,dy*r*1.06,0,.21*r,.19*r,.179,0,0,-a)
     if(!(i%3))put('gilt',col,dx*r*.52,dy*r*.52,0,.081*r,.98*r,.094,0,0,-a)
-    else put('bud',gold,dx*r*.92,dy*r*.92,.092,.044)
+    else put('bud',gold,dx*r*.973,dy*r*.973,.092,.044)
   }
   flush()
   return wheel
@@ -98,7 +98,7 @@ export function clocktower({city,main,far,put,metal,roof,lamps,solid,updates}){
     [1.02,2.28,1.14,0x8b4651,'limestone'],[1.64,2.35,.17,metal,'giltPost'],
     [3.71,1.69,4.35,ink,'enamel'],[5.9,2.43,.42,metal,'giltPost'],
     [8.94,2.1,5.85,roof,'enamel'],[11.9,2.88,.27,metal,'giltPost'],
-    [12.31,2.38,.54,0xa14a50,'limestone'],[12.67,2.62,.16,ivory,'giltPost'],
+    [12.31,2.38,.62,0xa14a50,'limestone'],[12.67,2.62,.16,ivory,'giltPost'],
     [14.1,1.9,2.81,0xad544c,'enamel'],[15.56,2.16,.26,gold,'giltPost']
   ])far(type,col,x,y+h,z,r,l,r)
   far('lustre',roof,x,y+15.63,z,2.14,2.71,2.14)
@@ -119,6 +119,9 @@ export function clocktower({city,main,far,put,metal,roof,lamps,solid,updates}){
     const a=k*half,dir=v(Math.sin(a),0,Math.cos(a))
     const side=joint(g,dir.x*2.171,8.984,dir.z*2.171)
     side.rotation.y=a
+    // Recess the dial in a solid drum with a spindle through both hands.
+    mesh(side,'post',roof,0,0,-.313,2.177,.716,2.177).rotation.x=half
+    mesh(side,'post',metal,0,0,.125,.092,.248,.092).rotation.x=half
     const face=mesh(side,new T.CircleGeometry(2.255,64),dial())
     face.position.z=.055
     mesh(side,'hoop',gold,0,0,0,2.294,2.294,2.03)
@@ -133,12 +136,18 @@ export function clocktower({city,main,far,put,metal,roof,lamps,solid,updates}){
     const frame=joint(g,dir.x*1.86,3.66,dir.z*1.86);frame.rotation.y=a
     // Half the works are visible through the open sides.
     if(k%2===1){
+      for(const [u,h] of [[0,.66],[.48,-.89]]){
+        mesh(frame,'post',ink,u,h,-.18,.124,.652,.124).rotation.x=half
+        mesh(frame,'post',gold,u,h,.152,.089,.102,.089).rotation.x=half
+      }
       const big=cog(frame,0,.66,0,.961,18,metal),small=cog(frame,.48,-.89,.05,.56,12,0xe8a249)
       updates.push((t,cam,s)=>{
         const tick=s.voyage.stage>=5?t:Math.sin(t*2)*.21
         big.rotation.z=.52*tick;small.rotation.z=-.78*tick+.21
       })
     }else{
+      mesh(frame,'cube',metal,0,2.019,.066,.322,.369,.263)
+      mesh(frame,'post',ink,0,1.95,.071,.126,.413,.126).rotation.x=half
       const pendulum=joint(frame,0,1.95,.071)
       mesh(pendulum,'post',gold,0,-1.43,0,.049,2.81,.049)
       mesh(pendulum,'orb',metal,0,-2.72,0,.489,.489,.19)
@@ -161,17 +170,22 @@ export function clocktower({city,main,far,put,metal,roof,lamps,solid,updates}){
     const h=spot(city,u,w)
     solid(h.x,h.y-.4,h.z,1.54,12.4)
     far('limestone',0xc37656,h.x,h.y+3.9,h.z,1.42,8.91,1.42)
-    for(const high of [.2,1.4,5.2,7.67,8.34])far('giltPost',metal,h.x,h.y+high,h.z,1.571,.137,1.571)
+    for(const high of [.2,1.4,5.2,7.67])far('giltPost',metal,h.x,h.y+high,h.z,1.571,.137,1.571)
+    far('giltPost',metal,h.x,h.y+8.042,h.z,1.791,.137,1.791)
     far('spike',roof,h.x,h.y+9.79,h.z,1.761,3.5,1.761)
     const frame=joint(main,h.x,h.y+7,h.z);frame.rotation.y=Math.atan2(-u,-w)
-    const hub=joint(frame,0,0,1.84),b=batcher(hub)
+    mesh(frame,'post',ink,0,0,1.651,.185,1.248,.185).rotation.x=half
+    mesh(frame,'post',metal,0,0,1.419,.363,.244,.363).rotation.x=half
+    mesh(frame,'post',gold,0,0,2.127,.267,.172,.267).rotation.x=half
+    const hub=joint(frame,0,0,2.24),b=batcher(hub)
     for(let i=0;i<4;i++){
       const a=i*half
       const axis=new T.Matrix4().makeRotationZ(a)
       const sail=b.inFrame(axis)
       sail('walnut',ink,0,2.3,0,.103,4.66,.113)
-      for(let j=0;j<9;j++)sail('printed',j%4?ivory:0xe35043,.44,1.57+j*.357,0,.93,.341,.084,0,.39)
-      sail('gilt',gold,.93,3,-.17,.041,3.243,.049)
+      for(let j=0;j<9;j++)sail('printed',j%4?ivory:0xe35043,.436,1.57+j*.357,-.157,.958,.357,.084,0,.34)
+      sail('gilt',gold,.879,3,-.311,.061,3.243,.069)
+      for(const level of [1.409,3,4.585])sail('walnut',ink,.44,level,-.155,1,.061,.117,0,.34)
     }
     b.put('lustre',gold,0,0,.12,.31)
     b.flush();updates.push(t=>hub.rotation.z=t*.34)
@@ -183,6 +197,7 @@ export function nacreCourt({main,far,put,metal,roof,lamps,solid,updates}){
   root.name='Pearlveil · The nursery'
   solid(x,y-.7,z,2.75,5.77)
   far('limestone',0x626aa6,x,y-.28,z,2.79,1.38,2.79)
+  far('enamel',roof,x,y+.514,z,2.453,.408,2.453)
   for(const r of [2.82,2.48,2.14])far('giltPost',metal,x,y+1.82-r*.5,z,r,.14,r)
   far('enamel',0x36bcbe,x,y+.77,z,2.43,.14,2.43)
   const rim=0x96ffef
@@ -222,8 +237,10 @@ export function nacreCourt({main,far,put,metal,roof,lamps,solid,updates}){
     far('enamel',roof,foot.x,floor+.36,foot.z,.58,.94,.58)
     put('giltPost',metal,foot.x,floor+.86,foot.z,.63,.083,.63)
     tube(main,path.map(o=>o.clone().add(v(.14*dx,0,.14*dz))),.026,lit(rim),26,5)
-    const chain=outside(3.22,7.31)
-    far('copper',metal,chain.x,chain.y,chain.z,.026,2.862,.026)
+    const chain=outside(3.28,7.31)
+    far('lustre',metal,chain.x,y+8.81,chain.z,.174,.186,.174)
+    far('copper',metal,chain.x,chain.y,chain.z,.026,3.074,.026)
+    far('giltPost',metal,chain.x,chain.y-1.192,chain.z,.116,.124,.116)
     far('gem',rim,chain.x,chain.y-1.48,chain.z,.194,.489,.194,0,0,0,true)
   }
   far('lustre',0x6d5ab3,x,y+9.95,z,1.27,.71,1.27)

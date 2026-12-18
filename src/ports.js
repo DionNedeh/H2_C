@@ -8,7 +8,7 @@ import {guestHouses,ramblers} from './places.js'
 import {townhouse} from './town.js'
 import {highStreet} from './shopfront.js'
 import {clocktower,nacreCourt,dial,wardSeals} from './landmarks.js'
-import {quays,rails} from './quays.js'
+import {quays} from './quays.js'
 import {borders,teaTables,paperFlights} from './streets.js'
 import {resident} from './citizens.js'
 import {lit,joint,mesh,batcher,random,texture,sweep,rgb} from './art.js'
@@ -35,7 +35,12 @@ function crescent({city:c,main,material,metal,roof,rnd,solid,lamps,foliage,free,
     const w=3.46+rnd()*.85,h=4.46+rnd()*4.63,angle=a+Math.PI
     const col=warm?[0xffc1a6,0xf59783,0xc68f8e][j%3]:[0xc6b2ff,0x8acbd6,0xedc0e1][j%3]
     const style=warm?[tile.ochre,tile.rose,tile.ochre]:[tile.lilac,tile.slate,tile.lilac]
-    m.block(x,y-.73,z,w,.99,3.48,angle,tile.panel,col)
+    // Sink the basement past the lowest corner of the sloping plot.
+    let base=y-.73
+    for(const s of [-1,1])for(const t of [-1,1]){
+      base=Math.min(base,elevation(x+s*dz*w*.5+t*dx*1.74,z-s*dx*w*.5+t*dz*1.74)-.16)
+    }
+    m.block(x,base,z,w,y+.26-base,3.48,angle,tile.panel,col)
     m.block(x,y+.21,z,w,h,3.19,angle,style[j%3],col,roof)
     m.block(x,y+.15+h,z,w+.3,.17,3.62,angle,tile.panel,metal)
     for(const k of [.33,.66])m.block(x,y+h*k,z,w+.18,.13,3.32,angle,0,metal)
@@ -46,8 +51,7 @@ function crescent({city:c,main,material,metal,roof,rnd,solid,lamps,foliage,free,
       m.turn(x,tip,z,[[1.721,0],[1.59,.56],[1.31,1.29],[.938,1.83],[.18,2.38],[0,2.51]],20,tile.dome,warm?0x80c2a7:0x9e8adf,1.39,4)
       tip+=2.47
     }else{
-      m.roof(x,tip,z,w+.23,2.97,3.64,angle,0x93bfba,j%3)
-      tip+=j%3===1?3.71:2.85
+      tip=m.roof(x,tip,z,w+.23,2.97,3.64,angle,0x93bfba,j%3)-.047
     }
     m.turn(x,tip,z,[[.16,0],[.05,1.22],[.19,1.35],[0,1.58]],7,0,metal,2)
     lamps.light(x,tip+1.34,z,1.95,warm?0xffab55:0xff92d9)
@@ -72,14 +76,15 @@ function highRoad(ctx){
     // Use the full fabric and glasswork as the train approaches.
     const far=skyline.branch(g,angle)
     far.block(0,0,0,3.46,4.96,2.87,0,c===brass?tile.rose:tile.lilac,color.getHex())
-    far.roof(0,4.96,0,3.78,2.58,3.34,0,top,1)
-    if(c===brass)far.turn(0,7.41,0,[[.08,0],[.53,.8],[.04,1.84]],8,0,metal)
+    const ridge=far.roof(0,4.96,0,3.78,2.58,3.34,0,top,1)
+    if(c===brass)far.turn(0,ridge-.076,0,[[.122,0],[.53,.45],[.04,1.23]],8,0,metal)
     else far.turn(0,6.06,0,[[1.17,0],[1.19,1.17],[.07,2.63]],12,tile.dome,0x8e80c1)
     townhouse(g,color,top,false,{put,flush(){},stripe:c===brass?0xac3437:0x4a3c85})
     signs.hang(r,g,put)
     solid(x,y-.43,z,2.01,8.41*g.scale.y,{x,y:y-.09,z,angle,scale:1,stretch:g.scale.y})
     // A hanging brass conservatory or a pearly observatory above the attic.
     if(c===brass){
+      put('giltPost',metal,0,7.382,0,.224,.171,.224)
       for(let j=0;j<4;j++){
         const a=j*Math.PI/4
         put('ring',metal,0,8.142,0,.81,.814,1.27,0,a)
@@ -103,7 +108,9 @@ function highRoad(ctx){
     if(r.trade==='clockworks'){
       const face=joint(close,x,y+5.72*g.scale.y,z)
       face.rotation.y=angle
+      mesh(face,'post',roof,0,0,1.511,.632,.222,.632).rotation.x=half
       mesh(face,new T.CircleGeometry(.612,48),dial(),0,0,1.633)
+      mesh(face,'post',metal,0,0,1.66,.076,.172,.076).rotation.x=half
       mesh(face,'hoop',metal,0,0,1.64,.634,.634,.6)
       const hand=joint(face,0,0,1.7)
       mesh(hand,'gem',lit(honey),0,.172,0,.045,.32,.062)
@@ -131,6 +138,8 @@ function terminal(ctx){
     far('limestone',wall,u,y+2.16,w,.227,4.86,.227)
     solid(u,y-.51,w,.35,5.3)
     for(const h of [.2,.59,3.56,4.16,4.52])far('giltPost',metal,u,y+h,w,.34,.19,.34)
+    far('enamel',roof,u,y+4.633,w,.197,.33,.197)
+    far('giltPost',metal,u,y+4.799,w,.234,.092,.234)
     far('gem',accent,u,y+5.06,w,.299,.557,.299,0,0,0,true)
     lamps.light(u,y+5,w,2.6,accent)
     frame('gilt',metal,s*1.914,3.27,0,.097,1.79,.081,0,0,s*.761)
@@ -176,7 +185,8 @@ function gardens(ctx){
       glow('bud',accent,u,top-.52,w,.07,.126,.07)
       lamps.light(u,top-.49,w,1.29,accent,.42)
       if(!warm){
-        for(let k=0;k<8;k++)put('bud',k%2?0xf7d7ec:0xc37de3,u+.063*Math.sin(k),top-.091-k*.149,w,.05)
+        put('pole',0xead1e2,u,top-.583,w,.012,1.169,.012)
+        for(let k=0;k<8;k++)put('bud',k%2?0xf7d7ec:0xc37de3,u+.024*Math.sin(k),top-.091-k*.149,w,.05)
       }
       far('crown',warm?0x9e4646:0x69469e,u,top-.02,w,.78*scale,.423*scale,.766*scale,0,turn)
     }
@@ -222,11 +232,14 @@ function gardens(ctx){
       used.push(a)
       const h=used.length%3?1.27:2.93
       solid(x,y-.163,z,.154,h+.56)
-      put('copper',ctx.metal,x,y+h*.49,z,.052,h,.052)
+      // The illuminated globe survives the distance cut. Keep its support
+      // and cap in the same batch, with the filigree reserved for close-ups.
+      far('copper',ctx.metal,x,y+h*.49,z,.061,h+.062,.061)
       put('enamel',ctx.roof,x,y+.17,z,.207,.44,.207)
       for(const k of [.061,.36,h])put('giltPost',ctx.metal,x,y+k,z,.223,.074,.223)
       far('bud',accent,x,y+h+.27,z,.192,.32,.192,0,0,0,true)
-      put('spike',ctx.roof,x,y+h+.697,z,.319,.332,.319)
+      far('spike',ctx.roof,x,y+h+.697,z,.319,.332,.319)
+      put('giltPost',ctx.metal,x,y+h+.532,z,.249,.058,.249)
       put('gem',ctx.metal,x,y+h+.92,z,.071,.16,.071)
       for(const k of [.45,.86,1])put('giltPost',ctx.metal,x,y+h*k,z,.081,.056,.081)
       for(let i=0;i<5;i++){
@@ -300,7 +313,6 @@ function neighbours({city:c,close,updates}){
 export function ports(context){
   const {scene,updates,foliage,solid}=context
   scene.userData.harbors.push(...cities)
-  rails(context)
   const material=new T.MeshBasicMaterial({map:harborAtlas(),vertexColors:true})
   const anchors=[clock,shell,...chase,...floats,...postRuns.flat(),...keepers.map(r=>r.p),
     ...doors.map(r=>r.p),...wildlife.map(r=>r.p),...prisms.map(r=>r.p),chapter[8].p,

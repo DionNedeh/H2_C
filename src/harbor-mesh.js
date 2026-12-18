@@ -102,6 +102,7 @@ export function masonry(parent,material,heading=0,host=null){
       last=ridge
     }
     face(...last,tile.white,style===1?0xf1b864:0x4e527a)
+      return y+h*profile.at(-1)[1]
   }
   function flush(name){
     if(!indices.length)return

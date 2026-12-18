@@ -8,6 +8,7 @@ import {weather} from './noise.js'
 import {lanternField} from './lanterns.js'
 import {prepareScenery} from './distance.js'
 import {terrain} from './terrain.js'
+import {beam} from './structure.js'
 import {meadow} from './meadow.js'
 import {skyAndWater} from './sky.js'
 import {citizens} from './citizens.js'
@@ -35,6 +36,7 @@ export function createGarden(scene){
   const solid=(x,y,z,r,h,facade,koiOnly=false)=>obstacles.push({x,y,z,r,h,facade,koiOnly})
   function lamp(x,y,z,s=1){
     scene.userData.lanterns.push(v(x,y+.61*s,z))
+    put('limestone',0x574860,x,y-.076*s,z,.263*s,.206*s,.263*s)
     put('enamel',0x65425a,x,y+.17*s,z,.212*s,.33*s,.21*s)
     put('giltPost',trim,x,y+.33*s,z,.249*s,.052*s,.249*s)
     for(let j=0;j<9;j++){
@@ -186,6 +188,13 @@ function architecture({scene,put,glow,solid,lamp,plants,rnd,pick,updates,foliage
     if(near)solid(x,y,z,r,h+r*1.8)
     put('limestone',pick([0xae879b,0x696083,0x967f99]),x,y+h/2,z,r,h,r)
     if(near){
+      let foot=y-.34
+      for(let i=0;i<24;i++){
+        const a=tau*i/24
+        foot=Math.min(foot,elevation(x+Math.sin(a)*(r+.29),z+Math.cos(a)*(r+.29))-.14)
+      }
+      put('limestone',0x80617a,x,(y+foot+.12)/2,z,r+.26,y-foot+.12,r+.26)
+      put('giltPost',trim,x,y+.088,z,r+.289,.093,r+.289)
       port.balcony(x,y,z,r,h)
       for(let i=0;i<9;i++){
         const a=(i+.5)*tau/9,xx=x+Math.sin(a)*r,zz=z+Math.cos(a)*r
@@ -207,7 +216,12 @@ function architecture({scene,put,glow,solid,lamp,plants,rnd,pick,updates,foliage
     for(let j=0;j<9;j++){
       const a=j*tau/9,dx=Math.sin(a)*r,dz=Math.cos(a)*r
       for(let w=.15;w<.98;w+=.21){
-        if(rnd()<.22)continue
+        const shaded=rnd()<.22
+        if(shaded){
+          put('casing',blue,x+dx,y+h*w,z+dz,r*.186,h*.103,.085,0,a)
+          put('bud',blue,x+dx,y+h*(w+.052),z+dz,r*.095,r*.108,.048,0,a)
+          continue
+        }
         const pane=pick([0xffcc7c,0xffe9a1,0xf7a480])
         glow('pane',pane,x+dx,y+h*w,z+dz,r*.186,h*.103,.085,0,a)
         glow('bud',pane,x+dx,y+h*(w+.052),z+dz,r*.095,r*.108,.048,0,a)
@@ -216,6 +230,7 @@ function architecture({scene,put,glow,solid,lamp,plants,rnd,pick,updates,foliage
     put('lustre',blue,x,y+h,z,r*1.05,r*1.14,r*1.05)
     for(let j=0;j<6;j++)put('ring',trim,x,y+h,z,r*1.058,1.145*r,1.05*r,0,j*tau/12)
     put('spike',trim,x,y+h+r*1.57,z,.192*r,r*1.27,.192*r)
+    put('giltPost',trim,x,y+h+r*1.13,z,.213*r,.154*r,.213*r)
     glow('bud',warm,x,y+h+r*2.23,z,.137*r)
     if(near)halo(scene,x,y+h+r*2.23,z,3,0xffab54)
   }
@@ -228,7 +243,13 @@ function architecture({scene,put,glow,solid,lamp,plants,rnd,pick,updates,foliage
       const a=j*tau/10,xx=x+Math.cos(a)*r,zz=z+Math.sin(a)*r
       solid(xx,y,zz,.16,4)
       foliage.vine(xx,y+4.13,zz,1.57-a,.87)
-      put('limestone',stone,xx,y+2,zz,.152,4,.152)
+      const foot=Math.min(elevation(xx,zz),y)-.18
+      put('limestone',stone,xx,(foot+y+4.23)/2,zz,.152,y+4.23-foot,.152)
+      put('limestone',stone,xx,y+.031,zz,.258,.211,.258)
+      put('giltPost',trim,xx,y+4.081,zz,.244,.363,.244)
+      put('limestone',stone,xx,y+4.192,zz,.283,.129,.283)
+      beam(put,'gilt',trim,v(x+.703*r*Math.cos(a),y+4.163,z+.703*r*Math.sin(a)),
+        v(x+1.17*r*Math.cos(a),y+4.163,z+1.17*r*Math.sin(a)),.092,.147)
       for(const h of [.23,3.75])put('giltPost',trim,xx,y+h,zz,.22,.24,.22)
       glow('bud',warm,xx,y+3.3,zz,.21)
       halo(scene,xx,y+3.3,zz,1.6,0xff8744)
@@ -237,7 +258,11 @@ function architecture({scene,put,glow,solid,lamp,plants,rnd,pick,updates,foliage
       mesh(scene,'hoop',trim,x,y+h,z,r*1.06).rotation.x=1.57
       mesh(scene,'ring',lit(warm),x,y+h+.066,z,r).rotation.x=1.57
     }
-    mesh(scene,new T.RingGeometry(r*.71,r*1.18,80),new T.MeshStandardMaterial({color:0xe6bfb3,side:T.DoubleSide}),x,y+4.23,z).rotation.x=Math.PI/2
+    const canopy=new T.MeshStandardMaterial({color:0xe6bfb3,side:T.DoubleSide})
+    mesh(scene,new T.RingGeometry(r*.71,r*1.18,80),canopy,x,y+4.23,z).rotation.x=Math.PI/2
+    for(const k of [.71,1.18])mesh(scene,new T.CylinderGeometry(r*k,r*k,.152,80,1,true),canopy,x,y+4.157,z)
+    mesh(scene,new T.RingGeometry(r*.71,r*1.18,80),canopy,x,y+4.081,z).rotation.x=Math.PI/2
+    mesh(scene,new T.CylinderGeometry(r*1.06,r*1.06,.198,80,1,true),canopy,x,y+4.031,z)
     for(const k of [.71,.73,1.16])mesh(scene,'ring',lit(0xffb366),x,y+4.18,z,r*k).rotation.x=Math.PI/2
     for(let i=0;i<5;i++)mesh(scene,new T.TorusGeometry(r,.031,8,42,Math.PI),trim,x,y+4.25,z,1,.45,1).rotation.y=i*Math.PI/5
     const globe=joint(scene,x,y+1.92,z)
@@ -251,15 +276,23 @@ function architecture({scene,put,glow,solid,lamp,plants,rnd,pick,updates,foliage
   tower(15,6,-68,1.76,8.3,true);gazebo(17,6,-65,2.31)
   for(const [x,y,z] of [[-16,3,-48],[-22.5,3,-56.97],[-15,3,-60],[20,6,-59]]){
     for(let i=-4;i<=4;i++){
-      put('printed',i%2?0xa22f62:0xffce98,x+i*.316,y+2.35,z,.327,.16,2.28,.13)
+      put('printed',i%2?0xa22f62:0xffce98,x+i*.316,y+2.35,z,.316,.16,2.28,.13)
       put('bud',i%2?0x902452:0xffb477,x+i*.316,y+2.16,z+1.11,.158,.242,.104)
     }
-    for(let i of [-1,1])put('copper',trim,x+i*1.25,y+1.18,z,.061,2.37,.061)
-    put('walnut',0x9b5b59,x,y+.38,z,2.45,.86,1.33)
+    const floor=Math.min(y,elevation(x-1.25,z),elevation(x+1.25,z))-.16
+    for(const s of [-1,1]){
+      const u=x+1.25*s
+      put('copper',trim,u,(floor+y+2.32)*.5,z,.061,y+2.32-floor,.061)
+      put('giltPost',trim,u,y+.092,z,.117,.279,.117)
+      put('walnut',0x673444,u,y+2.241,z,.109,.124,2.203,.13)
+      put('gilt',trim,x,y+2.244-s*.132,z+s*1.016,2.76,.089,.094,.13)
+      for(const side of [-1,1])beam(put,'gilt',trim,v(u,y+1.641,z),v(u,y+2.241-side*.083,z+side*.64),.064)
+    }
+    put('walnut',0x9b5b59,x,(floor+y+.81)/2,z,2.45,y+.81-floor,1.33)
     solid(x,y,z,1,1)
     obstacles.push({x,y:y+2.15,z,r:1.34,h:.43,koiOnly:true})
     for(let i=-1;i<=1;i++)plants(x+i*.67,y+.73,z,.64)
-    lamp(x+1.88,y,z)
+    lamp(x+1.88,elevation(x+1.88,z),z)
   }
   scene.userData.harbors=port.archipelago()
   updates.push(outerLands(scene))
