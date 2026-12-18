@@ -1,10 +1,16 @@
 # Nyx & Luna: The Borrowed Sky
 
-An offline third-person adventure across Vesper, Brasswick and Pearlveil. Luna, a pocket-sized crescent moon, missed the midnight train. Without her light, a wandering inn has lost its way across the salt lake. Play as Nyx, bring the inn home and follow a stolen minute across the sea to find out who borrowed the sky.
+**Play and share** · <https://dionnedeh.github.io/H2_C/> · [Download the offline game (ZIP, 19 MB)](release/nyx-and-luna-1.0.0.zip?raw=true)
+
+Luna, a pocket-sized crescent moon, missed the midnight train. Without her light, a wandering inn has lost its way across the salt lake. Play as Nyx, bring the inn home and follow a stolen minute across Vesper, Brasswick and Pearlveil to find out who borrowed the sky.
+
+**30-second launch trailers** · [Desktop (16:9)](release/nyx-and-luna-1.0-desktop.mp4?raw=true) · [Mobile (9:16)](release/nyx-and-luna-1.0-mobile.mp4?raw=true)
 
 ## Play version 1.0.0
 
-Open [docs/index.html](docs/index.html) from disk in a desktop browser with WebGL 2 and hardware acceleration. The HTML file contains the game, its rendering library, and all textures. It needs no server, account, install, or network connection. Use a keyboard and mouse.
+Use a desktop browser with WebGL 2, hardware acceleration, a keyboard and a mouse.
+
+To play offline, extract the ZIP and open `index.html`, or open [docs/index.html](docs/index.html) from a local copy of the repository. The file contains the game, its rendering library, music and textures. Progress is stored in your browser. Online and offline saves are separate, so keep using the same browser profile and game location to continue your adventure.
 
 Click into the world or press a movement key to start the music. The theme changes with each island, the Skytrain and interiors. It falls quiet during listening puzzles. Open **G → Settings** for separate Music and Effects sliders, mouse sensitivity, vertical inversion, detail and camera motion. **M** mutes both channels. The browser remembers these settings separately from your adventure when storage is available.
 
@@ -133,4 +139,8 @@ The three islands have 13 districts and 31 enterable addresses. The 30 shops sha
 
 The game uses keyboard and mouse. Combat, controller and touch controls are outside this build.
 
-The self-contained `docs/` directory is the proposed static publishing folder for GitHub Pages. Hosting and ChatGPT Sites compatibility need separate tests before release.
+## Publishing on GitHub Pages
+
+The [Pages workflow](.github/workflows/pages.yml) runs the tests, rebuilds the game and checks that the result matches the committed `docs/index.html`. If you change the game, run `npm run build` and commit the updated file with your changes.
+
+Pull requests run the checks only. After a successful build on `main`, GitHub Actions publishes `docs/` to [the game site](https://dionnedeh.github.io/H2_C/). To republish, run **Test and publish the game** from the Actions tab on `main`. The ZIP and trailers in `release/` are separate downloads.
