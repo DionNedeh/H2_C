@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {createPlayer, v, forward, angleDiff, heading, clamp, damp, obstacles} from './motion.js'
-import {cameraRange} from './sight.js'
+import {cameraBoom,roomRange,roomShoulder} from './sight.js'
 import {createNyx} from './nyx.js'
 import {createGarden} from './garden.js'
 import {lighting} from './light.js'
@@ -21,7 +21,7 @@ import {travelTo} from './progress.js'
 import {fieldUI,routeTask} from './field-ui.js'
 import {fieldPrompt} from './voyage.js'
 import panorama from '../assets/vesper.png'
-import {lookControls} from './look.js'
+import {lookControls,orbitAngle} from './look.js'
 
 const el=id=>document.getElementById(id)
 const key=new Set(),pressed=new Set()
@@ -43,6 +43,8 @@ const lights=lighting(renderer,scene)
 const outside=new T.Group()
 scene.add(outside)
 const garden=createGarden(outside),fx=magic(outside),nyx=createNyx(scene)
+const boom=cameraBoom({obstacles,walkers:outside.userData.movingFacades})
+const roomBoom=cameraBoom({range:roomRange})
 const companion=moon(scene,nyx),pod=whales(outside),rooms=interiors(scene,outside.userData.firmament)
 const player=createPlayer(event),visits=installVisits(player,event)
 const saves=installSave(player)
@@ -55,6 +57,7 @@ const book=journalUI(el,player,{
     pitch=viewPitch=.245;focusY=player.p.y+1.22
     intro=framing=vista=track=boost=station=previewLift=0
     zoom=distance;turnTime=t;previous.copy(player.p);priorYaw=player.yaw
+    boom.reset()
     el('region').textContent=player.floor.name
     togglePause(false)
     el('veil').animate([{opacity:1},{opacity:0}],{duration:540,easing:'ease-in'})
@@ -68,8 +71,7 @@ const book=journalUI(el,player,{
     intro=0
     togglePause(false)
     if(!player.room&&!player.quest.trip){
-      yaw=heading(visitGoal(player).p.clone().sub(player.p))
-      turnTime=t;pitch=.24
+      face(heading(visitGoal(player).p.clone().sub(player.p)),.24)
     }
     message(pin?'Tracking '+pin.name+(player.room?' outside':''):'Following the story',2.2)
   },
@@ -120,7 +122,7 @@ function event(kind,data){
       sound(392,.85);sound(523,.87,.25)
       break
     case 'arrive':
-      yaw=player.yaw;pitch=.19;turnTime=t
+      face(player.yaw,.19)
       message(data,3.8)
       ;[392,493,659,784].forEach((n,i)=>sound(n,.8,i*.13))
       break
@@ -141,6 +143,7 @@ function event(kind,data){
       previous.copy(player.p);priorYaw=player.yaw
       intro=framing=vista=track=boost=previewLift=0
       zoom=data?4.66:3.16;focusY=player.p.y+1.22
+      boom.reset();roomBoom.reset()
       messageUntil=0;turnTime=t
       el('veil').animate([{opacity:1},{opacity:0}],{duration:510,easing:'ease-in'})
       ;(data?[311,466,622]:[622,466,311]).forEach((n,i)=>sound(n,.66,.085*i))
@@ -182,10 +185,10 @@ function event(kind,data){
     }
     case 'summon':
       message('The inn heard you. Look west across the water.',4)
-      yaw=heading(player.quest.inn.clone().sub(player.p));pitch=.13
+      face(heading(player.quest.inn.clone().sub(player.p)),.13)
       ;[196,246.94,293.66].forEach((hz,i)=>sound(hz,1.4,.145*i))
       break
-    case 'rescue':yaw=Math.PI;pitch=.245;fx.burst(at,36,0xb784ff);break
+    case 'rescue':boom.reset();turnTime=t;fx.burst(at,36,0xb784ff);break
     case 'complete':
       fx.burst(at.add(v(0,1,0)),150,0xffd76b,7)
       message(data,6)
@@ -222,7 +225,7 @@ el('journalMap').onclick=()=>togglePause(true)
 el('resume').onclick=()=>togglePause(false)
 el('viewStars').onclick=()=>{
   togglePause(false)
-  intro=0;yaw=Math.PI;pitch=.245;turnTime=t
+  intro=0;face(Math.PI,.245)
   stargazing=true
   message(player.voyage.marks.size?'Nyx & Luna   ✦   Move to return':'The Astral Fox   ✦   Move to return',3)
 }
@@ -254,10 +257,9 @@ window.addEventListener('keydown',e=>{
   if(e.code==='KeyH'){hidden=!hidden;el('hud').classList.toggle('hide',hidden)}
   if(e.code==='KeyT'&&!player.visits.dialog){
     const goal=visitGoal(player)
-    yaw=heading((goal.aim||goal.p).clone().sub(player.p))
-    pitch=.253;turnTime=t
+    face(heading((goal.aim||goal.p).clone().sub(player.p)),.253)
   }
-  if(e.code==='KeyF'&&!player.visits.dialog){yaw=player.yaw;pitch=.245}
+  if(e.code==='KeyF'&&!player.visits.dialog)face(player.yaw,.245)
   if(e.code==='KeyM')toggleAudio()
   key.add(e.code);pressed.add(e.code)
 })
@@ -266,6 +268,12 @@ window.addEventListener('blur',()=>{clearKeys();if(!pause&&t>1)togglePause(true)
 window.addEventListener('pagehide',saves.flush)
 document.addEventListener('visibilitychange',()=>{if(document.hidden)saves.flush()})
 const canvas=renderer.domElement
+// Absolute targets take the short way around. Relative mouse and key turns
+// retain their direction, including a long sweep through the ±π seam.
+function face(angle,tilt){
+  yaw=viewYaw+angleDiff(viewYaw,angle)
+  pitch=tilt;turnTime=t
+}
 const look=lookControls(canvas,()=>pause,()=>{intro=0;unlock()},(dx,dy)=>{
   if(player.visits.dialog)return
   stargazing=false
@@ -279,7 +287,9 @@ function keys(dt){
   const x=axis('KeyD','KeyA'),z=axis('KeyW','KeyS')
   const turn=axis('ArrowLeft','ArrowRight'),tilt=axis('ArrowDown','ArrowUp')
   if(!player.visits.dialog&&(turn||tilt)){yaw+=turn*dt*2.58;pitch=clamp(pitch+tilt*dt*1.39,-.16,1.005);turnTime=t}
-  const ahead=forward(yaw),move=ahead.clone().multiplyScalar(z).addScaledVector(forward(yaw-Math.PI/2),x).normalize()
+  // Do not steer a full half-turn ahead of the visible view during a flick.
+  const steer=viewYaw+clamp(yaw-viewYaw,-.18,.18)
+  const ahead=forward(steer),move=ahead.clone().multiplyScalar(z).addScaledVector(forward(steer-Math.PI/2),x).normalize()
   const note=['KeyA','KeyS','KeyD'].findIndex(code=>pressed.has(code))
   const choice=pressed.has('KeyA')?0:pressed.has('KeyD')?1:null
   const out={move,aim:ahead,bend:x,choice,note:note===-1?null:note,call:pressed.has('KeyL'),catch:pressed.has('KeyE')||pressed.has('KeyQ'),cast:pressed.has('KeyQ'),hold:key.has('KeyE')||key.has('KeyQ'),cancel:pressed.has('KeyX'),
@@ -303,23 +313,17 @@ function indoorCamera(dt,s){
     camera.fov=51;camera.updateProjectionMatrix();camera.updateMatrixWorld()
     return
   }
-  viewYaw+=angleDiff(viewYaw,yaw)*(1-Math.exp(-18*dt))
+  viewYaw=orbitAngle(viewYaw,yaw,dt,18)
   viewPitch=damp(viewPitch,pitch,18,dt)
   focusY=damp(focusY,p.y+1.14,s.ground?17:8.7,dt)
   const f=forward(viewYaw),center=v(p.x,focusY,p.z)
-  let extent=clamp(distance*.94,2.75,5.76)
+  const extent=clamp(distance*.94,2.75,5.76)
   // Offset the shoulder line so Nyx never masks a keeper directly ahead.
   const across=forward(viewYaw-Math.PI/2)
-  const shoulder=clamp(.69-.28*Math.max(0,Math.abs(p.x)-3.7),.092,.69)
-  center.addScaledVector(across,shoulder)
+  center.addScaledVector(across,roomShoulder(p))
   const incline=clamp(viewPitch,-.079,1.004)
   const offset=f.clone().multiplyScalar(-Math.cos(incline)).setY(Math.sin(incline))
-  for(const axis of ['x','z']){
-    const d=offset[axis]
-    if(Math.abs(d)>.0001)extent=Math.min(extent,((d>0?6.04:-6.04)-center[axis])/d)
-  }
-  extent=Math.max(.18,extent)
-  zoom=Math.min(extent,damp(zoom,extent,6.4,dt))
+  zoom=roomBoom.step(dt,center,viewYaw,incline,extent,zoom)
   camera.position.copy(center).addScaledVector(offset,zoom)
   camera.position.y=clamp(camera.position.y+Math.max(0,2.97-zoom)*1.05,.85,5.44)
   camera.lookAt(center.addScaledVector(f,clamp(zoom*.235,.25,1.15)))
@@ -334,6 +338,7 @@ function follow(dt,player){
   const reveal=panel?.kind==='finale'&&panel.index>=3
   if(reveal!==finalShot){
     finalShot=reveal
+    boom.reset()
     el('veil').animate([{opacity:.94},{opacity:0}],{duration:520,easing:'ease-out'})
   }
   if(reveal){
@@ -360,7 +365,7 @@ function follow(dt,player){
     yaw+=angleDiff(yaw,player.yaw)*(1-Math.exp(-3*dt))
     pitch=damp(pitch,.31,3,dt)
   }
-  viewYaw+=angleDiff(viewYaw,yaw)*(1-Math.exp(-17*dt));viewPitch=damp(viewPitch,pitch,17,dt)
+  viewYaw=orbitAngle(viewYaw,yaw,dt);viewPitch=damp(viewPitch,pitch,17,dt)
   const speed=steady?0:player.ride ? .71:Math.min(.35,player.vel.length()/23)+.26*player.sprint
   boost=damp(boost,speed,5.2,dt)
   const p=player.p
@@ -369,22 +374,22 @@ function follow(dt,player){
   const cinematic=player.ride&&!steady&&t-turnTime>.3
   track=damp(track,cinematic?Math.sin(Math.PI*player.ride.u)**2:0,10,dt)
   previewLift=damp(previewLift,player.aim?.hoop ? .165 : 0,9,dt)
-  const f=forward(viewYaw+.105*framing+(1.53+clamp(angleDiff(viewYaw,player.yaw),-.56,.56))*track)
+  const angle=viewYaw+.105*framing+(1.53+clamp(Math.sin(player.yaw-viewYaw),-.56,.56))*track
+  const f=forward(angle)
   const q=player.quest
   const dx=q.inn.x-p.x,dz=q.inn.z-p.z
   const range=Math.hypot(dx,dz)
   const viewing=T.MathUtils.smoothstep((dx*f.x+dz*f.z)/Math.max(1,range),.31,.83)
   const shoreView=(1-T.MathUtils.smoothstep(range,11,34))*viewing
-  vista=damp(vista,steady||stargazing||player.ride||q.trip||t-turnTime<.62?0:shoreView,3.7,dt)
+  const idle=T.MathUtils.smoothstep(t-turnTime,.75,1.65)*(1-T.MathUtils.smoothstep(player.vel.lengthSq(),.04,2.25))
+  vista=damp(vista,steady||stargazing||player.ride||q.trip?0:shoreView*idle,3.7,dt)
   const target=v(p.x,focusY-.094*framing+vista*1.73,p.z)
   const elevation=viewPitch-.186*track-previewLift-.165*framing-.272*vista
   const offset=f.clone().multiplyScalar(-Math.cos(elevation)).setY(Math.sin(elevation))
   const desired=distance+boost*1.12+station*1.58+(player.aim ? .78 : 0)-1.55*framing+.49*track+3.24*vista
-  const limit=cameraRange(target,offset,desired,obstacles,outside.userData.movingFacades)
-  // Approach softly, clamp immediately if a fast turn crosses a surface,
-  // then ease back out. Lift the lens when Nyx backs against a building.
-  zoom=Math.min(limit,damp(zoom,limit,zoom>limit?24:6,dt))
-  const close=Math.max(0,1.91-zoom)
+  zoom=boom.step(dt,target,angle,elevation,desired,zoom)
+  // Start rising earlier so the last metre against a wall isn't a pitch kick.
+  const close=1.5*(1-T.MathUtils.smoothstep(zoom,.35,3.3))
   camera.position.copy(target).addScaledVector(offset,zoom)
   camera.position.y+=close*1.13
   if(player.ground)camera.position.y=Math.max(p.y+.49,camera.position.y,terrainY(camera.position.x,camera.position.z)+.51)

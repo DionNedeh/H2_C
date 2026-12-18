@@ -68,3 +68,80 @@ export function cameraRange(target,offset,requested,obstacles,walkers){
   }
   return Math.max(.39,limit===requested?requested:limit-.044)
 }
+
+const wall=6.04
+// Pull the off-centre pivot back over Nyx near any of the four walls. If it
+// crosses the wall, a tiny turn changes which side of the room the ray hits.
+export function roomShoulder(p){
+  const edge=wall-Math.max(Math.abs(p.x),Math.abs(p.z))
+  const u=Math.max(0,Math.min(1,(edge-.28)/1.79))
+  return .69*u*u*(3-2*u)
+}
+export function roomRange(p,dir,requested){
+  let extent=requested
+  for(const axis of ['x','z']){
+    const d=dir[axis]
+    if(Math.abs(d)>.0001)extent=Math.min(extent,((d>0?wall:-wall)-p[axis])/d)
+  }
+  return Math.max(.18,extent)
+}
+
+// A single ray suddenly gets metres shorter when it grazes a tree or shop.
+// Sweep ahead along the current walk and orbit so there is time to move the
+// lens inward. The present ray is always the final hard stop.
+export function cameraBoom({obstacles=[],walkers=[],range:measure=cameraRange}){
+  let last=null,yaw=0,pitch=0
+  const pivot={},ray={},near=[]
+  function cast(start,a,b,range){
+    const flat=Math.cos(b)
+    ray.x=-Math.sin(a)*flat;ray.y=Math.sin(b);ray.z=-Math.cos(a)*flat
+    return measure(start,ray,range,near,walkers)
+  }
+  // A metre of travel near Nyx changes the apparent scale far more than
+  // one at full extension. Ease in ratios of distances instead.
+  function soften(stop,range,u){
+    return stop*(range/stop)**(u*u*(3-2*u))
+  }
+  function step(dt,target,angle,elevation,requested,zoom){
+    const dx=last?target.x-last.x:0,dy=last?target.y-last.y:0,dz=last?target.z-last.z:0
+    const turn=last?Math.atan2(Math.sin(angle-yaw),Math.cos(angle-yaw)):0
+    const tilt=last?elevation-pitch:0
+    last??={}
+    last.x=target.x;last.y=target.y;last.z=target.z
+    yaw=angle;pitch=elevation
+    // Bound prediction around cuts, teleports and sudden reversals.
+    const travel=Math.hypot(dx,dy,dz)
+    const lead=Math.min(.2/dt,2.45/Math.max(.001,travel),1.24/Math.max(.001,Math.abs(turn),Math.abs(tilt)))
+    const sweep=lead*(travel+requested*(Math.abs(turn)+Math.abs(tilt)))
+    const steps=travel>1.5||sweep<.012?0:11
+    // Also check the old lens position while zooming in. The requested
+    // distance itself isn't a wall (for example when releasing Koi aim).
+    const span=Math.max(zoom,requested),reach=span+travel*lead+1.23
+    near.length=0
+    for(const o of obstacles){
+      if(!o.koiOnly&&Math.abs(o.x-target.x)<reach+o.r&&Math.abs(o.z-target.z)<reach+o.r)near.push(o)
+    }
+    const hard=cast(target,angle,elevation,span)
+    let goal=Math.min(hard,requested)
+    // A narrow fan gives clearance even when starting a turn at rest
+    // right beside a post. Rays farther off centre have less influence.
+    for(let i=1;i<=10;i++){
+      const a=i*.061
+      const stop=Math.min(cast(target,angle-a,elevation,requested),cast(target,angle+a,elevation,requested))
+      if(stop<goal)goal=Math.min(goal,soften(stop,requested,i/11))
+    }
+    for(let i=1;i<=steps;i++){
+      const t=i*lead/12,a=angle+t*turn,b=elevation+t*tilt
+      pivot.x=target.x+t*dx;pivot.y=target.y+t*dy;pivot.z=target.z+t*dz
+      const stop=cast(pivot,a,b,requested)
+      if(stop<goal)goal=Math.min(goal,soften(stop,requested,(i-1)/11))
+    }
+    // Slow pans need gentler damping than a sprint past the same post.
+    const speed=(2*travel+2.5*Math.abs(turn)+1.8*Math.abs(tilt))/dt
+    const rate=goal<zoom?Math.min(42,8+speed*4):5.4
+    const eased=goal*(zoom/goal)**Math.exp(-rate*dt)
+    const inward=dt*(13+Math.min(83,6.8*speed))
+    return Math.min(hard,Math.max(eased,zoom-inward))
+  }
+  return {step,reset(){last=null}}
+}
