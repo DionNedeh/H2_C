@@ -83,7 +83,7 @@ After serving a guest, press **P** inside their shop or inn to take their letter
 | WASD, C | Move, hold C to walk |
 | Click in the game, Esc | Capture the mouse for free look, release it |
 | Arrow keys, wheel | Orbit, zoom |
-| Space | Jump or leave a trail early. Hold for a higher jump and, after one memory, a glide on descent |
+| Space | Jump or leave a trail early. Tap again in midair for a double jump. Hold for a higher jump and, after one memory, a glide on descent |
 | L | Talk to Luna, call for guidance, echo a bell note or tune a Koi ring |
 | Hold Shift while moving | Sprint |
 | E | Talk, enter a shop, use a device, board or catch a nearby trail |

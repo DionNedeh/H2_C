@@ -144,10 +144,21 @@ function makeArc(p,dir,from,bend){
   }
   return line
 }
+// One fresh Space press can redirect a fall, including a glide. Keep
+// horizontal momentum and a little of the lift from an early second tap.
+export function airJump(s,signal){
+  if(s.ground||s.airJumped||s.ride||s.aim||s.quest.trip)return false
+  s.airJumped=true
+  s.vel.y=Math.max(s.room?6.4:9.6,(s.room?4.7:6.9)+.45*s.vel.y)
+  s.luna.gliding=false
+  signal('airJump')
+  return true
+}
+
 export function createPlayer(signal=()=>{}){
   const p=home.clone(),vel=v(),safe=home.clone()
   const state={p,vel,yaw:Math.PI,floor:districts[0],last:0,ground:true,ride:null,aim:null,unlocked:false,canCast:true,
-    links:[natural],quest:journey(signal),luna:newLuna(),finished:false,sprint:0,transfer:0,impact:0,bank:0,rings:0}
+    links:[natural],quest:journey(signal),luna:newLuna(),finished:false,sprint:0,transfer:0,impact:0,bank:0,rings:0,airJumped:false}
   let coyote=.12,jumpBuffer=0,rideTime=0,bend=0,airTime=0,departure=0
   function nearRail(){
     let best=2.9,hit=null
@@ -176,7 +187,7 @@ export function createPlayer(signal=()=>{}){
       state.last=floor.id
       if(shore(p.x,p.z)<.97||islandAt(p.x,p.z,-.4))safe.copy(p)
     }
-    coyote=.115;airTime=0
+    coyote=.115;airTime=0;state.airJumped=false
   }
   function rescue(homeward=false){
     state.luna.gliding=false;state.luna.guide=0;state.luna.chat=null;state.luna.voice=0
@@ -228,7 +239,10 @@ export function createPlayer(signal=()=>{}){
           state.aim=makeArc(p,k.aim,state.last,bend)
         }
         state.aim.blocked=previewContact(state.aim.curve,state.quest)
-        if(k.cancel||k.jump)state.aim=null
+        if(k.cancel||k.jump){
+          state.aim=null
+          if(k.jump)jumpBuffer=0
+        }
         else if(!k.hold){
           if(state.aim.blocked){
             state.aim=null
@@ -290,6 +304,8 @@ export function createPlayer(signal=()=>{}){
     state.sprint=damp(state.sprint,pace,sprinting?6.4:10.5,dt)
     if(jumpBuffer>0&&coyote>0){
       jumpBuffer=coyote=0;state.ground=false;vel.y=10.6;signal('jump')
+    }else if(k.jump&&jumpBuffer>0&&airJump(state,signal)){
+      jumpBuffer=0
     }
     const speed=k.slow?3.25:7.8+4.7*state.sprint
     // Fade steering back in after a voluntary leap clears the carriages.
@@ -354,13 +370,13 @@ export function createPlayer(signal=()=>{}){
     p.copy(here(x,z));safe.copy(p);vel.set(0,0,0)
     state.ground=state.canCast=true
     state.aim=state.ride=state.near=null
-    state.impact=state.bank=state.transfer=state.sprint=0
+    state.impact=state.bank=state.transfer=state.sprint=0;state.airJumped=false
     coyote=.115;jumpBuffer=departure=airTime=rideTime=bend=0
     state.floor=surface(p);state.last=state.floor.id;state.yaw=angle
     const city=cityOf(state.last)
     state.quest.parked=city?branches[city.id-1]:null
     if(city)state.quest.engine=carriageGap
   }
-  function clearJump(){jumpBuffer=departure=airTime=0;coyote=.115}
+  function clearJump(){jumpBuffer=departure=airTime=0;coyote=.115;state.airJumped=false}
   return Object.assign(state,{step,rescue,restore,clearJump})
 }

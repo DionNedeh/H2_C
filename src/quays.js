@@ -117,7 +117,7 @@ export function quays(ctx){
   }
   const pavement=mesh(main,g,floor)
   pavement.receiveShadow=true
-  const cullPavement=tileSurface(pavement,14)
+  const cullPavement=tileSurface(pavement,8)
   const street=(x,z)=>field[Math.round((z-c.z)*scale+n/2)*(n+1)+Math.round((x-c.x)*scale+n/2)]??-1
   // One closed survey for the coping, fence, lanterns and masonry below.
   // Radius increases outwards, so the right-hand normal points inland.

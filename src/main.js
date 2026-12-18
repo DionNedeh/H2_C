@@ -137,6 +137,10 @@ function event(kind,data){
     case 'place':el('region').textContent=data;break
     case 'hint':message(data);break
     case 'jump':sound(440,.25);sound(659,.22,.052);if(!player.room)fx.burst(at,12,0xfab4ff,1.5);break
+    case 'airJump':
+      sound(659,.19);sound(988,.26,.048)
+      if(!player.room)fx.burst(at,18,0xb7f4ff,2.7)
+      break
     case 'land':if(!player.room)fx.burst(at,13,0xffc289,1.5);sound(145,.16,0,.022);break
     case 'door':{
       if(data)savedView={yaw,pitch,region:el('region').textContent}
@@ -544,8 +548,9 @@ function frame(now){
     const lamps=rooms(time,dt,renderPose,camera)
     scene.userData.lanterns=player.room?lamps:outside.userData.lanterns
     scene.userData.reflect=player.room?null:outside.userData.reflect
+    const sun=lights.prepareSun(renderPose.p,!!player.room,high)
     if(outside.visible){
-      garden(time,camera,renderPose);fx.update(time,dt,renderPose);pod(time,renderPose)
+      garden(time,camera,renderPose,sun);fx.update(time,dt,renderPose);pod(time,renderPose)
     }
     companion(time,dt,renderPose,camera,player.luna.guide?visitGoal(player).p:null)
     ui();lights.render(camera,renderPose,high)

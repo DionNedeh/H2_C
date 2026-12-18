@@ -69,15 +69,21 @@ function partition(source,low,ids){
   return {near,far,sphere:near.boundingSphere}
 }
 
-// Opaque flowers, lights and leaves without shadows need only the main
-// camera. Keep the existing 19 m detail decisions but test smaller clusters
-// within them. Pack each visible detail level into one draw per material.
+// Fixed scenery alone is eligible. Keep the existing 19 m detail decisions,
+// then test smaller groups against each view. A camera cannot decide which
+// offscreen trees, awnings and lamps cast shadows onto a visible street.
 function visibleBatches(scene,src,low,close,distant){
-  const m=new T.Matrix4(),item=new T.Sphere()
-  const g=src.geometry
+  const m=new T.Matrix4(),item=new T.Sphere(),box=new T.Box3()
+  const g=src.geometry,finish=g.attributes.finishId
   if(!g.boundingSphere)g.computeBoundingSphere()
+  if(!g.boundingBox)g.computeBoundingBox()
+  const extent=g.boundingBox.clone()
+  if(low){
+    if(!low.boundingBox)low.computeBoundingBox()
+    extent.union(low.boundingBox)
+  }
   const clusters=[],levels=[]
-  const sways=!!g.attributes.bend||src.userData.rosettes
+  const sways=!!g.attributes.bend||src.userData.rosettes||src.userData.aquatic
   for(const ids of cellsOf(src)){
     const level={near:true,bounds:new T.Sphere()},bins=new Map()
     levels.push(level)
@@ -86,18 +92,19 @@ function visibleBatches(scene,src,low,close,distant){
       item.copy(g.boundingSphere).applyMatrix4(m)
       level.bounds.union(item)
       const p=item.center
-      const key=Math.floor(p.x/5)*65536+Math.floor(p.z/5)
-      if(!bins.has(key))bins.set(key,{level,bounds:new T.Sphere(),ids:[],draw:0,offset:-1})
+      const key=Math.floor(p.x/2)*1048576+Math.floor(p.z/2)*1024+Math.floor(p.y/3)
+      if(!bins.has(key))bins.set(key,{level,box:new T.Box3(),ids:[],draw:0,offset:-1,shadow:-1})
       const bin=bins.get(key)
-      if(sways)item.radius+=.08*m.getMaxScaleOnAxis()
-      bin.bounds.union(item)
+      // Include both detail levels and the full wind excursion.
+      box.copy(extent).applyMatrix4(m)
+      const margin=sways?.08*m.getMaxScaleOnAxis()+.012:.002
+      bin.box.union(box.expandByScalar(margin))
       bin.ids.push(id)
     }
     clusters.push(...bins.values())
   }
-  // Store each cluster contiguously so a changed view only needs bulk
-  // array copies. No per-instance matrix work on the animation thread.
   const matrices=new Float32Array(src.count*16),colors=new Float32Array(src.count*3)
+  const finishes=finish&&new Float32Array(src.count)
   const color=new T.Color()
   let cursor=0
   for(const bin of clusters){
@@ -105,87 +112,122 @@ function visibleBatches(scene,src,low,close,distant){
     for(const id of bin.ids){
       src.getMatrixAt(id,m);m.toArray(matrices,16*cursor)
       src.getColorAt(id,color);color.toArray(colors,3*cursor)
+      if(finish)finishes[cursor]=finish.getX(id)
       cursor++
     }
     bin.count=cursor-start
     bin.matrices=matrices.subarray(16*start,16*cursor)
     bin.colors=colors.subarray(3*start,3*cursor)
+    if(finish)bin.finishes=finishes.subarray(start,cursor)
     bin.ids=null
   }
-  const draws=[null]
-  for(const geometry of [g,low]){
+  function draw(geometry,depth){
     const batch=new T.InstancedMesh(geometry,src.material,src.count)
     batch.instanceMatrix.setUsage(T.DynamicDrawUsage)
-    batch.instanceColor=new T.InstancedBufferAttribute(new Float32Array(src.count*3),3).setUsage(T.DynamicDrawUsage)
-    batch.receiveShadow=src.receiveShadow
+    if(!depth){
+      batch.instanceColor=new T.InstancedBufferAttribute(new Float32Array(src.count*3),3).setUsage(T.DynamicDrawUsage)
+      if(finish)finish.setUsage(T.DynamicDrawUsage)
+    }
+    batch.receiveShadow=!depth&&src.receiveShadow
     batch.layers.mask=src.layers.mask
     batch.frustumCulled=false
     batch.visible=false
-    draws.push(batch)
     scene.add(batch)
+    return batch
+  }
+  const draws=[null,draw(g,false)]
+  if(low)draws.push(draw(low,false))
+  const caster=src.castShadow?draw(g,true):null
+  let shadowCount=0
+  if(caster){
+    // Three visits the same object for the shadow and colour passes.
+    // Enable this matrix stream only while drawing the depth map.
+    caster.castShadow=true
+    caster.count=0
+    caster.onBeforeShadow=()=>{caster.count=shadowCount}
+    caster.onAfterShadow=()=>{caster.count=0}
   }
   scene.remove(src)
-  return (p,light,changed,frustum)=>{
+  function write(batch,n,first,end,depth){
+    batch.visible=n>0
+    if(depth)shadowCount=n
+    else batch.count=n
+    if(!end)return
+    const matrix=batch.instanceMatrix
+    // Include changes that a hidden city hasn't uploaded yet.
+    const pending=matrix.updateRanges[0]
+    if(pending){
+      first=Math.min(first,pending.start/16)
+      end=Math.max(end,(pending.start+pending.count)/16)
+    }
+    for(const attr of [matrix,batch.instanceColor,depth?null:finish]){
+      if(!attr)continue
+      attr.clearUpdateRanges()
+      attr.addUpdateRange(first*attr.itemSize,(end-first)*attr.itemSize)
+      attr.needsUpdate=true
+    }
+  }
+  return (p,light,changed,frustum,sun)=>{
     if(changed)for(const level of levels){
       const d=p.distanceTo(level.bounds.center)
       level.near=d<=close*(light?.745:1)+(level.near?1.7:0)
       level.draw=level.near?1:d<distant?2:0
     }
-    let dirty=0
+    let dirty=0,shadows=0,start=Infinity,end=0
     for(const bin of clusters){
-      const draw=bin.level.draw&&frustum.intersectsSphere(bin.bounds)?bin.level.draw:0
+      if(caster){
+        if(!light&&bin.level.near&&(!sun||sun.intersectsBox(bin.box))){
+          if(bin.shadow!==shadows){
+            caster.instanceMatrix.array.set(bin.matrices,16*shadows)
+            bin.shadow=shadows
+            start=Math.min(start,shadows);end=shadows+bin.count
+          }
+          shadows+=bin.count
+        }else bin.shadow=-1
+      }
+      const draw=bin.level.draw&&frustum.intersectsBox(bin.box)?bin.level.draw:0
       if(bin.draw===draw)continue
       dirty|=bin.draw|draw
       bin.draw=draw;bin.offset=-1
     }
-    // Copy only clusters that changed slot or level. A stationary camera,
-    // including wind animation, needs no additional GPU transfers.
-    for(let i=1;i<=2;i++){
+    if(caster)write(caster,shadows,start,end,true)
+    for(let i=1;i<draws.length;i++){
       if(!(dirty&i))continue
-      const batch=draws[i],matrix=batch.instanceMatrix,color=batch.instanceColor
-      let n=0,first=Infinity,end=0
+      const batch=draws[i]
+      let n=0,first=Infinity,last=0
       for(const bin of clusters)if(bin.draw===i){
         if(bin.offset!==n){
-          first=Math.min(first,n);end=n+bin.count
-          matrix.array.set(bin.matrices,16*n)
-          color.array.set(bin.colors,3*n)
+          first=Math.min(first,n);last=n+bin.count
+          batch.instanceMatrix.array.set(bin.matrices,16*n)
+          batch.instanceColor.array.set(bin.colors,3*n)
+          if(finish)finish.array.set(bin.finishes,n)
           bin.offset=n
         }
         n+=bin.count
       }
-      batch.count=n;batch.visible=n>0
-      if(!end)continue
-      // A hidden city can update several times before its next draw.
-      // Include any range that Three has not yet sent to the GPU.
-      const pending=matrix.updateRanges[0]
-      if(pending){
-        first=Math.min(first,pending.start/16)
-        end=Math.max(end,(pending.start+pending.count)/16)
-      }
-      for(const attr of [matrix,color]){
-        attr.clearUpdateRanges()
-        attr.addUpdateRange(first*attr.itemSize,(end-first)*attr.itemSize)
-        attr.needsUpdate=true
-      }
+      write(batch,n,first,last,false)
     }
   }
 }
 export function prepareScenery(scene){
-  splitBuildings(scene)
   const swapped=[],packed=[],cache=new Map()
   for(const source of [...scene.children]){
-    if(!source.isInstancedMesh||source.count<80||source.geometry.getAttribute('finishId'))continue
+    if(!source.isInstancedMesh||source.count<80)continue
     const g=source.geometry
     let plan=lowPlans.get(g)
     if(g.type==='PlaneGeometry'&&g.attributes.bend&&g.parameters.widthSegments===5){
       plan=[()=>coarsePatch(g,5,6,2,2),29,Infinity]
     }
     if(source.userData.rosettes)plan=[()=>coarsePatch(g,4,6,2,2),25,59]
-    if(!plan)continue
+    const fixed=source.userData.architecture||source.userData.aquatic
+    const opaque=source.instanceColor&&!source.material.transparent&&source.frustumCulled&&source.layers.mask===1
+    if(!plan){
+      if(fixed&&opaque)packed.push(visibleBatches(scene,source,null,Infinity,Infinity))
+      continue
+    }
     const [coarsen,close,distant]=plan
     if(!cache.has(g))cache.set(g,coarsen())
-    if(!source.castShadow&&source.instanceColor&&source.count>=180&&!source.material.transparent&&
-      source.frustumCulled&&source.layers.mask===1){
+    if(opaque&&(source.count>=180||source.castShadow)){
       packed.push(visibleBatches(scene,source,cache.get(g),close,distant))
       continue
     }
@@ -196,16 +238,17 @@ export function prepareScenery(scene){
     }
     scene.remove(source)
   }
+  splitBuildings(scene)
   const last=new T.Vector3(1e5,0,0)
   const frustum=new T.Frustum(),clip=new T.Matrix4()
   let prevLight
-  return (t,camera)=>{
+  return (t,camera,s,sun)=>{
     const p=camera.position,light=scene.userData.reduced
     const changed=last.distanceToSquared(p)>=.45||light!==prevLight
     // Turns, changes of aspect and zoom can all reveal a cluster in place.
     if(packed.length){
       frustum.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
-      for(const pack of packed)pack(p,light,changed,frustum)
+      for(const pack of packed)pack(p,light,changed,frustum,sun)
     }
     if(!changed)return
     last.copy(p);prevLight=light

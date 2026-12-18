@@ -183,6 +183,14 @@ export function installFinishes(){
           shine+=vec3(.29,.18,.134)*polished*bevel*.123;
         }
       `)
+      // Window recesses and bottles supply their entire outgoing radiance.
+      // Skip the unused BRDF and shadow taps but keep the shared colour
+      // conversion, fog and dithering at the end of the physical shader.
+      .replace('#include <alphamap_fragment>',`
+        vec3 finishedColor=glass;
+        if(surfaceKind!=6.&&surfaceKind!=8.){
+        #include <alphamap_fragment>
+      `)
       .replace('#include <roughnessmap_fragment>',`
         #include <roughnessmap_fragment>
         roughnessFactor-=polished*.393;
@@ -192,7 +200,9 @@ export function installFinishes(){
         metalnessFactor+=polished*.324;
       `)
       .replace('#include <opaque_fragment>',`
-        outgoingLight=surfaceKind==6.||surfaceKind==8.?glass:outgoingLight+shine;
+          finishedColor=outgoingLight+shine;
+        }
+        vec3 outgoingLight=finishedColor;
         #include <opaque_fragment>
       `)
   }

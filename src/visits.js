@@ -3,7 +3,7 @@ import {newVoyage,voyageGoal} from './almanac.js'
 import {stepVoyage} from './voyage.js'
 import {startPost,tickPost,postalGoal} from './post.js'
 import {inn,allShops,furniture,stationKeys,residents} from './places.js'
-import {angleDiff,clamp,damp,heading,flat,v} from './motion.js'
+import {angleDiff,clamp,damp,heading,flat,v,airJump} from './motion.js'
 
 const sequence={
   inn:['left','back','right'],bakery:['left','right','back'],clockworks:['left','right','back'],
@@ -114,10 +114,13 @@ function moveInside(s,dt,k,signal){
   s.impact=damp(s.impact,0,11,dt)
   const speed=k.slow?2.2:4.6+2.65*s.sprint
   for(const dim of ['x','z'])vel[dim]=damp(vel[dim],speed*k.move[dim],moving?15:23,dt)
-  if(k.jump&&s.ground){s.ground=false;vel.y=7;signal('jump')}
+  if(k.jump){
+    if(s.ground){s.ground=false;vel.y=7;signal('jump')}
+    else airJump(s,signal)
+  }
   if(!s.ground)vel.y-=dt*(k.up?26:34)
   p.addScaledVector(vel,dt)
-  if(!s.ground&&p.y<=0){s.impact=.43;s.ground=true;vel.y=0;p.y=0;signal('land')}
+  if(!s.ground&&p.y<=0){s.impact=.43;s.ground=true;s.airJumped=false;vel.y=0;p.y=0;signal('land')}
   for(const [key,r] of roundObjects)avoid(p,furniture[key].x,furniture[key].z,r)
   // The keeper's side of the counter is private, like the space behind the shelves.
   avoid(p,clamp(p.x,-2.26,2.26),clamp(p.z,-6.16,-2.6),.4)

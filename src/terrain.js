@@ -6,6 +6,7 @@ import {weather} from './noise.js'
 import {v,tau,obstacles} from './motion.js'
 import {paving,pavingRelief} from './grove.js'
 import {elevation,here,plazas,roadPaths as paths,shore,tide} from './land.js'
+import {seaLevel} from './world.js'
 import {shops,shopWalks} from './places.js'
 import {mesh,lit,random,rgb} from './art.js'
 
@@ -33,7 +34,7 @@ export function terrain({scene,foliage,put,lamp,plants,glow,tree,updates}){
     pave([shop],2.18)
   }
   const roadAt=(x,z)=>field[Math.round((z+94)*2.5)*341+Math.round((x+70)*2.5)]
-  const colors=[],edges=[],depth=new Uint8Array(p.count)
+  const colors=[],edges=[],depth=new Uint8Array(p.count),submerged=new Uint8Array(p.count)
   for(let i=0;i<p.count;i++){
     const x=p.getX(i),z=p.getZ(i),h=elevation(x,z)
     let d=field[i]
@@ -50,6 +51,9 @@ export function terrain({scene,foliage,put,lamp,plants,glow,tree,updates}){
     // even in the corners of the rectangular height field.
     const y=h+f*fade(h,-.13,.02)*.054*noise-3*fade(shore(x,z),1.021,1.1)
     p.setY(i,y)
+    // The opaque sea covers this skirt. Allow for curvature between the
+    // sea mesh's rings and depth precision at the far side of the island.
+    if(y<seaLevel(x,z)-.18)submerged[i]=1
     const water=(x-27)**2+(z+11)**2<4.15**2?.934:tide
     depth[i]=255*T.MathUtils.clamp((water-y+.09)/.58,0,1)
     uv.setXY(i,x/6.9,z/6.9)
@@ -97,7 +101,7 @@ export function terrain({scene,foliage,put,lamp,plants,glow,tree,updates}){
       `)
   }
   ground.receiveShadow=true
-  updates.push(tileSurface(ground,14))
+  updates.push(tileSurface(ground,8,0,{mask:submerged,height:tide+.5}))
   for(const [i,{width,route}] of paths.entries()){
     for(const s of [-1,1]){
       let thread=[]

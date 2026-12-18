@@ -4,12 +4,14 @@ import * as T from 'three'
 // including smoothed normals at the seams. Sort just the triangles into
 // neighbouring patches once, then submit contiguous visible runs without
 // changing a GPU buffer as the camera moves.
-export function tileSurface(mesh,size,wind=0){
+export function tileSurface(mesh,size,wind=0,cover=null){
   const {geometry:g,parent}=mesh,position=g.attributes.position
   const groups=new Map(),index=g.index.array
   for(let i=0;i<index.length;i+=3){
     const u=index[i]
-    const key=Math.floor(position.getX(u)/size)*65536+Math.floor(position.getZ(u)/size)
+    let key=Math.floor(position.getX(u)/size)*65536+Math.floor(position.getZ(u)/size)
+    // Keep the covered part contiguous at the end of the same index buffer.
+    if(cover&&cover.mask[u]&&cover.mask[index[i+1]]&&cover.mask[index[i+2]])key+=2**32
     if(!groups.has(key))groups.set(key,[])
     groups.get(key).push(u,index[i+1],index[i+2])
   }
@@ -19,7 +21,7 @@ export function tileSurface(mesh,size,wind=0){
     const ids=groups.get(key),box=new T.Box3()
     index.set(ids,cursor)
     for(const id of ids)box.expandByPoint(p.fromBufferAttribute(position,id))
-    cells.push({box:box.expandByScalar(wind),start:cursor,count:ids.length})
+    cells.push({box:box.expandByScalar(wind),start:cursor,count:ids.length,covered:key>=2**31})
     cursor+=ids.length
   }
   g.computeBoundingSphere()
@@ -56,6 +58,7 @@ export function tileSurface(mesh,size,wind=0){
     frustum.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
     let n=0,run
     for(const cell of cells){
+      if(cover&&cell.covered&&camera.position.y>cover.height)break
       if(!frustum.intersectsBox(cell.box)){run=null;continue}
       if(!run){
         const draw=draws[n++]??addDraw()

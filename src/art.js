@@ -24,7 +24,11 @@ const mats=new Map()
 export function mat(color,basic=false){
   if(color?.isMaterial)return color
   const key=color+'-'+basic
-  if(!mats.has(key))mats.set(key,basic?new T.MeshBasicMaterial({color}):new T.MeshStandardMaterial({color,roughness:.7}))
+  if(!mats.has(key)){
+    const material=basic?new T.MeshBasicMaterial({color}):new T.MeshStandardMaterial({color,roughness:.7})
+    if(!basic)material.onBeforeCompile=localLights
+    mats.set(key,material)
+  }
   return mats.get(key)
 }
 export const lit=c=>mat(c,true)

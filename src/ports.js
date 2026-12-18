@@ -387,7 +387,7 @@ export function ports(context){
     splitBuildings(main)
     detail.push(lamps.finish(),prepareScenery(close))
     const center=spot(city,0,0),distant=ctx.distantShops
-    updates.push((t,camera,s)=>{
+    updates.push((t,camera,s,sun)=>{
       const d=center.distanceToSquared(camera.position)
       const cutoff=scene.userData.reduced?62:77
       // The quays are still visible from across the water when detail sleeps.
@@ -395,7 +395,7 @@ export function ports(context){
       close.visible=d<(cutoff+(close.visible?2:0))**2
       distant.visible=!close.visible
       close.userData.reduced=scene.userData.reduced
-      if(d<156**2)for(const update of detail)update(t,camera,s)
+      if(d<156**2)for(const update of detail)update(t,camera,s,sun)
     })
   }
 }

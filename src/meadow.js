@@ -47,7 +47,7 @@ export function meadow(scene,roadAt){
       transformed.z+=bend*.103*cos(phase*.758);
     `)
   }
-  const cull=tileSurface(mesh(scene,field,blades),12,.24)
+  const cull=tileSurface(mesh(scene,field,blades),7,.24)
   // Flutter individual blossom petals below the wisteria.
   const g=new T.PlaneGeometry(1,1,3,3),p=g.attributes.position
   for(let i=0;i<p.count;i++){
