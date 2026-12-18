@@ -1,16 +1,24 @@
 # Nyx & Luna: The Borrowed Sky
 
-**Play and share** · <https://dionnedeh.github.io/H2_C/> · [Download the offline game (ZIP, 19 MB)](release/nyx-and-luna-1.0.0.zip?raw=true)
+**Play and share** · <https://dionnedeh.github.io/H2_C/> · [Download version 1.0.1 for offline play (ZIP, 19 MB)](release/nyx-and-luna-1.0.1.zip?raw=true)
 
 Luna, a pocket-sized crescent moon, missed the midnight train. Without her light, a wandering inn has lost its way across the salt lake. Play as Nyx, bring the inn home and follow a stolen minute across Vesper, Brasswick and Pearlveil to find out who borrowed the sky.
 
 **30-second launch trailers** · [Desktop (16:9)](release/nyx-and-luna-1.0-desktop.mp4?raw=true) · [Mobile (9:16)](release/nyx-and-luna-1.0-mobile.mp4?raw=true)
 
-## Play version 1.0.0
+## What’s new in 1.0.1
+
+- Turn the camera in a full circle while walking or running. The camera filters sudden mouse spikes and eases past posts, trees and buildings.
+- Pan during a Koi ride or Skytrain trip to keep control of the view through arrival. Press **F** to recenter behind Nyx or **T** after landing to face your next marker.
+- Nyx now rests his hands beside his coat with his palms facing inward.
+
+## Play online or offline
 
 Use a desktop browser with WebGL 2, hardware acceleration, a keyboard and a mouse.
 
-To play offline, extract the ZIP and open `index.html`, or open [docs/index.html](docs/index.html) from a local copy of the repository. The file contains the game, its rendering library, music and textures. Progress is stored in your browser. Online and offline saves are separate, so keep using the same browser profile and game location to continue your adventure.
+To play offline, extract the ZIP and open `index.html`, or open [docs/index.html](docs/index.html) from a local copy of the repository. The file contains the game, its rendering library, music and textures.
+
+**Updating an offline copy?** Close the game and replace `index.html` in the same folder. Keep using the same browser profile to access your progress. Online and offline saves are separate. Open **G → Settings** to check for **v1.0.1**.
 
 Click into the world or press a movement key to start the music. The theme changes with each island, the Skytrain and interiors. It falls quiet during listening puzzles. Open **G → Settings** for separate Music and Effects sliders, mouse sensitivity, vertical inversion, detail and camera motion. **M** mutes both channels. The browser remembers these settings separately from your adventure when storage is available.
 
