@@ -6,6 +6,8 @@ import {moon,whales} from '../src/creatures.js'
 import {createPlayer,v,forward,tau} from '../src/motion.js'
 import {rail} from '../src/land.js'
 import {strideController} from '../src/stride.js'
+import {installVisits} from '../src/visits.js'
+import {allShops} from '../src/places.js'
 
 // Only the texture painters are stubbed. Measure the posed meshes without a
 // renderer or a browser, so the checks can run alongside the movement tests.
@@ -137,6 +139,33 @@ test('Nyx drives opposite arms and legs while his planted paw stays put',t=>{
     swings++
   }
   assert.ok(contacts.every(n=>n>=4)&&swings>10)
+})
+
+test('a late indoor flip clears the floor in a tight turn and finishes feet first',t=>{
+  const scene=sceneFor(t),nyx=createNyx(scene),s=createPlayer(),visits=installVisits(s)
+  const roll=nyx.root.getObjectByName('Nyx somersault')
+  const head=nyx.root.getObjectByName('Nyx head'),paw=nyx.root.getObjectByName('Nyx right paw')
+  visits.enter(allShops[0])
+  const dt=1/120
+  let forwardTurn=false,inverted=false,recovered=false
+  // Press again just before touchdown, turning against the tail swing.
+  for(let i=0;i<96;i++){
+    visits.step(dt,{move:forward((46-i)*.105),aim:v(0,0,1),bend:0,jump:i===0||i===48})
+    if(i%2)continue
+    nyx.animate(2*dt,7.74+i*dt,s)
+    scene.updateMatrixWorld()
+    assert.ok(nyx.root.position.equals(s.p)&&nyx.root.rotation.x===0)
+    if(i<48){assert.equal(roll.rotation.x,0);continue}
+    const up=v(0,1,0).applyQuaternion(roll.quaternion)
+    if(up.z>.9)forwardTurn=true
+    if(up.y<-.95&&forwardTurn)inverted=paw.getWorldPosition(v()).y>head.getWorldPosition(v()).y
+    if(inverted&&roll.rotation.x===0&&!s.ground)recovered=true
+    sampleSurface(head,p=>assert.ok(p.y>.2),47)
+    assert.ok(nyx.tailTip.y>.5)
+  }
+  assert.ok(recovered&&s.ground)
+  assert.equal(roll.position.length(),0)
+  assert.ok(paw.getWorldPosition(v()).y<.1)
 })
 
 test('sky whales have clearance from the train, belfry and floating lagoon',t=>{
