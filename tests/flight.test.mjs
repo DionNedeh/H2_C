@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {createPlayer,v} from '../src/motion.js'
+import {createPlayer,v,tau} from '../src/motion.js'
 import {strideController} from '../src/stride.js'
 import {installVisits} from '../src/visits.js'
 import {allShops} from '../src/places.js'
@@ -92,5 +92,30 @@ test('the second takeoff folds before extending and switches leading legs contin
     s.airJumped=false;s.ground=true;s.p.y=0
     sample(dt,s)
     assert.equal(m.coil+m.sweep+m.extend+m.apex,0)
+  }
+})
+test('only the second press turns Nyx once, with the coat and tip trailing the turn',()=>{
+  for(const hz of [30,60,120,144]){
+    const {s}=rig(),sample=strideController(),dt=1/hz
+    const m=sample(dt,s)
+    s.ground=false;s.p.y=1;s.vel.y=5
+    for(let i=0;i<hz/5;i++)assert.equal(sample(dt,s).flip,0)
+    s.airJumped=true;s.vel.y=9.6
+    for(let frame=1;frame<=hz;frame++){
+      const before=m.flip
+      if(frame/hz>.42){s.luna.gliding=true;s.vel.y=-2}
+      sample(dt,s)
+      assert.ok(m.flip>=before&&m.flip-before<tau*3*dt)
+      if(frame===Math.round(hz*.12))assert.ok(m.spin>m.clothLag&&m.clothLag>m.tipLag&&m.tipLag>0)
+      if(frame===Math.round(hz*.245))assert.ok(Math.abs(m.flip-Math.PI)<.3&&m.fold===1)
+      if(frame===Math.ceil(hz*.49)){
+        assert.equal(m.spin+m.fold,0)
+        assert.ok(m.tipLag>m.clothLag&&m.clothLag>0)
+      }
+      if(frame/hz>=.5)assert.equal(m.flip,tau)
+    }
+    assert.ok(Math.abs(m.tipLag)<.01)
+    s.restore(0,10,Math.PI)
+    assert.equal(sample(dt,s).flip,0)
   }
 })

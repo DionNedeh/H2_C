@@ -19,6 +19,27 @@ function spring(rate,drag){
   }
 }
 
+// Integrate a smooth acceleration ramp at either end of the somersault.
+// The middle carries angular momentum, with zero speed at both endpoints.
+const spinRamp=.27
+function flipAngle(u){
+  const x=Math.min(u,1-u),t=x/spinRamp
+  const arc=x<spinRamp?x*t*t*(1-.5*t):x-.5*spinRamp
+  const turn=arc/(1-spinRamp)
+  return tau*(u<.5?turn:1-turn)
+}
+
+// Estimate the earliest landing using tap gravity and the grade ahead.
+// Leaving Space held can only extend the arc. Never change physics to
+// fit the animation, even on the shorter indoor hop.
+function landingTime({p,vel,room}){
+  const g=room?34:33
+  const floor=room?0:elevation(p.x,p.z)
+  const ahead=room?0:elevation(p.x+.15*vel.x,p.z+.15*vel.z)
+  const rise=vel.y-Math.max(0,(ahead-floor)/.15)
+  return (rise+Math.sqrt(rise*rise+2*g*Math.max(0,p.y-floor)))/g
+}
+
 // A stance travels backwards at the speed of the ground. The free paw
 // follows the same tangent at release and strike, with a high heel on the
 // way back and a low, reaching arc coming forward.
@@ -85,10 +106,11 @@ export function strideController(){
   const previous=v()
   const drive=spring(25,.7),bank=spring(28,.79),compress=spring(29,.59)
   const twist=spring(20,.69),brush=spring(14,.62),coat=spring(17,.69)
+  const clothLag=spring(27,.72),tipLag=spring(19,.64)
   const m={feet:[{},{}],heading:null,phase:0,run:0,lean:0,fly:0,skate:0,glide:0,focus:0,
     aboard:0,transfer:0,relax:1,lift:0,lead:1,reach:0,brace:1}
   let room,pace=0,cruise=0,wasGrounded=false,wasJumping=false
-  let launchSide=1,secondAge=Infinity,second=false
+  let launchSide=1,second=false,rotation=1
   return (dt,state)=>{
     const {p,yaw,vel}=state,trip=state.quest?.trip
     const dx=p.x-previous.x,dz=p.z-previous.z,travel=Math.hypot(dx,dz)
@@ -137,19 +159,30 @@ export function strideController(){
     blend('lift',clamp(vel.y/10,-1,1),16)
     m.rest=grounded&&!state.aim&&speed<.12
     blend('relax',m.rest?1:0,m.rest?4.5:14)
-    // Change the leading leg through a tuck, never by swapping the two
-    // limbs in a single frame. The rebound opens the arms a beat later.
-    if(reset||!state.airJumped)second=false
-    if(!jumping||!second)secondAge=Infinity
+    // A spent jump stays latched through a glide or a ride on a wake.
+    // Leave time for the paws to reach down after the turn.
+    if(reset||!state.airJumped){second=false;rotation=1}
     if(jumping&&(reset||!wasJumping))launchSide=Math.cos(m.phase)>=0?1:-1
     if(jumping&&state.airJumped&&!second){
-      second=true;secondAge=0
+      second=true;rotation=0
     }
-    secondAge+=dt
-    if(jumping)m.lead=launchSide*(second&&Number.isFinite(secondAge)?1-2*smoothstep(secondAge,.025,.244):1)
-    const pulse=(a,b,c)=>smoothstep(secondAge,a,b)*(1-smoothstep(secondAge,b,c))
-    m.coil=pulse(0,.085,.227)
-    m.sweep=pulse(.074,.207,.383)
+    if(rotation<1){
+      const duration=state.room ? .405 : .49
+      const remaining=landingTime(state)+dt-.075
+      const rate=Math.max(1/duration,(1-rotation)/Math.max(.055,remaining))
+      rotation=Math.min(1,rotation+dt*Math.min(rate,4.2))
+    }
+    if(jumping)m.lead=launchSide*(second?1-2*smoothstep(rotation,.055,.52):1)
+    const pulse=(a,b,c)=>smoothstep(rotation,a,b)*(1-smoothstep(rotation,b,c))
+    m.coil=pulse(0,.19,.55)
+    m.sweep=pulse(.54,.81,1)
+    m.flip=second?flipAngle(rotation):0
+    m.fold=smoothstep(rotation,.035,.34)*(1-smoothstep(rotation,.56,.94))
+    // Drive both springs from angular speed. The waist and tail base
+    // lead the loose edges, which can settle even after touchdown.
+    m.spin=smoothstep(Math.min(rotation,1-rotation),0,spinRamp)
+    m.clothLag=clothLag(m.spin,dt,reset)
+    m.tipLag=tipLag(m.clothLag,dt,reset)
     wasJumping=jumping
     let touch=0
     if(jumping&&vel.y<0){
