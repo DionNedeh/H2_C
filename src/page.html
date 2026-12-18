@@ -54,6 +54,10 @@ article p{font-size:14px;color:#ded3ed}article button{padding:9px 21px;margin:4p
 #overlay article{scrollbar-color:#856081 #211832;scrollbar-width:thin;width:min(92%,920px);display:grid;grid-template-columns:1fr 1.13fr;gap:26px;align-items:center}
 #atlas{width:100%;height:auto;cursor:default;border:1px solid #e8c6975c;border-radius:14px}
 #overlay section{min-width:0}
+#mix{display:grid;grid-template-columns:1fr 1fr auto;align-items:center;gap:14px;margin-top:10px;padding-top:9px;border-top:1px solid #e8c69735}
+#mix label{display:grid;gap:4px;color:#ffcf9b;font-size:14px;min-width:0}
+#mix input{margin:0;width:100%;accent-color:#ffcf9b;cursor:pointer}
+#mix button{padding:6px 12px;font-size:14px;margin:0}
 #mapInfo{font-size:13px;color:#ded4e9;margin-top:7px;text-align:center}
 #route{background:#221833;color:#ffe3b5;border:1px solid #c8a77c82;border-radius:7px;font:15px Georgia;width:100%;padding:8px 9px;margin:4px 0 6px;cursor:pointer}
 #ledger{text-align:center;color:#ecc59d;font:italic 15px Georgia;margin:6px 0}
@@ -118,6 +122,11 @@ article p{font-size:14px;color:#ded3ed}article button{padding:9px 21px;margin:4p
 <p>Press L near a memory to talk. After one, hold Space while falling to glide. After three, tap L while aiming Q to line up a ring. Red paths are blocked. Serve a guest, then press P inside to carry their letter. X stops a delivery.</p>
 <button id="resume">Resume</button><button id="mapJournal">Journal · J</button><button id="home">Back to garden</button>
 <button id="quality">Detail · High</button><button id="steady">Camera · Flow</button>
+<div id="mix" role="group" aria-label="Sound levels">
+<label>Music<input id="musicLevel" type="range" min="0" max="100"></label>
+<label>Effects<input id="effectsLevel" type="range" min="0" max="100"></label>
+<button id="mixMute" title="Toggle sound (M)">Mute</button>
+</div>
 </section>
 <section id="overview"><small id="mapTitle">Vesper · Next stop</small><div id="destination"></div>
 <canvas id="atlas" width="920" height="900" aria-label="Local map with Nyx, the current objective, streets and shops"></canvas>

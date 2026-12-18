@@ -184,7 +184,8 @@ export function createGarden(scene){
   weatherStone(scene)
   roadAt.groundContacts()
   updates.push(lamps.finish(),prepareScenery(scene))
-  return (t,camera,s,sun)=>updates.forEach(update=>update(t,camera,s,sun))
+  const update=(t,camera,s,sun)=>updates.forEach(draw=>draw(t,camera,s,sun))
+  return Object.assign(update,{roadAt})
 }
 function architecture({scene,put,glow,solid,lamp,plants,rnd,pick,updates,foliage}){
   const stone=0xc19fa7,blue=0x345683

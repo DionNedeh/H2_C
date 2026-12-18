@@ -6,6 +6,8 @@ An offline third-person adventure across Vesper, Brasswick and Pearlveil. Luna, 
 
 Open [docs/index.html](docs/index.html) from disk in a desktop browser with WebGL 2 and hardware acceleration. The HTML file contains the game, its rendering library, and all textures. It needs no server, account, install, or network connection. Use a keyboard and mouse.
 
+Click into the world or press a movement key to start the music. The theme changes with each island, the Skytrain and interiors. It falls quiet during listening puzzles. Press **G** to adjust **Music** and **Effects** separately, or **M** to mute both. The browser remembers these settings separately from your adventure when storage is available.
+
 ## Meet Luna
 
 Press **L** on the garden path where Nyx starts. When the portrait says **Talk to Luna**, tap **L** to start a conversation and again for each reply. **X** or walking away lets you leave. Her third line saves the memory. There are seven memories, one in each district of Vesper. Find them under **J → Luna**, choose **Track**, then use **T** to face the place. Read past exchanges under **Done**. You can find the memories in any order. They have their own counter and leave the 54-star constellation intact.
@@ -93,7 +95,7 @@ After serving a guest, press **P** inside their shop or inn to take their letter
 | X | Leave a conversation, activity or choice, cancel a preview or return a letter |
 | R | Return to the last safe position |
 | J | Open or close the journal, track goals, choose a trail or travel |
-| G, or Esc with the mouse already released | Pause, view the map and controls, change graphics or camera, return to the garden |
+| G, or Esc with the mouse already released | Pause, view the map and controls, adjust sound, graphics or camera, return to the garden |
 | H, M | Toggle interface, toggle sound |
 
 If a browser blocks pointer lock, a click still enables mouse look within the window. Escape releases it. The Light detail setting skips bloom, dynamic shadows and the extra lake reflection pass. Steady camera disables the automatic tracking shot and speed-based field of view. Use T after landing when you want to turn toward the next destination.
@@ -117,7 +119,8 @@ Developed with Node 24 and npm. From the repository root, run `npm ci`, then `np
 - `src/town.js`, `src/shopfront.js`, `src/harbor.js` and `src/citizens.js` create buildings, walkers, rail cars, residents and festivals.
 - `src/light.js`, `src/lanterns.js`, `src/finishes.js` and `src/art.js` handle lighting and materials. `src/creatures.js`, `src/skywhales.js` and `src/magic.js` animate Luna, sky whales, particles and koi.
 - `src/luna.js` controls memories, contextual dialogue and hints. `src/luna-ui.js` and `src/luna.css` present the portrait and lines. `src/moonlight.js` draws her guiding lights and wings. The opening and the small portrait share `assets/nyx-and-luna-title.png`. The companion tests in `tests/luna.test.mjs` cover memories, saves and abilities.
-- `src/main.js`, `src/look.js` and `src/page.html` handle keyboard and mouse input, the camera, generated sound cues and the interface.
+- `src/main.js`, `src/look.js` and `src/page.html` handle keyboard and mouse input, the camera and the interface.
+- `src/score.js` holds the melody and arrangements. `src/sound.js` synthesizes the instruments and mixes the music, world sounds and gameplay cues. `src/foley.js` follows paw contacts, the inn, the train and nearby scenery.
 - `tests/movement.test.mjs` exercises the movement simulation. `tests/stride.test.mjs` covers gait timing across refresh rates, slopes, jump transitions and travel. `tests/rig.test.mjs` checks paw placement, spine articulation and coat deformation. `tests/visits.test.mjs` and `tests/post.test.mjs` cover the indoor activities, input and courier progression. The avatar, resident and horizon suites check model clearances, the curved sea, camera obstructions and foliage detail levels. All tests run without WebGL.
 - The generated textures in `assets/` supply the panoramic sky (`vesper.png`), planting (`botanical.png`), paving (`slate.png`), twilight clouds (`dawn.png`), architectural surfaces (`gilt.png`) and interior fabrics, stained glass and artwork (`parlour.png`). Geometry, shaders, additional textures and sounds are constructed at runtime. Three.js is bundled under the MIT license. Its notice is included in the built file.
 
