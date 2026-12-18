@@ -45,6 +45,14 @@ function compass(ctx,m,material,{x,y,z,h,yaw}){
     const offset=1.768*Math.sin(a)
     ctx.put('gem',gold,x+offset*Math.cos(yaw),top+1.94+1.768*Math.cos(a),
       z-offset*Math.sin(yaw),.071,i%4?.107:.219,.189,0,yaw,-a)
+    // A pierced inner dial travels with the needles. Tuck its joins
+    // through the rays, well inside the stationary cardinal marks.
+    for(const side of [-1,1]){
+      const arc=(radius,k)=>point(radius,k*tau/16,side*.014)
+      const j=side>0?1:0
+      wheel.face(arc(.613,j),arc(.646,j),arc(.646,1-j),arc(.613,1-j),0,teal,1.34,1.09)
+      wheel.face(arc(.646,j),arc(.658,j),arc(.658,1-j),arc(.646,1-j),0,rose,1.73,2.05)
+    }
   }
   wheel.flush('Brasswick · sun compass')
   ctx.lamps.light(x,top+1.94,z,5.36,0xff965d,.63)
@@ -102,9 +110,14 @@ export function leadingLights(ctx){
       m.turn(x,y,z,[[2.246,-.74],[2.14,.814],[1.763,1.227],[1.488,1.32]],20,tile.quay,stone,1.14,5)
       m.turn(x,y,z,[[1.74,1.248],[1.674,1.476],[1.223,1.627]],20,tile.panel,gold,1.38,5)
       m.turn(x,y,z,[[1.28,1.46],[1.142,h-1.49]],16,i?tile.lilac:tile.ochre,0xfff1e9,1.19,4)
-      m.turn(x,y,z,[[1.136,h-1.56],[1.514,h-1.36],[1.55,h-1.25]],20,0,gold)
+      m.turn(x,y,z,[[1.136,h-1.56],[1.514,h-1.36],[1.55,h-1.25],[1.268,h-1.25]],20,0,gold)
       m.drum(x,y+h-1.303,z,1.331,1.16,16,tile.gallery,i?0xa8ecff:0xffdaa7,1.55,4)
+      m.turn(x,y,z,[[1.283,h-.455],[1.536,h-.317],[1.578,h-.223]],20,0,teal)
       m.platform(x,y+h-.223,z,1.578,.223,20,gold,teal)
+      // Band the flared base above the spray. The gallery and the arcade
+      // below it now share the same brass-and-enamel moulding.
+      m.turn(x,y,z,[[2.139,.642],[2.224,.676],[2.22,.772],[2.085,.792]],20,0,teal)
+      m.turn(x,y,z,[[2.216,.749],[2.233,.763],[2.22,.798],[2.125,.821]],20,0,gold,1.25)
       for(let j=0;j<12;j++){
         const a=j*tau/12,dx=Math.sin(a),dz=Math.cos(a)
         const r=2.196+.455*Math.cos(j*2.4),u=x+r*dx,w=z+r*dz

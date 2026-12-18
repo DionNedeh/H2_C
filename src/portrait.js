@@ -42,6 +42,36 @@ function surface(x,y){
   const [r,,z,s,w]=profile(shape,y)
   return Math.sqrt(Math.max(0,1-(x/r)**2))*(z+s*Math.exp(-((x/w)**2)))
 }
+const lipHeight=u=>-.118+u*u*(.033-.016*u)-.009*Math.sin(3*Math.abs(u))
+// Keep the curled corners of the smile. The lower lip travels down and
+// back around the muzzle, with a warm tongue just inside the bottom edge.
+// Bake the two poses here so speaking adds no surface sampling per frame.
+function makeVoice(head,smile){
+  const closed=[],open=[],colors=[],indices=[]
+  const rows=[0,.48,.62,.83,1],tones=[0x291326,0x42192d,0x994555,0xd9898e,0x321628].map(rgb)
+  for(let i=0;i<=22;i++){
+    const p=smile[i+6],drop=.037*(1-(i/11-1)**2)
+    for(let j=0;j<rows.length;j++){
+      const k=closed.length/3,y=p.y-drop*rows[j]
+      closed.push(p.x,p.y,p.z+.001)
+      open.push(p.x,y,surface(p.x,y)+.0042)
+      colors.push(...tones[j].toArray())
+      if(i&&j)indices.push(k-6,k,k-1,k-6,k-5,k)
+    }
+  }
+  const g=new T.BufferGeometry()
+  const points=new T.Float32BufferAttribute(closed,3).setUsage(T.DynamicDrawUsage)
+  g.setAttribute('position',points);g.setAttribute('color',new T.Float32BufferAttribute(colors,3))
+  g.setIndex(indices)
+  const lip=mesh(head,g,new T.MeshBasicMaterial({vertexColors:true}))
+  lip.name='Nyx voice';lip.userData.dynamic=true;lip.visible=false
+  return amount=>{
+    lip.visible=amount>.02
+    if(!lip.visible)return
+    for(let i=0;i<open.length;i++)points.array[i]=closed[i]+amount*(open[i]-closed[i])
+    points.needsUpdate=true
+  }
+}
 function face(head){
   const g=latitudes(68,112,(t,a)=>{
     const y=-.266+t*.612,[r,back]=profile(shape,y)
@@ -62,8 +92,17 @@ function face(head){
   const skull=mesh(head,g,velvet)
   comb(skull,36700,421,(d,p)=>{
     const u=Math.abs(p.x)
-    d.set(Math.sign(p.x)*(.56+u),-.39+p.y*2.05+.19*Math.sin(u*4.83),-.73)
+    const tuft=.14*smooth(u,.18,.35)*Math.cos(64*p.y+9*u)
+    d.set(Math.sign(p.x)*(.56+u),-.39+p.y*2.05+.19*Math.sin(u*4.83)+tuft,-.73)
     if(p.z<.09)return .042
+    // Comb the nap short across the full travel of the lower lip. Long
+    // guard hairs otherwise poke through the tongue as the mouth opens.
+    if(u<.19&&p.y<-.045){
+      const y=p.y-lipHeight(p.x/.156)
+      const lip=(1-smooth(u,.11,.18))*smooth(y,-.063,-.039)*(1-smooth(y,.014,.031))
+      return T.MathUtils.lerp(.009+u*.045,.002,lip)
+    }
+    if(p.y>-.055&&p.y<.106&&p.z>.165&&u>.04&&u<.348)return .005
     if(p.y<-.113)return .009+u*.045
     if(p.y<.112&&p.z>.2)return .009
     return .023
@@ -94,7 +133,7 @@ function face(head){
   // A curved asymmetric smile which follows the same surface as the whiskers.
   const smile=[],widths=[]
   for(let i=0;i<=34;i++){
-    const u=i/17-1,x=.156*u,y=-.118+u*u*(.033-.016*u)-.009*Math.sin(3*Math.abs(u))
+    const u=i/17-1,x=.156*u,y=lipHeight(u)
     smile.push(v(x,y,surface(x,y)+.0028))
     widths.push(.0005+.00388*Math.sin(i*Math.PI/34)**.43)
   }
@@ -103,7 +142,7 @@ function face(head){
   mesh(head,sweep([v(0,-.061,.467),v(0,-.079,surface(0,-.079)+.001),
     v(0,-.104,surface(0,-.104)+.001),smile[17]],[.0021,.00185,.0011,.0001],
     .76,6,12,t=>rgb(0x7e565c).lerp(rgb(0x9e7274),t)),velvet)
-  return nose
+  return {nose,speak:makeVoice(head,smile)}
 }
 function eyePaint(){
   return texture(512,(c,n)=>{
@@ -136,7 +175,18 @@ function eyePaint(){
     fill(222,223,24,'#eadfff36');fill(222,223,13,'#fffaff')
     fill(241,210,5,'#fff');fill(303,284,7,'#ffecdb')
     fill(317,277,3,'#ffdec1')
+    c.beginPath();c.arc(x,y,88,.31*Math.PI,.63*Math.PI)
+    c.lineCap='round';c.lineWidth=3;c.strokeStyle='#ffe9f4b2';c.stroke()
   })
+}
+// The bridge curves sharply at the inside corner. Sample it once, then
+// interpolate the lids and the outward flick of the lash independently.
+function columnAt(x){
+  const z=Float32Array.from({length:17},(_,i)=>surface(x,.01*i-.04))
+  return y=>{
+    const t=T.MathUtils.clamp(100*y+4,0,16),i=Math.min(15,Math.floor(t))
+    return z[i]+(t-i)*(z[i+1]-z[i])+.0055
+  }
 }
 function makeEye(head,s,paint){
   const eye=joint(head)
@@ -175,33 +225,26 @@ function makeEye(head,s,paint){
   const arc=Array.from({length:cols+1},(_,i)=>{
     const u=2*i/cols-1,x=s*(.178+.121*u),h=Math.max(0,1-u*u)**.68
     const y=.005+.002*u-.003*u*u
-    // Fit a parabola to the surface under each column. This keeps the lid flush
-    // to an asymmetric muzzle all the way through a blink without a CPU resample.
-    const lower=surface(x,-.052),middle=surface(x,.008),upper=surface(x,.068)
-    const depth=py=>{
-      const t=(py-.008)/.06
-      return middle+.0055+t*.5*((upper-lower)+t*(upper+lower-2*middle))
-    }
-    return {u,x,h,y,depth}
+    const wing=smooth(u,.65,1),tipX=x+s*(.008*h+.031*wing)
+    return {u,x,h,y,depth:columnAt(x),tipX,tipY:.001+h*.014*(1+.18*u)+.022*wing,tipDepth:columnAt(tipX)}
   })
   let last=-1,dx=0,dy=0
   function pose(open,gaze,up){
     if(Math.abs(open-last)<.0009&&Math.abs(dx-gaze)<.00016&&Math.abs(dy-up)<.00016)return
     last=open;dx=gaze;dy=up
     for(let i=0;i<=cols;i++){
-      const {u,x,h,y,depth}=arc[i]
+      const {x,h,y,depth,tipX,tipY,tipDepth}=arc[i]
       const low=y+h*(-.015-.016*open),high=low+h*.097*open
-      const wing=smooth(u,.65,1)
-      const size=.001+h*.014*(1+.18*u)
+      const arch=h*(.002+.008*open)
       for(let j=0;j<=rows;j++){
         const k=i*(rows+1)+j,b=j/rows,py=low+(high-low)*b
-        points.setXYZ(k,x,py,depth(py)+h*(.01+.044*(b-b*b)*open))
+        points.setXYZ(k,x,py,depth(py)+arch+h*.044*(b-b*b)*open)
         uv.setXY(k,.5+(x-s*.173-gaze)*3.47,.5+(py-.002-up)*3.31)
       }
-      const upZ=depth(high)+h*.011+.001,lowZ=depth(low)+h*.011+.001
+      const upZ=depth(high-.001)+arch+.002,lowZ=depth(low+.001)+arch+.002
       const k=6*i
       border.setXYZ(k,x,high-.001,upZ)
-      border.setXYZ(k+1,x+s*(.008*h+.031*wing),high+size+.022*wing,depth(high+size)+.002-.033*wing)
+      border.setXYZ(k+1,tipX,high+tipY,tipDepth(high+tipY)+.001)
       border.setXYZ(k+2,x,low+.001,lowZ)
       border.setXYZ(k+3,x,low-.005*h,depth(low-.005*h)+.002)
       border.setXYZ(k+4,x,low+.0027*h*open,lowZ+.0008)
@@ -361,7 +404,7 @@ function makeEar(head,s){
 export function portrait(body){
   const head=joint(body,0,1.661,.045)
   head.name='Nyx head'
-  const nose=face(head),paint=eyePaint(),ears=[],eyes=[],brows=[]
+  const {nose,speak}=face(head),paint=eyePaint(),ears=[],eyes=[],brows=[]
   for(const s of [-1,1]){
     ears.push(makeEar(head,s))
     // Blend short charcoal whisker tufts into the pale cheek fringe.
@@ -383,7 +426,7 @@ export function portrait(body){
   const locks=joint(head)
   hair(locks)
   let glance=0,flick=0
-  function expression(dt,t,focus,lean,fly,drift,turn,pose,attend=0,lookUp=0,working=0){
+  function expression(dt,t,focus,lean,fly,drift,turn,pose,attend=0,lookUp=0,working=0,syllable=0){
     const time=t%7.8
     // Fast close, soft reopening. The second blink occasionally comes in a pair.
     const blink=[2.25,6.44,6.75].reduce((b,start)=>{
@@ -398,10 +441,13 @@ export function portrait(body){
       const s=i*2-1
       const open=.97-.126*drift-.17*focus-.115*lean+.105*fly+s*.045*drift+.28*lookUp-.053*working
       eyes[i](open*(1-blink),glance,flick)
-      brows[i].position.y=-.006*s*drift+.008*Math.sin(t*2.1)+.016*fly-.023*focus-.009*blink+.011*pose*s+.026*lookUp+s*.008*attend
+      // Rotate up the forehead so the outer tip stays in the fur.
+      const lift=-.006*s*drift+.008*Math.sin(t*2.1)+.016*fly-.023*focus-.009*blink+.011*pose*s+.026*lookUp+s*.008*attend
+      brows[i].rotation.x=-lift/.29
       brows[i].rotation.z=s*(.114*focus-.049*pose+.026*working)
     }
     nose.position.y=-.041+.0026*Math.max(0,Math.cos(t*7))**8*drift
+    speak(syllable)
   }
   return {head,ears,locks,expression}
 }

@@ -19,7 +19,7 @@ const recipe={
   library:[['Woodland','River','Insects'],['Gold','Silver','Blue'],['Trace the stars']],
   teahouse:[['Rose','Mint','Jasmine'],['Pour at the whistle'],['One cube','Two cubes','Three cubes']]
 }
-const patterns=[[0,1,2,1,0],[2,0,1,0,2],[1,0,2,0,1]]
+export const patterns=[[0,1,2,1,0],[2,0,1,0,2],[1,0,2,0,1]]
 const label=(room,key)=>key==='host'?room.host:key==='guest'?room.guest:key==='exit'?'Front door':room.stations[stationKeys.indexOf(key)]
 export function activity(room,stage){
   const {trade,variant}=room
@@ -172,7 +172,7 @@ export function installVisits(s,signal=()=>{}){
       const offer=k==='host'&&a.target==='host',delivery=k==='guest'&&a.target==='guest'
       const kind=delivery?'delivery':offer?'offer':'chat'
       const line=delivery?'Is that my '+r.item.toLowerCase()+'? I can hardly wait.':
-        a.done.has(r.id)?(k==='host'?'Your star is shining above our door. Come in for the view whenever you like.':r.thanks):
+        a.done.has(r.id)?(k==='host'?'Your '+(r.city?'light':'star')+' is shining above our door. Come in for the view whenever you like.':r.thanks):
         k==='host'?r.story:'I put in an order for '+r.item.toLowerCase()+'. '+r.host+' has the recipe at the counter.'
       a.dialog={target:k,kind,title:label(r,k)+'  ·  '+r.item,line}
     }else if(k===a.target)a.dialog=activity(r,a.active.progress)
@@ -210,7 +210,7 @@ export function installVisits(s,signal=()=>{}){
         update();signal('greet')
       }else if(d.kind==='delivery'){
         a.done.add(r.id);a.orders.delete(r.id);update()
-        a.dialog={kind:'chat',target:'guest',title:r.guest+'  ·  A new star',line:r.thanks}
+        a.dialog={kind:'chat',target:'guest',title:r.guest+(r.city?'  ·  A new light':'  ·  A new star'),line:r.thanks}
         signal('served',r)
       }else if(d.kind==='chat')a.dialog=null
     }

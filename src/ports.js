@@ -17,8 +17,8 @@ import {lit,joint,mesh,batcher,random,texture,sweep,rgb} from './art.js'
 import {masonry} from './harbor-mesh.js'
 import {harborAtlas,tile} from './harbor-atlas.js'
 import {lanternField} from './lanterns.js'
-import {prepareScenery} from './distance.js'
-import {splitBuildings,tileSurface} from './visibility.js'
+import {prepareFixtures,prepareScenery} from './distance.js'
+import {tileSurface} from './visibility.js'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 
 const honey=0xffdb8b,half=Math.PI/2
@@ -384,7 +384,7 @@ export function ports(context){
     else nacreCourt(ctx)
     crescent(ctx);teaTables(ctx);gardens(ctx);borders(ctx);neighbours(ctx);paperFlights(ctx)
     fine.flush();frame.flush()
-    splitBuildings(main)
+    const showHarbor=prepareFixtures(main)
     detail.push(lamps.finish(),prepareScenery(close))
     const center=spot(city,0,0),distant=ctx.distantShops
     updates.push((t,camera,s,sun)=>{
@@ -392,6 +392,7 @@ export function ports(context){
       const cutoff=scene.userData.reduced?62:77
       // The quays are still visible from across the water when detail sleeps.
       ctx.cullPavement(t,camera)
+      showHarbor(camera,sun)
       close.visible=d<(cutoff+(close.visible?2:0))**2
       distant.visible=!close.visible
       close.userData.reduced=scene.userData.reduced

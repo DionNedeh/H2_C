@@ -3,14 +3,76 @@ import assert from 'node:assert/strict'
 import * as T from 'three'
 import {batcher,geo} from '../src/art.js'
 import {createBloom,pairedTaps} from '../src/bloom.js'
-import {prepareScenery} from '../src/distance.js'
-import {boundLights,localLights} from '../src/lamplight.js'
+import {prepareScenery,prepareFixtures} from '../src/distance.js'
+import {boundLights,localLights,lampPool} from '../src/lamplight.js'
+import {SunView} from '../src/sun-view.js'
 import {splitBuildings,tileSurface} from '../src/visibility.js'
 
 function aim(camera,z){
   camera.lookAt(0,0,z)
   camera.updateMatrixWorld()
 }
+
+test('fixed shelving starts hidden when behind the lens and preserves stock order and surfaces across turns',()=>{
+  const root=new T.Group(),batch=batcher(root)
+  for(let i=0;i<72;i++)batch.put(i%2?'gilt':'walnut',0xbb4400+i,i%3-1,0,i%2?9:14,.21)
+  batch.flush()
+  const shelf=root.children[0]
+  shelf.castShadow=false
+  const show=prepareFixtures(root,true)
+  const eye=new T.PerspectiveCamera(60,1,.06,20)
+  show(eye)
+  assert.equal(shelf.visible,false)
+  for(const z of [12,0,12,0]){
+    eye.position.z=z;aim(eye,19);show(eye)
+    assert.equal(shelf.visible,true)
+    assert.equal(shelf.count,z?36:72)
+    for(let i=0;i<shelf.count;i++){
+      const id=z?2*i:i,c=new T.Color()
+      shelf.getColorAt(i,c)
+      assert.equal(c.getHex(),0xbb4400+id)
+      assert.equal(shelf.geometry.attributes.finishId.getX(i),id%2?3:2)
+      assert.equal(shelf.instanceMatrix.array[16*i+14],id%2?9:14)
+    }
+    const v=shelf.instanceMatrix.version
+    show(eye)
+    assert.equal(shelf.instanceMatrix.version,v)
+  }
+})
+
+test('a shadow may enter the picture from outside it, including after the sun moves',()=>{
+  const eye=new T.PerspectiveCamera(55,1,.05,45),sun=new T.DirectionalLight()
+  const view=new SunView(sun.shadow)
+  sun.shadow.getFrustum=()=>view
+  Object.assign(sun.shadow.camera,{left:-18,right:18,top:18,bottom:-18})
+  sun.shadow.camera.updateProjectionMatrix()
+  for(const side of [1,-1]){
+    sun.position.set(18*side,0,-8)
+    sun.target.position.set(0,0,-8)
+    sun.target.updateMatrixWorld();sun.updateMatrixWorld()
+    sun.shadow.updateMatrices(sun)
+    view.aim(eye,sun,true)
+    for(const sign of [-1,1]){
+      const ball=new T.Sphere(new T.Vector3(9*side*sign,0,-8),.4)
+      const box=ball.getBoundingBox(new T.Box3())
+      assert.equal(view.intersectsSphere(ball),sign===1)
+      assert.equal(view.intersectsBox(box),sign===1)
+    }
+    view.aim(eye,sun,false)
+    assert.ok(view.intersectsSphere(new T.Sphere(new T.Vector3(-9*side,0,-8),.4)))
+  }
+})
+
+test('the light pool matches a full stable distance sort, including ties, handoff and fewer lamps',()=>{
+  const pick=lampPool(6),sources=Array.from({length:95},(_,i)=>new T.Vector3(i%3,i%4,(i*3)%5))
+  const original=sources.slice()
+  for(const p of [new T.Vector3(),new T.Vector3(2,7,-4),new T.Vector3(5,3,9)]){
+    const sorted=sources.slice().sort((a,b)=>a.distanceToSquared(p)-b.distanceToSquared(p))
+    pick(sources,p).forEach((source,i)=>assert.equal(source,sorted[i]))
+    assert.deepEqual(sources,original)
+  }
+  assert.deepEqual(pick(sources.slice(0,1),sources[0]),[sources[0],null,null,null,null,null,null])
+})
 
 test('patches share buffers and keep triangles crossing a cell or screen edge',()=>{
   const scene=new T.Scene(),g=new T.BufferGeometry()

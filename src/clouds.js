@@ -2,6 +2,7 @@ import * as T from 'three'
 import cloudURL from '../assets/dawn.png'
 import {mesh} from './art.js'
 import {globe} from './world.js'
+import {horizonProjection} from './firmament.js'
 
 export function cloudBanks(scene){
   const map=new T.TextureLoader().load(cloudURL)
@@ -42,6 +43,7 @@ export function cloudBanks(scene){
         void main(){
           glow=sunset;local=uv;
           gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+          ${horizonProjection}
         }`,
       fragmentShader:`
         varying vec2 local;

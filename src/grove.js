@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {localLights} from './lamplight.js'
+import {canopyLight} from './canopy.js'
 import {random,rgb} from './art.js'
 import {tau} from './motion.js'
 import flora from '../assets/botanical.png'
@@ -86,7 +86,7 @@ export function grove(scene){
       g.computeVertexNormals()
       const mat=new T.MeshLambertMaterial({map,alphaTest:.58,alphaToCoverage:true,side:T.DoubleSide})
       mat.onBeforeCompile=shader=>{
-        localLights(shader)
+        canopyLight(shader)
         shader.uniforms.windTime=time
         shader.vertexShader='uniform float windTime; attribute float bend; varying float lightFactor;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
           #include <begin_vertex>

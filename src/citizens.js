@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {v,tau,damp,angleDiff} from './motion.js'
+import {v,tau,damp,angleDiff,up} from './motion.js'
 import {mesh,joint,lit,halo,shadow,taper,random,sweep,rgb,texture} from './art.js'
 import {elevation} from './land.js'
 import {pip,chimes,nursery,conductor,berths} from './journey.js'
@@ -245,7 +245,17 @@ function glass(kind){
     circle(93,86,42,42,shine)
     c.strokeStyle='#fffbe067';c.lineWidth=1.6
     c.beginPath();c.moveTo(102,66);c.bezierCurveTo(122,41,168,41,179,66);c.stroke()
-    circle(93,86,20,22,'#fffafb');circle(124,63,9,8,'#ffe5da');circle(178,159,10,10,'#edffff')
+    circle(93,86,20,22,'#fffafb');circle(124,63,9,8,'#ffe5da')
+    // A reflected garden star, painted inside the same moving iris.
+    circle(178,159,15,15,'#92efff33')
+    c.fillStyle='#f4ffff'
+    c.beginPath();c.moveTo(178,142)
+    for(const s of [1,-1]){
+      c.bezierCurveTo(178+3*s,159-5*s,178+4*s,159-3*s,178+14*s,159)
+      c.bezierCurveTo(178+4*s,159+3*s,178+3*s,159+5*s,178,159+17*s)
+    }
+    c.fill()
+    circle(162,175,3,3,'#ffe8ceb8')
   })
   const mat=new T.MeshBasicMaterial({map:image,side:T.DoubleSide})
   eyes.set(kind,mat)
@@ -725,6 +735,34 @@ function headwear(head,kind,trade,detail){
       }
     }
     jewel(head,-.201,.368,.214,.045,.061,0xc3faff)
+  }else if(kind==='rabbit'&&trade!=='bakery'){
+    // Roux, Coralie and the two travelling rabbits wear a soft cap.
+    // Keep its crown under the ear roots and its visor above the brows.
+    const form=[[0,.263],[.15,.276],[.44,.292],[.72,.254],[.92,.154],[1,.004]]
+    const crown=latitudes(detail?15:9,detail?36:20,(t,a)=>{
+      const fold=Math.cos(a*8)*Math.sin(Math.PI*t)
+      const r=profile(form,t)[0]+.009*fold
+      const x=Math.sin(a)*r-.045*t
+      return [v(x,.318+.187*t+x*.091,.9*r*Math.cos(a)),
+        rgb(coat).multiplyScalar(.56+.52*t+.091*fold)]
+    })
+    rearSeam(mesh(head,crown,cloth))
+    piece(head,'orb',0x3d2841,0,.325,.195,.239,.022,.156).rotation.x=.119
+    band(.352,.282,.046,tie)
+    for(const y of [.331,.373])piece(head,'ring',gold,0,y,0,.286,.255,.216,enamel).rotation.x=Math.PI/2
+    bead(head,gold,-.045,.505,0,.024,.015,.023,enamel)
+    if(detail){
+      stitch(.351,.287,8)
+      line(head,[[-.213,.32,.264],[-.121,.311,.328],[0,.307,.349],[.121,.311,.328],[.213,.32,.264]],
+        [.001,.004,.005,.004,.001],gold,1,enamel,17)
+      for(const s of [-1,1]){
+        for(let j=0;j<3;j++){
+          const w=.038+j*.033
+          bead(head,j%2?gold:silk,w*s,.358+.007*j,.259-.015*j,.012,.028,.009,enamel).rotation.z=-s*.811
+        }
+      }
+    }
+    jewel(head,0,.368,.264,.026,.043,0x9cdfff)
   }else if(kind==='rabbit'){
     const hat=part(head,'toque',-.084,.324,.054)
     hat.rotation.z=.181
@@ -813,7 +851,7 @@ const pattern=[
 function dress(body,kind,trade,detail){
   const [,,dye,ribbon]=pelts[kind]
   brocade()
-  const apron=kind==='rabbit'||kind==='mouse'||trade==='inn'
+  const apron=trade==='bakery'||kind==='mouse'||trade==='inn'
   function fit(y,a,lift=0){
     const [width,depth]=profile(pattern,y)
     const edge=smooth(.42-y,.01,.26)
@@ -926,6 +964,18 @@ function dress(body,kind,trade,detail){
     bead(body,gold,0,y,.338,.018,.018,.012,enamel)
     if(detail)bead(body,ivory,-.006,y+.007,.349,.004)
   }
+  if(detail){
+    // Tie the loops together with a dark enamel bezel. The deep seat
+    // connects the diamond and the ribbon in three-quarter portraits.
+    bead(body,night,0,.733,.337,.052,.057,.022,enamel)
+    piece(body,'hoop',gold,0,.735,.35,.046,.051,.105,enamel)
+    for(const s of [-1,1]){
+      bead(body,silk,s*.046,.735,.353,.008,.008,.006,enamel)
+      line(body,[[s*.007,.685,.347],[s*.027,.654,.351],[s*.067,.624,.355]],
+        [.001,.004,.001],gold,.72,enamel,6)
+    }
+    piece(body,'gem',gold,0,.671,.348,.013,.024,.007,enamel)
+  }
   jewel(body,0,.738,.359,.034,.041,0xffd67a)
   if(kind==='cat'||kind==='owl'){
     // Fob chain, watch face and a single hand pointing to midnight.
@@ -957,6 +1007,40 @@ function turn(parent,x,y,z,rows,material,segments=24){
     return [v(x+r*Math.sin(a),y+h,z+r*Math.cos(a)),tint]
   })
   return mesh(parent,surface,material)
+}
+// Ribbon, lid and wax seal travel as one parcel. Cache its two material
+// batches by island while each guest gets their own hand transform.
+const packages=new Map()
+export function orderParcel(parent,city=0){
+  if(!packages.has(city)){
+    const [paper,lid,wax]=[
+      [0x2e827c,0x4a998e,0xb32d58],
+      [0x804450,0xb95747,0x226875],
+      [0x66539a,0x8477c9,0x207e9a]
+    ][city]
+    const g=new T.Group()
+    piece(g,'cube',paper,0,0,0,.513,.316,.368,cloth)
+    piece(g,'cube',lid,0,.13,0,.537,.091,.394,cloth)
+    piece(g,'cube',gold,0,0,0,.054,.364,.404,enamel)
+    piece(g,'cube',gold,0,0,0,.545,.359,.047,enamel)
+    for(const s of [-1,1]){
+      piece(g,'hoop',gold,.065*s,.218,0,.074,.032,.176,enamel).rotation.z=.414*s
+      piece(g,'cube',silk,s*.019,0,.203,.004,.35,.004,enamel)
+      line(g,[[0,.211,.019],[s*.044,.201,.067],[s*.098,.185,.114],[s*.136,.183,.096]],
+        [.012,.018,.013,.001],gold,.38,enamel,8)
+    }
+    bead(g,silk,0,.207,.017,.034,.029,.033,enamel)
+    bead(g,wax,0,-.014,.203,.074,.074,.018,enamel)
+    piece(g,'hoop',gold,0,-.014,.217,.054,.054,.045,enamel)
+    piece(g,'gem',silk,0,-.014,.224,.017,.041,.009,enamel)
+    piece(g,'gem',gold,0,-.014,.223,.038,.009,.006,enamel)
+    batchRig(g)
+    packages.set(city,g)
+  }
+  const gift=packages.get(city).clone()
+  gift.name='parcel'
+  parent.add(gift)
+  return gift
 }
 function accessories(arm,kind,s,detail){
   if(kind==='otter'&&s===1){
@@ -1136,7 +1220,7 @@ function tail(body,kind,detail){
 // buffers with other residents of the same profession. Only the dye changes.
 const wardrobe=new Map()
 function model(kind,trade,detail){
-  const key=[kind,trade==='clockworks'||trade==='inn'?trade:'',detail].join(':')
+  const key=[kind,trade==='clockworks'||trade==='inn'||trade==='bakery'?trade:'',detail].join(':')
   if(!wardrobe.has(key)){
     const root=new T.Group(),body=part(root,'body'),head=part(body,'head',0,1.116,.024)
     dress(body,kind,trade,detail)
@@ -1290,12 +1374,31 @@ function distanceRig(kind){
   }
   return distantModels.get(kind).clone()
 }
+// A single tangent plane serves both paws, the contact shadow and a
+// staff tip. Sample again only after a walker has moved a short distance.
+function streetPlane(root,size,shade){
+  const normal=up.clone(),local=up.clone()
+  let lastX=Infinity,lastZ=Infinity
+  return ()=>{
+    const {x,z}=root.position
+    if((lastX-x)**2+(lastZ-z)**2>.1**2){
+      const r=size*.286
+      normal.set(elevation(x-r,z)-elevation(x+r,z),2*r,elevation(x,z-r)-elevation(x,z+r)).normalize()
+      lastX=x;lastZ=z
+    }
+    local.copy(normal).applyAxisAngle(up,-root.rotation.y)
+    shade.quaternion.setFromUnitVectors(up,local)
+    shade.rotateX(-Math.PI/2)
+    return local
+  }
+}
 export function resident(parent,kind,x,y,z,size=1,{trade='',variant=0,detail=true,city=0}={}){
   const moth=kind==='moth',owl=kind==='owl',otter=kind==='otter'
   const root=model(kind,trade,detail)
   tailor(root,variant,kind,city)
   root.position.set(x,y,z);root.scale.setScalar(size);parent.add(root)
-  if(!owl||trade)shadow(root,0,.022,0,1.44,1.13,.57)
+  const shade=(!owl||trade)&&shadow(root,0,.022,0,1.44,1.13,.57)
+  const pavement=shade&&!trade&&streetPlane(root,size,shade)
   const part=name=>root.getObjectByName(name)
   const body=part('body'),head=part('head'),mouth=part('smile'),tail=part('tail'),prop=part('lantern')||part('tea')
   const sides=[-1,1].map(s=>({
@@ -1313,7 +1416,7 @@ export function resident(parent,kind,x,y,z,size=1,{trade='',variant=0,detail=tru
     far.visible=false
     if(moth)for(const side of sides)side.fold=far.getObjectByName('wing'+side.s)
   }
-  const shaft=part('shaft'),hand=v(),upright=new T.Quaternion()
+  const shaft=part('shaft'),hand=v(),sole=v(),upright=new T.Quaternion()
   const steam=part('steam'),light=part('lamp-light')
   if(light)light.material=light.material.clone()
   const phase=x*.317+z+variant*2.755+city*1.65
@@ -1339,6 +1442,7 @@ export function resident(parent,kind,x,y,z,size=1,{trade='',variant=0,detail=tru
         return root
       }
     }
+    const ground=pavement&&!p?.room&&p?.quest?pavement():up
     for(const layer of hairs)layer.visible=d2<190
     const pause=voice%2.77
     const phrase=smooth(pause,0,.248)*(1-smooth(pause,2.08,2.41))*(1-smooth(voice,4.18,5.15))
@@ -1362,6 +1466,8 @@ export function resident(parent,kind,x,y,z,size=1,{trade='',variant=0,detail=tru
     const emphasis=talk*Math.sin(time*4.19)
     body.rotation.y=.037*Math.sin(time*1.9)-.092*walk+.041*emphasis
     body.rotation.z=.045*swing+.025*talk*Math.sin(time*4.16)
+    upright.copy(body.quaternion).invert()
+    if(!moth)sole.copy(ground).applyQuaternion(upright)
     head.rotation.set(.057*Math.cos(time*1.86)-.093*attention+.093*talk*Math.sin(time*6.33),
       .185*Math.sin(time)*(1-.79*attention)+.082*talk*Math.sin(time*4.19),
       .066*Math.cos(time*1.52)+.071*attention*Math.sin(time*1.9))
@@ -1393,7 +1499,7 @@ export function resident(parent,kind,x,y,z,size=1,{trade='',variant=0,detail=tru
       arm.rotation.z=s*(.245+.03*breath+(free?beckon*gesture:.069))
       arm.rotation.x=free?-.232+.454*s*walk-.033*breath-gesture*(.78*beckon+.156*talk*Math.sin(time*6.1)):-.173
       if(otter&&s===1)arm.rotation.z+=.159
-      arm.rotation.z=T.MathUtils.lerp(arm.rotation.z,s*.057,carry)
+      arm.rotation.z=T.MathUtils.lerp(arm.rotation.z,s*.145,carry)
       arm.rotation.x=T.MathUtils.lerp(arm.rotation.x,-.762-.059*breath,carry)
       arm.position.z=.019+.098*carry
       if(moth){
@@ -1408,9 +1514,10 @@ export function resident(parent,kind,x,y,z,size=1,{trade='',variant=0,detail=tru
         const forward=s*walk,passing=Math.max(0,s*swing)
         const pitch=-.237*forward
         shoe.position.z=.063+.166*forward
-        shoe.rotation.x=pitch
+        shoe.quaternion.setFromUnitVectors(up,sole)
+        shoe.rotateX(pitch)
         const level=.104+.084*passing+.051*Math.max(0,pitch)-.011*pitch
-        shoe.position.y=level-body.position.y-shoe.position.x*body.rotation.z
+        shoe.position.y=(level-body.position.y*ground.y-shoe.position.x*sole.x-shoe.position.z*sole.z)/sole.y
       }
     }
     if(tail)tail.rotation.set(.065*breath,.261*Math.sin(time*2.21)+.33*walk,.095*Math.cos(time*1.77))
@@ -1424,11 +1531,11 @@ export function resident(parent,kind,x,y,z,size=1,{trade='',variant=0,detail=tru
       // Counter the shoulder and torso rotations to keep tea level and
       // the street lantern upright even through the walking cycle.
       const arm=sides[1].arm
-      prop.quaternion.copy(arm.quaternion).invert().multiply(upright.copy(body.quaternion).invert())
+      prop.quaternion.copy(arm.quaternion).invert().multiply(upright)
       if(shaft){
         hand.copy(prop.position).applyQuaternion(arm.quaternion).add(arm.position)
           .applyQuaternion(body.quaternion).add(body.position)
-        shaft.scale.y=Math.max(.05,hand.y)
+        shaft.scale.y=Math.max(.05,hand.dot(ground)/ground.y)
       }
     }
     return root
@@ -1477,11 +1584,12 @@ export function citizens(context){
   // neighbour stops to talk in the middle of a walk.
   const walks=[
     [-18,-51.54,3.6,.64,'cat'],[-17.8,-54.49,2.8,.68,'otter'],
-    [16.45,-60.42,1.82,.91,'moth'],[9.2,-28.27,1.76,.74,'cat'],
-    [6.5,4.88,2.64,.96,'moth'],[-5,-13,3,1,'moth']
+    [16,-60.89,1.68,.91,'moth'],[10.2,-29.47,1.76,.74,'cat'],
+    [7.2,4.3,2.36,.84,'moth'],[-5.4,-13.4,3,1,'moth']
   ]
   walks.forEach(([x,z,a,b,kind],i)=>{
-    const animate=resident(scene,kind,x,0,z,.83,{detail:false,variant:1+i%2})
+    const animate=resident(scene,kind,x,elevation(x,z),z,.83,{detail:false,variant:1+i%2})
+    const root=animate(0,null)
     let phase=x,last=0,gait=0
     updates.push((t,camera,s)=>{
       const local=s.visits?.locals?.[i]
@@ -1493,8 +1601,8 @@ export function citizens(context){
       const xx=x+a*u,zz=z+b*v
       const facing=speaking?Math.atan2(s.p.x-xx,s.p.z-zz):Math.atan2(a*v,-b*u)
       if(!speaking)gait+=dt*.56*6.83*Math.hypot(a*v,b*u)
-      const root=animate(t,s,facing,!!speaking,speaking?0:Math.sin(gait),null,speaking?0:Math.cos(gait))
       root.position.set(xx,elevation(xx,zz),zz)
+      animate(t,s,facing,!!speaking,speaking?0:Math.sin(gait),null,speaking?0:Math.cos(gait))
       local?.p.copy(root.position)
     })
   })

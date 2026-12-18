@@ -5,6 +5,7 @@ import {mesh,random,rgb} from './art.js'
 import {tau} from './motion.js'
 import {cloudBanks} from './clouds.js'
 import {weather} from './noise.js'
+import {horizonProjection} from './firmament.js'
 
 // The two outer ranges sit beyond the outlying towns. A closer crescent of
 // broken foothills backs the open western lake. Every seam is periodic.
@@ -71,7 +72,9 @@ function mountains(scene){
     program.uniforms.stoneField={value:weather()}
     program.vertexShader='varying vec3 ridge;\n'+program.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
-      ridge=position;`)
+      ridge=position;`).replace('#include <project_vertex>',`
+      #include <project_vertex>
+      ${horizonProjection}`)
     program.fragmentShader='uniform sampler2D stoneField; varying vec3 ridge;\n'+program.fragmentShader.replace('#include <opaque_fragment>',`
       vec2 slope=ridge.xz*.121+vec2(ridge.y*.04,ridge.y*.17);
       vec3 fleck=texture2D(stoneField,slope*.184).rgb-.5;
@@ -79,10 +82,23 @@ function mountains(scene){
       float bevel=smoothstep(.106,.24,fleck.x+.31*fleck.y+.14*normal.x);
       float exposure=dot(vec3(.65,.66,.35),normal);
       outgoingLight*=1.+.34*exposure*smoothstep(-2.,8.,ridge.y);
-      outgoingLight*=1.+.17*fleck.x+.115*bevel*smoothstep(4.,14.,ridge.y);
+      outgoingLight*=1.+.23*fleck.x+.179*bevel*smoothstep(4.,14.,ridge.y);
+      // The last light catches high, upward-facing bands of rock.
+      float cap=smoothstep(11.,22.,ridge.y+fleck.b*9.+3.*normal.y);
+      outgoingLight+=vec3(.102,.085,.146)*cap*smoothstep(.09,.78,normal.y+fleck.g*.59);
       #include <opaque_fragment>`)
   }
-  return tileSurface(mesh(scene,g,m),68)
+  const cull=tileSurface(mesh(scene,g,m),68)
+  const view={projectionMatrix:new T.Matrix4()}
+  return (t,camera)=>{
+    // Cull the source ridges before depth compression, keeping the original
+    // side planes. The temporary projection never changes the play camera.
+    view.matrixWorldInverse=camera.matrixWorldInverse
+    const p=view.projectionMatrix.copy(camera.projectionMatrix).elements
+    p[10]=-(490+camera.near)/(490-camera.near)
+    p[14]=-980*camera.near/(490-camera.near)
+    cull(t,view)
+  }
 }
 
 function seaMist(scene,clock){
@@ -108,7 +124,10 @@ function seaMist(scene,clock){
         float cover=texture2D(eddy,p*3.3+vec2(.0022*clock,.51*height)+.063*billow.gb).r;
         float west=smoothstep(.37,.88,-normalize(p).x);
         float limit=height-.49*billow.r-.22*cover;
+        // On the island rims the chase camera can pass through the near
+        // curtain. Feather it away before it can wash across the lens.
         float haze=(1.-smoothstep(-.13,.548,limit))*smoothstep(0.,.27,height);
+        haze*=smoothstep(3.,19.,distance(cameraPosition,place));
         vec3 tint=mix(vec3(.244,.194,.437),vec3(.972,.533,.488),west);
         gl_FragColor=vec4(tint*(.85+.36*cover),haze*(.154+.156*west+.145*billow.g));
         #include <colorspace_fragment>

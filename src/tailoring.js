@@ -78,6 +78,10 @@ function brocade(){
       c.strokeStyle='#a8818394';c.lineWidth=1.05;c.stroke()
       c.fillStyle='#977684'
       c.beginPath();c.ellipse(0,-28,1.55,5,0,0,tau);c.fill()
+      // A silver weft crosses the upright diamond. Use the same threads
+      // in the relief map so they catch the light along the folded cuffs.
+      c.beginPath();c.moveTo(-14,-28);c.lineTo(0,-30);c.lineTo(14,-28);c.lineTo(0,-26)
+      c.closePath();c.fillStyle='#dfbea685';c.fill()
       c.restore()
     }
     for(let i=0;i<31500;i++){
@@ -151,7 +155,7 @@ function buttonDie(){
   function add(x,y,z,color){
     pos.push(x,y,z);colors.push(...rgb(color).toArray())
   }
-  for(const [r,z,c] of [[.003,-.18,0x604759],[.86,-.055,0x695267],[1,.139,0xbaa4bb],
+  for(const [r,z,c] of [[.24,-.32,0x463344],[.86,-.055,0x695267],[1,.139,0xbaa4bb],
     [.936,.272,0xffdad0],[.77,.401,0x82637c],[.713,.53,0xf8d8ca],[.631,.464,0xb69faf],
     [.571,.348,0x594455],[.002,.368,0x4e4057]]){
     const o=pos.length/3
@@ -222,7 +226,9 @@ function pawFur(g,x,y,z,width,height,depth,seed){
     const b=Math.sin(t*Math.PI),u=Math.sin(a)*b,h=-Math.cos(t*Math.PI),w=Math.cos(a)*b
     const point=v(x+width*u,y+height*h,z+depth*w)
     const coat=rgb(0x211629).lerp(rgb(heel?0x362a3e:0x463445),.48+.45*h+.07*w)
-    coat.lerp(rgb(0x986079),1-T.MathUtils.smoothstep(h,-.84,-.7))
+    const pad=1-T.MathUtils.smoothstep(h,-.84,-.7)
+    const sole=rgb(0x633a54).lerp(rgb(0xaf7884),pad*(.86+.14*w))
+    coat.lerp(sole,pad)
     return [point,coat]
   })
   comb(mesh(g,fur,velvet),heel?649:212,67+seed,(d,p,t)=>{
@@ -247,7 +253,14 @@ export function limbs(body,cloth,s){
   sleeve(elbow,cloth.sleeve,s,.246,.091,true)
   const wrist=joint(elbow,0,-.255,0)
   limb(wrist,-.057,.078,.11,.062,0x1c1526,0x34243a,514)
-  mesh(wrist,'orb',0x77516a,0,-.083,.052,.042,.033,.013)
+  // A softly notched palm and thumb pad share the wrist's fur material,
+  // so their painted edges stay in the same batch as the rest of the paw.
+  mesh(wrist,latitudes(16,24,(t,a)=>{
+    const b=Math.sin(Math.PI*t),u=b*Math.sin(a),front=b*Math.cos(a),h=-Math.cos(Math.PI*t)
+    const notch=.23*(1-T.MathUtils.smoothstep(Math.abs(u),0,.55))*Math.max(0,h)
+    return [v(.044*u,-.083+.034*(h-notch),.052+.015*front),
+      rgb(0x59374f).lerp(rgb(0xb58098),T.MathUtils.smoothstep(front,0,1))]
+  }),velvet)
   const fingers=[]
   for(let i=-1;i<=1;i++){
     const finger=joint(wrist,i*.044,-.115+.014*i*i,.015)
@@ -259,7 +272,13 @@ export function limbs(body,cloth,s){
     mesh(finger,digit,velvet)
     fingers.push(finger)
   }
-  mesh(wrist,'orb',0x3a2b40,-s*.063,-.076,.037,.035,.064,.038).rotation.z=-s*.61
+  const thumb=latitudes(16,24,(t,a)=>{
+    const b=Math.sin(Math.PI*t),h=-Math.cos(Math.PI*t),front=b*Math.cos(a)
+    const pad=T.MathUtils.smoothstep(front-.4*h,.86,1.035)
+    return [v(.035*b*Math.sin(a),.064*h,.038*front+.003*pad),
+      rgb(0x3a2b40).lerp(rgb(0xa67287),pad)]
+  })
+  mesh(wrist,thumb,velvet,-s*.063,-.076,.037).rotation.z=-s*.61
   return {s,leg,shin,paw,arm,elbow,wrist,fingers}
 }
 export function tailoring(body){
@@ -285,7 +304,7 @@ export function tailoring(body){
   for(const s of [-1,1]){
     for(let i=0;i<5;i++){
       const y=.68+i*.135,[w,r]=profile(measure,y),x=.053*s
-      button(body,v(x,y,r*Math.sqrt(1-(x/w)**2)+.006),s*.175)
+      button(body,v(x,y,r*Math.sqrt(1-(x/w)**2)+.002),s*.175)
     }
     // The folded collar rises beside the cheeks, dipping beneath the chin.
     const collar=(u,t)=>{
@@ -352,14 +371,22 @@ export function tailoring(body){
     trim(side,t=>hem(.03+.083*t,.952-.083*Math.sin(t*Math.PI)),.003)
     trim(side,t=>hem(.024+.034*Math.sin(t*Math.PI),.933-.31*t),.0038)
     trim(side,t=>hem(1-.26*t,.968-.149*(1-t)**2),.0038,braid)
-    // A piped pocket flap and a matching vent at the rear.
-    const pocket=(u,f)=>{
-      const p=hem(.075+u*.283,.24+f*(.128+.038*Math.sin(u*Math.PI))-.055*u)
-      p.x+=s*(.014+.009*f);p.z+=.019
+    // Fold the flap into the panel along the top and turn all three
+    // exposed edges back into the fabric. The piping follows those folds.
+    const pocket=(u,f,fold=0)=>{
+      const a=.075+u*.283,h=.24+f*(.128+.038*Math.sin(u*Math.PI))-.055*u
+      const p=hem(a,h),lift=(.002+.025*Math.sin(f*Math.PI*.5))*(1-fold)-.003*fold
+      p.x+=s*Math.sin(.355+2.78*a)*lift;p.z+=Math.cos(.355+2.78*a)*lift
       return p
     }
     surface(side,pocket,cloth.sleeve,16,6)
-    for(const f of [0,1])trim(side,u=>pocket(u,f),.004)
+    surface(side,(u,t)=>pocket(u,1,t),cloth.sleeve,16,1)
+    for(const edge of [0,1]){
+      surface(side,(t,f)=>pocket(edge,f,t),cloth.sleeve,1,6)
+      trim(side,u=>pocket(u,edge),.004)
+      trim(side,f=>pocket(edge,f),.003,braid)
+    }
+    stitch(side,u=>pocket(u,.14),13)
     button(side,pocket(.42,.65),s*.96,.021)
     tails.push(side)
   }

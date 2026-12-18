@@ -72,7 +72,7 @@ function partition(source,low,ids){
 // Fixed scenery alone is eligible. Keep the existing 19 m detail decisions,
 // then test smaller groups against each view. A camera cannot decide which
 // offscreen trees, awnings and lamps cast shadows onto a visible street.
-function visibleBatches(scene,src,low,close,distant){
+function visibleBatches(scene,src,low,close,distant,cell=2,ordered=false){
   const m=new T.Matrix4(),item=new T.Sphere(),box=new T.Box3()
   const g=src.geometry,finish=g.attributes.finishId
   if(!g.boundingSphere)g.computeBoundingSphere()
@@ -84,15 +84,21 @@ function visibleBatches(scene,src,low,close,distant){
   }
   const clusters=[],levels=[]
   const sways=!!g.attributes.bend||src.userData.rosettes||src.userData.aquatic
-  for(const ids of cellsOf(src)){
+  // Preserve the original order of overlapping shelf decorations and
+  // atlas layers. Combine adjacent items on the same shelf into one run.
+  for(const ids of ordered?[Array.from({length:src.count},(_,i)=>i)]:cellsOf(src)){
     const level={near:true,bounds:new T.Sphere()},bins=new Map()
     levels.push(level)
+    let previous,run=0
     for(const id of ids){
       src.getMatrixAt(id,m)
       item.copy(g.boundingSphere).applyMatrix4(m)
       level.bounds.union(item)
       const p=item.center
-      const key=Math.floor(p.x/2)*1048576+Math.floor(p.z/2)*1024+Math.floor(p.y/3)
+      const location=Math.floor(p.x/cell)*1048576+Math.floor(p.z/cell)*1024+Math.floor(p.y/(cell*1.5))
+      if(ordered&&location!==previous)run++
+      const key=ordered?run:location
+      previous=location
       if(!bins.has(key))bins.set(key,{level,box:new T.Box3(),ids:[],draw:0,offset:-1,shadow:-1})
       const bin=bins.get(key)
       // Include both detail levels and the full wind excursion.
@@ -129,13 +135,15 @@ function visibleBatches(scene,src,low,close,distant){
       if(finish)finish.setUsage(T.DynamicDrawUsage)
     }
     batch.receiveShadow=!depth&&src.receiveShadow
+    batch.name=src.name
+    batch.renderOrder=src.renderOrder
     batch.layers.mask=src.layers.mask
     batch.frustumCulled=false
     batch.visible=false
     scene.add(batch)
     return batch
   }
-  const draws=[null,draw(g,false)]
+  const draws=[null,ordered?src:draw(g,false)]
   if(low)draws.push(draw(low,false))
   const caster=src.castShadow?draw(g,true):null
   let shadowCount=0
@@ -147,7 +155,13 @@ function visibleBatches(scene,src,low,close,distant){
     caster.onBeforeShadow=()=>{caster.count=shadowCount}
     caster.onAfterShadow=()=>{caster.count=0}
   }
-  scene.remove(src)
+  if(ordered){
+    // Keep the full bound and object ID for stable opaque depth sorting.
+    src.computeBoundingSphere()
+    src.castShadow=false
+    src.visible=false
+    for(const attr of [src.instanceColor,src.instanceMatrix,finish])if(attr)attr.setUsage(T.DynamicDrawUsage)
+  }else scene.remove(src)
   function write(batch,n,first,end,depth){
     batch.visible=n>0
     if(depth)shadowCount=n
@@ -209,6 +223,27 @@ function visibleBatches(scene,src,low,close,distant){
     }
   }
 }
+
+// Counter stock and the permanent harbour skyline never change detail.
+// A single shelf batch used to draw every bottle on all four walls, even
+// for a portrait. Pack only visible clusters, keeping the same full meshes
+// and a separate view of the outdoor shadow casters. Both roots use world
+// coordinates. Moving fittings on child joints are deliberately excluded.
+export function prepareFixtures(root,indoors=false){
+  const packed=[]
+  for(const src of [...root.children]){
+    if(!src.userData.fixture||src.count<24||src.material.transparent||src.layers.mask!==1)continue
+    if(indoors&&src.castShadow)continue
+    packed.push(visibleBatches(root,src,null,Infinity,Infinity,indoors?.58:2,true))
+  }
+  const view=new T.Frustum(),clip=new T.Matrix4()
+  let first=true
+  return (camera,sun)=>{
+    view.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
+    for(const pack of packed)pack(camera.position,!sun,first,view,sun)
+    first=false
+  }
+}
 export function prepareScenery(scene){
   const swapped=[],packed=[],cache=new Map()
   for(const source of [...scene.children]){
@@ -227,7 +262,9 @@ export function prepareScenery(scene){
     }
     const [coarsen,close,distant]=plan
     if(!cache.has(g))cache.set(g,coarsen())
-    if(opaque&&(source.count>=180||source.castShadow)){
+    // One small patch needs only one shared matrix and colour buffer
+    // between both detail levels. Pack small groups only if they span cells.
+    if(opaque&&(source.count>=180||source.castShadow||Array.from(cellsOf(source)).length>1)){
       packed.push(visibleBatches(scene,source,cache.get(g),close,distant))
       continue
     }

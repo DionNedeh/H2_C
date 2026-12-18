@@ -8,11 +8,33 @@ import {shell,prisms} from './almanac.js'
 import {melody} from './voyage.js'
 import {localLights} from './lamplight.js'
 import {medallion} from './inlay.js'
+import {rayPools} from './ray-pools.js'
 
 const rim=0x96ffef,gold=0xf7bd64,ivory=0xffe5ae,half=Math.PI/2
 const tints=[0xffb986,0x72fff0,0xd3abff]
 const smooth=T.MathUtils.smoothstep
 const count=18,seat=1.58
+
+// The station's shell is built directly on the two-sided sign frame.
+// Its broadest flutes stop short of the two existing end finials.
+function glassLanding({main,city,far,metal,roof}){
+  const gateway=main.getObjectByName(city.name+' · station gateway')
+  if(!gateway)return
+  const add=(shape,color,x,y,z,w,h,d,angle=0,light=false)=>
+    far(shape,color,x,y,z,w,h,d,0,0,angle,light,gateway.matrix)
+  add('casing',roof,0,4.955,0,2.28,.143,.326)
+  add('gilt',metal,0,5.025,0,2.38,.064,.36)
+  for(let i=-7;i<=7;i++){
+    const a=i*.195,s=Math.sin(a),c=Math.cos(a),r=1.81-.44*c
+    const hue=Math.abs(i)%2?0x7cc6dc:0xb5a2ec
+    add('gem',hue,.5*r*s,5.016+.5*r*c,0,.186,.55*r,.129,-a)
+    // A gilt spine and a pearl at the end of each stained-glass flute.
+    add('gilt',metal,.5*r*s,5.016+.5*r*c,0,.033,r,.263,-a)
+    add('bud',i%2?ivory:rim,r*s,5.016+r*c,0,.07,.083,.071,-a,true)
+  }
+  add('ceramic',metal,0,5.192,0,.405,.394,.204)
+  add('bud',rim,0,5.192,0,.294,.283,.24,0,true)
+}
 
 // Longitudinal ridges carry the same iridescent colour onto the curled
 // edges and underside. Each leaf has its own length and hinge.
@@ -103,11 +125,14 @@ function fan(root){
 // centre line would detach the light strip where the arch narrows.
 function canopy({main,far,put,solid,roof,metal,lamps}){
   const {x,y,z}=shell,arches=[],veins=[],sockets=[]
+  // Leave a wide southern mouth for the last two pools. A regular
+  // hexagon plants a column directly in the path of the swimming school.
+  const bearings=[58,98,142,218,262,302]
   for(let k=0;k<6;k++){
-    const a=tau*k/6,dx=Math.sin(a),dz=Math.cos(a)
+    const a=bearings[k]*tau/360,dx=Math.sin(a),dz=Math.cos(a)
     const outside=(r,h)=>v(x+dx*r,y+h,z+dz*r)
-    const foot=here(x+5.66*dx,z+5.66*dz)
-    const path=[foot,outside(5.65,3.7),outside(5.31,6.41),outside(3.28,8.81),outside(.48,9.65)]
+    const foot=here(x+5.48*dx,z+5.48*dz)
+    const path=[foot,outside(5.52,3.7),outside(5.23,6.41),outside(3.28,8.81),outside(.48,9.65)]
     const rib=sweep(path,[.37,.169,.24,.127,.095],.83,12,28,
       (t,b)=>rgb(0x5a7ba8).lerp(rgb(0xd7ffff),.38+.27*Math.cos(3*b)+.24*t))
     arches.push(rib)
@@ -115,13 +140,14 @@ function canopy({main,far,put,solid,roof,metal,lamps}){
     for(let i=0;i<=28;i++)edge.push(v().fromBufferAttribute(rib.attributes.position,i*12+2*k))
     veins.push(new T.TubeGeometry(new T.CatmullRomCurve3(edge),32,.025,5))
     const {x:u,y:floor,z:w}=foot
-    solid(u,floor-.5,w,.366,7.33)
+    solid(u,floor-.5,w,.618,7.33)
     far('enamel',roof,u,floor+.36,w,.58,.94,.58)
     far('giltPost',metal,u,floor+.86,w,.618,.083,.618)
     put('giltPost',metal,u,floor+.091,w,.596,.101,.596)
     for(let i=0;i<8;i++){
       const b=i*tau/8
-      put('gem',i%2?0x76d8d0:0xd3a9d7,u+.546*Math.sin(b),floor+.489,w+.546*Math.cos(b),.094,.351,.057,0,b)
+      put('gem',i%2?0x76d8d0:0xd3a9d7,u+.571*Math.sin(b),floor+.489,w+.571*Math.cos(b),.094,.351,.057,0,b)
+      if(i%2===0)put('bud',ivory,u+.616*Math.sin(b),floor+.489,w+.616*Math.cos(b),.039,.059,.039,0,b)
     }
     const anchor=path[3]
     sockets.push(anchor)
@@ -149,8 +175,8 @@ function canopy({main,far,put,solid,roof,metal,lamps}){
   }
   const skin=new T.MeshStandardMaterial({vertexColors:true,metalness:.32,roughness:.3})
   skin.onBeforeCompile=localLights
-  mesh(main,mergeGeometries(arches),skin)
-  mesh(main,mergeGeometries(veins),lit(rim))
+  mesh(main,mergeGeometries(arches),skin).name='Nacre Court · vault'
+  mesh(main,mergeGeometries(veins),lit(rim)).name='Nacre Court · lantern necklaces'
   far('lustre',0x6d5ab3,x,y+9.95,z,1.27,.71,1.27)
   far('giltPost',metal,x,y+10.55,z,.824,.163,.824)
   far('gem',rim,x,y+11.83,z,.65,1.87,.65,0,0,0,true)
@@ -163,7 +189,7 @@ function canopy({main,far,put,solid,roof,metal,lamps}){
 
 // Sea fans grow from the planted verge. Use the stamped road and activity
 // clearances and an independent seed to preserve the street layout.
-function reef({city,close,street,free,glow}){
+function reef({city,close,street,free,glow,put}){
   const parts=[],rnd=random(443015)
   for(let k=0;k<23;k++){
     for(let j=0;j<10;j++){
@@ -184,6 +210,20 @@ function reef({city,close,street,free,glow}){
       }
       const stem=point(0,.26,0)
       strand(point(0,-.11,0),stem,.16*scale)
+      // Small oyster nests share the branch roots, tucked under the
+      // coral instead of scattered across the paving and post route.
+      if(k%2===0){
+        for(const side of [-1,1]){
+          const p=point(.33*side,0,.12),h=here(p.x,p.z).y
+          put('rock',0x533668,p.x,h+.051*scale,p.z,.249*scale,.17*scale,.224*scale,0,angle)
+          for(let i=0;i<6;i++){
+            const a=i*tau/6+angle
+            put('leaf',i%2?0x6bdcde:0xe1aada,p.x+.128*scale*Math.sin(a),h+.172*scale,
+              p.z+.128*scale*Math.cos(a),.094*scale,.178*scale,.042*scale,.87,a)
+          }
+          glow('bud',side>0?rim:0xffd1bb,p.x,h+.22*scale,p.z,.104*scale)
+        }
+      }
       for(const side of [-1,1]){
         const knee=strand(stem,point(.61*side,.714+.32*rnd(),.13),.081*scale)
         strand(knee,point(.23*side,1.01+.19*rnd(),-.11),.061*scale)
@@ -198,8 +238,23 @@ function reef({city,close,street,free,glow}){
   mesh(close,mergeGeometries(parts),coral).name='Pearlveil · sea fans'
 }
 
-function lens({main,far,put,solid,metal,roof},{p,target},i){
+// Both pivots, the collet and the light pointer turn as a single casting.
+// The pointer makes the front of a mirror legible even when seen edge-on.
+function casting(){
+  const parts=[new T.TorusGeometry(.47,.025,5,32)]
+  for(const side of [-1,1]){
+    parts.push(new T.CylinderGeometry(.059,.059,.194,10).translate(0,.703*side,0))
+    parts.push(new T.CylinderGeometry(.067,.067,.323,8).rotateZ(half).translate(.61*side,0,0))
+    parts.push(new T.CylinderGeometry(.038,.058,.159,8).rotateZ(half*side).translate(.391*side,0,0))
+  }
+  parts.push(new T.BoxGeometry(.06,.044,.337).translate(0,-.762,.157))
+  parts.push(new T.ConeGeometry(.097,.208,4).rotateX(half).translate(0,-.762,.397))
+  return mergeGeometries(parts)
+}
+
+function lens({main,far,put,solid,metal,roof},{p,target},i,frame){
   const {x,y,z}=p
+  const dir=v(shell.x-x,0,shell.z-z),angle=Math.atan2(dir.x,dir.z)
   solid(x,y-.22,z,.62,2.46)
   // Seat the turntable just below the lowest point on the rotating hoop.
   far('limestone',0x69589e,x,y+.445,z,.538,1.41,.538)
@@ -210,17 +265,27 @@ function lens({main,far,put,solid,metal,roof},{p,target},i){
   for(let j=0;j<12;j++){
     const a=tau*j/12,dx=Math.sin(a),dz=Math.cos(a)
     put('gem',j%3?metal:tints[i],x+.521*dx,y+.739,z+.521*dz,.075,.345,.071,0,a,0,!(j%3))
+    const b=a+angle
+    put('gem',j===0?tints[i]:ivory,x+.526*Math.sin(b),y+1.154,z+.526*Math.cos(b),
+      j%3?.018:.043,.024,j%3?.036:.078,0,b,0,j===0)
   }
   const axis=joint(main,x,y+2.11,z)
   axis.name='Pearlveil · '+prisms[i].name
   mesh(axis,'hoop',gold,0,0,0,.778,.778,.879)
-  mesh(axis,'gem',lit(tints[i]),0,0,0,.361,.688,.361)
-  for(const s of [-1,1])mesh(axis,'post',metal,0,.703*s,0,.069,.185,.069)
-  const dir=v(shell.x-x,0,shell.z-z)
+  mesh(axis,frame,metal).name='Prism · brass index'
+  const crystal=latitudes(6,8,(t,a)=>{
+    const r=.37*Math.sin(Math.PI*t)
+    return [v(r*Math.sin(a),1.376*(t-.5),r*Math.cos(a)),
+      rgb(tints[i]).lerp(rgb(ivory),.19+.19*Math.cos(3*a)+.33*t)]
+  })
+  const glass=new T.MeshStandardMaterial({vertexColors:true,flatShading:true,
+    roughness:.17,metalness:.24,emissive:tints[i],emissiveIntensity:.4})
+  glass.onBeforeCompile=localLights
+  mesh(axis,crystal,glass).name='Prism · cut glass'
   const ray=mesh(axis,'post',new T.MeshBasicMaterial({color:tints[i],transparent:true,
     blending:T.AdditiveBlending,depthWrite:false}),0,0,0,.042,1,.042)
   ray.visible=false
-  return {axis,ray,i,target,angle:Math.atan2(dir.x,dir.z),range:dir.length()}
+  return {axis,ray,glass,i,target,angle,range:dir.length()}
 }
 
 export function nacreCourt(ctx){
@@ -263,7 +328,10 @@ export function nacreCourt(ctx){
   animate(0,0,null,0)
   canopy(ctx)
   reef(ctx)
-  const nodes=prisms.map((prism,i)=>lens(ctx,prism,i))
+  glassLanding(ctx)
+  rayPools(ctx)
+  const frame=casting()
+  const nodes=prisms.map((prism,i)=>lens(ctx,prism,i,frame))
   let last,opening=0
   updates.push((t,cam,s)=>{
     const first=last===undefined,dt=first?0:t-last
@@ -279,7 +347,7 @@ export function nacreCourt(ctx){
       halos[i].scale.set(r,r,.55)
     }
     animate(t,opening,panel,dt)
-    for(const {axis,ray,i,target,angle,range} of nodes){
+    for(const {axis,ray,glass,i,target,angle,range} of nodes){
       const shift=prisms[i]-target
       const aim=angle+shift*half,a=aim-axis.rotation.y
       axis.rotation.y=first?aim:axis.rotation.y+Math.atan2(Math.sin(a),Math.cos(a))*(1-Math.exp(-11*dt))
@@ -287,6 +355,7 @@ export function nacreCourt(ctx){
       // Extend only as the beam lines up. A quarter turn must not sweep a
       // full-length shaft of light across the streets and through houses.
       const focus=smooth(Math.cos(axis.rotation.y-angle),.988,.9998)
+      glass.emissiveIntensity=ray.visible ? .54+.38*focus+.072*Math.sin(t*2.4+i) : .28
       const dy=pearl.position.y+y-axis.position.y,span=T.MathUtils.lerp(2.42,range,focus)
       ray.scale.y=Math.hypot(dy*span/range,span)
       ray.rotation.x=Math.atan2(range,dy)

@@ -1,22 +1,24 @@
 import * as T from 'three'
 import {v,damp} from './motion.js'
 import {joint,mesh,lit,shadow,halo,batcher} from './art.js'
-import {resident} from './citizens.js'
+import {resident,orderParcel} from './citizens.js'
+import {roomCast,faceVisitor} from './resident-framing.js'
 import {loadFabrics,parlour} from './parlour.js'
 import {furnish,stock,finish} from './furnishings.js'
 import {mobiles} from './mobiles.js'
 import {automata,lintel} from './housemarks.js'
 import {benches,workshops} from './workshop.js'
+import {prepareFixtures} from './distance.js'
 import {furniture,stationKeys} from './places.js'
 
 const themes={
-  inn:        {velvet:0xbe3150,wall:0xffecd8,rug:0xfff3e4,guest:'otter'},
-  bakery:     {velvet:0xec7353,wall:0xffc792,rug:0xffd7ad,guest:'mouse'},
-  clockworks: {velvet:0x236397,wall:0xbad8ff,rug:0xd8cbff,guest:'rabbit'},
-  apothecary: {velvet:0x3c9874,wall:0xb6ffcc,rug:0xccffcf,guest:'mouse'},
-  lanterns:   {velvet:0xd24b2e,wall:0xffdbab,rug:0xffefbb,guest:'cat'},
-  library:    {velvet:0x74509c,wall:0xeadcff,rug:0xc9abff,guest:'rabbit'},
-  teahouse:   {velvet:0xd97096,wall:0xffdee7,rug:0xffc7ee,guest:'owl'}
+  inn:        {velvet:0xbe3150,wall:0xffecd8,rug:0xfff3e4},
+  bakery:     {velvet:0xec7353,wall:0xffc792,rug:0xffd7ad},
+  clockworks: {velvet:0x236397,wall:0xbad8ff,rug:0xd8cbff},
+  apothecary: {velvet:0x3c9874,wall:0xb6ffcc,rug:0xccffcf},
+  lanterns:   {velvet:0xd24b2e,wall:0xffdbab,rug:0xffefbb},
+  library:    {velvet:0x74509c,wall:0xeadcff,rug:0xc9abff},
+  teahouse:   {velvet:0xd97096,wall:0xffdee7,rug:0xffc7ee}
 }
 // The three branches of each trade dress their rooms for dawn, daylight
 // and twilight. Orla's inn keeps the exact burgundy and gold of its sign.
@@ -33,17 +35,6 @@ function fabricsFor(room){
   }
 }
 
-function parcel(root){
-  const g=joint(root,0,.631,.532)
-  mesh(g,'cube',0x2e827c,0,0,0,.513,.316,.368)
-  mesh(g,'cube',0x4a998e,0,.13,0,.537,.091,.394)
-  mesh(g,'cube',0xffba59,0,0,0,.056,.356,.406)
-  mesh(g,'cube',0xffba59,0,0,0,.552,.351,.042)
-  for(const s of [-1,1])mesh(g,'hoop',0xffc87b,.062*s,.21,0,.081,.047,.128).rotation.z=.38*s
-  mesh(g,'bud',0xffffbf,0,.204,.017,.042)
-  return g
-}
-
 // Slice out small obstructions between Nyx and the trailing camera.
 function sightLine(){
   const ray=v(),offset=v(),focus=v()
@@ -55,19 +46,19 @@ function sightLine(){
   }
   return (camera,player)=>{
     focus.copy(player.p).setY(player.p.y+1.17)
-    if(player.portrait)focus.copy(furniture[player.visits.dialog.target]).setY(1.2)
+    if(player.portrait)focus.copy(roomCast[player.visits.dialog.target]).setY(1.2)
     ray.subVectors(camera.position,focus)
     return occluded
   }
 }
 function actor(g,room,host){
-  const target=host?'host':'guest',p=furniture[target],kind=host?room.kind:themes[room.trade].guest
+  const target=host?'host':'guest',p=roomCast[target],kind=host?room.kind:roomCast.guests[room.trade]
   const animate=resident(g,kind,p.x,0,p.z,host?1.18:1.07,
     {trade:host?room.trade:'',variant:host?room.variant:1,detail:true,city:room.city?.id})
-  const root=animate(0,true,0),gift=host?null:parcel(root)
+  const root=animate(0,true,0),gift=host?null:orderParcel(root,room.city?.id)
   return (t,s,occluded)=>{
     const talking=s.visits.dialog?.target===target
-    const direction=Math.atan2(s.p.x-p.x,s.p.z-p.z)
+    const direction=faceVisitor(s.p,target,talking&&s.portrait)
     root.visible=talking||!occluded(p,.641,2.31)
     if(!root.visible)return
     if(gift)gift.visible=s.visits.done.has(s.room.id)
@@ -134,7 +125,7 @@ export function interiors(scene,firmament){
   const maps=loadFabrics(),root=new T.Group(),lamps=[],trades=new Map(),hosts=new Map()
   const look=sightLine()
   const towns=[]
-  let shell,fire,guide,current,host,footprint,sign,decor
+  let shell,fire,guide,current,host,footprint,sign,decor,showRoom
   function decorate(){
     const fabrics=maps()
     shell=parlour(root,fabrics,lamps)
@@ -144,6 +135,7 @@ export function interiors(scene,firmament){
     fire=furnish(root,batch,fabrics,lamps,firmament)
     batch.flush()
     finish(root)
+    showRoom=prepareFixtures(root,true)
     guide=guidance(root,lamps)
     lamps.push(Object.assign(v(.463,3.731,-5.571),{color:0x87a2ff,power:8.39}))
     footprint=shadow(root,0,.009,0,1.43,1.22,.62)
@@ -159,8 +151,8 @@ export function interiors(scene,firmament){
       const g=new T.Group()
       stock(g,room.trade)
       const stands=workshops(g,room.trade)
-      if(themes[room.trade].guest==='owl')shadow(g,3.65,.015,2.6,1.55,1.211,.51)
-      trades.set(room.trade,{g,stands,display:mobiles(g,room.trade)})
+      if(roomCast.guests[room.trade]==='owl')shadow(g,roomCast.guest.x,.015,roomCast.guest.z,1.55,1.211,.51)
+      trades.set(room.trade,{g,stands,showStock:prepareFixtures(g,true),display:mobiles(g,room.trade)})
     }
     if(!hosts.has(room.id)){
       const g=new T.Group()
@@ -182,9 +174,11 @@ export function interiors(scene,firmament){
     footprint.material.opacity=.62/(1+Math.max(0,s.p.y))
     footprint.position.set(s.p.x,.022,s.p.z)
     shell(t,camera,host.palette)
+    showRoom(camera)
+    current.showStock(camera)
     decor.tick(t)
     fire(t)
-    current.stands(t,s.visits.dialog,occluded)
+    current.stands(t,s.visits.dialog,occluded,s.room.variant)
     current.display(t,camera)
     host.guest(t,s,occluded)
     host.update(t,s,occluded)

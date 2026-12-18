@@ -3,6 +3,7 @@ import {archipelago,beamOfLight} from './archipelago.js'
 import {tau} from './motion.js'
 import {elevation} from './land.js'
 import {random,texture,mesh,halo,lit,joint,shadow} from './art.js'
+import {lanterns,bellFrame} from './vesper.js'
 
 const blue=0x273457,stone=0xbb918b,copper=0xc68054,ink=0x342337,light=0xffcc8e
 const pi=Math.PI
@@ -145,7 +146,8 @@ export function harbor({scene,put,glow,foliage,updates}){
   }
   // Handrail lamps, florist's crates and a suspended bell on the upper pier.
   function details(){
-    for(const [x,z] of [[6.95,-29.2],[-.15,-31.8],[21.8,-61],[-20,-58],[30,-15.6]]){
+    bellFrame({put,glow})
+    for(const [x,z] of lanterns){
       const y=elevation(x,z)
       put('post',ink,x,y+1.18,z,.048,2.36,.048)
       for(const h of [.19,1.97,2.67])put('giltPost',copper,x,y+h,z,.193,.107,.193)

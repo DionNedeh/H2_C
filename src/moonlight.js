@@ -5,16 +5,16 @@ import {memories} from './luna.js'
 
 // A pair of folded, translucent fans. The ribs share a shoulder pivot but
 // have different spans, sweep angles and camber like overlapping feathers.
-function lightWings(scene){
+function lightWings(scene,chest){
   const positions=[],uv=[],indices=[]
   const slices=24
   for(const side of [-1,1])for(let rib=0;rib<5;rib++){
     const start=positions.length/3
     for(let i=0;i<=slices;i++){
       const u=i/slices,bulge=Math.sin(Math.PI*u),h=bulge**.8
-      const x=.12+(.97+.53*(1-rib/4))*u
+      const x=.058+(1.032+.53*(1-rib/4))*u
       const y=(.49-.205*rib)*u+.245*bulge
-      const z=-.17-u*(.32+rib*.16)+bulge*.13
+      const z=-u*(.32+rib*.16)+bulge*.13
       for(let j=0;j<=4;j++){
         const across=j*.5-1
         positions.push(side*(x-.028*across*h),y+across*h*.132,z+across*h*.07+.063*h*(1-across*across))
@@ -53,20 +53,31 @@ function lightWings(scene){
         vec3 pearl=mix(vec3(1.,.36,.075),vec3(1.,.93,.45),u);
         vec3 silk=.57+.42*cos(5.7*u+time*1.8+vec3(1.9,0.,-2.1));
         vec3 hue=mix(pearl,silk,aurora);
-        gl_FragColor=vec4(hue+.2*beam,amount*(.115+.21*edge+.47*shaft+.18*beam)*smoothstep(0.,.19,u));
+        // A pearl eye inset in the tip of each feather. Keep the veins
+        // anchored to the material through the bend and landing fold.
+        float eye=abs(11.*(u-.82))+1.54*h;
+        float inlay=1.-smoothstep(.04,.2,abs(eye-.75));
+        gl_FragColor=vec4(hue+.2*beam+.13*inlay,amount*(.115+.21*edge+.47*shaft+.18*beam+.28*inlay)*smoothstep(0.,.12,u));
         #include <colorspace_fragment>
       }`
   }))
   wings.name='Moonfall wings'
   wings.frustumCulled=false
-  scene.add(wings)
+  // The clasp is held by the ribs. The waist leans and the chest counter-
+  // turns, so a root-space approximation breaks away on a hard bank.
+  if(chest){
+    chest.add(wings)
+    wings.position.set(0,1.119-chest.position.y,-.239)
+  }else scene.add(wings)
   return (t,p,amount)=>{
     wings.visible=amount>.02&&!p.room&&!p.quest.trip&&!p.ride
     if(!wings.visible)return
     uniforms.time.value=t;uniforms.amount.value=amount
     uniforms.aurora.value=Number(p.luna.memories.size===memories.length)
-    wings.position.copy(p.p);wings.position.y+=.99
-    wings.rotation.set(.07,p.yaw,-p.bank*.17,'YXZ')
+    if(!chest){
+      wings.position.copy(p.p);wings.position.y+=.99
+      wings.rotation.set(.07,p.yaw,-p.bank*.17,'YXZ')
+    }
     wings.scale.set(.20+.8*amount,.4+.6*amount,.3+.7*amount)
   }
 }
@@ -84,8 +95,8 @@ export function guideRange(p,dir,range,walls=obstacles){
   }
   return range
 }
-export function moonlight(scene){
-  const wings=lightWings(scene)
+export function moonlight(scene,chest){
+  const wings=lightWings(scene,chest)
   const count=80,positions=new T.BufferAttribute(new Float32Array(count*3),3)
   const sizes=new T.BufferAttribute(new Float32Array(count*2),2)
   const geo=new T.BufferGeometry()

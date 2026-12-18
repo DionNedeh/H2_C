@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import * as T from 'three'
 import {createNyx} from '../src/nyx.js'
 import {moon,whales} from '../src/creatures.js'
+import {postcards} from '../src/luna.js'
 import {createPlayer,v,forward,tau} from '../src/motion.js'
 import {rail} from '../src/land.js'
 import {strideController} from '../src/stride.js'
@@ -44,13 +45,16 @@ test('Luna has a continuous face with seated eyes, speaking poses and folding wi
   }
   const face=new T.Mesh(surface.geometry,surface.material)
   const ray=new T.Raycaster(v(),v(0,0,-1))
-  for(const name of ['Luna left eye','Luna right eye','Luna smile']){
-    const feature=body.getObjectByName(name)
-    ray.ray.origin.copy(feature.position).setZ(1)
-    const z=ray.intersectObject(face)[0].point.z
-    const gap=feature.position.z-z
-    assert.ok(gap>=0&&gap<.006,name+' anchored at '+z)
+  function checkSeats(){
+    for(const name of ['Luna left eye','Luna right eye','Luna left brow','Luna right brow','Luna smile']){
+      const feature=body.getObjectByName(name)
+      ray.ray.origin.copy(feature.position).setZ(1)
+      const z=ray.intersectObject(face)[0].point.z
+      const gap=feature.position.z-z
+      assert.ok(gap>=0&&gap<.006,name+' anchored at '+z)
+    }
   }
+  checkSeats()
   update(0,.05,s,camera)
   const shut=jaw.scale.y
   assert.equal(wings.visible,false)
@@ -63,6 +67,91 @@ test('Luna has a continuous face with seated eyes, speaking poses and folding wi
   s.luna.gliding=false
   for(let i=0;i<12;i++)update(.055+i*.05,.05,s,camera)
   assert.equal(wings.visible,false)
+  for(const pose of [{nap:true,voice:0},{nap:false,age:.055,voice:2,chat:{index:0},cheer:1}]){
+    Object.assign(s.luna,pose)
+    for(let i=0;i<24;i++)update(i*.05,.05,s,camera)
+    checkSeats()
+  }
+})
+
+test('Luna’s diadem clears both her crescent and her echo notes through a conversation',t=>{
+  const scene=sceneFor(t),s=createPlayer(),update=moon(scene)
+  const camera=new T.PerspectiveCamera()
+  camera.position.set(-3,2,13)
+  s.finished=true
+  Object.assign(s.luna,{postcards:new Set(postcards),chat:{index:0},cheer:1})
+  const body=scene.getObjectByName('Crescent face'),crown=body.getObjectByName('Luna diadem')
+  const skin=body.children.find(o=>o.material?.isMeshStandardMaterial).geometry
+  skin.computeBoundingBox()
+  const shape=new T.Matrix4(),pose=new T.Matrix4(),point=v()
+  for(let i=0;i<40;i++){
+    update(i*.31,.05,s,camera)
+    assert.ok(crown.visible)
+    crown.updateMatrix()
+    let low=Infinity,high=-Infinity
+    // Work in Luna's tilted, stretching frame. Include every instance.
+    for(const piece of crown.children){
+      const p=piece.geometry.attributes.position
+      piece.updateMatrix()
+      for(let j=0;j<piece.count;j++){
+        piece.getMatrixAt(j,shape)
+        pose.multiplyMatrices(crown.matrix,piece.matrix).multiply(shape)
+        for(let k=0;k<p.count;k++){
+          point.fromBufferAttribute(p,k).applyMatrix4(pose)
+          low=Math.min(low,point.y);high=Math.max(high,point.y)
+        }
+      }
+    }
+    assert.ok(low>skin.boundingBox.max.y&&high>low)
+    for(let j=1;j<=3;j++){
+      const note=body.getObjectByName('Luna echo '+j)
+      assert.ok(note.visible&&note.position.y-note.scale.y>high)
+    }
+  }
+})
+
+test('Nyx articulates his own lines and the Moonfall fan follows the animated clasp',t=>{
+  const scene=sceneFor(t),s=createPlayer(),nyx=createNyx(scene),update=moon(scene,nyx)
+  const camera=new T.PerspectiveCamera()
+  camera.position.set(0,2,15);camera.updateMatrixWorld()
+  const head=nyx.root.getObjectByName('Nyx head'),lip=head.getObjectByName('Nyx voice')
+  const wings=scene.getObjectByName('Moonfall wings')
+  const panel={index:0,time:.065,lines:[['Luna','Here.'],['Nyx','Thanks.']]}
+  s.voyage={stage:6,panel}
+  nyx.animate(.05,0,s)
+  assert.equal(lip.visible,false)
+  panel.index=1
+  nyx.animate(.05,.05,s)
+  assert.equal(lip.visible,true)
+  const mouth=new T.Mesh(lip.geometry,lip.material)
+  const ray=new T.Raycaster(v(.002,-.13,1),v(0,0,-1))
+  assert.ok(ray.intersectObject(mouth)[0]?.face.normal.z>0,'Open lip should face forward')
+  const nap=head.children.find(o=>o.userData.fibres).geometry.attributes.position
+  lip.geometry.computeBoundingBox()
+  const {min,max}=lip.geometry.boundingBox
+  let samples=0
+  // Each guard hair is a single triangle with its tip at the last vertex.
+  for(let i=2;i<nap.count;i+=3){
+    const x=nap.getX(i),y=nap.getY(i),z=nap.getZ(i)
+    if(z<min.z||x<min.x||x>max.x||y<min.y||y>max.y)continue
+    ray.ray.origin.set(x,y,1)
+    const hit=ray.intersectObject(mouth)[0]
+    if(!hit)continue
+    samples++
+    assert.ok(z<hit.point.z,'A guard hair pierced the speaking pose')
+  }
+  assert.ok(samples>0)
+  s.voyage.panel=null
+  Object.assign(s,{ground:false,bank:.82})
+  s.luna.gliding=true
+  for(let i=0;i<14;i++){
+    s.yaw+=.14
+    nyx.animate(.05,i*.05,s);update(i*.05,.05,s,camera)
+    assert.ok(wings.visible)
+    const clasp=nyx.chest.localToWorld(v(0,.259,-.239))
+    assert.ok(wings.getWorldPosition(v()).distanceTo(clasp)<1e-5)
+  }
+  assert.equal(lip.visible,false)
 })
 
 test('the crescent clears the cheek on the palm, then rises over the swishing tail',t=>{

@@ -1,6 +1,8 @@
 import * as T from 'three'
 import {createBloom} from './bloom.js'
-import {boundLights} from './lamplight.js'
+import {boundLights,lampPool} from './lamplight.js'
+import {roomCast} from './resident-framing.js'
+import {SunView} from './sun-view.js'
 import {FullScreenQuad} from 'three/addons/postprocessing/Pass.js'
 
 export function lighting(renderer,scene){
@@ -14,6 +16,8 @@ export function lighting(renderer,scene){
   sun.shadow.camera.updateProjectionMatrix()
   sun.shadow.mapSize.set(2048,2048)
   sun.shadow.bias=-.00027;sun.shadow.normalBias=.028
+  const receivers=new SunView(sun.shadow)
+  sun.shadow.getFrustum=()=>receivers
   renderer.shadowMap.enabled=true
   renderer.shadowMap.type=T.PCFSoftShadowMap
   const rim=new T.DirectionalLight(0x758aff,.76)
@@ -27,6 +31,7 @@ export function lighting(renderer,scene){
     return l
   })
   const locals=[aura,back,...lamps]
+  const nearby=lampPool(lamps.length)
   const target=new T.WebGLRenderTarget(1,1,{samples:4,type:T.HalfFloatType,resolveDepthBuffer:false})
   const bloom=createBloom()
   const material=new T.ShaderMaterial({
@@ -60,7 +65,7 @@ export function lighting(renderer,scene){
   let lastRoom=false
   // Pass the actual directional-light frustum to the scenery before
   // packing the depth instances. The mirror pass never casts shadows.
-  function prepareSun(p,inside,high){
+  function prepareSun(p,inside,high,camera){
     if(lastRoom!==inside){
       const span=inside?9.3:19
       Object.assign(sun.shadow.camera,{left:-span,right:span,top:span,bottom:-span})
@@ -71,6 +76,10 @@ export function lighting(renderer,scene){
     sun.target.position.copy(p).multiplyScalar(32).round().multiplyScalar(1/32)
     sun.position.copy(sun.target.position);sun.position.x-=14+13*west;sun.position.y+=18-9*west;sun.position.z-=18-12*west
     if(inside){sun.position.x+=9;sun.position.y-=4}
+    // The western shallows have a second, reflected view which can see
+    // past the main camera. Keep its full shadow map on both approaches.
+    const mirror=!inside&&p.x<4&&p.z<5&&p.z> -59
+    receivers.aim(camera,sun,high&&!mirror)
     if(!inside&&high){
       sun.target.updateMatrixWorld()
       sun.updateMatrixWorld()
@@ -94,8 +103,7 @@ export function lighting(renderer,scene){
     hemi.intensity=inside?.66:.63+.244*west+.11*reef
     sun.intensity=inside?1.63:2.46+.56*west
     rim.intensity=inside?.5:.76+.22*west
-    const sources=scene.userData.lanterns
-    sources.sort((a,b)=>a.distanceToSquared(p)-b.distanceToSquared(p))
+    const sources=nearby(scene.userData.lanterns,p)
     const far=sources[lamps.length]?.distanceTo(p)??13
     lamps.forEach((light,i)=>{
       const src=sources[i]
@@ -121,7 +129,8 @@ export function lighting(renderer,scene){
     }
     back.position.copy(p);back.position.y+=2;back.position.z-=1.45
     if(player.portrait){
-      const subject=player.visits.dialog.target==='guest'?new T.Vector3(3.65,1.19,2.6):new T.Vector3(0,1.34,-4.4)
+      const role=player.visits.dialog.target
+      const subject=roomCast[role].clone().setY(role==='guest'?1.19:1.34)
       const side=camera.getWorldDirection(new T.Vector3()).cross(camera.up)
       aura.position.lerpVectors(camera.position,subject,.41).addScaledVector(side,-1.05);aura.position.y+=.68
       back.position.lerpVectors(camera.position,subject,1.43).addScaledVector(side,.64)

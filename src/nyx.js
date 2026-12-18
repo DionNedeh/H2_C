@@ -252,12 +252,12 @@ export function createNyx(scene){
   const hand=v(),tailTip=v()
   const upright=v(0,1,0),tilt=new T.Quaternion()
   let idle=0,earLag=0,hairLag=0,skirtLag=0,listen=0,working=0,toolAngle=0,reply=0
-  let attend=0,lookUp=0,trail=0,tailFloat=0
+  let attend=0,lookUp=0,trail=0,tailFloat=0,syllable=0
   function animate(dt,t,state){
     const m=sample(dt,state)
     if(m.reset){
       idle=earLag=hairLag=skirtLag=listen=working=toolAngle=reply=0
-      attend=lookUp=trail=tailFloat=locks.rotation.z=0
+      attend=lookUp=trail=tailFloat=syllable=locks.rotation.z=0
     }
     const {heading,phase,run,turn,lean,fly,skate,focus,glide,lift,relax,transfer,aboard,
       rest,settle,push,brake,reach,tuck,lead,coil,sweep,apex,extend,fold,spin,clothLag,tipLag}=m
@@ -276,7 +276,11 @@ export function createNyx(scene){
     const drift=Math.max(0,1-run-skate-fly-focus-aboard)
     const pose=state.title??0
     const panel=state.voyage?.panel,line=panel?.lines?.[panel.index]?.[0]
-    reply=damp(reply,line==='Nyx'||state.luna?.chat?.index%2===1?1:0,9,dt)
+    const speaking=line?line==='Nyx':state.luna?.speaker==='Nyx'&&state.luna.voice>0
+    reply=damp(reply,speaking?1:0,9,dt)
+    const age=(line?panel.time:state.luna?.age)??0
+    const vowel=speaking?clamp(.29+.56*Math.sin(18*age)+.28*Math.sin(29*age),0,1)*(1-T.MathUtils.smoothstep(age,2.2,3.3)):0
+    syllable=damp(syllable,vowel,29,dt)
     const work=state.room&&state.visits?.dialog
     const active=work&&!state.portrait
     working=damp(working,active?1:0,10,dt)
@@ -342,7 +346,7 @@ export function createNyx(scene){
     locks.rotation.z=damp(locks.rotation.z,.172*m.follow-.046*run*Math.sin(phase-.96)+.008*drift*breath,13,dt)
     earLag=damp(earLag,-.18*run-.18*fly-.32*skate-.46*lean+.142*bounce*run+.34*settle-.26*aboard-.18*drive-.21*extend-.24*coil-.22*spin,18,dt)
     skirtLag=damp(skirtLag,run*.28+fly*(.37-.117*lift)+skate*.34+lean*.34+.19*settle+aboard*.29+.21*glide+.12*drive+.23*sweep,11,dt)
-    expression(dt,t,focus,lean,fly,drift,turn,pose,attend,lookUp,working)
+    expression(dt,t,focus,lean,fly,drift,turn,pose,attend,lookUp,working,syllable)
     for(let i=0;i<2;i++){
       const {s,arm,elbow,wrist,fingers}=components[i]
       const cycle=s*run*Math.sin(phase-.17),lag=s*run*Math.sin(phase-.63)
@@ -411,5 +415,5 @@ export function createNyx(scene){
     if(pose>0)components[1].wrist.localToWorld(hand.set(0,-.091,.048))
     return m
   }
-  return {root,animate,hand,moonLight,tailTip}
+  return {root,animate,hand,moonLight,tailTip,chest}
 }

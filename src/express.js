@@ -95,7 +95,7 @@ function spokes(){
 // from their coaches, so the outside of a bend can open as the inside folds.
 function gangways(scene,cars){
   const section=[[-.31,.33],[.31,.33],[.399,.57],[.399,1.603],
-    [.301,1.749],[0,1.817],[-.301,1.749],[-.399,1.603]]
+    [.301,1.749],[0,1.817],[-.301,1.749],[-.399,1.603],[-.399,.57]]
   const steps=12,sides=section.length,stride=sides*(steps+1)
   const coords=new T.BufferAttribute(new Float32Array(3*stride*(cars.length-1)),3)
   coords.setUsage(T.DynamicDrawUsage)
@@ -245,18 +245,20 @@ export function express(){
       put('gilt',brass,side*.79,.521,0,.039,.019,3.08)
       for(let k=-7;k<=7;k++){
         const z=k*.195
-        put('gem',k%5?brass:edge,.803*side,.596,z,.021,k%5?.027:.069,k%5?.044:.093)
+        put('gem',k%5?brass:edge,.784*side,.596,z,.021,k%5?.027:.069,k%5?.044:.093)
         put('bud',brass,.797*side,1.89,z,.016,.021,.021)
       }
       for(let k=-1;k<=1;k++){
         const z=.97*k
         for(const s of [-1,1]){
           put('gilt',brass,.789*side,1.277,z+s*.345,.041,.832,.027)
-          put('gilt',brass,.797*side,1.477,z+s*.199,.03,.492,.021,.746*s)
+          // The two branches rise from the centre mullion to the corners.
+          put('gilt',brass,.798*side,1.479,z+s*.173,.03,.516,.021,.745*s)
         }
         put('gilt',brass,.792*side,.844,z,.065,.049,.735)
         put('gilt',brass,.794*side,1.681,z,.068,.042,.742)
-        put('gem',edge,.809*side,1.573,z,.022,.078,.049)
+        put('gem',edge,.806*side,1.292,z,.022,.078,.049)
+        put('gem',edge,.806*side,1.573,z,.022,.078,.049)
       }
       if(i===1){
         for(const z of [-.924,.924]){
@@ -269,7 +271,11 @@ export function express(){
         for(let k=-1;k<=1;k++){
           put('giltPost',brass,0,2.351,k*.777,.304,.059,.304)
           put('ceramic',0x60b5b1,0,2.381,k*.777,.262,.071,.262)
-          for(const s of [-1,1])put('gilt',edge,0,2.447,k*.777,.319,.01,.012,0,.674*s)
+          // Follow the dome down on both sides of its crown.
+          for(const s of [-1,1])for(const a of [-.674,.674]){
+            put('gilt',edge,.111*s*Math.cos(a),2.435,k*.777-.111*s*Math.sin(a),.226,.015,.017,0,a,-.15*s)
+          }
+          put('bud',edge,0,2.45,k*.777,.047,.025,.047)
         }
       }
     }
@@ -282,15 +288,28 @@ export function express(){
       put('bud',0xffce7e,0,2.705,-.934,.066,.071,.066,0,0,0,true)
       for(const side of [-1,1]){
         for(const x of [.317,.398]){
-          const h=x>.32?2.335:2.366
+          const h=x>.32?2.335:2.362
           put('giltPost',brass,x*side,h,0,.034,2.713,.034,Math.PI*.5)
           for(let j=-2;j<=2;j++)put('enamel',blue,x*side,h,.584*j,.049,.064,.049,Math.PI*.5)
         }
         put('gilt',brass,.317*side,1.076,1.603,.739,.033,.041,0,0,side*.357)
       }
+      // The star points are set into a dark sunburst behind the headlamp.
+      put('enamel',blue,0,1.1,1.575,.353,.09,.353,Math.PI*.5)
+      put('giltPost',brass,0,1.1,1.617,.244,.048,.244,Math.PI*.5)
       for(let j=0;j<8;j++){
         const a=j*tau/8
         put('gem',edge,.29*Math.cos(a),1.1+.29*Math.sin(a),1.628,.057,.02,.037,0,0,a)
+      }
+    }else if(i===4){
+      // The return journey reveals this end of the consist. Match the
+      // engine's compass with a smaller red guard lamp and a brass fan.
+      put('giltPost',brass,0,1.214,-1.566,.264,.086,.264,Math.PI*.5)
+      put('enamel',blue,0,1.214,-1.609,.228,.053,.228,Math.PI*.5)
+      put('bud',0xff6471,0,1.214,-1.636,.126,.126,.072,0,0,0,true)
+      for(const s of [-1,1]){
+        put('gilt',brass,.364*s,1.214,-1.568,.463,.054,.069)
+        for(const t of [-1,1])put('gilt',edge,.353*s,1.389+t*.095,-1.564,.437,.029,.068,0,0,.347*s)
       }
     }
   }

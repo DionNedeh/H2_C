@@ -1,12 +1,18 @@
 # Nyx & Luna: The Borrowed Sky
 
-An offline third-person adventure across Vesper, Brasswick and Pearlveil. Luna, a pocket-sized crescent moon, missed the midnight train. Without her light, a wandering inn has lost its way across the salt lake. Play as Nyx, bring the inn home and follow a stolen minute across the sea to find out who borrowed the sky.
+**Play and share** · <https://dionnedeh.github.io/H2_C/> · [Download the offline game (ZIP, 19 MB)](release/nyx-and-luna-1.0.0.zip?raw=true)
 
-## Play
+Luna, a pocket-sized crescent moon, missed the midnight train. Without her light, a wandering inn has lost its way across the salt lake. Play as Nyx, bring the inn home and follow a stolen minute across Vesper, Brasswick and Pearlveil to find out who borrowed the sky.
 
-Open [docs/index.html](docs/index.html) from disk in a desktop browser with WebGL 2 and hardware acceleration. The HTML file contains the game, its rendering library, and all textures. It needs no server, account, install, or network connection. Use a keyboard and mouse.
+**30-second launch trailers** · [Desktop (16:9)](release/nyx-and-luna-1.0-desktop.mp4?raw=true) · [Mobile (9:16)](release/nyx-and-luna-1.0-mobile.mp4?raw=true)
 
-Click into the world or press a movement key to start the music. The theme changes with each island, the Skytrain and interiors. It falls quiet during listening puzzles. Press **G** to adjust **Music** and **Effects** separately, or **M** to mute both. The browser remembers these settings separately from your adventure when storage is available.
+## Play version 1.0.0
+
+Use a desktop browser with WebGL 2, hardware acceleration, a keyboard and a mouse.
+
+To play offline, extract the ZIP and open `index.html`, or open [docs/index.html](docs/index.html) from a local copy of the repository. The file contains the game, its rendering library, music and textures. Progress is stored in your browser. Online and offline saves are separate, so keep using the same browser profile and game location to continue your adventure.
+
+Click into the world or press a movement key to start the music. The theme changes with each island, the Skytrain and interiors. It falls quiet during listening puzzles. Open **G → Settings** for separate Music and Effects sliders, mouse sensitivity, vertical inversion, detail and camera motion. **M** mutes both channels. The browser remembers these settings separately from your adventure when storage is available.
 
 ## Meet Luna
 
@@ -46,6 +52,8 @@ Open **J → Moon atlas** for the next step. **T** faces your marker and **L** a
 
 ## Nyx’s journal
 
+The first page tracks both constellations and all 13 of Luna’s stories. The Moon atlas changes each chapter’s instructions into Nyx’s account of what happened. Finish the story to unlock the orrery shortcut in the atlas. Completing every optional entry earns a closing message from Luna. You can return to the map from anywhere in the journal. Use the arrow keys on the chapter list to turn pages.
+
 Press **J** to pause and see what you have done and where. **Story & feats** lists objectives and prerequisites. Use **Open** for unfinished work or **Done** to review it. **Track** sets an outdoor marker, **T** turns toward it and **G** brings up the map. Once the inn is home, the game suggests a next stop whenever you have no marker or delivery.
 
 - Earn **54 stars** by completing 9 story goals and feats, discovering all 7 Vesper districts, serving 19 orders and delivering 19 first letters. The garden gives you your first star. Repeat deliveries can improve a time without adding stars.
@@ -67,7 +75,7 @@ On the southern bend, turn toward the water to see the clock towers, hanging gar
 
 ## Open doors
 
-Open the map with **G**. Track a shop on the current island or return to the story. Press **T** to face the marker. Vesper has 18 shops and the red inn. Brasswick and Pearlveil each have six shops.
+Open the map with **G**. Click a shop, a landmark or a station, or choose a destination from the list. Click the same marker again to return to the story. **T** resumes and faces your next stop. If a destination is across the sea, follow the route to the train. Cato preselects the unlocked line for your marker. Vesper has 18 shops and the red inn. Brasswick and Pearlveil each have six shops. After delivering a letter, read it in **J → Night Post → Done**. Existing delivery records unlock the corresponding letters too.
 
 - Press **E** near a shop door, or **B** beside the walking inn. At Orla’s feet, E still handles the story and festival. B opens the inn even while it is walking.
 - Inside, walk to the keeper at the counter and press **E** to talk. Accept a request, follow the glowing workstations and bring the finished order to the guest. Ask the keeper to hear the request again.
@@ -88,7 +96,8 @@ After serving a guest, press **P** inside their shop or inn to take their letter
 | Space | Jump or leave a trail early. Tap again in midair for a double jump. Hold for a higher jump and, after one memory, a glide on descent |
 | L | Talk to Luna, call for guidance, echo a bell note or tune a Koi ring |
 | Hold Shift while moving | Sprint |
-| E | Talk, enter a shop, use a device, board or catch a nearby trail |
+| E or Enter | Talk, enter a shop, use a device, board or catch a nearby trail |
+| A / S / D or 1 / 2 / 3 | Select notes or choices. Use the outer pair for two-way controls |
 | B, P | Enter the inn or leave a room, start the Night Post after serving a guest |
 | T, F | Face the next marker, recenter behind Nyx |
 | Hold Q, A / D, release Q | Aim, bend, cast |
@@ -130,4 +139,8 @@ The three islands have 13 districts and 31 enterable addresses. The 30 shops sha
 
 The game uses keyboard and mouse. Combat, controller and touch controls are outside this build.
 
-The self-contained `docs/` directory is the proposed static publishing folder for GitHub Pages. Hosting and ChatGPT Sites compatibility need separate tests before release.
+## Publishing on GitHub Pages
+
+The [Pages workflow](.github/workflows/pages.yml) runs the tests, rebuilds the game and checks that the result matches the committed `docs/index.html`. If you change the game, run `npm run build` and commit the updated file with your changes.
+
+Pull requests run the checks only. After a successful build on `main`, GitHub Actions publishes `docs/` to [the game site](https://dionnedeh.github.io/H2_C/). To republish, run **Test and publish the game** from the Actions tab on `main`. The ZIP and trailers in `release/` are separate downloads.

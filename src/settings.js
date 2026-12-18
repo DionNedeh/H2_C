@@ -1,0 +1,52 @@
+import {defaultLevels} from './sound.js'
+
+const defaults={high:true,steady:false,sensitivity:100,invert:false}
+const key='nyx.borrowedSky.view.v1'
+export function viewSettings(storage){
+  const view={...defaults}
+  try{
+    const data=JSON.parse(storage().getItem(key))
+    for(const field of ['high','steady','invert'])if(typeof data?.[field]==='boolean')view[field]=data[field]
+    const n=data?.sensitivity
+    if(Number.isInteger(n)&&n>=35&&n<=200&&n%5===0)view.sensitivity=n
+  }catch{}
+  return {view,save(){try{storage().setItem(key,JSON.stringify(view))}catch{}}}
+}
+
+export function settingsUI(el,settings,sound,resize,refreshSound){
+  const {view,save}=settings
+  const speed=el('lookSpeed'),invert=el('invertLook')
+  const detail=el('quality'),camera=el('steady')
+  function show(tab){
+    for(const name of ['controls','settings']){
+      el(name+'Tab').setAttribute('aria-pressed',String(name===tab))
+      el(name+'Page').hidden=name!==tab
+    }
+  }
+  el('controlsTab').onclick=()=>show('controls')
+  el('settingsTab').onclick=()=>show('settings')
+  function paint(){
+    speed.value=view.sensitivity
+    el('lookPercent').textContent=view.sensitivity+'%'
+    invert.checked=view.invert
+    camera.textContent='Camera · '+(view.steady?'Steady':'Flow')
+    detail.textContent='Detail · '+(view.high?'High':'Light')
+    for(const name of ['music','effects'])el(name+'Level').value=sound.levels[name]
+  }
+  speed.oninput=()=>{
+    view.sensitivity=speed.valueAsNumber
+    el('lookPercent').textContent=view.sensitivity+'%'
+  }
+  speed.onchange=save
+  invert.onchange=()=>{view.invert=invert.checked;save()}
+  detail.onclick=()=>{view.high=!view.high;paint();resize();save()}
+  camera.onclick=()=>{view.steady=!view.steady;paint();save()}
+  el('resetSettings').onclick=()=>{
+    const changed=view.high!==defaults.high
+    Object.assign(view,defaults)
+    Object.assign(sound.levels,defaultLevels)
+    paint();save();sound.save();refreshSound()
+    if(changed)resize()
+  }
+  paint()
+}

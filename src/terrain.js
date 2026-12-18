@@ -9,6 +9,7 @@ import {elevation,here,plazas,roadPaths as paths,shore,tide} from './land.js'
 import {seaLevel} from './world.js'
 import {shops,shopWalks} from './places.js'
 import {mesh,lit,random,rgb} from './art.js'
+import {freeForLamp,moorings,berthDial} from './vesper.js'
 
 export function terrain({scene,foliage,put,lamp,plants,glow,tree,updates}){
   const rnd=random(437),fade=T.MathUtils.smoothstep
@@ -123,7 +124,10 @@ export function terrain({scene,foliage,put,lamp,plants,glow,tree,updates}){
         if(j%4!==0)continue
         const b=offset(width+.57+rnd()*.58)
         if(b.y<tide+.05||roadAt(b.x,b.z)<.13||shops.some(s=>s.door.distanceToSquared(b)<4.4))continue
-        if(j%40===0)lamp(b.x,b.y,b.z,.81+.41*rnd())
+        if(j%40===0){
+          const size=.81+.41*rnd()
+          if(freeForLamp(b.x,b.z))lamp(b.x,b.y,b.z,size)
+        }
         else if(rnd()<.69)foliage.bush(b.x,b.y,b.z,.75+rnd()*.75)
         if(j%12===0)put('rock',0x41445c,b.x,b.y+.032,b.z,.35+rnd()*.54,.08+rnd()*.28,.44,.2,j,.11)
       }
@@ -175,12 +179,15 @@ export function terrain({scene,foliage,put,lamp,plants,glow,tree,updates}){
     }
   }
   updates.push(fringe.build())
-  for(const [x,z] of [[-36,-10],[-26,-44]]){
+  for(const [x,z,a,r] of moorings){
     const y=elevation(x,z)
     for(const s of [-1,1]){
-      lamp(x+2.8*s,elevation(x+2.8*s,z),z,1.31)
-      plants(x+2.56*s,elevation(x+2.56*s,z+.93),z+.93,1.17)
+      const u=x+r*s*Math.cos(a),w=z+r*s*Math.sin(a)
+      lamp(u,elevation(u,w),w,1.31)
+      const b=u+.76*s*Math.cos(a+.16),d=w+.76*s*Math.sin(a+.16)
+      plants(b,elevation(b,d),d,1.01)
     }
+    berthDial({put,glow},x,y,z,x===-36)
     put('ring',0xf8d295,x,y+.042,z,2.63,2.63,1.17,Math.PI/2)
     glow('ring',0xffdb93,x,y+.059,z,2.45,2.45,.73,Math.PI/2)
   }
