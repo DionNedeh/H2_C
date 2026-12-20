@@ -82,7 +82,7 @@ function visibleBatches(scene,src,low,close,distant,cell=2,ordered=false){
     if(!low.boundingBox)low.computeBoundingBox()
     extent.union(low.boundingBox)
   }
-  const clusters=[],levels=[]
+  const levels=[]
   const sways=!!g.attributes.bend||src.userData.rosettes||src.userData.aquatic
   // Preserve the original order of overlapping shelf decorations and
   // atlas layers. Combine adjacent items on the same shelf into one run.
@@ -99,7 +99,7 @@ function visibleBatches(scene,src,low,close,distant,cell=2,ordered=false){
       if(ordered&&location!==previous)run++
       const key=ordered?run:location
       previous=location
-      if(!bins.has(key))bins.set(key,{level,box:new T.Box3(),ids:[],draw:0,offset:-1,shadow:-1})
+      if(!bins.has(key))bins.set(key,{box:new T.Box3(),ids:[],draw:0,offset:-1,shadow:-1})
       const bin=bins.get(key)
       // Include both detail levels and the full wind excursion.
       box.copy(extent).applyMatrix4(m)
@@ -113,13 +113,13 @@ function visibleBatches(scene,src,low,close,distant,cell=2,ordered=false){
       level.box=new T.Box3()
       for(const bin of bins.values())level.box.union(bin.box)
     }
-    clusters.push(...bins.values())
+    level.bins=[...bins.values()]
   }
   const matrices=new Float32Array(src.count*16),colors=new Float32Array(src.count*3)
   const finishes=finish&&new Float32Array(src.count)
   const color=new T.Color()
   let cursor=0
-  for(const bin of clusters){
+  for(const level of levels)for(const bin of level.bins){
     const start=cursor
     for(const id of bin.ids){
       src.getMatrixAt(id,m);m.toArray(matrices,16*cursor)
@@ -188,6 +188,7 @@ function visibleBatches(scene,src,low,close,distant,cell=2,ordered=false){
     }
   }
   return (p,light,changed,frustum,sun)=>{
+    let dirty=0,shadows=0,start=Infinity,end=0
     for(const level of levels){
       if(changed){
         const d=p.distanceTo(level.bounds.center)
@@ -195,43 +196,76 @@ function visibleBatches(scene,src,low,close,distant,cell=2,ordered=false){
         level.draw=level.near?1:d<distant?2:0
       }
       level.visible=level.draw&&(!level.box||frustum.intersectsBox(level.box))
-    }
-    let dirty=0,shadows=0,start=Infinity,end=0
-    for(const bin of clusters){
-      if(caster){
-        if(!light&&bin.level.near&&(!sun||sun.intersectsBox(bin.box))){
+      const depth=caster&&!light&&level.near&&(!sun||!level.box||sun.intersectsBox(level.box))
+      // Clear offsets once when the whole district leaves both views.
+      // Subsequent camera pans can bypass all its individual bins.
+      if(!level.visible&&!depth&&!level.active)continue
+      level.active=level.visible||depth
+      for(const bin of level.bins){
+        if(depth&&(!sun||sun.intersectsBox(bin.box))){
           if(bin.shadow!==shadows){
             caster.instanceMatrix.array.set(bin.matrices,16*shadows)
             bin.shadow=shadows
             start=Math.min(start,shadows);end=shadows+bin.count
           }
           shadows+=bin.count
-        }else bin.shadow=-1
+        }else if(caster)bin.shadow=-1
+        const draw=level.visible&&frustum.intersectsBox(bin.box)?level.draw:0
+        if(bin.draw===draw)continue
+        dirty|=bin.draw|draw
+        bin.draw=draw;bin.offset=-1
       }
-      const draw=bin.level.visible&&frustum.intersectsBox(bin.box)?bin.level.draw:0
-      if(bin.draw===draw)continue
-      dirty|=bin.draw|draw
-      bin.draw=draw;bin.offset=-1
     }
     if(caster)write(caster,shadows,start,end,true)
     for(let i=1;i<draws.length;i++){
       if(!(dirty&i))continue
       const batch=draws[i]
       let n=0,first=Infinity,last=0
-      for(const bin of clusters)if(bin.draw===i){
-        if(bin.offset!==n){
-          first=Math.min(first,n);last=n+bin.count
-          batch.instanceMatrix.array.set(bin.matrices,16*n)
-          batch.instanceColor.array.set(bin.colors,3*n)
-          if(finish)finish.array.set(bin.finishes,n)
-          bin.offset=n
+      for(const level of levels){
+        if(!level.visible||level.draw!==i)continue
+        for(const bin of level.bins)if(bin.draw===i){
+          if(bin.offset!==n){
+            first=Math.min(first,n);last=n+bin.count
+            batch.instanceMatrix.array.set(bin.matrices,16*n)
+            batch.instanceColor.array.set(bin.colors,3*n)
+            if(finish)finish.array.set(bin.finishes,n)
+            bin.offset=n
+          }
+          n+=bin.count
         }
-        n+=bin.count
       }
       write(batch,n,first,last,false)
     }
   }
 }
+
+// A still camera need not walk all the static bins each frame. Three
+// mutates both camera matrices and shadow planes in place. Compare their
+// values, including the direction used to sweep offscreen shadow casters.
+function staticView(){
+  const view=new T.Frustum(),clip=new T.Matrix4(),last=new T.Matrix4()
+  const shadow=new T.Frustum(),ray=new T.Vector3()
+  let previous,enabled
+  return (camera,sun,reset)=>{
+    clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)
+    if(!reset&&clip.equals(last)&&previous===sun){
+      if(!sun)return
+      if(sun.planes&&sun.enabled===enabled&&(!enabled||ray.equals(sun.dir))&&
+        shadow.planes.every((p,i)=>p.equals(sun.planes[i])))return
+    }
+    last.copy(clip)
+    previous=sun
+    if(sun?.planes){
+      shadow.copy(sun)
+      enabled=sun.enabled
+      if(enabled)ray.copy(sun.dir)
+    }
+    return view.setFromProjectionMatrix(clip)
+  }
+}
+
+// A short row of fine pottery can still contain thousands of triangles.
+const costly=o=>o.userData.fixture&&o.count*(o.geometry.index?.count??o.geometry.attributes.position.count)>=6000
 
 // Counter stock and the permanent harbour skyline never change detail.
 // A single shelf batch used to draw every bottle on all four walls, even
@@ -241,14 +275,15 @@ function visibleBatches(scene,src,low,close,distant,cell=2,ordered=false){
 export function prepareFixtures(root,indoors=false){
   const packed=[]
   for(const src of [...root.children]){
-    if(!src.userData.fixture||src.count<24||src.material.transparent||src.layers.mask!==1)continue
+    if(!src.userData.fixture||src.count<24&&!costly(src)||src.material.transparent||src.layers.mask!==1)continue
     if(indoors&&src.castShadow)continue
     packed.push(visibleBatches(root,src,null,Infinity,Infinity,indoors?.58:2,true))
   }
-  const view=new T.Frustum(),clip=new T.Matrix4()
+  const select=staticView()
   let first=true
   return (camera,sun)=>{
-    view.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
+    const view=select(camera,sun,first)
+    if(!view)return
     for(const pack of packed)pack(camera.position,!sun,first,view,sun)
     first=false
   }
@@ -258,7 +293,7 @@ export function prepareScenery(scene){
   for(const source of [...scene.children]){
     if(!source.isInstancedMesh)continue
     const g=source.geometry
-    let plan=lowPlans.get(g)
+    let plan=source.userData.detailPlan||lowPlans.get(g)
     if(g.type==='PlaneGeometry'&&g.attributes.bend&&g.parameters.widthSegments===5){
       plan=[()=>coarsePatch(g,5,6,2,2),29,Infinity]
     }
@@ -266,11 +301,13 @@ export function prepareScenery(scene){
     if(source.userData.flowers)plan=[()=>coarsePatch(g,15,3,5,2),22,63]
     const fixed=source.userData.architecture||source.userData.aquatic
     const opaque=source.instanceColor&&!source.material.transparent&&source.frustumCulled&&source.layers.mask===1
-    if(!plan||source.count<80){
+    // Keep a single small group at full resolution. A sparse batch of
+    // ornate fixtures spanning several districts still benefits from LOD.
+    const spread=plan&&source.count<80&&opaque&&costly(source)&&Array.from(cellsOf(source)).length>1
+    if(!plan||source.count<80&&!spread){
       // Even a few dozen full-resolution lanterns, saucers or gilt rings
       // can cover an entire island. Cull them without changing the mesh.
-      const costly=source.userData.fixture&&source.count*(g.index?.count??g.attributes.position.count)>=6000
-      if(opaque&&(costly||fixed&&source.count>=80))
+      if(opaque&&(costly(source)||fixed&&source.count>=80))
         packed.push(visibleBatches(scene,source,null,Infinity,Infinity))
       continue
     }
@@ -278,7 +315,7 @@ export function prepareScenery(scene){
     if(!cache.has(g))cache.set(g,coarsen())
     // One small patch needs only one shared matrix and colour buffer
     // between both detail levels. Pack small groups only if they span cells.
-    if(opaque&&(source.count>=180||source.castShadow||Array.from(cellsOf(source)).length>1)){
+    if(opaque&&(spread||source.count>=180||source.castShadow||Array.from(cellsOf(source)).length>1)){
       packed.push(visibleBatches(scene,source,cache.get(g),close,distant))
       continue
     }
@@ -291,15 +328,15 @@ export function prepareScenery(scene){
   }
   splitBuildings(scene)
   const last=new T.Vector3(1e5,0,0)
-  const frustum=new T.Frustum(),clip=new T.Matrix4()
+  const select=staticView()
   let prevLight
   return (t,camera,s,sun)=>{
     const p=camera.position,light=scene.userData.reduced
     const changed=last.distanceToSquared(p)>=.45||light!==prevLight
     // Turns, changes of aspect and zoom can all reveal a cluster in place.
     if(packed.length){
-      frustum.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
-      for(const pack of packed)pack(p,light,changed,frustum,sun)
+      const frustum=select(camera,sun,changed)
+      if(frustum)for(const pack of packed)pack(p,light,changed,frustum,sun)
     }
     if(!changed)return
     last.copy(p);prevLight=light

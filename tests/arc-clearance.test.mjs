@@ -124,3 +124,57 @@ test('a restored checkpoint dead centre in a solid resolves to its outer rim',t=
   s.step(1/120,{move:v(),aim:v(0,0,1),bend:0})
   assert.ok(Math.abs(flat(s.p,obstacles.at(-1))-.63)<1e-6)
 })
+
+test('holding a steady bearing reuses terrain but notices changes to every obstacle',t=>{
+  const n=obstacles.length
+  t.after(()=>obstacles.length=n)
+  const s=createPlayer(),step=aim(s,0,10,Math.PI,0),dt=1/120
+  const {curve}=s.aim,mid=curve.getPoint(.5),copy=curve.points.map(p=>p.clone())
+  assert.equal(s.aim.blocked,null)
+  const post={...mid,r:.34,h:1}
+  obstacles.push(post)
+  s.step(dt,step)
+  assert.equal(s.aim.curve,curve)
+  assert.ok(s.aim.blocked)
+  post.y+=10
+  s.step(dt,step)
+  assert.equal(s.aim.blocked,null)
+  obstacles[n]={...post,y:mid.y}
+  s.step(dt,step)
+  assert.ok(s.aim.blocked)
+  obstacles.pop()
+  s.quest.inn.copy(mid)
+  s.step(dt,step)
+  assert.ok(s.aim.blocked)
+  s.quest.inn.x+=5
+  s.step(dt,step)
+  assert.equal(s.aim.blocked,null)
+  assert.equal(s.aim.curve,curve)
+  assert.deepEqual(curve.points,copy)
+  step.aim.set(.6,0,-.8)
+  s.step(dt,step)
+  const turn=s.aim.curve
+  assert.notEqual(turn,curve)
+  s.step(dt,{...step,bend:1})
+  const bent=s.aim.curve
+  assert.notEqual(bent,turn)
+  s.step(dt,{...step,cancel:true})
+  s.step(dt,{...step,cast:true,catch:true,bend:1})
+  assert.notEqual(s.aim.curve,bent)
+})
+
+test('a falling launch just outside a canopy cannot use the padding to escape through it',t=>{
+  const n=obstacles.length
+  t.after(()=>obstacles.length=n)
+  const canopy={x:-5.2983986767,y:4.9560408752,z:-34.2884834997,r:.7462,h:.9555,koiOnly:true}
+  obstacles.push(canopy)
+  const s=createPlayer(),a=5.75958653158,k={move:v(),aim:v(Math.sin(a),0,Math.cos(a)),bend:0}
+  s.restore(-6.1333986767,-34.2948490195,0)
+  s.unlocked=true
+  for(let i=0;i<47;i++)s.step(1/120,{...k,jump:i===0})
+  s.step(1/120,{...k,cast:true,catch:true,hold:true})
+  const gap=canopy.y-(s.p.y+1.48)
+  assert.ok(gap>0&&gap<.005)
+  s.step(1/120,k)
+  assert.ok(!s.ride&&s.canCast)
+})

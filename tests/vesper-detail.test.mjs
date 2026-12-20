@@ -181,3 +181,31 @@ test('both downhill corners of each pocket-door sill reach the ground',t=>{
     assert.ok(found,door.name)
   }
 })
+
+test('lanterns keep their lit profile while distant fittings change detail',async()=>{
+  const {prepareScenery}=await import('../src/distance.js')
+  const scene=new T.Scene(),eye=new T.PerspectiveCamera(60,1,.05,130)
+  const sites=Array.from({length:100},(_,i)=>[(i%5)*.17,0,-9-Math.floor(i/50)*46,1])
+  pathLamps(scene,sites)
+  const near=scene.children[0].geometry,update=prepareScenery(scene)
+  update(0,eye)
+  const draws=scene.children.filter(o=>o.visible)
+  assert.equal(draws.length,2)
+  const far=draws.find(o=>o.geometry!==near).geometry
+  assert.ok(far.index.count<near.index.count/4)
+  for(const draw of draws){
+    assert.equal(draw.count,50)
+    const g=draw.geometry
+    g.computeBoundingBox()
+    assert.equal(g.boundingBox.min.y,near.boundingBox.min.y)
+    assert.equal(g.boundingBox.max.y,near.boundingBox.max.y)
+    assert.ok(g.attributes.color.array.some(c=>c>1))
+  }
+  eye.position.z=-46
+  eye.updateMatrixWorld()
+  update(1,eye)
+  const visible=scene.children.filter(o=>o.visible)
+  assert.equal(visible.length,1)
+  assert.equal(visible[0].geometry,near)
+  assert.equal(visible[0].instanceMatrix.array[14],-55)
+})

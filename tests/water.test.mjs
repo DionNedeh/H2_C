@@ -19,6 +19,86 @@ function pool(harbors=[]){
   return {paws:paws.value,ports:ports.value,step(t,p,m){clock.value=t;update(p,m)}}
 }
 
+function lakeMirror(){
+  const world=new T.Scene(),outside=new T.Group()
+  world.add(outside)
+  waters(outside,{clock:{value:0}})
+  const {live}=outside.children[0].material.uniforms
+  const p=here(-8,-12),camera=new T.PerspectiveCamera(56,1.6,.075,418)
+  camera.position.set(p.x,4,p.z)
+  const before={target:{},face:3,mip:2,color:new T.Color(0x211345),alpha:.7}
+  const state={...before,color:before.color.clone()}
+  const renderer={
+    shadowMap:{autoUpdate:true},calls:0,
+    getRenderTarget:()=>state.target,getActiveCubeFace:()=>state.face,getActiveMipmapLevel:()=>state.mip,
+    setRenderTarget(target,face=0,mip=0){Object.assign(state,{target,face,mip})},
+    getClearColor:out=>out.copy(state.color),getClearAlpha:()=>state.alpha,
+    setClearColor(color,alpha){state.color.set(color);state.alpha=alpha},
+    render(scene,eye){
+      assert.equal(scene,world)
+      assert.equal(eye.layers.mask,1<<2)
+      assert.notEqual(state.target,before.target)
+      assert.equal(state.alpha,0)
+      assert.equal(this.shadowMap.autoUpdate,false)
+      this.calls++
+      if(this.fail)throw Error('interrupted reflection')
+    }
+  }
+  function reflect(high=true,at=p){
+    outside.userData.reflect(renderer,camera,at,high)
+    return live.value
+  }
+  return {data:outside.userData,camera,renderer,reflect,state,before,live}
+}
+
+test('the mirror follows a changing view and does no second render when every walker is behind it',()=>{
+  const {data,camera,renderer,reflect,state,before}=lakeMirror()
+  const inn={x:-8,y:3.5,z:-36,scale:1}
+  data.movingFacades=[inn,{x:-12,y:2,z:-43,scale:.69}]
+  camera.lookAt(-8,tide,-36)
+  assert.equal(reflect(),1)
+  assert.deepEqual(state,before)
+  assert.equal(renderer.shadowMap.autoUpdate,true)
+  camera.lookAt(-8,tide,8)
+  assert.equal(reflect(),0)
+  assert.equal(renderer.calls,1)
+  inn.z=8
+  assert.equal(reflect(),1)
+  assert.equal(reflect(false),0)
+  assert.equal(reflect(true,here(22,-12)),0)
+  assert.equal(renderer.calls,2)
+})
+
+test('a sliver of roof, gangway or swinging foot keeps the reflection at all three walker scales',()=>{
+  const {data,camera,reflect}=lakeMirror()
+  camera.fov=1
+  camera.updateProjectionMatrix()
+  for(const scale of [1,.69,.65])for(const lift of [1.67,3.66+.117]){
+    const inn={x:-8,y:tide+lift*scale,z:-36,scale}
+    data.movingFacades=[{...inn,z:10},inn]
+    // Aim a very narrow reflected cone at the extremity, missing the
+    // facade centre. Each target is reflected across the water plane.
+    for(const [dx,y] of [[-2,inn.y+7.8*scale],[3.5,inn.y],[-4,tide]]){
+      camera.lookAt(inn.x+dx*scale,2*tide-y,inn.z)
+      assert.equal(reflect(),1)
+    }
+  }
+})
+
+test('missing walker data keeps the lake live and a failed mirror restores renderer state',()=>{
+  const {data,camera,renderer,reflect,state,before,live}=lakeMirror()
+  camera.lookAt(-8,tide,8)
+  for(const walkers of [undefined,[],[{}],[{x:-8,y:-30,z:-36,scale:1}]]){
+    data.movingFacades=walkers
+    assert.equal(reflect(),1)
+  }
+  renderer.fail=true
+  assert.throws(()=>reflect(),/interrupted reflection/)
+  assert.deepEqual(state,before)
+  assert.equal(renderer.shadowMap.autoUpdate,true)
+  assert.equal(live.value,0)
+})
+
 test('wet strides leave stationary rings at successive paw contacts until a cut',()=>{
   const {paws,step}=pool(),stride=strideController(),s=createPlayer()
   s.yaw=-Math.PI/2

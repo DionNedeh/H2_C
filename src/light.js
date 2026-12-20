@@ -60,6 +60,12 @@ export function lighting(renderer,scene){
     target.setSize(high?size.x:1,high?size.y:1)
     bloom.setSize(Math.max(1,Math.floor(target.width*.67)),Math.max(1,Math.floor(target.height*.67)))
     sun.castShadow=high
+    // Disabling shadows alone keeps the 2048² colour and depth targets.
+    // Three allocates a new map on the next High shadow pass.
+    if(!high&&sun.shadow.map){
+      sun.shadow.map.dispose()
+      sun.shadow.map=null
+    }
   }
   const amber=new T.Color(0xffac71),lagoon=new T.Color(0x83ecff),peach=new T.Color(0xffb4af)
   let lastRoom=false

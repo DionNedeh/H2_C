@@ -2,6 +2,7 @@ import * as T from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {tau} from './motion.js'
 import {turned,opal} from './turnery.js'
+import {shareVertices} from './art.js'
 
 const brass=0xb07349,gold=0xf6b758,ink=0x502338
 function lantern(){
@@ -25,13 +26,23 @@ function lantern(){
   }
   rib.setAttribute('color',new T.Float32BufferAttribute(colors,3))
   for(let i=0;i<6;i++)shape.push(rib.clone().rotateY(i*tau/6))
-  return mergeGeometries(shape)
+  return shareVertices(mergeGeometries(shape))
+}
+
+// Beyond the beds the ribs are subpixel. Keep the foot, hot chamber
+// and cap on the same profile so the pool of light stays seated.
+function distantLantern(){
+  const lens=new T.Color(0xffe6ae).multiplyScalar(1.48)
+  return shareVertices(turned([[.335,.113,ink],[.347,.197,gold],[.391,.165,lens],
+    [.476,.191,lens],[.551,.183,lens],[.646,.112,brass],[.674,.136,gold],
+    [.724,.042,brass],[.826,0]],8))
 }
 
 export function pathLamps(scene,sites){
   const heads=new T.InstancedMesh(lantern(),opal,sites.length)
   heads.name='Vesper · copper lanterns'
   heads.userData.fixture=true
+  heads.userData.detailPlan=[distantLantern,32,Infinity]
   const m=new T.Matrix4(),ivory=new T.Color(0xfff9f3)
   sites.forEach(([x,y,z,s],i)=>{
     m.makeScale(s,s,s).setPosition(x,y,z)

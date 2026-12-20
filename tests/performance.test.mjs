@@ -372,3 +372,118 @@ test('full-resolution street ornaments are culled across town without changing t
     assert.equal(draw.instanceMatrix.version,version)
   }
 })
+
+test('switching to Light frees the High shadow target until the next shadow pass',async()=>{
+  const {lighting}=await import('../src/light.js')
+  const renderer={shadowMap:{},getDrawingBufferSize:v=>v.set(832,600)}
+  const scene=new T.Scene(),lights=lighting(renderer,scene)
+  const sun=scene.children.find(o=>o.castShadow)
+  for(let i=0;i<3;i++){
+    lights.resize(true)
+    assert.ok(sun.castShadow)
+    const target=new T.WebGLRenderTarget(2048,2048)
+    let freed=0
+    target.addEventListener('dispose',()=>freed++)
+    sun.shadow.map=target
+    lights.resize(true)
+    assert.equal(freed,0)
+    lights.resize(false)
+    lights.resize(false)
+    assert.equal(freed,1)
+    assert.equal(sun.shadow.map,null)
+    assert.equal(sun.castShadow,false)
+  }
+})
+
+test('static scenery stays packed until a camera or sunlight change affects selection',()=>{
+  const scene=new T.Group(),batch=batcher(scene)
+  for(let i=0;i<128;i++)batch.put('cube',0xbb6688,0,0,i%2?-15:15,.4)
+  batch.flush()
+  const update=prepareScenery(scene),eye=new T.PerspectiveCamera(54,1,.1,60)
+  const shadow=new T.Frustum(),sun=new T.OrthographicCamera(-3,3,3,-3,.1,35)
+  const box=shadow.intersectsBox.bind(shadow)
+  let checks=0
+  shadow.intersectsBox=b=>{checks++;return box(b)}
+  function light(z){
+    aim(sun,z)
+    shadow.setFromProjectionMatrix(new T.Matrix4().multiplyMatrices(sun.projectionMatrix,sun.matrixWorldInverse))
+  }
+  function sample(){
+    checks=0
+    update(0,eye,null,shadow)
+    const caster=scene.children.find(o=>o.castShadow)
+    caster.onBeforeShadow()
+    const z=caster.instanceMatrix.array[14]
+    caster.onAfterShadow()
+    assert.equal(caster.count,0)
+    return z
+  }
+  light(1)
+  assert.equal(sample(),15)
+  assert.ok(checks>0)
+  sample()
+  assert.equal(checks,0)
+  light(-1)
+  assert.equal(sample(),-15)
+  assert.ok(checks>0)
+  eye.zoom=1.23;eye.updateProjectionMatrix()
+  sample()
+  assert.ok(checks>0)
+  sample()
+  assert.equal(checks,0)
+  scene.userData.reduced=true
+  sample()
+  assert.ok(!scene.children.find(o=>o.castShadow).visible)
+  scene.userData.reduced=false
+  sample()
+  assert.ok(checks>0)
+})
+
+test('short rows of elaborate shelf stock can cull the far wall without losing detail',()=>{
+  const shelf=new T.Group(),batch=batcher(shelf)
+  for(let i=0;i<20;i++)batch.put('orb',0xffaa33,0,i/20,i%2?5:-5,.13)
+  batch.flush()
+  const update=prepareFixtures(shelf,true),eye=new T.PerspectiveCamera(55,1,.05,30)
+  for(const d of [1,-1,1]){
+    aim(eye,d)
+    update(eye)
+    const [stock]=shelf.children
+    assert.equal(stock.geometry,geo.orb)
+    assert.equal(stock.count,10)
+    for(let j=0;j<10;j++)assert.equal(stock.instanceMatrix.array[16*j+14],d*5)
+  }
+})
+
+test('leaving both views clears a district before its packed offsets are reused',()=>{
+  const root=new T.Group(),batch=batcher(root)
+  for(const z of [-38,0,38])for(let i=0;i<30;i++){
+    batch.put('walnut',0x703010+z+38,i%10-4.5,0,z+Math.floor(i/10)-1,.18)
+  }
+  batch.flush()
+  const update=prepareScenery(root),eye=new T.OrthographicCamera(-8,8,8,-8,.1,21)
+  const sun=eye.clone(),shadow=new T.Frustum(),clip=new T.Matrix4()
+  const face=root.children.find(o=>!o.castShadow),depth=root.children.find(o=>o.castShadow)
+  function verify(o,z){
+    if(z===80){assert.ok(!o.visible);return}
+    assert.ok(o.visible)
+    assert.equal(o.count,30)
+    for(let j=0;j<o.count;j++){
+      assert.ok(Math.abs(o.instanceMatrix.array[16*j+14]-z)<=1)
+      if(o===face){
+        const color=new T.Color()
+        o.getColorAt(j,color)
+        assert.equal(color.getHex(),0x703010+z+38)
+      }
+    }
+  }
+  for(const [cameraZ,sunZ] of [[-38,0],[38,38],[80,80],[80,0],[-38,0],[0,38],[38,-38],[-38,-38]]){
+    eye.position.z=cameraZ+10;eye.updateMatrixWorld()
+    sun.position.z=sunZ+10;sun.updateMatrixWorld()
+    shadow.setFromProjectionMatrix(clip.multiplyMatrices(sun.projectionMatrix,sun.matrixWorldInverse))
+    update(0,eye,null,shadow)
+    verify(face,cameraZ)
+    depth.onBeforeShadow()
+    verify(depth,sunZ)
+    depth.onAfterShadow()
+  }
+})

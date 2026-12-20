@@ -396,7 +396,14 @@ export function ports(context){
       // The quays are still visible from across the water when detail sleeps.
       ctx.cullPavement(t,camera)
       showHarbor(camera,sun)
-      close.visible=d<(cutoff+(close.visible?2:0))**2
+      const visible=d<(cutoff+(close.visible?2:0))**2
+      if(visible!==close.visible){
+        // Hidden descendants still receive Three's matrix walk. Keep the
+        // group alive but outside the scene graph until the next approach.
+        close.visible=visible
+        if(visible)main.add(close)
+        else main.remove(close)
+      }
       distant.visible=!close.visible
       close.userData.reduced=scene.userData.reduced
       if(d<156**2)for(const update of detail)update(t,camera,s,sun)

@@ -6,7 +6,7 @@ import {islandAt,cityOf,wards} from './isles.js'
 import {districts,allDistricts,here,elevation,shore,districtAt,rail,carriageGap} from './land.js'
 import {journey} from './journey.js'
 import {newLuna} from './luna.js'
-import { Vector3, CatmullRomCurve3, MathUtils } from 'three'
+import { Box3, Vector3, CatmullRomCurve3, MathUtils } from 'three'
 export const v=(x=0,y=0,z=0)=>new Vector3(x,y,z)
 export const up=v(0,1,0), tau=Math.PI*2, clamp=MathUtils.clamp, damp=MathUtils.damp
 export const angleDiff=(a,b)=>Math.atan2(Math.sin(b-a),Math.cos(b-a))
@@ -25,7 +25,11 @@ const radius=.32,height=1.48
 // Keep a small clearance in the prediction only, not on a live rider.
 const previewMargin=.005
 function separate(p,o,r,angle){
-  const x=p.x-o.x,z=p.z-o.z,d=Math.hypot(x,z)
+  const x=p.x-o.x,z=p.z-o.z
+  // Only nearby facades need the extra corner test after separation.
+  const extent=o.facade?Math.max(3,r):r
+  if(Math.abs(x)>=extent||Math.abs(z)>=extent)return Infinity
+  const d=Math.hypot(x,z)
   if(d<r){
     // The inn can settle exactly over the mooring while Nyx waits
     // there. At the centre there is no radial direction to normalise.
@@ -46,8 +50,10 @@ function contact(a,b,o,margin){
     leave=Math.min(leave,Math.max(y0,y1))
   }
   const c=x*x+z*z-r*r,dot=dx*x+dz*z,len=dx*dx+dz*dz
-  // A leap away from a wall Nyx is already touching must stay possible.
-  if(c<=1e-7&&dot>=0&&enter===0)return Infinity
+  // Allow a retreat from contact. If only the preview padding touches,
+  // the actual sweep can still enter a canopy from below while moving
+  // away from the trunk. Resolve that boundary with the live dimensions.
+  if(c<=1e-7&&dot>=0&&enter===0)return margin?contact(a,b,o,0):Infinity
   if(len>0){
     const delta=dot*dot-len*c
     if(delta<0)return Infinity
@@ -134,13 +140,19 @@ function previewSweep(){
     if(hoop)hoop.y=curve.getPoint(.5).y
     return survey(line,false)
   }
+  let previous,hillside
   return (line,q,launch)=>{
-    const hillside=survey(line)
+    if(previous!==line){
+      previous=line
+      hillside=survey(line)
+      // The live ride eases up from Nyx's paws. The visible thread
+      // starts slightly higher and could already be inside a canopy.
+      path[0].copy(launch)
+      lo.min(launch)
+    }
     if(hillside)return hillside
-    // The live ride eases up from Nyx's paws. The visible thread
-    // starts slightly higher and could already be inside a canopy.
-    path[0].copy(launch)
-    lo.min(launch)
+    // Only the samples and terrain are static. Re-read every obstruction
+    // including the inn, train, and moved or replaced scenery.
     collect(obstacles,fixed)
     if(hi.y+height+previewMargin>=7.5)collect(track,railings)
     for(let i=0;i<slices;i++){
@@ -230,6 +242,14 @@ export function createPlayer(signal=()=>{}){
   const state={p,vel,yaw:Math.PI,floor:districts[0],last:0,ground:true,ride:null,aim:null,unlocked:false,canCast:true,
     links:[natural],quest:journey(signal),luna:newLuna(),finished:false,sprint:0,transfer:0,impact:0,bank:0,rings:0,airJumped:false}
   let coyote=.12,jumpBuffer=0,rideTime=0,bend=0,airTime=0,departure=0
+  const origin=v(),bearing=v()
+  function aim(dir,next){
+    // A fresh Q starts with no curve, even at the same point as a
+    // previous launch. Reuse only the active preview while holding still.
+    if(state.aim.a===state.last&&origin.equals(p)&&bearing.equals(dir)&&bend===next)return
+    origin.copy(p);bearing.copy(dir);bend=next
+    state.aim=makeArc(p,dir,state.last,bend)
+  }
   const span=v(),offset=v(),closest=v()
   function nearRail(){
     let best=2.9**2,hit=null
@@ -237,6 +257,8 @@ export function createPlayer(signal=()=>{}){
       // Project onto the thread between samples. A spacing of two
       // metres used to leave gaps along the outside of the catch zone.
       const points=line.samples??=line.curve.getSpacedPoints(32)
+      const zone=line.catchZone??=new Box3().setFromPoints(points).expandByScalar(3.1)
+      if(!zone.containsPoint(p))continue
       let distance=Infinity,u=0
       for(let i=1;i<points.length;i++){
         const start=points[i-1],end=points[i]
@@ -313,11 +335,9 @@ export function createPlayer(signal=()=>{}){
         else signal('hint',state.unlocked?'Touch down to refill your tail':'Ride the golden trail or reach Tideglass to learn Koi Leap')
       }
       if(state.aim){
-        bend=clamp(bend+k.bend*dt*7,-6,6)
-        state.aim=makeArc(p,k.aim,state.last,bend)
+        aim(k.aim,clamp(bend+k.bend*dt*7,-6,6))
         if(k.call&&state.luna.memories.size>=3&&state.aim.hoop){
-          bend=state.aim.b%2?3.6:-3.6
-          state.aim=makeArc(p,k.aim,state.last,bend)
+          aim(k.aim,state.aim.b%2?3.6:-3.6)
         }
         state.aim.blocked=previewContact(state.aim,state.quest,p)
         if(k.cancel||k.jump){

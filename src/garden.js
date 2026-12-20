@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {canopyLight,aimThroughBranches} from './canopy.js'
+import {barkDetail} from './bark.js'
 import {v,tau,obstacles,natural} from './motion.js'
 import {geo,mesh,lit,halo,random,batcher,joint,sweep,rgb} from './art.js'
 import {elevation,tide,lotusPool} from './land.js'
@@ -32,7 +33,7 @@ const warm=0xffce92,trim=0xcf8866
 const choose=(r,items)=>items[Math.floor(r()*items.length)]
 export function createGarden(scene){
   installFinishes()
-  const lamps=lanternField(scene),flowers=wisteria(scene)
+  const lamps=lanternField(scene),flowers=wisteria(scene),wood=barkDetail()
   const rnd=random(738),pick=items=>choose(rnd,items)
   const {put,flush}=batcher(scene),updates=[skyAndWater(scene)],foliage=grove(scene),garden=botany(scene)
   obstacles.length=0
@@ -111,7 +112,7 @@ export function createGarden(scene){
       `)
     }
     const b=(pts,rs)=>{
-      limbs.push(sweep(pts,rs.map(v=>v*s),1,16,18,(t,a)=>rgb(0x24142d).lerp(rgb(0x995757),.21+.187*Math.cos(a*6+t)+t*.165)))
+      limbs.push(sweep(pts,rs.map(v=>v*s),1,wood.sides,wood.steps,(t,a)=>rgb(0x24142d).lerp(rgb(0x995757),.21+.187*Math.cos(a*6+t)+t*.165)))
     }
     b(trunk,[.55,.35,.24,.164,.04])
     for(let k=0;k<5;k++){
@@ -153,6 +154,7 @@ export function createGarden(scene){
     }
     const timber=mesh(scene,mergeGeometries(limbs),bark)
     timber.castShadow=timber.receiveShadow=true
+    wood.add(timber)
     for(let i=0;i<6;i++){
       const u=x+Math.cos(i)*s,w=z+Math.sin(i)*s
       plants(u,elevation(u,w),w,s*.85)
@@ -201,7 +203,7 @@ export function createGarden(scene){
   creatures(context)
   keepsakes(context)
   teaTables(context)
-  updates.push(highTide(scene),flowers.bloom(),foliage.build(),garden.build(roadAt))
+  updates.push(highTide(scene),wood.update,flowers.bloom(),foliage.build(),garden.build(roadAt))
   flush()
   for(const branch of scene.children)if(branch.geometry===geo.crown||branch.geometry===geo.twig)
     branch.material.onBeforeCompile=canopyLight
