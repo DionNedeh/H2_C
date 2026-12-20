@@ -1,12 +1,18 @@
 import * as T from 'three'
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {batcher,joint,mesh,lit} from './art.js'
 import {medallion} from './inlay.js'
+import {turned,opal} from './turnery.js'
+import {localLights} from './lamplight.js'
 import {tau,v} from './motion.js'
 import {spot,wards,wardAt} from './isles.js'
 import {beam} from './structure.js'
 import {needle} from './voyage.js'
 
 const gold=0xf7bd64,ivory=0xffe5ae,ink=0x331e39,half=Math.PI/2
+const enamel=0x187678,copper=0xb76038
+const brassSkin=new T.MeshStandardMaterial({vertexColors:true,metalness:.35,roughness:.38})
+brassSkin.onBeforeCompile=localLights
 
 // Tooth pitch and phase are shared by the two shafts. The tips are
 // narrower than the hollows, with room for the brass bevel at full mesh.
@@ -26,6 +32,25 @@ export function clockDrive(rate,amplitude){
     offset??=Math.sin(time*rate)*amplitude-time
     return time+offset
   }
+}
+
+// From the outer edge inwards, roll a lip over the enamel channel.
+// The collet turns just outside the fixed axle. Seat each pin over a
+// spoke so the movement stays visible through the pierced casting.
+function wheelTrim(count,r){
+  const ring=turned([[.064,r-.104,copper],[.079,r-.119,ivory],[.079,r-.133,enamel],
+    [.077,r-.152,gold],[.064,r-.168]],count*2).rotateX(half)
+  const hub=turned([[.064,.178,gold],[.087,.164,enamel],[.087,.146,ivory],[.07,.136]],16).rotateX(half)
+  const inlay=turned([[.165,0,gold],[.226,.031,enamel],[r-.207,.023,gold],[r-.13,0]],4)
+    .scale(1,1,.53).translate(0,0,.067)
+  const pin=turned([[.072,.029,copper],[.092,.021,ivory],[.097,0]],6)
+    .rotateX(half).translate(0,r-.135,0)
+  const trim=[ring,hub]
+  for(let i=0;i<count;i+=3){
+    const a=i*tau/count-half
+    trim.push(inlay.clone().rotateZ(a),pin.clone().rotateZ(a))
+  }
+  return trim
 }
 
 function gear(count,color){
@@ -63,9 +88,9 @@ function gear(count,color){
     tint.toArray(colors,i*3)
   }
   shape.setAttribute('color',new T.BufferAttribute(colors,3))
-  const model=new T.Mesh(shape,new T.MeshStandardMaterial({vertexColors:true,metalness:.35,roughness:.38}))
+  shape.deleteAttribute('uv')
+  const model=new T.Mesh(mergeGeometries([shape,...wheelTrim(count,r)]),brassSkin)
   model.name='Escapement · '+count
-  mesh(model,'ring',lit(ivory),0,0,.064,r-.139,r-.139,.71)
   return model
 }
 
@@ -91,6 +116,13 @@ function beatScale(put,x,y,z,sign,roof,metal){
 export function clockworks(ctx,g){
   const {far,put,updates,metal,roof}=ctx,{x,y,z}=g.position
   const wheels=[gear(18,metal),gear(12,0xe8a249)],drive=clockDrive(2,.21)
+  // The pointer projects beyond the bob towards the fixed beat scale.
+  // Both pendulums share a single turned rod with brass ferrules.
+  const rod=turned([[-3.342,0,ivory],[-3.239,.057,enamel],[-3.199,.057,gold],
+    [-3.174,.089,copper],[-2.288,.089,gold],[-2.203,.116,enamel],[-2.124,.097,ivory],
+    [-2.097,.099,gold],[-2.037,.044,gold],[-1.373,.041,copper],[-1.318,.077,enamel],
+    [-1.045,.077,ivory],[-1.009,.052,gold],[-.314,.042,copper],[-.261,.097,gold],
+    [-.194,.097,enamel],[-.155,.073,gold],[0,.073]],10)
   const trains=[],bobs=[]
   for(let k=0;k<4;k++){
     const a=k*half,dx=Math.sin(a),dz=Math.cos(a)
@@ -126,7 +158,7 @@ export function clockworks(ctx,g){
       mesh(frame,'post',ink,0,1.95,.058,.126,.494,.126).rotation.x=half
       const pendulum=joint(frame,0,1.95,.078)
       pendulum.name='Brasswick · Escapement pendulum'
-      mesh(pendulum,'post',gold,0,-1.401,0,.049,2.82,.049)
+      mesh(pendulum,rod,brassSkin).name='Brasswick · Beat pointer'
       mesh(pendulum,'orb',metal,0,-2.72,0,.489,.489,.19)
       mesh(pendulum,'post',gold,0,-2.72,.112,.431,.107,.431).rotation.x=half
       medallion(pendulum,1,0,-2.72,.167,.42).rotation.x=0
@@ -163,7 +195,14 @@ function regulators({put,metal,close,updates,city,gateway},{x,y,z}){
       put('gem',j?gold:ivory,u+dx*.123+dz*l,h+.227*Math.cos(a),w+dz*.123-dx*l,
         .028,j ? .034 : .052,.017,0,yaw,-a,!j)
     }
-    pivots.push({p:v(...place(.145)),yaw,index})
+    // Only the two station watches have twelve divisions. Leave the
+    // quarter-turn winders with exactly the four playable positions.
+    if(index>=3)for(let j=1;j<12;j++)if(j%3){
+      const a=j*tau/12,l=.227*Math.sin(a)
+      put('gem',gold,u+dx*.123+dz*l,h+.227*Math.cos(a),w+dz*.123-dx*l,
+        .013,.023,.011,0,yaw,-a)
+    }
+    pivots.push({p:v(...place(.158)),yaw,index})
   }
   for(let k=0;k<4;k++)for(let j=0;j<3;j++){
     const a=k*half+(j-1)*tau/16,dx=Math.sin(a),dz=Math.cos(a)
@@ -186,13 +225,16 @@ function regulators({put,metal,close,updates,city,gateway},{x,y,z}){
     put('gem',gold,u,h-.359,w,.069,.116,.071)
     for(const a of [0,Math.PI])dial(u,h,w,a,side<0?3:4)
   }
-  const hands=new T.InstancedMesh(new T.OctahedronGeometry(1).translate(0,.48,0),lit(ivory),pivots.length)
+  // A short counterweight and an ivory lance on the same small spindle.
+  // The ridge clears the applied hour marks and sits below the axle cap.
+  const lance=turned([[-.108,0,copper],[-.079,.027,gold],[-.05,.014,ivory],
+    [.088,.014,gold],[.109,.036,ivory],[.182,0]],4).scale(1,1,.34)
+  const hands=new T.InstancedMesh(lance,opal,pivots.length)
   hands.name='Brasswick · Winding hands'
   hands.instanceMatrix.setUsage(T.DynamicDrawUsage)
   hands.boundingSphere=new T.Box3().setFromPoints(pivots.map(o=>o.p)).expandByScalar(.21).getBoundingSphere(new T.Sphere())
   close.add(hands)
   const model=new T.Object3D(),drive=clockDrive(.93,.6)
-  model.scale.set(.036,.122,.018)
   const start=[1,2,3],solved=[0,0,0],angles=[],targets=[]
   let last=0
   updates.push((t,cam,{voyage:{stage,panel}})=>{

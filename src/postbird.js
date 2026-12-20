@@ -1,8 +1,12 @@
 import * as T from 'three'
+import {mailSwallow} from './mail-swallow.js'
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
+import {turned,opal} from './turnery.js'
+import {elevation,waterLevel} from './land.js'
 import {postRuns} from './isles.js'
-import {box,postalGoal} from './post.js'
+import {box,postalGoal,postalRadius} from './post.js'
 import {tau,v} from './motion.js'
-import {batcher,mesh,joint,shadow,halo,lit,taper,tube,rgb} from './art.js'
+import {batcher,mesh,joint,shadow,halo,lit} from './art.js'
 
 const red=0xb73546,ink=0x362134,gold=0xeab36a,ivory=0xffdb9d,sky=0x97ffff
 function postbox({scene,solid},box){
@@ -51,116 +55,73 @@ function postbox({scene,solid},box){
   mesh(flag,'bud',lit(ivory),.121,.472,.04,.05)
   const glint=halo(root,0,1.028,.472,1.15,0xffbb57,.38)
   return (t,s)=>{
-    flag.rotation.z=s.visits.best.size?.08:-1.62
+    flag.rotation.z=s.visits.best.size?-.08:-1.62
     glint.material.opacity=.43+.14*Math.cos(3*t)
   }
 }
 
-// A folded swallow. Triangular creases meet on the wing hinges instead
-// of scaling a flat bird in and out as the wings flap.
-function swallow(parent){
-  const bird=joint(parent),wings=[]
-  const paper=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,emissive:0x653920,roughness:.6})
-  paper.onBeforeCompile=shader=>{
-    shader.vertexShader='varying vec3 leaf;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
-      #include <begin_vertex>
-      leaf=position;`)
-    shader.fragmentShader='varying vec3 leaf;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
-      #include <color_fragment>
-      float wing=abs(leaf.x);
-      float foil=1.-smoothstep(.001,.006,abs(wing-.356-.295*leaf.z));
-      float seal=1.-smoothstep(.037,.043,length(vec2(wing-.222,leaf.z+.059)));
-      float gold=1.-smoothstep(.011,.017,abs(wing-.222)+abs(leaf.z+.059)*.55);
-      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.467,.045,.078),seal*.88);
-      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.,.479,.099),max(foil,gold));
-    `)
-  }
-  function fold(frame,faces){
-    const pos=[],colors=[]
-    for(const [col,...corners] of faces){
-      const c=rgb(col)
-      for(const pt of corners){pos.push(...pt);colors.push(c.r,c.g,c.b)}
+// Survey the path under both sides of the torus on arrival. Keep that
+// buffer fixed while the bells circle above it, even on a steep landing.
+function deliveryRings(root){
+  const rings=[ivory,sky].map((color,i)=>{
+    const g=new T.TorusGeometry(1,.012,5,80).rotateX(Math.PI/2)
+    const draw=mesh(root,g,lit(color)),p=g.attributes.position
+    draw.name='Night Post · boundary'
+    const flat=p.clone()
+    return (center,radius)=>{
+      const r=radius-(i?.032:.258)
+      for(let j=0;j<p.count;j++){
+        const x=flat.getX(j)*r,z=flat.getZ(j)*r
+        const u=center.x+x,w=center.z+z
+        const floor=Math.max(waterLevel(u,w),elevation(u,w))
+        p.setXYZ(j,x,floor-center.y+.102+flat.getY(j),z)
+      }
+      p.needsUpdate=true;g.computeBoundingSphere()
     }
-    const geo=new T.BufferGeometry()
-    geo.setAttribute('position',new T.Float32BufferAttribute(pos,3))
-    geo.setAttribute('color',new T.Float32BufferAttribute(colors,3))
-    geo.computeVertexNormals()
-    mesh(frame,geo,paper)
-  }
-  for(const s of [-1,1]){
-    fold(bird,[
-      [ivory,[0,.054,-.257],[.087*s,.025,.143],[0,-.072,.118]],
-      [0xf4bd89,[0,.054,-.257],[s*.087,.025,.143],[0,.091,.294]],
-      [0xffe5bc,[0,-.072,.118],[s*.087,.025,.143],[0,.091,.294]],
-      [0xff9679,[0,.054,-.157],[s*.224,.119,-.463],[s*.043,.014,-.122]],
-      [gold,[0,.117,.241],[s*.032,.065,.211],[0,.067,.377]]
-    ])
-    const wing=joint(bird,s*.057,.026,0)
-    const tip=[s*.546,.068,-.251],front=[0,0,.147],back=[0,0,-.154],crease=[s*.272,.075,-.035]
-    fold(wing,[
-      [0xfff4cd,front,tip,crease],
-      [0xffe7a5,front,crease,back],
-      [0xf69182,back,crease,tip],
-      [0xffc574,back,tip,[s*.296,-.014,-.218]]
-    ])
-    wings.push({wing,s})
-    mesh(bird,'bud',0x362437,s*.034,.057,.213,.013)
-  }
-  halo(bird,0,.037,0,1.173,0xffbb57,.37)
-  mesh(bird,'cube',lit(0xffecd4),0,-.096,.04,.23,.122,.02)
-  mesh(bird,'bud',red,0,-.091,.056,.024)
-  let lastPost
-  return (t,dt,s,p)=>{
-    if(lastPost!==s.visits.post)bird.position.copy(s.p).y+=1.57
-    lastPost=s.visits.post
-    const dir=p.clone().sub(s.p).setY(0).normalize()
-    const lead=Math.min(2.93,s.p.distanceTo(p)*.64)
-    const next=s.p.clone().addScaledVector(dir,lead)
-    next.y+=1.84+.235*Math.cos(t*3.34)
-    next.x+=dir.z*.48*Math.sin(t*3.1);next.z-=dir.x*.48*Math.sin(t*3.1)
-    bird.position.lerp(next,1-Math.exp(-dt*7.1))
-    const turn=Math.atan2(dir.x,dir.z)-bird.rotation.y
-    bird.rotation.y+=Math.atan2(Math.sin(turn),Math.cos(turn))*(1-Math.exp(-13*dt))
-    bird.rotation.z=.19*Math.cos(t*3.1)
-    bird.rotation.x=.109*Math.sin(t*3.34)-.058*Math.cos(12.88*t)
-    const flap=.68+.21*Math.cos(3.3*t)
-    for(const {wing,s} of wings){
-      wing.rotation.z=s*(.11+flap*Math.cos(12.88*t))
-      wing.rotation.x=.14*Math.sin(12.88*t)
+  })
+  let last
+  return (center,radius)=>{
+    if(last!==center){
+      for(const fit of rings)fit(center,radius)
+      last=center
     }
   }
 }
+
 function chime(root){
-  const ring=joint(root)
-  for(const r of [1.63,1.84]){
-    mesh(ring,'ring',lit(r===1.63?ivory:sky),0,.159,0,r,r,.86).rotation.x=Math.PI/2
-  }
-  const brass=0xc77e43,bells=[]
+  const fit=deliveryRings(root),bells=[]
+  const brass=0xc77e43
+  const bell=turned([[-.163,.291,gold],[-.143,.324,brass],[-.112,.322,ink],
+    [-.094,.304,gold],[-.078,.285,brass],[-.031,.214,gold],[.011,.204,red],
+    [.124,.162,gold],[.15,.159,brass],[.208,.142,gold],[.248,.084,ink],
+    [.248,.038,ink],[.153,.073,ink],[-.065,.169,brass],[-.163,.291]],16)
+  const loop=turned([[-.014,.076,brass],[-.014,.109,gold],[.014,.109,brass],[.014,.076,ink],
+    [-.014,.076]],14).rotateX(Math.PI/2).translate(0,.318,0)
+  const tongue=turned([[-.325,0,ivory],[-.233,.097,sky],[-.162,.079,gold],[-.134,.018,brass],[.2,.018]],8)
+  const casting=mergeGeometries([bell,loop,tongue])
   for(let i=0;i<3;i++){
-    const bell=joint(root)
-    mesh(bell,'hoop',gold,0,.289,0,.118)
-    taper(bell,brass,0,.088,0,.105,.258,.369)
-    taper(bell,gold,0,-.09,0,.259,.31,.065)
-    mesh(bell,'bud',lit(sky),0,-.171,0,.087)
-    halo(bell,0,-.121,0,1.8,0xffb755,.57)
-    bells.push(bell)
+    const body=mesh(root,casting,opal)
+    halo(body,0,-.22,0,1.68,0xffb755,.58)
+    bells.push(body)
   }
-  const ribbon=joint(root)
+  const threads=[]
   for(let i=0;i<3;i++){
     const points=[]
     for(let j=0;j<23;j++){
       const a=i*tau/3+j*.085
       points.push(v(Math.sin(a)*1.696,.22+.074*j,Math.cos(a)*1.696))
     }
-    tube(ribbon,points,.009,lit(0xffc57f),23,4)
+    threads.push(new T.TubeGeometry(new T.CatmullRomCurve3(points),23,.009,4))
   }
-  return t=>{
+  const ribbon=mesh(root,mergeGeometries(threads),lit(0xffc57f))
+  return (t,p,radius)=>{
+    fit(p,radius)
     bells.forEach((b,i)=>{
-      const a=t*1.28+i*tau/3
+      const a=t*1.68+i*tau/3
       b.position.set(Math.sin(a)*1.59,2.68+.22*Math.sin(a*4),Math.cos(a)*1.59)
-      b.rotation.z=.316*Math.sin(t*4.2+i)
+      b.rotation.set(0,a,.316*Math.sin(t*4.2+i),'YXZ')
     })
-    ribbon.rotation.y=t*1.07
+    ribbon.rotation.y=t*1.47
   }
 }
 export function nightMail(context){
@@ -171,12 +132,11 @@ export function nightMail(context){
     for(const update of boxes)update(t,s)
     flock.visible=!!s.visits.post
     if(!flock.visible)return
-    if(!guide){guide=swallow(flock);ring=chime(target)}
+    if(!guide){guide=mailSwallow(flock);ring=chime(target)}
     const {p}=postalGoal(s.visits.post)
     target.position.copy(p)
-    target.rotation.y=t*.4
     guide(t,Math.min(.1,t-previous),s,p)
-    ring(t)
+    ring(t,p,postalRadius(s.visits.post))
     previous=t
   }
 }

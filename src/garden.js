@@ -2,7 +2,7 @@ import * as T from 'three'
 import {canopyLight,aimThroughBranches} from './canopy.js'
 import {v,tau,obstacles,natural} from './motion.js'
 import {geo,mesh,lit,halo,random,batcher,joint,sweep,rgb} from './art.js'
-import {elevation,tide} from './land.js'
+import {elevation,tide,lotusPool} from './land.js'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {botany,weatherStone} from './herbarium.js'
 import {weather} from './noise.js'
@@ -24,6 +24,8 @@ import {grove} from './grove.js'
 import {harbor} from './harbor.js'
 import {installFinishes} from './finishes.js'
 import {medallion} from './inlay.js'
+import {orrery} from './orrery.js'
+import {pathLamps} from './path-lamps.js'
 import {wisteria} from './wisteria.js'
 import {towers,stalls,pathLights,parkTrees,ribs,pavilionCrown,display} from './vesper.js'
 const warm=0xffce92,trim=0xcf8866
@@ -38,6 +40,7 @@ export function createGarden(scene){
   scene.userData.movingFacades=[]
   const glow=(type,col,x,y,z,a,b=a,c=a,rx=0,ry=0,rz=0)=>put(type,col,x,y,z,a,b,c,rx,ry,rz,true)
   const solid=(x,y,z,r,h,facade,koiOnly=false)=>obstacles.push({x,y,z,r,h,facade,koiOnly})
+  const lanterns=[]
   function lamp(x,y,z,s=1){
     scene.userData.lanterns.push(v(x,y+.61*s,z))
     const r=.263*s
@@ -52,8 +55,7 @@ export function createGarden(scene){
       put('gem',j%3?0xc17c48:0xffc066,x+.214*s*Math.sin(a),y+.183*s,z+.214*s*Math.cos(a),.04*s,.093*s,.016*s,0,a)
     }
     put('giltPost',0xe2a360,x,y+.038*s,z,.24*s,.069*s,.24*s)
-    put('ring',0xecbd78,x,y+.52*s,z,.247*s,.247*s,.321*s,.05,x,.38)
-    glow('orb',0xffe8b9,x,y+.52*s,z,.196*s)
+    lanterns.push([x,y,z,s])
     lamps.light(x,y+.55*s,z,s*1.85,0xff923c,.84)
     lamps.pool(x,y,z,2.7*s,2.7*s,.29,0xff8c49)
   }
@@ -176,7 +178,7 @@ export function createGarden(scene){
       lotus(x+Math.cos(a)*d,y+.02,z+Math.sin(a)*d,.52+rnd()*.48)
     }
   }
-  pond(-4.5,tide,2,3.37);pond(27,.934,-11,3.81)
+  pond(-4.5,tide,2,3.37);pond(lotusPool.x,lotusPool.y,lotusPool.z,3.81)
   for(const [x,z] of pathLights)lamp(x,elevation(x,z),z,.99)
   for(let i=0;i<46;i++){
     const a=i*tau/46,x=-4.5+3.82*Math.cos(a),z=2+3.82*Math.sin(a)
@@ -192,6 +194,7 @@ export function createGarden(scene){
   }
   architecture(context)
   town(context)
+  pathLamps(scene,lanterns)
   updates.push(nightMail(context))
   citizens(context)
   ports(context)
@@ -306,28 +309,7 @@ function architecture(context){
     mesh(scene,new T.CylinderGeometry(r*1.06,r*1.06,.198,80,1,true),canopy,x,y+4.031,z)
     for(const k of [.71,.73,1.16])mesh(scene,'ring',lit(0xffb366),x,y+4.18,z,r*k).rotation.x=Math.PI/2
     pavilionCrown(context,x,y,z,r)
-    const globe=joint(scene,x,y+1.92,z)
-    globe.name=y?'Belfry · suspended sphere':'Celestial Garden · orrery'
-    const moons=[]
-    for(let j=0;j<3;j++){
-      const radius=.82+j*.175
-      const track=mesh(globe,'ring',j===0?lit(0xffc677):0xffc377,0,0,0,radius)
-      track.rotation.set(.5+j*1.43,.1+j*.38,j)
-      const planet=mesh(track,'bud',lit([0xff8978,0x85faff,0xffd098][j]),1,0,0,.067)
-      moons.push(planet)
-    }
-    mesh(globe,'orb',lit(0xc7acff),0,0,0,.34)
-    halo(globe,0,0,.05,4.7,0x954bff,1)
-    updates.push(t=>{
-      globe.rotation.set(.51*t,.327*t,0)
-      // The lower sphere clears the reading table even at full tilt.
-      // Its twin stays below the clapper of the swinging bell.
-      globe.position.y=y?y+2+Math.sin(t*1.25)*.18:2.52+Math.sin(t*1.25)*.074
-      moons.forEach((moon,i)=>{
-        const a=i*2.4+t*(.98-i*.221)
-        moon.position.set(Math.cos(a),Math.sin(a),0)
-      })
-    })
+    orrery(context,x,y,z)
   }
   gazebo(7.6,0,-1.2,2.73)
   for(const site of towers)tower(...site)

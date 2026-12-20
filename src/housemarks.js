@@ -13,6 +13,8 @@ export function lintel(root){
   const trim=batcher(root)
   trim.put('walnut',0x381c31,0,5.076,6.64,4.12,1.13,.232)
   for(const s of [-1,1]){
+    trim.put('gilt',0xe8a951,0,5.076+s*.531,6.521,4.114,.048,.072)
+    trim.put('gilt',0xe8a951,s*2.031,5.076,6.521,.044,1.038,.069)
     // Fix the hangers to the ceiling timber and carry them into the frame.
     trim.put('copper',0xf2c676,s*1.62,5.975,6.65,.037,.934,.048)
     for(const h of [5.677,6.338])trim.put('giltPost',0xe8a951,s*1.62,h,6.65,.094,.124,.093)
@@ -22,7 +24,11 @@ export function lintel(root){
   trim.flush()
   return room=>{
     const area=room.city?.id||0
-    ctx.fillStyle=['#331832','#423026','#142641'][area]
+    const ground=ctx.createLinearGradient(0,0,0,256)
+    ground.addColorStop(0,['#6f3652','#754131','#305a7a'][area])
+    ground.addColorStop(.45,['#331832','#423026','#142641'][area])
+    ground.addColorStop(1,'#1a1328')
+    ctx.fillStyle=ground
     ctx.fillRect(0,0,1024,256)
     ctx.save()
     ctx.scale(2,2)
@@ -32,9 +38,9 @@ export function lintel(root){
       ctx.strokeRect(r,r,512-2*r,128-2*r)
     }
     ctx.textAlign='center'
-    ctx.fillStyle='#ffe4ac'
-    ctx.font='italic 39px Georgia'
-    ctx.fillText(room.name,256,59,352)
+    ctx.font='italic 39px Georgia, serif'
+    ctx.fillStyle='#160f1b';ctx.fillText(room.name,256,60,340)
+    ctx.fillStyle='#ffe4ac';ctx.fillText(room.name,256,57,340)
     for(const x of [49,463]){
       ctx.save();ctx.translate(x,64);ctx.scale(.25,.25)
       stamp(ctx,room.trade);ctx.restore()
@@ -53,13 +59,13 @@ export function automata(root,region){
   const g=joint(root),parts=[]
   const bronze=0xb47045,gold=0xffcf7a
   for(const side of [-1,1]){
-    const arm=joint(g,side*1.88,6.14,-5.93)
+    const arm=joint(g,side*1.88,6.14,-5.73)
     const y=side===1?-2.65:-3.11
     const main=joint(arm,0,y,0)
     const frame=batcher(arm),wheel=batcher(main)
     const put=frame.put
     // Bridge the forward offset from the curtain rail to the moving pin.
-    put('giltPost',bronze,0,0,-.194,.042,.489,.042,Math.PI/2)
+    put('giltPost',bronze,0,0,-.289,.042,.632,.042,Math.PI/2)
     put('bud',gold,0,0,0,.079)
     put('copper',bronze,0,y*.5,0,.014,-y,.014)
     for(let i=0;i<4;i++){
@@ -69,6 +75,9 @@ export function automata(root,region){
     put('gem',gold,0,y-.589,0,.063,.137,.064)
     if(region===1){
       // Wind-up suns with enamel teeth and spokes, turning opposite ways.
+      // The shaft holds the turning wheel in front of the hanging rod.
+      put('copper',bronze,0,y,.077,.047,.199,.047,Math.PI/2)
+      main.position.z=.138
       for(let i=0;i<16;i++){
         const a=i*Math.PI/8
         wheel.put('gilt',gold,.441*Math.sin(a),.441*Math.cos(a),0,.088,.128,.129,0,0,-a)
@@ -85,9 +94,13 @@ export function automata(root,region){
       for(let i=-5;i<=5;i++){
         const a=i*.287
         wheel.put('bud',i%2?0x8a83cb:0x71d9db,.184*Math.sin(a),.227*Math.cos(a),0,.093,.238,.205,0,0,-a)
-        const n=6+(i+5)%4
-        for(let j=0;j<n;j++)wheel.put('bud',j%2?0xffdfea:0x76dede,i*.079+.03*Math.sin(j+i),-.083*j,.061*Math.sin(i),.024)
-        wheel.put('gem',0x9dfff5,i*.079,-n*.083,0,.031,.069,.031,0,0,0,true)
+        // Thread each drop from the underside of the bell. The last
+        // pearl clears both the hoop and the hanging finial at full lift.
+        const n=4+(i+5)%3,x=i*.058,z=.077*Math.sin(i),drop=.057*n
+        wheel.put('bud',gold,x,.032-drop*.5,z,.009,.074+drop*.5,.009)
+        for(let j=0;j<n;j++)
+          wheel.put('bud',j%2?0xffdfea:0x76dede,x,.026-.057*j,z,.021)
+        wheel.put('gem',0x9dfff5,x,.026-drop,z,.026,.049,.026,0,0,0,true)
       }
       wheel.put('bud',0xffecc3,0,.086,.206,.087)
     }else{
@@ -111,7 +124,7 @@ export function automata(root,region){
       if(region===1)main.rotation.z=side*.249*t
       else{
         main.rotation.y=.47*Math.sin(t*1.06+side)
-        if(region===2)main.position.y=y+.101*Math.cos(t*1.91+side)
+        if(region===2)main.position.y=y+.039*Math.cos(t*1.91+side)
       }
     }
   }}

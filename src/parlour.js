@@ -5,6 +5,7 @@ import parlourURL from '../assets/parlour.png'
 
 const gold=0xeab169,brass=0xb56a39,oak=0x703837,ebony=0x341d30,cream=0xffdea2
 const pi=Math.PI
+const rugRadius=3.09,rugCenter=1.07
 export const frame=(batch,x,y,z,angle=0)=>{
   const matrix=new T.Matrix4().makeRotationY(angle)
   matrix.setPosition(x,y,z)
@@ -63,9 +64,50 @@ function walnut(){
       }
       c.translate(n,0);c.rotate(pi/2)
     }
+    // A narrow contact shadow for the rug, including the Light preset.
+    const scale=n/14.06,half=rugRadius*scale
+    c.shadowBlur=12;c.shadowColor='#210e1ddd';c.fillStyle='#301623'
+    c.fillRect(n/2-half+1,n/2+scale*rugCenter-half+1,2*half-2,2*half-2)
   })
   map.anisotropy=8
   return map
+}
+
+// One continuous piece of cloth, including a rounded bound edge and
+// two rows of knotted fringe. Keep the pile below the projected glass.
+function wovenRug(){
+  const p=[],uv=[],color=[],index=[]
+  function stitch(x,y,h,shade){
+    p.push(x,y,h)
+    uv.push(.5+x/(2*rugRadius),.5+T.MathUtils.clamp(y/rugRadius,-1,1)*.5)
+    color.push(shade,shade,shade)
+  }
+  const corners=[[-1,-1],[1,-1],[1,1],[-1,1]]
+  for(const [margin,h,shade] of [[0,.002,.42],[.016,.011,1.31],[.038,.01,1],[.054,.008,.78],[.08,.009,1]]){
+    const r=rugRadius-margin,base=p.length/3
+    for(const [x,y] of corners)stitch(x*r,y*r,h,shade)
+    if(base)for(let i=0;i<4;i++){
+      const k=base+i,j=base+(i+1)%4
+      index.push(k-4,j-4,k,k,j-4,j)
+    }
+  }
+  const k=p.length/3-4
+  index.push(k,k+1,k+2,k,k+2,k+3)
+  for(const side of [-1,1])for(let i=-46;i<=46;i++){
+    const x=i*.066,tip=rugRadius+.078+.017*Math.cos(i*2.7)
+    const base=p.length/3
+    for(const [y,w,h,c] of [[rugRadius-.012,.013,.003,.69],[rugRadius+.019,.01,.007,1.64],[tip,.026,.002,1.11]]){
+      stitch(x-side*w,side*y,h,c);stitch(x+side*w,side*y,h,.79*c)
+      const j=p.length/3-2
+      if(j>base)index.push(j-2,j-1,j,j,j-1,j+1)
+    }
+  }
+  const g=new T.BufferGeometry()
+  g.setAttribute('position',new T.Float32BufferAttribute(p,3))
+  g.setAttribute('color',new T.Float32BufferAttribute(color,3))
+  g.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
+  g.setIndex(index);g.computeVertexNormals()
+  return g
 }
 
 // Pinch pleats at the tiebacks. Gold braid is dyed into the velvet.
@@ -76,7 +118,10 @@ function drapery(side){
     const u=p.getX(i)+.5,t=.5-p.getY(i),a=tau*(u*5+.085*Math.sin(t*5))
     const tie=Math.exp(-68*(t-.63)**2)
     const folds=.5+.5*Math.sin(a)
-    const x=2.45-.72*Math.exp(-12*t*t)+.185*tie+(u-.5)*(1.03-.59*tie+.4*Math.cos(6*t))
+    // Draw the inner edge aside for the minute hand's complete orbit.
+    // Leave the supporting rail, outer edge and tieback in place.
+    const gather=t<.62?.439*Math.sin(pi*t/.62)**2:0
+    const x=2.45-.72*Math.exp(-12*t*t)+.185*tie+(u-.5)*(1.03-.59*tie+.4*Math.cos(6*t))+gather*(1-u)
     const y=6.09-5.99*t+.089*t**6*Math.cos(a)
     const z=-6.43+.135*Math.cos(a)*(1-.51*tie)+.16*Math.cos(8*t)
     p.setXYZ(i,side*x,y,z)
@@ -105,20 +150,33 @@ function lunette(root,batch,maps){
       put('bud',0xffd477,1.73*x,y+1.73*h,z+.152,.035,.035,.035,0,0,0,true)
     }
   }
-  const satellite=joint(root,0,y,z+.26),minute=joint(root,0,y,z+.35)
+  // Mount the pierced hands on separate levels of the same axle.
+  put('giltPost',brass,0,y,z+.276,.084,.554,.084,pi/2)
+  const satellite=joint(root,0,y,z+.304),minute=joint(root,0,y,z+.542)
   mesh(satellite,'orb',brass,0,0,0,.184,.184,.12)
-  mesh(minute,'orb',new T.MeshBasicMaterial({color:cream}),0,0,.04,.074)
-  for(const [arm,r] of [[satellite,1.28],[minute,1.98]]){
-    mesh(arm,'gem',gold,0,r*.325,0,.067,r*.559,.025)
+  mesh(minute,'bud',new T.MeshBasicMaterial({color:cream}),0,0,.04,.074)
+  for(const [arm,r,name] of [[satellite,1.28,'hour'],[minute,1.98,'minute']]){
+    arm.name='Lunette · '+name
+    const hand=new T.Shape()
+    hand.moveTo(0,-.34)
+    const points=[[.075,-.25],[.032,-.13],[.032,.48*r],[.096,.61*r],[.028,.77*r],[.028,r]]
+    for(const [x,h] of points)hand.lineTo(x,h)
+    for(const [x,h] of points.reverse())hand.lineTo(-x,h)
+    hand.closePath()
+    const eye=new T.Path()
+    eye.moveTo(0,.547*r);eye.lineTo(-.041,.61*r);eye.lineTo(0,.688*r);eye.lineTo(.041,.61*r);eye.closePath()
+    hand.holes.push(eye)
+    const brasswork=new T.ExtrudeGeometry(hand,{depth:.027,bevelThickness:.006,bevelSize:.005,bevelSegments:1})
+    mesh(arm,brasswork.translate(0,0,-.0135),gold)
     mesh(arm,'orb',0x704ba6,0,r,0,.128)
-    mesh(arm,'ring',cream,0,r,0,.195,.195,.81).rotation.x=.827
+    mesh(arm,'ring',cream,0,r,0,.195,.195,.81).rotation.x=.413
     halo(arm,0,r,.121,.7,0xff8cfd,.47)
   }
   halo(root,0,y,z+.6,7,0x5792ff,.24)
   // Diluted reflection travelling out across the boards below the glass.
   const pool=mesh(root,new T.CircleGeometry(1,64),new T.MeshBasicMaterial({
     transparent:true,map:maps.glass,opacity:.14,depthWrite:false,blending:T.AdditiveBlending
-  }),.45,.014,-1.61,2.49,5.19,1)
+  }),.45,.016,-1.61,2.49,5.19,1)
   pool.rotation.set(-pi/2,-.001,-.218)
   return t=>{
     satellite.rotation.z=.95-t*.049
@@ -190,15 +248,20 @@ function transom(root,batch,maps){
     put('gem',brass,x,1.078,.454,.318,.55,.041)
     put('gem',gold,x,1.078,.488,.198,.361,.03)
     put('gem',cream,x,1.078,.521,.061,.119,.03,0,0,0,true)
+    put('enamel',ebony,x,2.46,.392,.38,.069,.38,pi/2)
     put('hoop',gold,x,2.46,.43,.351,.351,.622)
     for(let i=0;i<8;i++){
       const a=i*tau/8
       put('gem',gold,x+.153*Math.cos(a),2.46+.153*Math.sin(a),.431,.062,.155,.039,0,0,a-pi/2)
     }
     put('bud',cream,x,2.46,.472,.069,.069,.058,0,0,0,true)
-    put('orb',gold,s*.173,1.123,.492,.074,.074,.126)
+    put('gilt',brass,s*.173,1.066,.443,.136,.34,.05)
+    put('casing',ebony,s*.173,1.066,.471,.096,.283,.018)
+    put('bud',gold,s*.173,1.123,.533,.074,.074,.091)
+    put('gem',gold,s*.173,.998,.484,.023,.048,.012)
     for(const y of [.21,1.99,2.87]){
-      put('gilt',brass,x,y,.448,1.146,.055,.04)
+      put('gilt',brass,x,y,.41,1.146,.069,.074)
+      put('copper',gold,s*1.219,y,.426,.031,.154,.031)
       put('bud',cream,s*1.091,y,.473,.047)
     }
   }
@@ -314,7 +377,8 @@ export function parlour(root,maps,lamps){
   const batch=batcher(root),{put}=batch
   const floor=mesh(root,new T.PlaneGeometry(14.06,14.06),new T.MeshStandardMaterial({map:walnut(),roughness:.51}))
   floor.rotation.x=-pi/2;floor.receiveShadow=true
-  const carpet=mesh(root,new T.PlaneGeometry(6.18,6.18),new T.MeshLambertMaterial({map:maps.rug}),0,.009,1.07)
+  const carpet=mesh(root,wovenRug(),new T.MeshLambertMaterial({map:maps.rug,vertexColors:true}),0,0,rugCenter)
+  carpet.name='Parlour · woven rug'
   carpet.rotation.x=-pi/2;carpet.receiveShadow=true
   const silk=new T.MeshLambertMaterial({map:maps.silk})
   const plane=new T.PlaneGeometry(7.01,6.41)
@@ -332,10 +396,12 @@ export function parlour(root,maps,lamps){
   lights(root,batch,lamps)
   const velvet=new T.MeshLambertMaterial({side:T.DoubleSide,vertexColors:true})
   for(const side of [-1,1]){
-    mesh(root,drapery(side),velvet)
+    mesh(root,drapery(side),velvet).name='Lunette · curtain'
     put('giltPost',gold,2.67*side,2.32,-6.38,.331,.094,.322)
-    put('copper',gold,2.49*side,2.043,-6.102,.029,.537,.03)
-    put('spike',gold,2.49*side,1.683,-6.102,.098,.352,.097)
+    put('copper',gold,2.49*side,2.043,-6.142,.029,.537,.03)
+    put('spike',oak,2.49*side,1.683,-6.142,.098,.352,.097)
+    put('giltPost',gold,2.49*side,1.777,-6.142,.052,.084,.052)
+    for(let j=-2;j<=2;j++)put('gem',cream,2.49*side+j*.028,1.61,-6.063,.014,.14,.012)
   }
   put('giltPost',brass,0,6.081,-6.31,.079,6.626,.079,0,0,pi/2)
   for(const side of [-1,1]){

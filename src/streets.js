@@ -115,20 +115,8 @@ export function paperFlights(ctx){
   const paths=amber?[[-2,9,5],[-14,-4,5],[15,-14,4]]:[[13,-12,5.5],[-7,9,6],[-6.5,-22,3.5]]
   const flocks=paths.map(([u,w,span],index)=>{
     const center=here(city.x+u,city.z+w),g=joint(close)
-    const pose=kite(g)
     g.name=city.name+' · Flying letter'
-    return (t,cam,s)=>{
-      g.visible=s.p.distanceToSquared(center)<32**2
-      if(!g.visible)return
-      const u=t*.38+index*2.516
-      g.position.set(center.x+span*Math.sin(u),center.y+4.67+.56*Math.sin(u*3),center.z+.63*span*Math.cos(u))
-      // Keep the full wingspan clear of the near plane.
-      const clearance=g.position.distanceToSquared(cam.position)
-      if(clearance<1.21){g.visible=false;return}
-      g.scale.setScalar(T.MathUtils.smoothstep(clearance,1.21,4.84))
-      g.rotation.set(.074*Math.sin(t),Math.atan2(Math.cos(u),-.63*Math.sin(u)),-.28+.17*Math.cos(u*2),'YXZ')
-      pose(4.37*t+index)
-    }
+    return kite(g,center,span,index)
   })
   updates.push((...args)=>flocks.forEach(f=>f(...args)))
 }

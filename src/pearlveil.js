@@ -2,7 +2,8 @@ import * as T from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {v,tau} from './motion.js'
 import {here} from './land.js'
-import {mesh,joint,halo,lit,geo,rgb,sweep,random} from './art.js'
+import {mesh,joint,halo,lit,texture,rgb,sweep,random} from './art.js'
+import {turned,opal} from './turnery.js'
 import {latitudes} from './groom.js'
 import {shell,prisms} from './almanac.js'
 import {melody} from './voyage.js'
@@ -39,7 +40,7 @@ function glassLanding({main,city,far,metal,roof}){
 // Longitudinal ridges carry the same iridescent colour onto the curled
 // edges and underside. Each leaf has its own length and hinge.
 function scallop(){
-  return latitudes(16,32,(t,a)=>{
+  const g=latitudes(16,32,(t,a)=>{
     const u=Math.sin(a),front=Math.cos(a),spread=Math.pow(Math.sin(Math.PI*t),.48)
     const rib=.5+.5*Math.cos(4*Math.PI*u)
     const lip=smooth(t,.78,1)
@@ -50,10 +51,51 @@ function scallop(){
     shell.multiplyScalar(.74+.36*rib+.27*(1-Math.abs(u)))
     return [v(u*width,t-.043*lip*spread*(1-rib),.098*front*spread+curl),shell]
   })
+  // Both sides meet along the same two curled edges. Map the engraving
+  // across the width of the flutes instead of around the circumference.
+  const {uv}=g.attributes
+  for(let i=0;i<uv.count;i++)uv.setX(i,.5+.5*Math.sin(tau*uv.getX(i)))
+  return g
+}
+
+// The tide leaves growth lines across the ribs. Each chime is cradled by
+// a fork of gold wire following the two high flutes on either side.
+function shellGlaze(){
+  const map=texture(256,(c,n)=>{
+    c.fillStyle='#fffdfd';c.fillRect(0,0,n,512)
+    for(let i=0;i<52;i++){
+      const y=10*i+2*Math.sin(i*1.84)
+      c.beginPath();c.moveTo(0,y+28)
+      c.quadraticCurveTo(128,y-28,256,y+28)
+      c.strokeStyle=i%5?'#8475bd2c':'#886eaf50'
+      c.lineWidth=i%5?1.4:3;c.stroke()
+    }
+    c.translate(128,0)
+    for(const side of [-1,1]){
+      c.save();c.scale(side,1)
+      c.beginPath();c.moveTo(0,10)
+      c.bezierCurveTo(104,76,34,181,64,285)
+      c.bezierCurveTo(83,232,74,141,106,84)
+      c.lineWidth=11;c.strokeStyle='#63457e';c.stroke()
+      c.lineWidth=5;c.strokeStyle='#ffdfa1';c.stroke()
+      for(let j=0;j<5;j++){
+        c.beginPath();c.arc(77+j*8,333-j*15,5-j*.46,0,tau)
+        c.fillStyle='#9667ac';c.fill()
+        c.lineWidth=2;c.stroke()
+      }
+      c.restore()
+    }
+    c.beginPath();c.moveTo(0,81);c.lineTo(22,136);c.lineTo(0,208);c.lineTo(-22,136)
+    c.closePath();c.fillStyle='#644798';c.fill()
+    c.strokeStyle='#ffeeb1';c.lineWidth=5;c.stroke()
+    c.beginPath();c.arc(0,136,9,0,tau);c.fillStyle='#ffffff';c.fill()
+  },512)
+  map.anisotropy=4
+  return map
 }
 
 function fan(root){
-  const surface=new T.MeshStandardMaterial({vertexColors:true,roughness:.33,metalness:.22})
+  const surface=new T.MeshStandardMaterial({map:shellGlaze(),vertexColors:true,roughness:.33,metalness:.22})
   surface.onBeforeCompile=shader=>{
     localLights(shader)
     shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
@@ -63,7 +105,9 @@ function fan(root){
       #include <opaque_fragment>`)
   }
   const leaves=new T.InstancedMesh(scallop(),surface,count)
-  const tips=new T.InstancedMesh(geo.gem,lit(0xffffff),count)
+  const chime=turned([[-1,0,gold],[-.64,.71,0x483970],[-.51,.71,ivory],
+    [-.4,.87,0xb6e7ff],[.086,1,0xffffff],[.68,.46,ivory],[1,0]],6)
+  const tips=new T.InstancedMesh(chime,opal,count)
   leaves.name='Nacre Court · scallops'
   tips.name='Nacre Court · chimes'
   root.add(leaves,tips)
@@ -288,6 +332,19 @@ function lens({main,far,put,solid,metal,roof},{p,target},i,frame){
   return {axis,ray,glass,i,target,angle,range:dir.length()}
 }
 
+// Six enamel clasps ride each wire. Keep their widest part close to the
+// centreline so the two orbits can pass one another at the low tide.
+function pearlOrbit(color){
+  const wire=turned([[-.022,1,color],[0,1.015,color],[.022,1,color],
+    [0,.985,ivory],[-.022,1]],48).rotateX(half)
+  const clasp=turned([[-.086,0,gold],[-.036,.026,0x514689],[-.019,.026,color],
+    [.019,.026,0x514689],[.036,.026,gold],[.086,0]],6)
+    .scale(1,1,2.25).translate(1,0,0)
+  const parts=[wire]
+  for(let i=0;i<6;i++)parts.push(clasp.clone().rotateZ(i*tau/6))
+  return mergeGeometries(parts)
+}
+
 export function nacreCourt(ctx){
   const {main,far,metal,roof,solid,updates}=ctx
   const {x,y,z}=shell,root=joint(main,x,y,z)
@@ -320,7 +377,8 @@ export function nacreCourt(ctx){
   mesh(pearl,new T.SphereGeometry(1.44,48,32),pearlSkin)
   const glow=halo(pearl,0,0,0,8,0x53ffea,.33)
   const halos=[ivory,rim].map((col,i)=>{
-    const orbit=mesh(pearl,'ring',lit(col))
+    const orbit=mesh(pearl,pearlOrbit(col),opal)
+    orbit.name='Nacre Court · pearl orbit'
     orbit.rotation.set(1.03,i*1.5,.4)
     return orbit
   })
@@ -345,6 +403,7 @@ export function nacreCourt(ctx){
     for(let i=0;i<2;i++){
       const r=T.MathUtils.lerp(1.586+.106*i,2.01+.28*i,opening)
       halos[i].scale.set(r,r,.55)
+      halos[i].rotation.z=.4+(i?-.26:.31)*t
     }
     animate(t,opening,panel,dt)
     for(const {axis,ray,glass,i,target,angle,range} of nodes){

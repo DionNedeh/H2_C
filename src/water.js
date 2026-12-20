@@ -2,11 +2,10 @@ import * as T from 'three'
 import {globe,seaMesh} from './world.js'
 import {mesh,rgb} from './art.js'
 import {v} from './motion.js'
-import {tide,elevation} from './land.js'
+import {tide,elevation,lotusPool as lotus,waterLevel} from './land.js'
 import {brass,pearl} from './isles.js'
 import {dusk} from './firmament.js'
 
-const lotus={x:27,y:.934,z:-11,r:3.94}
 const surface=dusk+`
 uniform vec3 planet;
 uniform float live;
@@ -171,7 +170,7 @@ void main(){
 function footfalls(paws){
   let contacts=0,grounded=true
   function splash({x,z},time){
-    const level=(x-lotus.x)**2+(z-lotus.z)**2<lotus.r**2?lotus.y:tide
+    const level=waterLevel(x,z)
     if(elevation(x,z)>level)return
     const wave=paws.pop()
     paws.unshift(wave.set(x,level,z,time))

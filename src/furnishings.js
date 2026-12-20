@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {v,tau} from './motion.js'
-import {joint,mesh,halo,geo,random,shadow,batcher,texture} from './art.js'
+import {mesh,halo,geo,random,rgb,shadow,batcher,texture} from './art.js'
 import {frame} from './parlour.js'
 import {desktop} from './desktop.js'
 import {bottle,cup,lantern,pastry} from './workshop.js'
@@ -72,14 +72,15 @@ function counter(root,batch,lamps){
   shadow(root,0,.007,-3.21,6.14,2.31,.9)
   put('walnut',ebony,0,.428,0,4.24,.763,1.08)
   for(const [y,h,col] of [[.068,.122,brass],[.188,.091,walnut],[.681,.052,gold],[.777,.13,cherry],[.855,.032,gold]]){
-    put('walnut',col,0,y,0,y>.7?4.61:4.4,h,y>.7?1.26:1.153)
+    put(col===walnut||col===cherry?'walnut':'gilt',col,0,y,0,y>.7?4.61:4.4,h,y>.7?1.26:1.153)
   }
   for(let i=-3;i<=3;i++){
     const x=i*.576
     put('gilt',brass,x,.445,.546,.527,.414,.048)
     put('walnut',walnut,x,.445,.569,.474,.384,.046)
     put('walnut',ebony,x,.445,.58,.413,.311,.036)
-    put('bud',brass,x,.442,.604,.092,.101,.022)
+    put('casing',i%2?0x623545:0x355065,x,.442,.604,.157,.157,.024,0,0,pi/4)
+    put('bud',brass,x,.442,.616,.083,.094,.022)
     put('gem',cream,x,.442,.633,.061,.103,.029)
     for(const side of [-1,1]){
       put('leaf',gold,x+.126*side,.448,.612,.039,.074,.02,0,0,-side*.79)
@@ -93,8 +94,14 @@ function counter(root,batch,lamps){
     put('giltPost',brass,2.192*s,.173,0,.162,.163,.491)
     put('enamel',ebony,1.944*s,.917,0,.168,.087,.166)
     put('giltPost',gold,1.944*s,1.104,0,.045,.334,.042)
+    for(const h of [.962,1.19])put('giltPost',brass,1.944*s,h,0,.066,.038,.066)
     put('bud',gold,1.944*s,1.267,0,.119,.068,.117)
-    put('post',cream,1.944*s,1.46,0,.074,.314,.074)
+    put('post',cream,1.944*s,1.452,0,.074,.314,.074)
+    for(let j=0;j<4;j++){
+      const a=2.41*j+s,len=.035+.058*Math.cos(a)**2
+      put('leaf',0xffedca,1.944*s+.07*Math.sin(a),1.594-len*.5,.07*Math.cos(a),.017,len*.64,.018)
+    }
+    put('pole',ebony,1.944*s,1.631,0,.009,.062,.009)
     put('bud',0xffde8b,1.944*s,1.714,0,.053,.126,.056,0,0,0,true)
     put('bud',0xff9d42,1.944*s,1.662,0,.061,.063,.061,0,0,0,true)
     halo(root,1.944*s,1.741,-3.2,1.44,0xff9f32,.76)
@@ -140,7 +147,14 @@ function casework(put,width,height,rnd){
     put('walnut',walnut,x,.43,.286,width*.216,.698,.392)
     put('gilt',brass,x,.418,.473,width*.186,.591,.057)
     put('walnut',ebony,x,.418,.507,width*.159,.525,.046)
-    put('bud',gold,x,.499,.553,.055,.053,.043)
+    // Recess the paper slips into a brass holder. The drop pulls grip
+    // the drawer face below each label, well behind the shelf noses.
+    put('gilt',gold,x,.525,.534,width*.116,.124,.028)
+    put('cube',cream,x,.525,.55,width*.1,.092,.013)
+    for(let j=0;j<2;j++)put('cube',walnut,x,.541-.031*j,.558,width*(.069-.016*j),.009,.006)
+    put('gilt',brass,x,.325,.541,.133,.133,.033,0,0,pi/4)
+    put('bud',gold,x,.35,.573,.048,.043,.046)
+    put('gem',gold,x,.293,.582,.041,.069,.029)
   }
   for(let i=0;i<6;i++){
     const y=.837+i*(height-.839)/5
@@ -161,7 +175,8 @@ function shelf(put,x,y,z,trade,row,rnd){
       put('binding',spines[Math.floor(rnd()*6)],X,y+h*.5,z,.15,h,.273)
       put('gilt',gold,X,y+.064,z+.136,.14,.028,.012)
       put('gilt',gold,X,y+h-.058,z+.136,.139,.018,.013)
-      put('gem',brass,X,y+h*.618,z+.137,.031,.058,.012)
+      put('casing',ebony,X,y+h*.618,z+.138,.106,.134,.012)
+      put('gem',gold,X,y+h*.618,z+.146,.031,.058,.012)
     }
   }else if(trade==='apothecary'||trade==='inn'&&row%2===1){
     for(const side of [-1,1])bottle(put,x+side*.124,y,z,.093+.024*rnd(),[0x4bbbb1,0x8cc9ff,0xf278ac,0xbb71ff][Math.floor(rnd()*4)],rnd()>.63)
@@ -179,11 +194,14 @@ function shelf(put,x,y,z,trade,row,rnd){
       put('hoop',gold,x,y+.317,z,.209,.216,.452)
     }
   }else{
-    put('casing',color,x,y+.207,z,.339,.417,.182)
+    put('casing',color,x,y+.2085,z,.339,.417,.182)
     put('bud',color,x,y+.392,z,.179,.177,.093)
     put('post',cream,x,y+.343,z+.084,.14,.039,.14,pi/2)
     put('hoop',gold,x,y+.343,z+.107,.14,.14,.316)
-    put('walnut',ebony,x,y+.343,z+.112,.028,.191,.023,0,0,rnd()*2.97)
+    const a=rnd()*tau
+    for(const [angle,r,d] of [[a,.113,.111],[a/12+2,.081,.126]])
+      put('walnut',ebony,x+.5*r*Math.sin(angle),y+.343+.5*r*Math.cos(angle),z+d,.018,r,.016,0,0,-angle)
+    put('gilt',gold,x,y+.343,z+.137,.033,.033,.021,0,0,pi/4)
     put('bud',brass,x,y+.116,z+.115,.039)
   }
 }
@@ -193,13 +211,15 @@ export function stock(root,trade){
   for(const [x,z,a,w,h] of cabinets){
     const put=frame(batch,x,0,z,a)
     for(let i=0;i<5;i++){
-      const y=.892+i*(h-.839)/5
+      const y=.889+i*(h-.839)/5
       const n=Math.floor((w-.15)/.498)
       for(let j=0;j<n;j++){
-        const x=(j-(n-1)*.5)*.505,z=.337+rnd()*.076
+        // The narrowest end slot on the wide case still admits a pair
+        // of stoppered bottles and leaves a reveal at each stile.
+        const x=(j-(n-1)*.5)*.499,z=.337+rnd()*.076
         if((j===0||j===n-1)&&rnd()<.35){
-          put('bud',spines[i],x,y+.153,z,.174,.223,.163)
-          put('giltPost',gold,x,y+.299,z,.132,.054,.13)
+          put('bud',spines[i],x,y+.154,z,.174,.154,.163)
+          put('giltPost',gold,x,y+.296,z,.132,.054,.13)
           for(let k=-1;k<=1;k++){
             put('leaf',fern,x+k*.083,y+.409,z,.074,.157,.075,.047*k,0,-k*.513)
             rosette(put,x+k*.091,y+.512-.087*Math.abs(k),z+.136,.075,blossoms[(i+j)%4])
@@ -213,44 +233,86 @@ export function stock(root,trade){
   for(const child of root.children)if(child.isInstancedMesh)child.castShadow=false
 }
 
+// Two overlapping tongues rise from each coal. Encode two offsets per
+// vertex so the tips can bend out of phase while the roots stay in place.
+function firelight(root){
+  const points=[],colors=[],indices=[],sway=[],rise=[],rnd=random(762)
+  for(let i=-7;i<=7;i++)for(const inner of [false,true]){
+    const height=(.36+.372*rnd())*(inner?.56:1),phase=2.39*i+(inner?.53:0)
+    const lean=.12*(rnd()-.5)
+    const foot=rgb(inner?0xfffbad:0xffbc41),tip=rgb(inner?0xff9932:0xff4218)
+    const sides=7
+    for(let row=0;row<=5;row++){
+      const t=row/5,r=[.066,.111,.094,.062,.03,.004][row]*(inner?.72:1)
+      const c=foot.clone().lerp(tip,t)
+      for(let k=0;k<sides;k++){
+        const a=tau*k/sides,j=points.length/3
+        points.push(.116*i+lean*t+r*Math.sin(a),height*t,(inner?.075:0)+.73*r*Math.cos(a))
+        colors.push(c.r,c.g,c.b)
+        const x=.074*t*t,y=.17*height*t
+        sway.push(x*Math.cos(phase),y*Math.sin(phase),0)
+        rise.push(-x*Math.sin(phase),y*Math.cos(phase),0)
+        if(!row)continue
+        const n=k===sides-1?j-sides+1:j+1
+        indices.push(j-sides,n-sides,j,j,n-sides,n)
+      }
+    }
+    const tipIndex=points.length/3-sides
+    for(let k=1;k<sides-1;k++)indices.push(tipIndex,tipIndex+k,tipIndex+k+1)
+  }
+  const g=new T.BufferGeometry()
+  g.setAttribute('position',new T.Float32BufferAttribute(points,3))
+  g.setAttribute('color',new T.Float32BufferAttribute(colors,3))
+  g.setIndex(indices)
+  g.morphTargetsRelative=true
+  g.morphAttributes.position=[sway,rise].map(values=>new T.Float32BufferAttribute(values,3))
+  const fire=mesh(root,g,new T.MeshBasicMaterial({vertexColors:true}),-6.396,.282,0)
+  fire.name='Hearth · flames'
+  fire.rotation.y=pi/2
+  return fire
+}
+
 function hearth(root,batch,lamps,rnd){
   const corner=frame(batch,-6.886,0,0,pi/2)
   corner('cube',ebony,0,1.373,0,3.47,2.698,.267)
   corner('cube',0x260f1e,0,.948,.214,2.168,1.65,.216)
   for(const s of [-1,1]){
-    for(let j=0;j<7;j++)corner('cube',j%2?0x7a4142:0x854949,s*1.44,.198+j*.315,.373,.748,.281,.469)
-    for(let j=0;j<7;j++)corner('post',j%2?brass:gold,s*1.14,.23+j*.282,.661,.083,.273,.082)
+    for(let j=0;j<7;j++){
+      const y=.198+j*.315
+      corner('lime',j%2?0x7a4142:0x854949,s*1.44,y,.373,.748,.281,.469)
+      corner('giltPost',j%2?brass:gold,s*1.14,.23+j*.282,.636,.083,.285,.082)
+      corner('casing',j%2?0x356066:0x6b3546,s*1.44,y,.61,.187,.187,.042,0,0,pi/4)
+      corner('gem',gold,s*1.44,y,.629,.049,.083,.025)
+    }
     corner('post',gold,s*1.73,1.067,.611,.099,1.943,.1)
     corner('post',brass,s*1.73,.157,.611,.147,.23,.144)
     corner('post',brass,s*1.73,1.958,.611,.147,.231,.144)
   }
+  // Set the mantel behind the workbench. A stepped lintel and a row
+  // of firebricks cover the formerly open seam above the coals.
   for(const [y,w,h,col] of [[.085,3.88,.17,ebony],[2.01,2.22,.26,walnut],[2.219,3.71,.179,walnut],
-    [2.331,3.849,.06,gold],[2.422,3.969,.121,ebony]])corner('cube',col,0,y,.415,w,h,.823)
+    [2.331,3.849,.06,gold],[2.422,3.969,.121,ebony]])corner('cube',col,0,y,.361,w,h,.706)
+  for(let i=-3;i<=3;i++)
+    corner('lime',i%2?0x743336:0x9f4f42,i*.302,1.797,.38,.294,.205,.456)
   for(let i=-4;i<=4;i++){
-    corner('gem',brass,i*.222,2.013,.852,.081,.114,.019)
-    corner('pole',ebony,i*.236,.407,.741,.029,.467,.032)
-    corner('bud',gold,i*.236,.649,.741,.035)
+    corner('gem',brass,i*.222,2.013,.718,.081,.114,.024)
+    corner('pole',ebony,i*.236,.407,.693,.029,.483,.032)
+    corner('bud',gold,i*.236,.649,.693,.035)
   }
-  corner('pole',brass,0,.503,.73,.022,2.201,.024,0,0,pi/2)
+  corner('pole',brass,0,.503,.712,.022,2.201,.024,0,0,pi/2)
   for(let i=-9;i<=9;i++){
     corner('rock',i%2?0x381526:0xfc602a,.093*i,.278,.506,.141,.129,.135,rnd(),rnd(),rnd(),i%2===0)
   }
-  garland(corner,0,2.491,.681,rnd,3.44)
-  const fire=joint(root,-6.334,.246,0),{put,flush}=batcher(fire)
-  fire.rotation.y=pi/2
-  for(let i=-7;i<=7;i++){
-    const h=.123+rnd()*.274
-    put('bud',i%2?0xff6826:0xff8835,i*.116,h,.021,.112,h,.106,0,0,rnd()*.32-.16,true)
-    put('bud',0xffd065,i*.116,h*.613,.076,.127,h*.533,.079,0,0,rnd()*.32-.16,true)
-  }
-  flush()
+  garland(corner,0,2.491,.443,rnd,3.44)
+  const fire=firelight(root)
   const glow=halo(root,-6.067,.718,0,4.26,0xff7426,.94)
   const lamp=Object.assign(v(-5.937,1.44,.013),{color:0xff883e,power:7})
   lamps.push(lamp)
   return t=>{
     const flicker=.84+.137*Math.sin(14*t)+.082*Math.cos(8.27*t)
-    fire.scale.y=flicker
-    fire.rotation.z=.048*Math.sin(6*t)
+    const wave=8.27*t+.51*Math.sin(5.73*t)
+    fire.morphTargetInfluences[0]=Math.sin(wave)
+    fire.morphTargetInfluences[1]=Math.cos(wave)
     lamp.power=8.02*flicker
     glow.material.opacity=flicker
   }

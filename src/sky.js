@@ -1,6 +1,6 @@
 import * as T from 'three'
-import {mesh,random} from './art.js'
-import {tau} from './motion.js'
+import {mesh} from './art.js'
+import {starField,celestialFrame} from './starfield.js'
 import {waters} from './water.js'
 import {weather} from './noise.js'
 import {dusk} from './firmament.js'
@@ -22,39 +22,11 @@ function skyLines(g,options){
   return new T.LineSegments(g,material)
 }
 function constellations(root,clock,secondMoon){
-  const rnd=random(639),lines=[],points=[],magnitude=[]
-  const vertex=(a,h)=>[Math.sin(a)*309,h*309,Math.cos(a)*309]
-  for(let i=0;i<14;i++){
-    let a=tau*i/14,h=.19+rnd()*.36,last
-    for(let j=0;j<7;j++){
-      a+=.023+.027*rnd();h+=rnd()*.165-.076
-      const p=vertex(a,h)
-      points.push(...p)
-      magnitude.push(.54+.39*rnd())
-      const planet=(-p[0]+p[1]*.329-.25*p[2])/(1.082*Math.hypot(...p))
-      if(planet>.971){last=null;continue}
-      if(last)lines.push(...last,...p)
-      last=p
-    }
-  }
-  for(let i=0;i<1190;i++){
-    points.push(...vertex(rnd()*tau,.069+Math.pow(rnd(),1.26)*1.76))
-    magnitude.push(.114+.73*Math.pow(rnd(),8))
-  }
-  // Close the otherwise empty polar cap. Uniform height on the unit sphere
-  // gives an even scatter all the way to the zenith.
-  const pole=1.829/Math.hypot(1,1.829)
-  for(let i=0;i<204;i++){
-    const a=rnd()*tau,h=pole+(1-pole)*rnd(),r=Math.sqrt(1-h*h)
-    points.push(309*r*Math.sin(a),309*h,309*r*Math.cos(a))
-    magnitude.push(.114+.73*Math.pow(rnd(),8))
-  }
-  const geometry=data=>new T.BufferGeometry().setAttribute('position',new T.Float32BufferAttribute(data,3))
-  const dots=geometry(points)
-  dots.setAttribute('magnitude',new T.Float32BufferAttribute(magnitude,1))
+  const {dots,lines}=starField()
   const stars=new T.Points(dots,new T.ShaderMaterial({
     uniforms:{clock,secondMoon},transparent:true,depthWrite:false,blending:T.AdditiveBlending,
     vertexShader:`
+      ${celestialFrame}
       attribute float magnitude;
       uniform float clock,secondMoon;
       varying float power,temperature;
@@ -64,9 +36,8 @@ function constellations(root,clock,secondMoon){
         gl_Position.z=gl_Position.w;
         float t=position.y+position.x*1.33;
         temperature=.5+.5*sin(t);
-        float planet=dot(ray,normalize(vec3(-1.,.329,-.25)));
-        power=(1.-smoothstep(.969,.976,planet))*magnitude*(.78+.22*cos(t+clock*(1.1+.62*temperature)))*smoothstep(.062,.182,ray.y);
-        float moon=dot(ray,normalize(vec3(-.397,.426,-1.)));
+        power=magnitude*(.78+.22*cos(t+clock*(1.1+.62*temperature)))*smoothstep(.062,.182,ray.y);
+        float moon=dot(ray,moonPole);
         power*=1.-secondMoon*smoothstep(.9958,.9969,moon);
         gl_PointSize=1.17+power*14.;
       }`,
@@ -82,7 +53,7 @@ function constellations(root,clock,secondMoon){
         #include <colorspace_fragment>
       }`
   }))
-  const chart=skyLines(geometry(lines),{color:0xf2d5ff,opacity:.223})
+  const chart=skyLines(lines,{color:0xf2d5ff,opacity:.223})
   stars.renderOrder=chart.renderOrder=-19
   root.add(stars,chart)
 }

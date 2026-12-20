@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {archipelago,beamOfLight} from './archipelago.js'
 import {tau} from './motion.js'
+import {belfryBell} from './orrery.js'
 import {elevation} from './land.js'
 import {random,texture,mesh,halo,lit,joint,shadow} from './art.js'
 import {lanterns,bellFrame} from './vesper.js'
@@ -185,20 +186,11 @@ export function harbor({scene,put,glow,foliage,updates}){
       }
     }
     // Suspend the bell from the crown, clear of the orbiting rings below.
-    const rotator=joint(scene,17,10.919,-65)
     put('pole',ink,17,11.123,-65,.054,.466,.054)
     put('giltPost',copper,17,10.919,-65,.079,.461,.079,Math.PI/2)
     put('giltPost',copper,17,11.288,-65,.182,.087,.182)
     put('bud',copper,17,11.413,-65,.118,.149,.118)
-    mesh(rotator,'hoop',copper,0,-.041,0,.164)
-    mesh(rotator,'post',copper,0,-.183,0,.116,.129,.116)
-    mesh(rotator,'post',ink,0,-.241,0,.076,.167,.076)
-    lathe(rotator,0,0,0,copper,[[.482,-1.028],[.546,-.953],[.512,-.883],[.382,-.813],[.337,-.673],[.25,-.27],[.173,-.172],[.004,-.16]])
-    for(const y of [-.942,-.808,-.336])mesh(rotator,'ring',0xffc679,0,y,0,y<-.9?.553:y<-.6?.4:.286).rotation.x=pi/2
-    const clapper=joint(rotator,0,-.273,0)
-    mesh(clapper,'post',ink,0,-.398,0,.056,.79,.056)
-    mesh(clapper,'orb',0x94452c,0,-.831,0,.164)
-    updates.push(t=>{rotator.rotation.z=.26*Math.sin(t*2.34);clapper.rotation.z=-.241*Math.sin(t*2.34-.8)})
+    belfryBell({scene,updates})
   }
   return {balcony,lighthouse,details,archipelago:()=>archipelago(scene,updates,foliage.map)}
 }

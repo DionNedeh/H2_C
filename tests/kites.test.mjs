@@ -4,9 +4,10 @@ import * as T from 'three'
 import {cities,brass} from '../src/isles.js'
 import {brassLots,pearlLots} from '../src/plots.js'
 import {clock,shell} from '../src/almanac.js'
+import {mailSwallow} from '../src/mail-swallow.js'
 import {paperFlights} from '../src/streets.js'
 
-function flight(t,city){
+function paperCanvas(t){
   const canvas=new Proxy({},{get:(o,k)=>o[k]??(()=>canvas)})
   const original=Object.getOwnPropertyDescriptor(globalThis,'document')
   t.after(()=>{
@@ -14,6 +15,9 @@ function flight(t,city){
     else delete globalThis.document
   })
   globalThis.document={createElement:()=>({getContext:()=>canvas})}
+}
+function flight(t,city){
+  paperCanvas(t)
   const close=new T.Group(),updates=[]
   paperFlights({city,close,updates,accent:0xffbc63})
   return {letters:close.children,update:updates[0]}
@@ -21,7 +25,7 @@ function flight(t,city){
 
 // Every edge must be traversed twice, in opposite directions. Require
 // positive volume too so a pair of back-to-back planes cannot pass.
-function checkSolid(g){
+function checkSolid(g,minimum=.005){
   const points=g.attributes.position
   const vertices=Array.from({length:points.count},(_,i)=>new T.Vector3().fromBufferAttribute(points,i))
   const ids=g.index?.array??vertices.keys()
@@ -40,7 +44,7 @@ function checkSolid(g){
     }
   }
   assert.equal(edges.size,0)
-  assert.ok(volume>.005)
+  assert.ok(volume>minimum)
 }
 
 test('both cities fly closed folded wings and lacquered spindles, sharing moulds between letters',t=>{
@@ -98,4 +102,69 @@ test('the hinges mirror one another, all sparks stay in bounds and the letter cl
   s.p.set(0,0,0)
   update(0,camera,s)
   assert.ok(letters.every(g=>!g.visible))
+})
+
+test('letter noses follow all six flight tangents and the tail stays attached after a long absence',t=>{
+  const camera=new T.PerspectiveCamera(),m=new T.Matrix4(),p=new T.Vector3(),last=new T.Vector3()
+  for(const city of cities){
+    const {letters,update}=flight(t,city),s={p:new T.Vector3(city.x,city.y,city.z)}
+    camera.position.copy(s.p)
+    for(const time of [0,.13,2.22,3.2,4.07,6.9,13.1,1500,86400]){
+      update(time-.0001,camera,s)
+      const before=letters.map(l=>l.position.clone())
+      update(time+.0001,camera,s)
+      const direction=letters.map((l,i)=>l.position.clone().sub(before[i]).normalize())
+      update(time,camera,s)
+      letters.forEach((l,i)=>{
+        assert.ok(new T.Vector3(0,0,1).applyQuaternion(l.quaternion).dot(direction[i])>.999999)
+        const tail=l.children.find(m=>m.isInstancedMesh)
+        for(let k=0;k<tail.count;k++){
+          tail.getMatrixAt(k,m)
+          p.setFromMatrixPosition(m)
+          assert.ok(m.determinant()>0&&m.getMaxScaleOnAxis()<.09)
+          assert.ok(p.length()+m.getMaxScaleOnAxis()<2.3)
+          assert.ok(tail.boundingSphere.distanceToPoint(p)+m.getMaxScaleOnAxis()<0)
+          if(k)assert.ok(p.distanceTo(last)<.26&&p.distanceTo(last)>.072)
+          else assert.ok(p.distanceTo(new T.Vector3(0,0,-.56))<1e-6)
+          last.copy(p)
+        }
+      })
+    }
+  }
+})
+
+test('the Night Post swallow has closed mirrored sails and carries its seal through turns and relocations',t=>{
+  paperCanvas(t)
+  const parent=new T.Group(),guide=mailSwallow(parent)
+  const [bird]=parent.children,[body,left,right,letter]=bird.children
+  assert.equal(left.geometry,right.geometry)
+  checkSolid(left.geometry,.003)
+  assert.ok(body.geometry.attributes.position.array.every(Number.isFinite))
+  const s={p:new T.Vector3(),visits:{post:{}}}
+  const target=new T.Vector3()
+  for(let i=0;i<256;i++){
+    if(i===120)s.p.set(102,4,-18)
+    if(i===203)s.visits.post={}
+    target.copy(s.p).add(new T.Vector3(Math.sin(i*.09)*11,0,Math.cos(i*.09)*11))
+    guide(i/60,1/60,s,target)
+    bird.updateMatrixWorld()
+    assert.ok(bird.position.distanceTo(s.p)<4.2)
+    assert.equal(left.rotation.z,-right.rotation.z)
+    assert.ok(Math.abs(letter.rotation.z)<.64)
+    const seal=new T.Vector3(0,-.119,-.034).applyMatrix4(letter.matrixWorld)
+    assert.ok(seal.y<bird.position.y-.1)
+    for(const wing of [left,right]){
+      const socket=new T.Vector3().setFromMatrixPosition(wing.matrixWorld)
+      assert.ok(socket.distanceTo(bird.position)<.05)
+    }
+  }
+  // Reversing at the frame cap while the wings are fully folded.
+  const now=28.5377593533
+  s.visits.post={}
+  s.p.set(0,0,0)
+  guide(now-.17,.085,s,target.set(0,0,10))
+  guide(now-.085,.085,s,target.set(-.001,0,-10))
+  guide(now,.085,s,target)
+  assert.ok(right.rotation.z<-.7)
+  assert.ok(Math.abs(letter.rotation.z)<.35)
 })
