@@ -3,12 +3,13 @@ import {localLights} from './lamplight.js'
 import {tidepools} from './tidepools.js'
 import {tileSurface} from './visibility.js'
 import {weather} from './noise.js'
-import {v,tau,obstacles} from './motion.js'
+import {tau,obstacles} from './motion.js'
 import {paving,pavingRelief} from './grove.js'
+import {inlaidStone} from './inlay.js'
 import {elevation,here,plazas,roadPaths as paths,shore,tide} from './land.js'
 import {seaLevel} from './world.js'
 import {shops,shopWalks} from './places.js'
-import {mesh,lit,random,rgb} from './art.js'
+import {mesh,random,rgb} from './art.js'
 import {freeForLamp,moorings,berthDial} from './vesper.js'
 
 export function terrain({scene,foliage,put,lamp,plants,glow,tree,updates}){
@@ -35,14 +36,13 @@ export function terrain({scene,foliage,put,lamp,plants,glow,tree,updates}){
     pave([shop],2.18)
   }
   const roadAt=(x,z)=>field[Math.round((z+94)*2.5)*341+Math.round((x+70)*2.5)]
-  const colors=[],edges=[],depth=new Uint8Array(p.count),submerged=new Uint8Array(p.count)
+  const colors=[],depth=new Uint8Array(p.count),submerged=new Uint8Array(p.count)
   for(let i=0;i<p.count;i++){
     const x=p.getX(i),z=p.getZ(i),h=elevation(x,z)
     let d=field[i]
     for(const [a,b,r] of plazas)d=Math.min(d,Math.hypot(x-a,z-b)-r)
     field[i]=d
     const f=fade(d,-.16,.29)
-    edges.push(f)
     const noise=.5+.25*Math.sin(x*1.3+Math.sin(z))+.25*Math.cos(.5*z+.38*x)
     const grass=rgb(0x334453).lerp(rgb(0x587554),noise).lerp(rgb(0x965672),fade(-x,11,38)*.49)
     const col=rgb(0xb5acc1).lerp(grass,f).multiplyScalar(.95+.12*rnd())
@@ -67,18 +67,23 @@ export function terrain({scene,foliage,put,lamp,plants,glow,tree,updates}){
   land.computeVertexNormals()
   const ground=mesh(scene,land,new T.MeshStandardMaterial({map,bumpMap:map,bumpScale:.071,vertexColors:true,
     roughness:.77,metalness:.14}))
-  land.setAttribute('edge',new T.Float32BufferAttribute(edges,1))
+  // Share the unfiltered distance so the inlay follows the paving through
+  // junctions, shop walks and sloping squares, stopping at the waterline.
+  land.setAttribute('edge',new T.BufferAttribute(field,1))
   ground.material.onBeforeCompile=shader=>{
     localLights(shader)
+    inlaidStone(shader)
     pavingRelief(shader)
     shader.uniforms.loam={value:weather()}
-    shader.vertexShader='attribute float edge;varying float turf;varying vec2 site;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+    shader.uniforms.waterline={value:tide}
+    shader.vertexShader='attribute float edge;uniform float waterline;varying vec2 verge,site;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
-      turf=edge;site=position.xz;
+      verge=vec2(edge,smoothstep(.025,.11,position.y-waterline));site=position.xz;
     `)
-    shader.fragmentShader='uniform sampler2D loam;varying float turf;varying vec2 site;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+    shader.fragmentShader='uniform sampler2D loam;varying vec2 verge,site;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
       vec4 tint=diffuseColor;
       #include <map_fragment>
+      float turf=smoothstep(-.16,.29,verge.x);
       vec4 motes=texture2D(loam,site*.27);
       vec4 loamMap=texture2D(loam,site*.067+.031*motes.gb);
       float clarity=1.-smoothstep(5.,18.,length(vViewPosition));
@@ -90,6 +95,9 @@ export function terrain({scene,foliage,put,lamp,plants,glow,tree,updates}){
       float worn=1.-.135*loamMap.g+.104*motes.b;
       diffuseColor.rgb=mix(diffuseColor.rgb*worn,dirt,turf);
       diffuseColor.rgb+=vec3(.04,.031,.03)*(1.-turf)*pollen;
+      vec2 cuts=roadInlay(verge.x)+.24*(1.-verge.y);
+      vec3 alloy=vec3(1.,.49,.174)*(.86+.26*loamMap.g);
+      float gleam=.62;
     `)
     shader.fragmentShader=shader.fragmentShader
       .replace('#include <roughnessmap_fragment>',`
@@ -103,26 +111,12 @@ export function terrain({scene,foliage,put,lamp,plants,glow,tree,updates}){
   }
   ground.receiveShadow=true
   updates.push(tileSurface(ground,8,0,{mask:submerged,height:tide+.5}))
-  for(const [i,{width,route}] of paths.entries()){
+  for(const {width,route} of paths){
     for(const s of [-1,1]){
-      let thread=[]
-      function finish(){
-        if(thread.length>3){
-          const curve=new T.CatmullRomCurve3(thread)
-          const strip=mesh(scene,new T.TubeGeometry(curve,thread.length,.026,5),lit(i===0?0xffbd79:0xe4a367))
-          strip.renderOrder=1
-        }
-        thread=[]
-      }
-      for(let j=0;j<route.length;j++){
+      for(let j=0;j<route.length;j+=4){
         const q=route[j],t=route[Math.min(j+1,route.length-1)].clone().sub(route[Math.max(0,j-1)]).normalize()
-        const offset=d=>here(q.x+d*s*t.z,q.z-d*s*t.x)
-        const a=offset(width-.14)
-        if(a.y>tide+.08&&roadAt(a.x,a.z)>-.64){
-          a.y+=.024;thread.push(a)
-        }else finish()
-        if(j%4!==0)continue
-        const b=offset(width+.57+rnd()*.58)
+        const d=s*(width+.57+rnd()*.58)
+        const b=here(q.x+d*t.z,q.z-d*t.x)
         if(b.y<tide+.05||roadAt(b.x,b.z)<.13||shops.some(s=>s.door.distanceToSquared(b)<4.4))continue
         if(j%40===0){
           const size=.81+.41*rnd()
@@ -131,7 +125,6 @@ export function terrain({scene,foliage,put,lamp,plants,glow,tree,updates}){
         else if(rnd()<.69)foliage.bush(b.x,b.y,b.z,.75+rnd()*.75)
         if(j%12===0)put('rock',0x41445c,b.x,b.y+.032,b.z,.35+rnd()*.54,.08+rnd()*.28,.44,.2,j,.11)
       }
-      finish()
     }
   }
   // Different districts share the road network, but the banks change palette.

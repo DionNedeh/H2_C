@@ -1,6 +1,29 @@
 import * as T from 'three'
 import {mesh,texture,random} from './art.js'
 import {tau} from './motion.js'
+import {localLights} from './lamplight.js'
+
+// Both distances are negative inside a cut. The fine wire sits beside a
+// half-round strip of metal, both let into the same dark channel. The
+// plaza drawings extend these distances before the surface is shaded.
+export function inlaidStone(shader){
+  shader.fragmentShader=`
+    vec2 roadInlay(float d){
+      float metal=min(abs(d+.13)-.027,abs(d+.218)-.011);
+      return vec2(metal,abs(d+.167)-.093);
+    }
+  `+shader.fragmentShader.replace('#include <color_fragment>',`
+    // Filter the colour at screen resolution, keeping a separate, smooth
+    // height profile for the normal. A polished strip spans slate joints.
+    float feather=clamp(.55*fwidth(cuts.x),.009,.14);
+    float foil=1.-smoothstep(-feather,feather,cuts.x);
+    float seat=1.-smoothstep(-.02-feather,.02+feather,cuts.y);
+    float relief=.23*(1.-smoothstep(-.019,.014,cuts.x))-.087*(1.-smoothstep(-.02,.02,cuts.y));
+    diffuseColor.rgb=mix(diffuseColor.rgb*(1.-.57*seat),alloy,foil);
+    totalEmissiveRadiance+=alloy*foil*gleam;
+    #include <color_fragment>
+  `)
+}
 
 // Repeated enamel motifs on the three shores. All sizes read the same
 // annulus of the atlas so the hairlines stay registered with the metal lip.
@@ -62,11 +85,33 @@ function gilding(region){
     }
   })
   map.anisotropy=4
-  return jewels[region]=new T.MeshBasicMaterial({map,side:T.DoubleSide})
+  const material=new T.MeshStandardMaterial({map,side:T.DoubleSide,roughness:.34,metalness:.32,
+    emissiveMap:map,emissive:0xb9b1b9})
+  material.onBeforeCompile=localLights
+  return jewels[region]=material
+}
+
+// Roll the rims over the concentric gold lines on the enamel. Scale only
+// the radius so even the large pavilion soffits clear their backing plates.
+let bezel
+function rolledRims(){
+  const profile=[[.61,0],[.618,.004],[.636,.004],[.65,0],[.93,0],[.948,.004],[.985,.004],[1,0]]
+  const segments=96,g=new T.RingGeometry(.61,1,segments,profile.length-1)
+  const {position,uv}=g.attributes
+  for(const [j,[radius,lift]] of profile.entries())for(let i=0;i<=segments;i++){
+    const a=tau*i/segments,x=radius*Math.cos(a),y=radius*Math.sin(a)
+    const k=j*(segments+1)+i
+    position.setXYZ(k,x,y,lift)
+    uv.setXY(k,.5+x*.5,.5+y*.5)
+  }
+  g.computeVertexNormals()
+  return g
 }
 
 export function medallion(parent,region,x,y,z,r){
-  const ring=mesh(parent,new T.RingGeometry(.61*r,r,96),gilding(region),x,y,z)
+  bezel??=rolledRims()
+  const ring=mesh(parent,bezel,gilding(region),x,y,z,r,r,1)
   ring.rotation.x=-Math.PI/2
+  ring.receiveShadow=true
   return ring
 }

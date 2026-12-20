@@ -258,12 +258,13 @@ function gardens(ctx){
     const s=.26+.79*rnd()
     foliage.bush(x,y,z,s)
     const hue=flower()
+    lamps.pool(x,y,z,1.92*s,1.84*s,.59)
     put('rock',warm?0x67454a:0x314565,x,y-.093,z,s*.59,s*.31,s*.64,.18,a)
     for(let k=0;k<7;k++){
-      const b=k*2.399,u=x+.33*s*Math.sin(b),w=z+.33*s*Math.cos(b),h=y+s*(.182+.276*rnd())
-      put('leaf',warm?0x6f845a:0x228687,u,y+.184*s,w,.072,.266*s,.116,.651,b)
-      put('bud',hue,u,h,w,.071*s,.149*s,.088*s,.37,b)
-      if(k===3)glow('gem',accent,u,h+.121,w,.026,.079,.026)
+      const b=a+k*2.399,r=(.32+.097*Math.cos(b*3))*s
+      const u=x+r*Math.sin(b),w=z+r*Math.cos(b),h=s*(.141+.276*rnd())
+      ctx.garden.blossom(put,u,w,h,(warm?.115:.151)*s,(warm?.243:.195)*s,b,
+        warm?0x6f845a:0x228687,hue,k===3?accent:null)
     }
     if(i%9===0)lamps.light(x,y+s*.36,z,1.6,hue,.34)
   }
@@ -383,9 +384,11 @@ export function ports(context){
     if(city===brass)clocktower(ctx)
     else nacreCourt(ctx)
     crescent(ctx);teaTables(ctx);gardens(ctx);borders(ctx);neighbours(ctx);paperFlights(ctx)
+    ctx.garden.flushFlowers(close)
     fine.flush();frame.flush()
     const showHarbor=prepareFixtures(main)
-    detail.push(lamps.finish(),prepareScenery(close))
+    detail.push(lamps.finish())
+    const showDetails=prepareScenery(close)
     const center=spot(city,0,0),distant=ctx.distantShops
     updates.push((t,camera,s,sun)=>{
       const d=center.distanceToSquared(camera.position)
@@ -397,6 +400,8 @@ export function ports(context){
       distant.visible=!close.visible
       close.userData.reduced=scene.userData.reduced
       if(d<156**2)for(const update of detail)update(t,camera,s,sun)
+      // Keep the skyline clock moving, but only pack visible street detail.
+      if(close.visible)showDetails(t,camera,s,sun)
     })
   }
 }

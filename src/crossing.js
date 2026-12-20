@@ -40,8 +40,9 @@ export function depart(s,city,returning){
     s.quest.trip={phase:'approach',time:-walk,wait:walk,walk,start:s.p.clone()}
   }else if(!trip)return false
   Object.assign(s.quest.trip,{line,returning,metres:returning?line.length:0})
-  const pin=s.visits.pin,goal=pin?.door||pin?.p
-  if(pin&&(!goal||islandAt(goal.x,goal.z)===(returning?city:null)))s.visits.pin=null
+  // The inn moves, so its marker has no fixed doorstep of its own.
+  const pin=s.visits.pin,goal=pin?.door||pin?.p||s.quest.inn
+  if(pin&&islandAt(goal.x,goal.z)===(returning?city:null))s.visits.pin=null
   s.visits.speaking=null
   s.luna.chat=null;s.luna.guide=s.luna.voice=0
   s.aim=null;s.vel.set(0,0,0);s.sprint=s.bank=0

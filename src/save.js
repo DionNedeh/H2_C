@@ -3,7 +3,8 @@ import {cityOf,islandAt} from './isles.js'
 import {entryById,chapter,prisms} from './almanac.js'
 import {allAddresses as addresses,allShops,guestHouses} from './places.js'
 import {shopContact} from './plots.js'
-import {v,natural,passage} from './motion.js'
+import {v,flat,natural,passage} from './motion.js'
+import {berths} from './journey.js'
 import {postalRun} from './post.js'
 import {newJournal,observeProgress,awardKeys,destinations,rankAt} from './progress.js'
 
@@ -21,7 +22,7 @@ function pathData(rows){
   if(!Array.isArray(rows)||rows.length>1600)throw Error('Invalid trail')
   let prev=-1
   return rows.map(row=>{
-    if(!Array.isArray(row)||row.length!==4||!position(row.slice(0,3))||!finite(row[3])||row[3]<prev||row[3]<0)throw Error('Invalid trail point')
+    if(!Array.isArray(row)||row.length!==4||!position(row.slice(0,3))||!finite(row[3])||row[3]<=prev||row[3]<0)throw Error('Invalid trail point')
     prev=row[3]
     return {p:vector(row),s:prev}
   })
@@ -91,15 +92,19 @@ function decode(raw){
      addresses.some(r=>has(r,'post/')!==best.has(r.id)))throw Error('Inconsistent ledger')
   const school=pathData(d.school),road=pathData(d.road)
   if(['lead','docking'].includes(d.stage)&&!road.length)throw Error('Missing route')
+  // Once docking starts no more footsteps are added. An incomplete road
+  // would strand Orla permanently outside the mooring circle.
+  if(d.stage==='docking'&&flat(road.at(-1).p,berths[d.berth].p)>=.12)throw Error('Unreachable mooring')
   if(d.stage==='open'&&!d.finale)throw Error('Missing mooring')
   let post=null
   if(d.post){
     const [id,index,elapsed,origin]=d.post
     if(!done.has(id)||!finite(elapsed)||elapsed<0)throw Error('Invalid post')
-    post=postalRun(roomById.get(id))
+    const room=roomById.get(id),city=room.city||null
+    post=postalRun(room)
     if(!integer(index,post.route.length))throw Error('Missing chime')
-    if(origin!=null&&!integer(origin,allDistricts.length))throw Error('Invalid origin')
-    if(islandAt(d.checkpoint[0],d.checkpoint[1])!==(roomById.get(id).city||null))throw Error('Delivery on wrong island')
+    if(origin!=null&&(!integer(origin,allDistricts.length)||cityOf(origin)!==city))throw Error('Invalid origin')
+    if(islandAt(d.checkpoint[0],d.checkpoint[1])!==city)throw Error('Delivery on wrong island')
     Object.assign(post,{index,elapsed,origin})
   }
   return {...d,extra,school,road,earned,done,orders,best,post,links:d.links.map(readLink)}
@@ -187,6 +192,7 @@ export function installSave(s,storage){
     }
   }
   let previousStage=q.stage,previousPost=a.post,previousIndex=a.post?.index,previousOrders=a.orders.size,previousStep=a.active?.progress
+  let crossing=!!q.trip?.line
   let memories=s.luna.memories.size+s.luna.postcards.size
   function step(dt){
     groundPoint()
@@ -194,6 +200,9 @@ export function installSave(s,storage){
     const total=s.luna.memories.size+s.luna.postcards.size
     if(memories!==total){memories=total;j.dirty=true}
     delay+=dt
+    // Returning to a known station does not award another discovery.
+    if(crossing&&!q.trip)j.dirty=true
+    crossing=!!q.trip?.line
     if(q.stage!==previousStage||a.post!==previousPost||a.post?.index!==previousIndex||
       a.orders.size!==previousOrders||a.active?.progress!==previousStep)j.dirty=true
     previousStage=q.stage;previousPost=a.post;previousIndex=a.post?.index

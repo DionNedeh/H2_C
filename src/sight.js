@@ -1,7 +1,10 @@
 // A shop's door, sloping awning and sign extend past the circular obstacle
 // used for walking. Intersect them in the local frame of the building, so
 // turning quickly towards a wall never sends the camera through the fascia.
-function box(x,y,z,dx,dy,dz,w,lo,hi,back,front){
+function box(x,y,z,dx,dy,dz,w,lo,hi,back,front,radius,height){
+  // For a Koi segment sweep the soles against a box enlarged by Nyx's
+  // radius and height. A camera ray has neither and keeps the exact trim.
+  w+=radius;back-=radius;front+=radius;lo-=height
   let near=0,far=Infinity
   if(Math.abs(dx)<1e-7){
     if(Math.abs(x)>w)return Infinity
@@ -21,22 +24,24 @@ function box(x,y,z,dx,dy,dz,w,lo,hi,back,front){
     const a=(back-z)/dz,b=(front-z)/dz
     near=Math.max(near,Math.min(a,b));far=Math.min(far,Math.max(a,b))
   }
-  // A camera pivot resting just inside a padded corner can still retreat.
-  if(near===0&&far<.52)return Infinity
+  // A camera pivot or a launch point resting just inside the padding
+  // can still retreat. Flight intervals are fractions of a segment.
+  if(near===0&&(height?x*dx+z*dz>=0:far<.52))return Infinity
   return near<=far?near:Infinity
 }
-export function facadeDistance(target,offset,building){
-  const {x,y,z,angle,scale=1,stretch=scale}=building
+export function facadeDistance(target,offset,building,radius=0,height=0){
+  const {x,y=0,z,angle,scale=1,stretch=scale}=building
   const a=Math.cos(angle),b=Math.sin(angle)
   const px=((target.x-x)*a-(target.z-z)*b)/scale,pz=((target.x-x)*b+(target.z-z)*a)/scale
   const py=(target.y-y)/stretch
   const dx=(offset.x*a-offset.z*b)/scale,dz=(offset.x*b+offset.z*a)/scale,dy=offset.y/stretch
+  const r=radius/scale,h=height/stretch
   return Math.min(
-    box(px,py,pz,dx,dy,dz,1.964,-.28,5.11,-1.679,1.779),
-    box(px,py,pz,dx,dy,dz,.816,-.14,2.05,1.6,2.063),
-    box(px,py,pz,dx,dy,dz,1.994,1.658,2.946,1.39,2.576),
-    box(px,py,pz,dx,dy,dz,2.22,4.82,6.12,-1.93,1.93),
-    box(px,py,pz,dx,dy,dz,1.59,6.1,7.52,-1.93,1.93)
+    box(px,py,pz,dx,dy,dz,1.964,-.28,5.11,-1.679,1.779,r,h),
+    box(px,py,pz,dx,dy,dz,.816,-.14,2.05,1.6,2.063,r,h),
+    box(px,py,pz,dx,dy,dz,1.994,1.658,2.946,1.39,2.576,r,h),
+    box(px,py,pz,dx,dy,dz,2.22,4.82,6.12,-1.93,1.93,r,h),
+    box(px,py,pz,dx,dy,dz,1.59,6.1,7.52,-1.93,1.93,r,h)
   )
 }
 

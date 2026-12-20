@@ -348,3 +348,27 @@ test('smaller full-detail groups keep their original vertex counts far from the 
   assert.equal(scene.children[0].geometry,geo.orb)
   assert.equal(scene.children[0].count,79)
 })
+
+test('full-resolution street ornaments are culled across town without changing their geometry or tint',()=>{
+  const scene=new T.Group(),batch=batcher(scene)
+  for(let i=0;i<48;i++)batch.put('ring',0x873123+i,i%6-3,0,i%2?16:-16,.14)
+  batch.flush()
+  const update=prepareScenery(scene),eye=new T.PerspectiveCamera(60,1,.05,120)
+  for(const side of [-1,1,-1]){
+    aim(eye,side)
+    update(0,eye)
+    const [draw]=scene.children
+    assert.ok(draw.visible)
+    assert.equal(draw.count,24)
+    assert.equal(draw.geometry,geo.ring)
+    for(let i=0;i<draw.count;i++){
+      const tint=new T.Color()
+      draw.getColorAt(i,tint)
+      assert.equal((tint.getHex()-0x873123)%2,side===1?1:0)
+      assert.equal(draw.instanceMatrix.array[16*i+14],16*side)
+    }
+    const version=draw.instanceMatrix.version
+    update(1,eye)
+    assert.equal(draw.instanceMatrix.version,version)
+  }
+})

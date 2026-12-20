@@ -156,6 +156,6 @@ export function skyAndWater(scene){
     common.aurora.value=story?Math.max(show?1:ended?.39:0,Math.min(1,Math.max(story.flare,story.firstLight)/4)):0
     common.secondMoon.value=ended?1:show?1-T.MathUtils.smoothstep(story.flare,6.4,9):0
     common.clock.value=t;common.west.value=T.MathUtils.smoothstep(-s.p.x,3,28)
-    water(s.p)
+    water(s.p,s.stride)
   }
 }

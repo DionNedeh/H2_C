@@ -34,9 +34,15 @@ export function tidepools({scene,put,glow}){
     put('ford',color,x,tide+.061,z,w,.223,d,0,angle)
     rings.push([x,z,w,d,angle])
     if(i%4===0){
-      put('giltPost',0xb27f69,x,tide+.101,z,.139,.019,.139)
-      put('gem',0xffd995,x,tide+.119,z,.041,.014,.106,0,angle,0,true)
-      put('gem',0xffcd77,x,tide+.122,z,.096,.012,.033,0,angle,0,true)
+      // Seat the brass below even the low side of the uneven stone.
+      put('giltPost',0xce9466,x,tide+.085,z,.153,.05,.153)
+      put('enamel',0x29425e,x,tide+.111,z,.127,.011,.127)
+      put('gem',0xffd995,x,tide+.124,z,.041,.016,.119,0,angle,0,true)
+      put('gem',0xffcd77,x,tide+.126,z,.096,.016,.033,0,angle,0,true)
+      for(let j=0;j<4;j++){
+        const a=angle+(j+.5)*tau/4
+        put('gem',0xffe7bd,x+.088*Math.sin(a),tide+.118,z+.088*Math.cos(a),.012,.009,.019,0,a,0,true)
+      }
     }
   }
   // Broken skerries stand beyond the wading limit, below the harbors.
@@ -85,18 +91,30 @@ export function tidepools({scene,put,glow}){
         void main(){
           vec3 n=texture2D(eddy,xy*.23+seed*.01+clock*vec2(.006,.009)).rgb;
           float r=length(xy)+.115*(n.r-.5)+.032*(n.g-.5);
-          float crest=pow(.5+.5*cos(r*42.-clock*3.1+seed),5.);
+          float detail=1.-smoothstep(.012,.082,fwidth(r));
+          float crest=mix(.246,pow(.5+.5*cos(r*42.-clock*3.1+seed),5.),detail);
           float foam=1.-smoothstep(.026,.21,abs(r-.961));
           float trail=(1.-smoothstep(.965,1.525,r))*smoothstep(.816,.939,r);
-          float alpha=(.15*foam+trail*(.219*crest+.046))*(.52+.94*n.b);
-          gl_FragColor=vec4(.427,.701,.869,alpha);
+          float fringe=1.-smoothstep(.007,.047,abs(r-.992+.046*(n.b-.5)));
+          float lace=fringe*detail*smoothstep(.19,.78,n.g);
+          float alpha=(.15*foam+trail*(.219*crest+.046))*(.52+.94*n.b)+.31*lace;
+          gl_FragColor=vec4(mix(vec3(.427,.701,.869),vec3(.86,.98,.98),lace),alpha);
           #include <colorspace_fragment>
         }`
     })
     const obj=new T.InstancedMesh(g,m,rings.length),tmp=new T.Object3D()
+    const up=new T.Vector3(0,1,0),normal=new T.Vector3(),tilt=new T.Quaternion()
     rings.forEach(([x,z,w,h,angle],i)=>{
       tmp.position.set(x,seaLevel(x,z)+.014,z)
       tmp.rotation.set(-Math.PI/2,angle,0,'YXZ')
+      // Follow the tangent of the curved sea so the landward arc of a
+      // large skerry's wake never disappears beneath the surface.
+      const dx=x-globe.x,dz=z-globe.z,r=Math.hypot(dx,dz)
+      if(r>globe.coast){
+        const slope=(r-globe.coast)/(r*globe.radius)
+        normal.set(dx*slope,1,dz*slope).normalize()
+        tmp.quaternion.premultiply(tilt.setFromUnitVectors(up,normal))
+      }
       tmp.scale.set(w,h,1);tmp.updateMatrix()
       obj.setMatrixAt(i,tmp.matrix)
     })

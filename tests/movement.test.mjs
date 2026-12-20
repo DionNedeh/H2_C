@@ -1,6 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {v,createPlayer,flat,home,guidance,natural,surface,obstacles} from '../src/motion.js'
+import {guideRange} from '../src/moonlight.js'
 import {districts,here,tide,rail,carriageGap} from '../src/land.js'
 import {pip,chimes,landing,berths,phrases,conductor,nursery,Trail} from '../src/journey.js'
 
@@ -284,4 +285,47 @@ test('aligning a bent wake triggers one boost and crossing straight gives none',
   assert.equal(p.rings,1)
   cast(p,3)
   assert.equal(p.rings,1)
+})
+
+test('Koi preview, the moving rider and Mooncall see a rotated corner outside the shop cylinder',t=>{
+  const s=createPlayer(),aim=v(0,0,-1)
+  const wall={x:2.5,y:-.54,z:3,r:2,h:8,facade:{x:2.5,y:-.12,z:3,angle:Math.PI/4,scale:.97}}
+  s.unlocked=true
+  const launch={aim,cast:true,catch:true,hold:true}
+  const count=obstacles.length
+  t.after(()=>obstacles.length=count)
+  obstacles.push(wall)
+  step(s,launch)
+  const hit=s.aim.blocked
+  assert.ok(hit&&hit.point.z>3)
+  assert.ok(guideRange(s.p,aim,13)<7)
+  step(s)
+  assert.ok(!s.ride&&s.ground)
+
+  // Introduce the facade after launch to check the independent live sweep.
+  obstacles.pop()
+  step(s,launch)
+  assert.equal(s.aim.blocked,null)
+  step(s)
+  assert.ok(s.ride)
+  obstacles.push(wall)
+  for(let i=0;i<200&&s.ride;i++)step(s)
+  assert.ok(!s.ride&&s.p.distanceTo(hit.point)<.1)
+})
+
+test('a free Koi cast beyond the coast is flagged before launch and can be steered inland',()=>{
+  const s=createPlayer(),aim=v(0,0,1)
+  s.restore(0,21,0);s.unlocked=true
+  const launch={aim,cast:true,catch:true,hold:true}
+  step(s,launch)
+  assert.equal(s.aim.blocked.offshore,true)
+  assert.equal(surface(s.aim.blocked.point),undefined)
+  step(s,{aim})
+  assert.ok(!s.ride&&s.canCast&&s.ground)
+  step(s,launch)
+  step(s,{hold:true,aim:v(0,0,-1)})
+  assert.equal(s.aim.blocked,null)
+  step(s)
+  rideToEnd(s)
+  assert.equal(s.last,0)
 })

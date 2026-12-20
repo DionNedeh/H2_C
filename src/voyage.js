@@ -82,7 +82,7 @@ function begin(s,next){
   if(kind==='race')d.lines=[['Roux','A minute escaped! Follow the ten gold arches in order. It’s your own time you’re racing.']]
   if(kind==='nursery')d.lines=[['Mira','Hold C to walk. Keep the little rays close. If they fall behind, stop for a moment at the next pool.']]
   if(kind==='vigil')d.lines=[['Pip','Every window on the road has lent us a little light. Carry it through the lanterns to the garden.']]
-  if(kind==='song'){d.round=0;d.listen=true}
+  if(kind==='song'){d.round=0;d.listen=true;d.beat=-1}
   if(kind==='finale'){d.lines=finale;a.flare=0}
   if(door&&a.marks.has(door.id))d.lines=[[door.name,door.story]]
   if(creature){
@@ -109,7 +109,9 @@ function answer(s,dt,k,signal){
   if(k.cancel||k.reset){
     // Leaving after the end card should count just like "Keep exploring".
     if(kind==='finale'&&a.stage===11&&d.index===d.lines.length-1)chime(s,signal)
-    close(s);return
+    close(s)
+    if(k.reset)s.rescue()
+    return
   }
   if(d.lines){
     if(!e)return
@@ -233,7 +235,7 @@ export function stepVoyage(s,dt,k,signal){
   if(a.panel){answer(s,dt,k,signal);return true}
   if(a.run){
     runStep(s,dt,k,signal)
-    s.step(dt,{...k,catch:false,cast:false,reset:false})
+    s.step(dt,{...k,catch:false,cast:false})
     return true
   }
   if(k.catch&&!k.cast){

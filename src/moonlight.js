@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {v,obstacles} from './motion.js'
 import {elevation} from './land.js'
+import {facadeDistance} from './sight.js'
 import {memories} from './luna.js'
 
 // A pair of folded, translucent fans. The ribs share a shoulder pivot but
@@ -88,6 +89,8 @@ export function guideRange(p,dir,range,walls=obstacles){
   for(const o of walls){
     if(o.koiOnly||o.y+o.h<p.y||o.y>p.y+2.3)continue
     const x=o.x-p.x,z=o.z-p.z,along=x*dir.x+z*dir.z,r=o.r+.22
+    if(o.facade&&along>=0&&along<range+4)
+      range=Math.min(range,facadeDistance(p,dir,o.facade,.22,.46))
     if(along<0||along>range+r)continue
     const cross=x*dir.z-z*dir.x
     if(Math.abs(cross)>=r)continue

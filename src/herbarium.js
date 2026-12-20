@@ -31,8 +31,30 @@ function blade(){
     const c=rgb(0x284457).lerp(rgb(0x9acdbe),t).multiplyScalar(.93-.18*v)
     if(!v)c.lerp(rgb(0xffe8bf),t*.41)
     if(Math.abs(v)>.92)c.lerp(rgb(0x969dee),.16)
-    return [v*w*.248,1.28*t-.89*t*t+.143*Math.abs(v)*w+.023*Math.cos(t*10),t,c]
+    // A rolled lip catches the light on alternate sides as the leaf twists.
+    const curl=.193*v*v*w+.083*v*t
+    return [v*w*.248+.069*t*t,1.28*t-.89*t*t+curl+.027*t*Math.cos(t*10),t,c]
   })
+}
+// A shared trumpet for the flowers in both harbors. Every third column
+// lands on a lobe, so a distant flower keeps its five-pointed silhouette.
+function corolla(){
+  const g=surface(15,3,(u,t)=>{
+    const a=tau*u,lobe=Math.round(15*u)%3===1?0:1
+    const r=.067+.62*t+.29*lobe*t*t+.19*Math.sin(t*Math.PI)
+    const c=rgb(0x943852).lerp(rgb(0xffe49f),t)
+    c.lerp(rgb(0xfffffc),t*(lobe*.65+.27))
+    return [Math.sin(a)*r,t*(.71+.29*lobe*t),Math.cos(a)*r,c]
+  })
+  // Join the normals on either side of the seam in the rolled petals.
+  const n=g.attributes.normal
+  for(let i=0;i<n.count;i+=16){
+    const side=new T.Vector3().fromBufferAttribute(n,i)
+    side.add(new T.Vector3().fromBufferAttribute(n,i+15)).normalize()
+    n.setXYZ(i,side.x,side.y,side.z)
+    n.setXYZ(i+15,side.x,side.y,side.z)
+  }
+  return g
 }
 function petal(){
   return surface(6,7,(u,t)=>{
@@ -91,10 +113,14 @@ function plantSurface(kind,time){
         outgoingLight+=diffuseColor.rgb*(.125+.249*angle+.184*lines*fade);
         outgoingLight*=.76+.445*speckle.r;
       `:`
-        float midrib=1.-smoothstep(.009,.024,leaf.x);
+        float width=min(.17,fwidth(leaf.x));
+        float midrib=1.-smoothstep(.006,.022+width,leaf.x);
+        float margin=smoothstep(.92,1.,leaf.x)*leaf.y;
+        float ribFade=1.-smoothstep(.019,.065,fwidth(veinMask));
         outgoingLight+=diffuseColor.rgb*(.142+.471*angle);
-        outgoingLight+=vec3(.071,.085,.055)*(midrib+pow(ribs,7.)*.52)*leaf.y*fade;
-        outgoingLight*=.765+.181*speckle.r+.096*ribs*fade+.189*glint;
+        outgoingLight+=vec3(.071,.085,.055)*(midrib+pow(ribs,7.)*.52*ribFade)*leaf.y*fade;
+        outgoingLight+=vec3(.082,.069,.134)*margin*fade;
+        outgoingLight*=.765+.181*speckle.r+.096*ribs*fade*ribFade+.189*glint;
       `}
       #include <opaque_fragment>
     `)
@@ -103,7 +129,7 @@ function plantSurface(kind,time){
 }
 export function botany(scene){
   const rnd=random(6017),time={value:0}
-  const blades=[],pads=[],petals=[],dummy=new T.Object3D()
+  const blades=[],pads=[],petals=[],flowers=[],dummy=new T.Object3D()
   function add(list,x,y,z,turn,pitch,roll,w,h,d,tint){
     dummy.position.set(x,y,z);dummy.rotation.set(pitch,turn,roll,'YXZ')
     dummy.scale.set(w,h,d);dummy.updateMatrix()
@@ -117,6 +143,29 @@ export function botany(scene){
       add(blades,x,y-.019,z,a+2.4*i,-.067-.82*f,.173*(rnd()-.5),
         d*(.703+rnd()*.526),d,d,i%4?tint:0xdfdafb)
     }
+  }
+  function blossom(put,x,z,h,r,depth,turn,stem,hue,pollen){
+    // Sample the soil under each stem, even on terraced flower beds.
+    const floor=elevation(x,z),lean=.24+.14*Math.sin(3*turn)
+    const y=floor+h
+    put('leaf',stem,x,floor+h*.46,z,r*.33,h*.63,r*.21,0,turn)
+    add(flowers,x,y,z,turn,lean,0,r,depth,r,hue)
+    if(pollen){
+      const offset=.54*depth*Math.sin(lean)
+      put('gem',pollen,x+offset*Math.sin(turn),y+.54*depth*Math.cos(lean),z+offset*Math.cos(turn),
+        r*.29,.5*depth,r*.29,lean,turn,0,true)
+    }
+  }
+  function flushFlowers(close){
+    // Flower heads share their city's visibility cutoff with the stems.
+    const material=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})
+    material.onBeforeCompile=localLights
+    const obj=new T.InstancedMesh(corolla(),material,flowers.length)
+    flowers.forEach(([mat,col],i)=>{obj.setMatrixAt(i,mat);obj.setColorAt(i,col)})
+    obj.receiveShadow=true
+    obj.userData.flowers=true
+    close.add(obj)
+    flowers.length=0
   }
   function lotus(x,y,z,s,put){
     const a=rnd()*tau
@@ -155,7 +204,7 @@ export function botany(scene){
     }
     return t=>time.value=t
   }
-  return {rosette,lotus,build}
+  return {rosette,lotus,blossom,flushFlowers,build}
 }
 
 // Granite stepping stones, moss in crevices, and small mica inclusions

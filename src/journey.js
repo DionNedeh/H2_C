@@ -137,6 +137,8 @@ export function journey(signal){
     return true
   }
   function menu(k){
+    // Rescue owns the reset press and cancels this menu before landing.
+    if(k.reset)return false
     if(q.stage==='choose'){
       if(k.choice!=null)q.berth=k.choice
       if(k.catch&&!k.cast){
@@ -181,7 +183,9 @@ export function journey(signal){
     }
     target.copy(inn)
     if(q.stage==='arrival')target.copy(landing)
-    if(q.stage==='lead'&&s.p.x<=-9&&s.p.z>=-46&&s.p.z<=-4&&s.p.x>=-45)
+    // On a second festival the train can cross the shallows overhead.
+    // Keep following the old road until Nyx leaves the train.
+    if(q.stage==='lead'&&!q.trip&&s.p.x<=-9&&s.p.z>=-46&&s.p.z<=-4&&s.p.x>=-45)
       road.add(here(s.p.x,s.p.z))
     if(q.stage==='lead'||q.stage==='docking'){
       const end=Math.max(0,road.length-(q.stage==='lead'?4.2:0))
