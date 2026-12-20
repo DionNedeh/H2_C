@@ -27,7 +27,7 @@ function smallDoors({scene,solid,foliage,updates}){
     // A recessed panel, two strap hinges and a stepped sill. The
     // back of the door extends into the ground on the uphill side.
     const trim=[0xffb8c5,0xffd483,0x8afaf0][door.city?.id||0]
-    put('walnut',0x48263c,0,.014,.063,.89,.122,.537)
+    put('walnut',0x48263c,0,-.018,.063,.89,.186,.537)
     put('gilt',gold,0,.076,.207,.818,.063,.133)
     put('walnut',0x4d2031,0,.349,.205,.614,.398,.023)
     put('casing',col,0,.349,.221,.561,.357,.023)

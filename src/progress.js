@@ -187,7 +187,6 @@ export function observeProgress(s){
       award(s,districtPins[d.id].id,d.id)
       if(a.pin===districtPins[d.id])a.pin=null
     }
-    if(a.pin?.p&&a.pin.area==null&&a.pin.region==null&&a.pin.p.distanceToSquared(s.p)<6.25)a.pin=null
   }
   if(q.stage!=='intro')award(s,'pip',0)
   if(s.unlocked)award(s,'leap',1)

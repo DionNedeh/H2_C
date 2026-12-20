@@ -1,7 +1,7 @@
 import {trackedGoal} from './progress.js'
 import {newVoyage,voyageGoal} from './almanac.js'
 import {stepVoyage} from './voyage.js'
-import {startPost,tickPost,postalGoal} from './post.js'
+import {startPost,tickPost,checkPost,postalGoal} from './post.js'
 import {inn,allShops,furniture,stationKeys,residents} from './places.js'
 import {angleDiff,clamp,damp,heading,flat,v,airJump} from './motion.js'
 
@@ -66,13 +66,18 @@ export function visitGoal(s){
   if(s.voyage?.run)return voyageGoal(s)
   return trackedGoal(s)
 }
-function nearStation(p){
-  let key=null,best=Infinity
+function nearStation(s){
+  if(!s.ground)return null
+  let key=null,best=Infinity,idle=null
   for(const [k,f] of Object.entries(furniture)){
-    const d=flat(p,f)
-    if(d<(k==='host'?3.14:k==='exit'?2.15:2.43)&&d<best){key=k;best=d}
+    const d=flat(s.p,f)
+    if(d>=(k==='host'?3.14:k==='exit'?2.15:2.43))continue
+    // Keep the wrong-bench hint, but never let it take E away from
+    // a keeper or guest standing in the same interaction area.
+    if(k!==s.visits.target&&stationKeys.includes(k))idle=k
+    else if(d<best){key=k;best=d}
   }
-  return key
+  return key||idle
 }
 export function roomTask(s){
   const a=s.visits,r=s.room,d=a.dialog
@@ -82,7 +87,7 @@ export function roomTask(s){
     pick:'A / S / D  ·  Choose     X  ·  Step back',time:'E  ·  Time it     X  ·  Step back',
     dial:'A / D  ·  Turn the dial     E  ·  Set     X  ·  Step back',trace:'A / S / D  ·  Trace     X  ·  Step back'
   }[d.kind]
-  const k=nearStation(s.p)
+  const k=nearStation(s)
   if(a.target==='exit'){
     const best=a.best.get(r.id)
     if(k==='exit')return 'E  ·  Step outside'
@@ -90,7 +95,7 @@ export function roomTask(s){
     if(a.post)return 'B  ·  Continue your route'
     return 'P  ·  Fly the Night Post'+(best?'  ·  Best '+best.toFixed(1)+' s':'')+'    /    B  ·  Leave'
   }
-  if(k&&s.ground&&(k===a.target||k==='guest'||k==='host'||k==='exit')){
+  if(k&&(k===a.target||k==='guest'||k==='host'||k==='exit')){
     if(k==='exit')return 'E  ·  Step outside'
     return 'E  ·  '+(k===a.target&&k==='guest'?'Serve '+r.guest:k==='host'||k==='guest'?'Talk to '+label(r,k):'Use '+label(r,k))
   }
@@ -183,11 +188,14 @@ export function installVisits(s,signal=()=>{}){
     const d=a.dialog,r=s.room,accept=k.catch&&!k.cast
     if(k.cancel){a.dialog=null;return}
     if(d.kind==='time'){
+      // The input belongs to the displayed needle as well as the
+      // position reached this tick, including on the return swing.
+      const wasInBand=d.inBand
       d.age+=dt
       d.needle=.5-.5*Math.cos(d.age*d.speed)
-      if(Math.abs(d.needle-d.center)<.15&&!d.inBand)signal('note',1)
       d.inBand=Math.abs(d.needle-d.center)<.15
-      if(accept){if(d.inBand)completeStep();else d.error='Let the needle swing back.'}
+      if(d.inBand&&!wasInBand)signal('note',1)
+      if(accept){if(wasInBand||d.inBand)completeStep();else d.error='Let the needle swing back.'}
     }else if(d.kind==='pick'&&k.note!=null){
       if(k.note===d.answer)completeStep()
       else{d.error='Read the order again and try another.';d.wrong=k.note}
@@ -229,8 +237,9 @@ export function installVisits(s,signal=()=>{}){
           signal('say',local.name+'  ·  '+(known?local.after:local.line));return
         }
       }
-      tickPost(s,dt,k,signal)
+      const pending=tickPost(s,dt,k,signal)
       s.step(dt,k)
+      if(pending)checkPost(s,signal)
     }else if(k.post&&a.done.has(s.room.id)&&!a.post){
       const origin=s.room
       exit()
@@ -239,8 +248,11 @@ export function installVisits(s,signal=()=>{}){
     else if(a.dialog){
       s.yaw+=angleDiff(s.yaw,heading(furniture[a.dialog.target].clone().sub(s.p)))*(1-Math.exp(-dt*9))
       respond(dt,k)
-    }else if(k.catch&&!k.cast&&s.ground&&nearStation(s.p))talk(nearStation(s.p))
-    else moveInside(s,dt,k,signal)
+    }else{
+      const station=k.catch&&!k.cast&&nearStation(s)
+      if(station)talk(station)
+      else moveInside(s,dt,k,signal)
+    }
   }
   return {step,exit,enter}
 }

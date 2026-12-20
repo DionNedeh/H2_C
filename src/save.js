@@ -115,7 +115,7 @@ function readVoyage(d,earned){
     !Array.isArray(v.prisms)||v.prisms.length!==3||!v.prisms.every(n=>integer(n,4))||
     !finite(v.best)||v.best<0)throw Error('Invalid moon chart')
   const marks=new Set(v.marks),stage=chapter.filter(e=>marks.has(e.id)).length
-  const postcards=v.postcards??[]
+  const {postcards=[]}=v
   if(!Array.isArray(postcards)||postcards.some(id=>!integer(id,allDistricts.length)||id<districts.length||
     !marks.has('ward/'+id))||new Set(postcards).size!==postcards.length)throw Error('Invalid postcards')
   const city=islandAt(d.checkpoint[0],d.checkpoint[1])
@@ -178,11 +178,12 @@ export function installSave(s,storage){
     if(!file)return
     try{
       const next=encode(s,checkpoint)
+      // An idle tab can still open the journal after another tab has saved.
+      if(file.getItem(saveKey)!==last){
+        file=null;j.status='Session only · save changed in another tab'
+        return
+      }
       if(last!==next){
-        if(file.getItem(saveKey)!==last){
-          file=null;j.status='Session only · save changed in another tab'
-          return
-        }
         file.setItem(saveKey,next);last=next
       }
       j.status='Saved in this browser'
@@ -192,6 +193,7 @@ export function installSave(s,storage){
     }
   }
   let previousStage=q.stage,previousPost=a.post,previousIndex=a.post?.index,previousOrders=a.orders.size,previousStep=a.active?.progress
+  let previousLinks=s.links
   let crossing=!!q.trip?.line
   let memories=s.luna.memories.size+s.luna.postcards.size
   function step(dt){
@@ -203,6 +205,8 @@ export function installSave(s,storage){
     // Returning to a known station does not award another discovery.
     if(crossing&&!q.trip)j.dirty=true
     crossing=!!q.trip?.line
+    // A successful weave replaces the links array even for the same route.
+    if(s.links!==previousLinks){previousLinks=s.links;j.dirty=true}
     if(q.stage!==previousStage||a.post!==previousPost||a.post?.index!==previousIndex||
       a.orders.size!==previousOrders||a.active?.progress!==previousStep)j.dirty=true
     previousStage=q.stage;previousPost=a.post;previousIndex=a.post?.index

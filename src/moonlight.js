@@ -86,14 +86,18 @@ function lightWings(scene,chest){
 // Mooncall shows a bearing. Stop at the first solid facade along that
 // bearing so the lights never invite Nyx to walk through a shop wall.
 export function guideRange(p,dir,range,walls=obstacles){
+  const start={x:p.x,y:0,z:p.z}
   for(const o of walls){
-    if(o.koiOnly||o.y+o.h<p.y||o.y>p.y+2.3)continue
+    if(o.koiOnly)continue
     const x=o.x-p.x,z=o.z-p.z,along=x*dir.x+z*dir.z,r=o.r+.22
-    if(o.facade&&along>=0&&along<range+4)
-      range=Math.min(range,facadeDistance(p,dir,o.facade,.22,.46))
-    if(along<0||along>range+r)continue
-    const cross=x*dir.z-z*dir.x
-    if(Math.abs(cross)>=r)continue
+    const cross=x*dir.z-z*dir.x,extent=o.facade?4:r
+    if(along< -extent||along>range+extent||Math.abs(cross)>=extent)continue
+    // Sparks follow the ground, including slopes and jumps. Only sample
+    // the terrain for obstacles close enough to intersect the bearing.
+    start.y=elevation(o.x,o.z)
+    if(o.y+o.h<start.y||o.y>start.y+2.3)continue
+    if(o.facade)range=Math.min(range,facadeDistance(start,dir,o.facade,.22,.46))
+    if(along<0||Math.abs(cross)>=r)continue
     range=Math.min(range,Math.max(0,along-Math.sqrt(r*r-cross*cross)))
   }
   return range

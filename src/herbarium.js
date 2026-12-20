@@ -58,20 +58,24 @@ function corolla(){
 }
 function petal(){
   return surface(6,7,(u,t)=>{
-    const s=2*u-1,w=.011+Math.pow(Math.sin(t*Math.PI),.789)*(.734+.48*t)
-    const c=rgb(0xfe994f).lerp(rgb(0xffd9e4),Math.sin(t*Math.PI*.86))
-    if(!s)c.lerp(rgb(0xffffc6),.48)
-    if(Math.abs(s)>.79)c.lerp(rgb(0xec7fc8),.451)
-    return [.303*w*s,.142*t+.538*t*t+.186*w*s*s,t,c]
+    const s=2*u-1,w=.013+Math.pow(Math.sin(t*Math.PI),.74)*(.76+.39*t)
+    const c=rgb(0xee8147).lerp(rgb(0xffedf8),Math.sin(t*Math.PI*.73))
+    if(!s)c.lerp(rgb(0xffffbf),.39)
+    if(Math.abs(s)>.79)c.lerp(rgb(0xe76da7),.44)
+    // Fold both sides of the bowl around the midrib, curling the tip back out.
+    const cup=w*(.151*s*s+.05*Math.abs(s)+.033*s*t)
+    return [.3*w*s+.032*t*t,.168*t+.716*t*t-.225*t**5+cup,t,c]
   })
 }
 function pad(){
   return surface(40,4,(u,v)=>{
-    const a=u*(tau-.242)+.121,r=(.003+v)*(.988+.021*Math.sin(a*9)+.014*Math.cos(a*7))
-    const c=rgb(0x223c46).lerp(rgb(0x5ab58a),v)
-    if(v===1)c.lerp(rgb(0xbde58b),.39)
-    if(u*40%4===0)c.lerp(rgb(0x74bbb8),.26)
-    return [r*Math.sin(a),.067*r**3+.032*r*Math.sin(5*a),r*Math.cos(a),c]
+    const a=u*(tau-.242)+.121,rib=.5+.5*Math.cos(10*tau*u)
+    const r=(.003+v)*(.974+.035*rib+.018*Math.cos(a*7))
+    const c=rgb(0x183249).lerp(rgb(0x68b684),v)
+    if(v===1)c.lerp(rgb(0xc1e284),.34)
+    c.lerp(rgb(0x74bbb8),.21*rib)
+    const lift=r*(.017+.018*rib+.014*Math.sin(5*a))+.049*r**4
+    return [r*Math.sin(a),lift,r*Math.cos(a),c]
   })
 }
 function plantSurface(kind,time){
@@ -89,8 +93,8 @@ function plantSurface(kind,time){
       float gust=gardenTime*1.42+pivot.x*.97+pivot.z*.624;
       glint=.5+.5*sin(gust);
       ${aquatic?`
-        transformed.y+=.011*sin(gust)/max(.1,length(instanceMatrix[1].xyz));
-        transformed.y+=.025*uv.y*sin(gust+uv.x);
+        transformed.y+=.006*sin(gust)/max(.1,length(instanceMatrix[1].xyz));
+        transformed.y+=.018*uv.y*sin(gust+uv.x);
       `:`
         transformed.x+=.066*uv.y*uv.y*(glint-.47);
         transformed.y+=.045*uv.y*sin(gust*.76);
@@ -105,12 +109,24 @@ function plantSurface(kind,time){
       float ribs=.5+.5*cos(veinMask*79.);
       float fade=1.-smoothstep(6.,18.,length(vViewPosition));
       ${kind==='lotus'?`
-        outgoingLight=outgoingLight*.58+diffuseColor.rgb*(.54+.47*angle+.27*(1.-leaf.y));
-        outgoingLight+=vec3(.34,.122,.124)*pow(1.-leaf.y,2.);
-        outgoingLight*=.951+.113*speckle.r;
+        float flute=leaf.x*(1.+.32*leaf.y)+.059*speckle.g;
+        float fibres=pow(.5+.5*cos(42.*flute),4.)*(1.-smoothstep(.038,.115,fwidth(flute)));
+        float hem=smoothstep(.84,1.,leaf.x)*leaf.y;
+        outgoingLight=outgoingLight*.69+diffuseColor.rgb*(.34+.43*angle+.21*(1.-leaf.y));
+        outgoingLight+=vec3(.34,.122,.044)*pow(1.-leaf.y,2.);
+        outgoingLight+=vec3(.117,.078,.086)*(fibres*.61+hem)*fade;
+        outgoingLight*=.89+.18*speckle.r;
       `:kind==='pad'?`
-        float lines=pow(.5+.5*cos(vein.x*75.398),9.);
-        outgoingLight+=diffuseColor.rgb*(.125+.249*angle+.184*lines*fade);
+        // Branches fan out from each of the ten raised radial ribs.
+        float spoke=vein.x*10.;
+        float width=fwidth(spoke);
+        float delta=abs(fract(spoke+.5)-.5);
+        float lines=1.-smoothstep(.012,.038+width*.5,delta);
+        float ribsAt=leaf.y-.283*delta+.033*speckle.g;
+        lines+=.45*pow(.5+.5*cos(64.*ribsAt),7.)*(1.-smoothstep(.019,.078,fwidth(ribsAt)));
+        lines*=smoothstep(.13,.57,leaf.y)*(1.-smoothstep(.12,.47,width));
+        outgoingLight+=diffuseColor.rgb*(.125+.249*angle+.42*lines*fade);
+        outgoingLight+=vec3(.088,.119,.057)*smoothstep(.969,1.,leaf.y)*fade;
         outgoingLight*=.76+.445*speckle.r;
       `:`
         float width=min(.17,fwidth(leaf.x));
@@ -169,23 +185,27 @@ export function botany(scene){
   }
   function lotus(x,y,z,s,put){
     const a=rnd()*tau
-    add(pads,x,y+.016,z,a,0,0,s*.566,s*.412,s*.53,0xafddca)
+    // The upper lagoon reflects cool moonlight. Pip's pond catches the
+    // peach lamps. Seat both flowers on a calyx spanning the bobbing pad.
+    const upper=y>0,tints=upper?[0xadc2fc,0xe2dcff,0xfff5ed]:[0xf59ed8,0xffceec,0xffe7cd]
+    add(pads,x,y-.003,z,a,0,0,s*.566,s*.412,s*.53,upper?0x8ad8e4:0xafddca)
     if(rnd()<.74){
       const dx=x+.527*s*Math.sin(a),dz=z+.527*s*Math.cos(a)
-      add(pads,dx,y+.009,dz,a+1,0,0,s*.296,s*.227,s*.311,0x82b9dc)
+      add(pads,dx,y-.008,dz,a+1,0,0,s*.296,s*.227,s*.311,0x82b9dc)
     }
+    put('bud',0x496f63,x,y+.066*s,z,.114*s,.104*s,.114*s)
     for(let j=0;j<3;j++){
       const n=9-2*j
       for(let i=0;i<n;i++){
         const k=a+i*tau/n+j*.47,d=s*(.313-.053*j)*(.966+.092*rnd())
         add(petals,x+.043*s*Math.sin(k),y+.043*s+.033*j*s,z+.043*s*Math.cos(k),
-          k,.28-.427*j+.086*rnd(),.127*rnd()-.066,d*1.28,d,d,
-          [0xeeb3f9,0xffe9fa,0xffecdb][j])
+          k,.28-.427*j+.086*rnd(),.127*rnd()-.066,d*1.28,d,d,tints[j])
       }
     }
     for(let i=0;i<9;i++){
-      const k=i*tau/9
-      put('bud',i%2?0xffc878:0xffeeab,x+.069*s*Math.sin(k),y+.231*s,z+.069*s*Math.cos(k),s*.021,s*.071,s*.019,.153,k,0,true)
+      const k=i*tau/9,dx=s*Math.sin(k),dz=s*Math.cos(k)
+      put('bud',0xffb154,x+.082*dx,y+.241*s,z+.082*dz,s*.012,s*.071,s*.012,.253,k,0,true)
+      put('gem',i%2?0xffd585:0xffefc6,x+.099*dx,y+.306*s,z+.099*dz,s*.022,s*.027,s*.022,0,k,0,true)
     }
   }
   function build(roadAt){

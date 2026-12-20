@@ -6,7 +6,7 @@ import {islandAt,cityOf,wards} from './isles.js'
 import {districts,allDistricts,here,elevation,shore,districtAt,rail,carriageGap} from './land.js'
 import {journey} from './journey.js'
 import {newLuna} from './luna.js'
-import { Vector3, CatmullRomCurve3, MathUtils } from 'three'
+import { Box3, Vector3, CatmullRomCurve3, MathUtils } from 'three'
 export const v=(x=0,y=0,z=0)=>new Vector3(x,y,z)
 export const up=v(0,1,0), tau=Math.PI*2, clamp=MathUtils.clamp, damp=MathUtils.damp
 export const angleDiff=(a,b)=>Math.atan2(Math.sin(b-a),Math.cos(b-a))
@@ -21,8 +21,25 @@ export const natural=passage(0,1,[v(0,.12,-4.7),v(-2,2,-10),v(-1,6,-16),v(4,6,-2
 // Sweep Nyx's whole body, including the vertical span from paws to ears.
 // Both the preview and the live ride use this test, even at ring boost speed.
 const radius=.32,height=1.48
-function contact(a,b,o){
-  const r=o.r+radius,low=o.y-height,high=o.y+o.h
+// The straight preview chords can miss a grazing hit between stations.
+// Keep a small clearance in the prediction only, not on a live rider.
+const previewMargin=.005
+function separate(p,o,r,angle){
+  const x=p.x-o.x,z=p.z-o.z
+  // Only nearby facades need the extra corner test after separation.
+  const extent=o.facade?Math.max(3,r):r
+  if(Math.abs(x)>=extent||Math.abs(z)>=extent)return Infinity
+  const d=Math.hypot(x,z)
+  if(d<r){
+    // The inn can settle exactly over the mooring while Nyx waits
+    // there. At the centre there is no radial direction to normalise.
+    p.x=o.x+r*(d>1e-5?x/d:Math.sin(angle))
+    p.z=o.z+r*(d>1e-5?z/d:Math.cos(angle))
+  }
+  return d
+}
+function contact(a,b,o,margin){
+  const r=o.r+radius+margin,low=o.y-height-margin,high=o.y+o.h+margin
   if(Math.max(a.y,b.y)<low||Math.min(a.y,b.y)>high)return Infinity
   const x=a.x-o.x,z=a.z-o.z,dx=b.x-a.x,dz=b.z-a.z,dy=b.y-a.y
   if(Math.abs(x)>r+Math.abs(dx)||Math.abs(z)>r+Math.abs(dz))return Infinity
@@ -33,8 +50,10 @@ function contact(a,b,o){
     leave=Math.min(leave,Math.max(y0,y1))
   }
   const c=x*x+z*z-r*r,dot=dx*x+dz*z,len=dx*dx+dz*dz
-  // A leap away from a wall Nyx is already touching must stay possible.
-  if(c<=1e-7&&dot>=0&&enter===0)return Infinity
+  // Allow a retreat from contact. If only the preview padding touches,
+  // the actual sweep can still enter a canopy from below while moving
+  // away from the trunk. Resolve that boundary with the live dimensions.
+  if(c<=1e-7&&dot>=0&&enter===0)return margin?contact(a,b,o,0):Infinity
   if(len>0){
     const delta=dot*dot-len*c
     if(delta<0)return Infinity
@@ -55,21 +74,21 @@ const track=guideways.flatMap(line=>{
 const cars=Array.from({length:10},()=>({r:.99,h:2.44}))
 const segment=v()
 let lastEngine=-1,lastBranch=null
-function obstruction(a,b,q,fixed=obstacles,railings=track){
+function obstruction(a,b,q,fixed=obstacles,railings=track,margin=0){
   let first=Infinity
   segment.subVectors(b,a)
   for(const o of fixed){
-    first=Math.min(first,contact(a,b,o))
+    first=Math.min(first,contact(a,b,o,margin))
     // The walking cylinders miss the bay corners, awnings and roof.
     // Check those same local boxes on both preview and live segments.
     if(o.facade&&Math.abs(a.x-o.x)<4+Math.abs(segment.x)&&Math.abs(a.z-o.z)<4+Math.abs(segment.z))
-      first=Math.min(first,facadeDistance(a,segment,o.facade,radius,height))
+      first=Math.min(first,facadeDistance(a,segment,o.facade,radius+margin,height+margin))
   }
   const {x,y,z}=q.inn
-  first=Math.min(first,contact(a,b,{x,y,z,r:2.08,h:q.stage==='open'?9.25:11.24}))
+  first=Math.min(first,contact(a,b,{x,y,z,r:2.08,h:q.stage==='open'?9.25:11.24},margin))
   const branch=q.parked
-  if(Math.max(a.y,b.y)+height<7.5)return first
-  for(const o of railings)first=Math.min(first,contact(a,b,o))
+  if(Math.max(a.y,b.y)+height+margin<7.5)return first
+  for(const o of railings)first=Math.min(first,contact(a,b,o,margin))
   if(lastEngine!==q.engine||lastBranch!==branch){
     for(let i=0;i<cars.length;i++){
       const offset=-Math.floor(i/2)+(i%2?1:-1)*.234
@@ -79,41 +98,71 @@ function obstruction(a,b,q,fixed=obstacles,railings=track){
     }
     lastEngine=q.engine;lastBranch=branch
   }
-  for(const o of cars)first=Math.min(first,contact(a,b,o))
+  for(const o of cars)first=Math.min(first,contact(a,b,o,margin))
   return first
 }
-// Sample the same 56 chords as the actual preview, then reject geometry
+// Sample the preview, including the two steep shoulders. Reject geometry
 // outside their combined bounds once per cast. Rebuild the shortlist for
 // every aim change so new obstacles and moving buildings take effect at once.
 function previewSweep(){
-  const path=Array.from({length:57},()=>v()),fixed=[],railings=[]
+  const slices=80,path=Array.from({length:slices+1},()=>v()),fixed=[],railings=[]
   const lo=v(),hi=v()
   function collect(source,out){
     out.length=0
     for(const o of source){
-      const r=o.facade?4:o.r+radius
+      const r=o.facade?4:o.r+radius+previewMargin
       if(o.x<lo.x-r||o.x>hi.x+r||o.z<lo.z-r||o.z>hi.z+r)continue
-      if(!o.facade&&(o.y>hi.y+height||o.y+o.h<lo.y))continue
+      if(!o.facade&&(o.y>hi.y+height+previewMargin||o.y+o.h+previewMargin<lo.y))continue
       out.push(o)
     }
   }
-  return ({curve,a:from},q)=>{
-    const slices=path.length-1
+  function survey(line,lift=true){
     lo.setScalar(Infinity);hi.setScalar(-Infinity)
+    let rise=0
     for(let i=0;i<=slices;i++){
-      const p=curve.getPoint(i/slices,path[i])
+      const p=line.curve.getPoint(i/slices,path[i])
       lo.min(p);hi.max(p)
+      if(!i||i===slices)continue
+      const gap=p.y-elevation(p.x,p.z)
+      if(gap>=.04)continue
+      if(!lift)return {point:p.clone(),t:i/slices}
+      // Interior controls are spaced at fifths. Near either endpoint
+      // only a fraction of their lift reaches the sampled position.
+      const weight=Math.min(1,5*i/slices,5*(slices-i)/slices)
+      rise=Math.max(rise,(.05-gap)/weight)
     }
+    if(!rise)return null
+    // Lift the original six-point curve, preserving its endpoints, the
+    // saved path format and the hoop's offset. Re-check the raised arc
+    // against the hillside and all overhead obstacles before committing.
+    const {curve,hoop}=line
+    for(let i=1;i<curve.points.length-1;i++)curve.points[i].y+=Math.min(3,rise*1.18)
+    if(hoop)hoop.y=curve.getPoint(.5).y
+    return survey(line,false)
+  }
+  let previous,hillside
+  return (line,q,launch)=>{
+    if(previous!==line){
+      previous=line
+      hillside=survey(line)
+      // The live ride eases up from Nyx's paws. The visible thread
+      // starts slightly higher and could already be inside a canopy.
+      path[0].copy(launch)
+      lo.min(launch)
+    }
+    if(hillside)return hillside
+    // Only the samples and terrain are static. Re-read every obstruction
+    // including the inn, train, and moved or replaced scenery.
     collect(obstacles,fixed)
-    if(hi.y+height>=7.5)collect(track,railings)
+    if(hi.y+height+previewMargin>=7.5)collect(track,railings)
     for(let i=0;i<slices;i++){
-      const a=path[i],b=path[i+1],part=obstruction(a,b,q,fixed,railings)
+      const a=path[i],b=path[i+1],part=obstruction(a,b,q,fixed,railings,previewMargin)
       if(part<=1)return {point:a.clone().lerp(b,part),t:(i+part)/slices}
     }
     // A free cast can otherwise preview a landing in open water and
     // send Nyx straight back to the last checkpoint.
     const end=path[slices]
-    if(!surface(end)||islandAt(end.x,end.z)!==cityOf(from))return {point:end.clone(),t:1,offshore:true}
+    if(!surface(end)||islandAt(end.x,end.z)!==cityOf(line.a))return {point:end.clone(),t:1,offshore:true}
     return null
   }
 }
@@ -193,14 +242,35 @@ export function createPlayer(signal=()=>{}){
   const state={p,vel,yaw:Math.PI,floor:districts[0],last:0,ground:true,ride:null,aim:null,unlocked:false,canCast:true,
     links:[natural],quest:journey(signal),luna:newLuna(),finished:false,sprint:0,transfer:0,impact:0,bank:0,rings:0,airJumped:false}
   let coyote=.12,jumpBuffer=0,rideTime=0,bend=0,airTime=0,departure=0
+  const origin=v(),bearing=v()
+  function aim(dir,next){
+    // A fresh Q starts with no curve, even at the same point as a
+    // previous launch. Reuse only the active preview while holding still.
+    if(state.aim.a===state.last&&origin.equals(p)&&bearing.equals(dir)&&bend===next)return
+    origin.copy(p);bearing.copy(dir);bend=next
+    state.aim=makeArc(p,dir,state.last,bend)
+  }
+  const span=v(),offset=v(),closest=v()
   function nearRail(){
-    let best=2.9,hit=null
+    let best=2.9**2,hit=null
     for(const line of state.links){
-      for(let i=0;i<=20;i++){
-        line.samples??=line.curve.getSpacedPoints(20)
-        const u=i/20,point=line.samples[i],dist=point.distanceTo(p)
-        if(dist<best){best=dist;hit={line,u,reverse:u>.5}}
+      // Project onto the thread between samples. A spacing of two
+      // metres used to leave gaps along the outside of the catch zone.
+      const points=line.samples??=line.curve.getSpacedPoints(32)
+      const zone=line.catchZone??=new Box3().setFromPoints(points).expandByScalar(3.1)
+      if(!zone.containsPoint(p))continue
+      let distance=Infinity,u=0
+      for(let i=1;i<points.length;i++){
+        const start=points[i-1],end=points[i]
+        span.subVectors(end,start)
+        offset.subVectors(p,start)
+        const t=clamp(offset.dot(span)/(span.lengthSq()||1),0,1)
+        const d=offset.addScaledVector(span,-t).lengthSq()
+        if(d<distance){distance=d;u=(i-1+t)/(points.length-1)}
       }
+      if(distance>best+1)continue
+      const d=line.curve.getPointAt(u,closest).distanceToSquared(p)
+      if(d<best){best=d;hit={line,u,reverse:u>.5}}
     }
     return hit
   }
@@ -265,13 +335,11 @@ export function createPlayer(signal=()=>{}){
         else signal('hint',state.unlocked?'Touch down to refill your tail':'Ride the golden trail or reach Tideglass to learn Koi Leap')
       }
       if(state.aim){
-        bend=clamp(bend+k.bend*dt*7,-6,6)
-        state.aim=makeArc(p,k.aim,state.last,bend)
+        aim(k.aim,clamp(bend+k.bend*dt*7,-6,6))
         if(k.call&&state.luna.memories.size>=3&&state.aim.hoop){
-          bend=state.aim.b%2?3.6:-3.6
-          state.aim=makeArc(p,k.aim,state.last,bend)
+          aim(k.aim,state.aim.b%2?3.6:-3.6)
         }
-        state.aim.blocked=previewContact(state.aim,state.quest)
+        state.aim.blocked=previewContact(state.aim,state.quest,p)
         if(k.cancel||k.jump){
           state.aim=null
           if(k.jump)jumpBuffer=0
@@ -353,21 +421,15 @@ export function createPlayer(signal=()=>{}){
     p.addScaledVector(vel,dt)
     for(const o of obstacles){
       if(o.koiOnly||p.y>o.y+o.h||p.y<o.y-height)continue
-      const x=p.x-o.x,z=p.z-o.z,d=Math.hypot(x,z),r=o.r+radius
-      if(d<r&&d>.00001){p.x=o.x+x*r/d;p.z=o.z+z*r/d}
+      const d=separate(p,o,o.r+radius,o.facade?.angle??state.yaw)
       if(o.facade&&d<3){
         const edge=shopContact(p.x,p.z,o.facade,radius)
         if(edge){p.x=edge.x;p.z=edge.z}
       }
     }
     const q=state.quest
-    if(q.stage==='open'||q.stage==='arrival'&&!q.walking){
-      const r=flat(p,q.inn)
-      if(r>0&&r<2.4&&p.y<q.inn.y+7){
-        p.x=q.inn.x+(p.x-q.inn.x)*2.4/r
-        p.z=q.inn.z+(p.z-q.inn.z)*2.4/r
-      }
-    }
+    if((q.stage==='open'||q.stage==='arrival'&&!q.walking)&&p.y<q.inn.y+7)
+      separate(p,q.inn,2.4,q.direction)
     const city=cityOf(state.last)
     if(city){
       const d=Math.hypot(p.x-city.x,p.z-city.z)

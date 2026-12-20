@@ -86,13 +86,20 @@ function pier(ctx,line,d){
     const u=x+.305*s*nx,w=z+.305*s*nz
     put('casing',line.paint,u,(head+foot)/2,w,.051,head-foot,.124,0,yaw)
     put('gem',gold,u+.027*s*nx,foot+.358,w+.027*s*nz,.056,.376,.164,0,yaw)
-    if(wet)glow('gem',line.light,u+.069*s*nx,foot+.358,w+.069*s*nz,.032,.203,.085,0,yaw)
+    // A pair of swept brass leaves opens into the lamp collar. The
+    // coloured boss at the base sits on the point of the raised setting.
+    for(const k of [-1,1]){
+      put('gem',gold,x+s*.289*nx-k*.097*nz,head-.299,z+s*.289*nz+k*.097*nx,.049,.279,.073,k*.342,yaw)
+    }
+    const boss=[line.light,u+.069*s*nx,foot+.358,w+.069*s*nz,.032,.203,.085,0,yaw]
+    if(wet)glow('gem',...boss)
+    else put('gem',...boss)
   }
 }
 
 // A shallow lattice carries the span above the Walking Quarter without
 // putting columns on the route the player draws for the inn.
-function viaduct({put}){
+function viaduct({put,glow}){
   const start=viaductStart,end=viaductEnd,n=Math.ceil((end-start)/1.45)
   for(const s of [-1,1]){
     let last
@@ -105,9 +112,15 @@ function viaduct({put}){
         beam(put,'gilt',gold,i%2?last.head:last.foot,i%2?foot:head,.074)
       }
       beam(put,'gilt',bronze,head,foot,.082)
+      // The diagonals share a riveted plate at their alternating upper
+      // and lower joints. Tie both trusses together at each lit bay.
+      const {nx,nz,yaw}=p
+      const y=i%2?foot.y+.044:head.y-.077
+      put('casing',ink,foot.x+.05*s*nx,y,foot.z+.05*s*nz,.049,.184,.184,Math.PI/4,yaw)
+      put('gem',gold,foot.x+.078*s*nx,y,foot.z+.078*s*nz,.029,.089,.089,0,yaw)
       if(i%3===0){
-        const {nx,nz,yaw}=p
-        put('gem',gold,foot.x+.071*s*nx,foot.y,foot.z+.071*s*nz,.065,.181,.167,0,yaw)
+        if(s===1)put('casing',loop.paint,p.x,foot.y,p.z,1.21,.092,.153,0,yaw)
+        glow('gem',loop.light,foot.x+.099*s*nx,y,foot.z+.099*s*nz,.022,.057,.038,0,yaw)
       }
       last={foot,head}
     }
@@ -190,9 +203,15 @@ export function railwayStructure(ctx){
     for(let i=0;i<n;i++){
       const d=(i+.5)*line.length/n
       if(!line.closed&&d<switchDistance+.6)continue
-      const {x,y,z,pitch,yaw}=frame(line,d)
+      const {x,y,z,nx,nz,pitch,yaw}=frame(line,d)
       ctx.put('walnut',0x82484a,x,y+.019,z,1.323,.055,.19,pitch,yaw)
       ctx.put('gilt',bronze,x,y-.18,z,1.729,.121,.157,pitch,yaw)
+      // Brass dogs on the inside edges of the sleepers. Tip each with
+      // the grade so the ends grip the rail below the running surface.
+      const rise=.032*Math.cos(pitch),run=.032*Math.sin(pitch)
+      for(const s of [-1,1]){
+        ctx.put('gem',gold,x+s*.56*nx-run*nz,y+.019+rise,z+s*.56*nz+run*nx,.094,.048,.071,pitch,yaw)
+      }
       if(line.closed)continue
       if(i%2&&d>10&&line.piers.every(p=>Math.abs(p-d)>reach+.32)){
         ctx.put('copper',gold,x,y-.356,z,.042,.212,.042)

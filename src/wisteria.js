@@ -1,30 +1,91 @@
 import * as T from 'three'
-import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
-import {latitudes} from './groom.js'
-import {rgb,sweep,random} from './art.js'
-import {v} from './motion.js'
+import {rgb,random} from './art.js'
+import {v,tau} from './motion.js'
 import {canopyLight} from './canopy.js'
 
-// Folded, hooded florets spiral down each raceme. Roots are sampled from
-// the actual branch curve, including branches bent away from the koi path.
+// Wisteria opens from the branch down. Give the mature flowers a flared
+// banner, two curled wings and a pale keel. The tip still holds closed buds.
 function raceme(){
-  const rnd=random(3749)
-  const stem=t=>v(.047*Math.sin(t*4),-t,.078*t*t)
-  const geometry=[sweep([stem(0),stem(.32),stem(.7),stem(1)],[.013,.01,.006,.003],1,5,12,()=>rgb(0x638361))]
-  for(let k=0;k<22;k++){
-    const a=k*2.4,t=.058+.905*k/21,base=stem(t)
-    const scale=(1.04-.63*t*t)*(.89+.29*rnd())
-    const tint=rgb(0x8f4ac4).lerp(rgb(0xff9ac1),.52*t+.23*rnd())
-    geometry.push(latitudes(4,7,(row,b)=>{
-      const f=1-row
-      const r=Math.sin(Math.PI*f),fold=.95+.15*Math.cos(3*b)
-      const u=.078*r*Math.sin(b)*fold,w=.113*f+.072*r*Math.cos(b)*fold
-      const delta=v(u*Math.cos(a)+w*Math.sin(a),-.142*f+.037*r*Math.cos(b),w*Math.cos(a)-u*Math.sin(a))
-      const color=tint.clone().lerp(rgb(0xffedd5),.74*f*f).multiplyScalar(.76+.25*r)
-      return [delta.multiplyScalar(scale).add(base),color]
-    }))
+  const rnd=random(3749),points=[],colors=[],uv=[],indices=[]
+  const pearl=rgb(0xffe6f1),honey=rgb(0xffbf68),sage=rgb(0x4c776b)
+  const stems=Array.from({length:23},(_,i)=>{
+    const t=i/22
+    return v(.047*Math.sin(t*4),-t,.078*t*t)
+  })
+  function vertex(x,y,z,c,u=0,f=-1){
+    points.push(x,y,z);colors.push(c.r,c.g,c.b);uv.push(u,f)
   }
-  return mergeGeometries(geometry)
+  function strip(cols,rows,paint){
+    for(let j=0;j<=rows;j++)for(let i=0;i<=cols;i++){
+      const k=points.length/3,b=k-cols-1
+      paint(2*i/cols-1,j/rows)
+      if(i&&j)indices.push(b-1,k-1,b,b,k-1,k)
+    }
+  }
+  // Each attachment coincides with a stem ring, including on the curved tip.
+  for(const [i,p] of stems.entries()){
+    const r=.013-.01*i/22
+    for(let j=0;j<5;j++){
+      const a=tau*j/5,k=i*5+j,b=i*5+(j+1)%5
+      vertex(p.x+r*Math.sin(a),p.y,p.z+r*Math.cos(a),sage)
+      if(i)indices.push(k-5,k,b-5,b-5,k,b)
+    }
+  }
+  const tip=stems.at(-1),end=points.length/3
+  vertex(tip.x,tip.y-.008,tip.z,sage)
+  for(let i=0;i<5;i++)indices.push(end-5+i,end,end-5+(i+1)%5)
+  for(let k=1;k<stems.length;k++){
+    const t=k/22,base=stems[k],a=k*2.4,dx=Math.sin(a),dz=Math.cos(a)
+    const scale=(1.04-.63*t*t)*(.89+.29*rnd())
+    const tint=rgb(0x9352ce).lerp(rgb(0xff92ba),.52*t+.23*rnd())
+    function place(side,drop,out,c,u,f){
+      vertex(base.x+scale*(side*dz+out*dx),base.y-scale*drop,base.z+scale*(out*dz-side*dx),c,u,f)
+    }
+    if(k>17){
+      // Two rings and a single vertex at each pole keep the buds watertight.
+      const start=points.length/3
+      place(0,0,0,sage)
+      for(const h of [.32,.7])for(let i=0;i<5;i++){
+        const b=i*tau/5,r=h<.5?.037:.032
+        place(r*Math.sin(b),.132*h+.016*Math.cos(b),.082*h+r*Math.cos(b),tint.clone().lerp(pearl,h*.52))
+      }
+      place(0,.14,.079,pearl)
+      for(let i=0;i<5;i++){
+        const b=start+1+i,c=start+1+(i+1)%5
+        indices.push(start,b,c,b,b+5,c,c,b+5,c+5,b+5,start+11,c+5)
+      }
+      continue
+    }
+    if(k<=3)strip(2,3,(u,f)=>{
+      const span=.06+.94*Math.sin(3.04*f)
+      const c=sage.clone().lerp(rgb(0xa6c58d),(.65-.43*Math.abs(u))*f)
+      place(.057*u*span,.072*f*f-.035*span+.033*Math.abs(u)*span,.223*f,c)
+    })
+    const open=1-.64*T.MathUtils.smoothstep(t,.36,.91)
+    strip(4,3,(u,f)=>{
+      const fan=(.048+.059*open)*(.027+Math.sin(2.43*f))
+      const notch=Math.max(0,1-2*Math.abs(u))*f**3
+      const c=tint.clone().lerp(pearl,.61*f*f).multiplyScalar(.73+.34*f)
+      place(fan*u,(.106-.088*open)*f+fan*.36*u*u+.021*notch,
+        .148*f-.31*fan*u*u-.019*notch,c,u,f)
+    })
+    for(const side of [-1,1])strip(2,3,(u,f)=>{
+      const roll=Math.sin(2.79*f),fold=.056+roll
+      const c=tint.clone().lerp(pearl,.36*f+.16*u*u).multiplyScalar(.7+.4*f)
+      place(side*(.036+.025*u)*fold,.002+.12*f+.018*fold*(1-u*u),
+        .134*f-.026*u*roll,c,u,f)
+    })
+    strip(2,2,(u,f)=>{
+      const fold=.05+Math.sin(2.74*f)
+      place(.023*u*fold,.004+.158*f+.012*fold*(2-u*u),.158*f,honey.clone().lerp(pearl,f))
+    })
+  }
+  const g=new T.BufferGeometry()
+  g.setAttribute('position',new T.Float32BufferAttribute(points,3))
+  g.setAttribute('color',new T.Float32BufferAttribute(colors,3))
+  g.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
+  g.setIndex(indices);g.computeVertexNormals()
+  return g
 }
 
 export function wisteria(scene){
@@ -39,14 +100,30 @@ export function wisteria(scene){
   }
   function bloom(){
     const clock={value:0}
-    const silk=new T.MeshLambertMaterial({vertexColors:true,emissive:0x261023})
+    const silk=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide,emissive:0x261023})
     silk.onBeforeCompile=shader=>{
       canopyLight(shader)
       shader.uniforms.gardenWind=clock
-      shader.vertexShader='uniform float gardenWind;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+      shader.vertexShader='uniform float gardenWind; varying vec2 silkUV;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
         #include <begin_vertex>
-        float gust=1.61*gardenWind+instanceMatrix[3].x*.8+instanceMatrix[3].z*.74;
-        transformed.xz+=position.y*position.y*vec2(.061*sin(gust),.038*cos(.75*gust));
+        silkUV=uv;
+        vec2 root=instanceMatrix[3].xz;
+        float gust=1.53*gardenWind+dot(root,vec2(.82,.74))+.76*position.y;
+        vec2 wind=vec2(.061*sin(gust)+.013*sin(gust*2.32),.037*cos(.75*gust));
+        // Turn a shared breeze into the local frame of each hanging spray.
+        vec2 dir=normalize(instanceMatrix[0].xz);
+        transformed.xz+=position.y*position.y*vec2(dot(dir,wind),dot(vec2(-dir.y,dir.x),wind));
+        float blush=.5+.5*sin(dot(root,vec2(2.36,1.29)));
+        vColor.rgb*=mix(vec3(.81,.94,1.17),vec3(1.19,1.,.92),blush);
+      `)
+      shader.fragmentShader='varying vec2 silkUV;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+        float rim=1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.);
+        float tip=smoothstep(.48,1.,silkUV.y);
+        float vein=1.-smoothstep(.012,.084+fwidth(silkUV.x),abs(silkUV.x));
+        float close=1.-smoothstep(4.,12.,length(vViewPosition));
+        outgoingLight+=diffuseColor.rgb*(.11+.36*rim*rim+.19*tip);
+        outgoingLight+=vec3(.096,.054,.067)*vein*tip*close;
+        #include <opaque_fragment>
       `)
     }
     const bunches=new T.InstancedMesh(raceme(),silk,roots.length)

@@ -2,11 +2,10 @@ import * as T from 'three'
 import {globe,seaMesh} from './world.js'
 import {mesh,rgb} from './art.js'
 import {v} from './motion.js'
-import {tide,elevation} from './land.js'
+import {tide,elevation,lotusPool as lotus,waterLevel} from './land.js'
 import {brass,pearl} from './isles.js'
 import {dusk} from './firmament.js'
 
-const lotus={x:27,y:.934,z:-11,r:3.94}
 const surface=dusk+`
 uniform vec3 planet;
 uniform float live;
@@ -171,7 +170,7 @@ void main(){
 function footfalls(paws){
   let contacts=0,grounded=true
   function splash({x,z},time){
-    const level=(x-lotus.x)**2+(z-lotus.z)**2<lotus.r**2?lotus.y:tide
+    const level=waterLevel(x,z)
     if(elevation(x,z)>level)return
     const wave=paws.pop()
     paws.unshift(wave.set(x,level,z,time))
@@ -219,7 +218,29 @@ export function waters(scene,common){
   lagoon.renderOrder=9
   mesh(scene,seaMesh(),material).renderOrder=10
   scene.userData.steps=legs
-  const dir=v(),clear=rgb(0)
+  const dir=v(),clear=rgb(0),frustum=new T.Frustum(),bounds=new T.Box3()
+  function walkersInView(){
+    const walkers=scene.userData.movingFacades
+    if(!walkers?.length)return true
+    frustum.setFromProjectionMatrix(view)
+    for(const house of walkers){
+      // The facade anchor follows the floor, including the inn's kneeling
+      // pose. An unplaced walker starts below the lake. Keep the pass if
+      // any anchor is missing or hasn't been updated yet.
+      if(!house)return true
+      const {x,y,z,scale}=house
+      if(!Number.isFinite(x)||!Number.isFinite(y)||!Number.isFinite(z)||
+        !Number.isFinite(scale)||scale<=0||y<tide)return true
+      // Enclose the 7.7 m roof plus roll, and leave room for the swinging
+      // knees below the floor. The 5 m radius spans the extended gangway,
+      // corner lamps and expanding foot rings at every heading.
+      const r=5*scale
+      bounds.min.set(x-r,tide-2.5*scale,z-r)
+      bounds.max.set(x+r,y+9*scale,z+r)
+      if(frustum.intersectsBox(bounds))return true
+    }
+    return false
+  }
   // Limit the reflected scene to walking houses. Their actual leg positions
   // feed the small capillary waves whether or not a reflection is requested.
   scene.userData.reflect=(renderer,camera,p,high)=>{
@@ -233,12 +254,19 @@ export function waters(scene,common){
     mirror.projectionMatrix.copy(camera.projectionMatrix)
     mirror.updateMatrixWorld()
     view.multiplyMatrices(mirror.projectionMatrix,mirror.matrixWorldInverse)
+    if(!walkersInView())return
     renderer.getClearColor(clear)
     const alpha=renderer.getClearAlpha(),shadow=renderer.shadowMap.autoUpdate
-    renderer.shadowMap.autoUpdate=false
-    renderer.setRenderTarget(reflection);renderer.setClearColor(0,0)
-    renderer.render(scene.parent||scene,mirror)
-    renderer.setRenderTarget(null);renderer.setClearColor(clear,alpha);renderer.shadowMap.autoUpdate=shadow
+    const target=renderer.getRenderTarget(),face=renderer.getActiveCubeFace(),mip=renderer.getActiveMipmapLevel()
+    try{
+      renderer.shadowMap.autoUpdate=false
+      renderer.setRenderTarget(reflection);renderer.setClearColor(0,0)
+      renderer.render(scene.parent||scene,mirror)
+    }finally{
+      renderer.shadowMap.autoUpdate=shadow
+      renderer.setRenderTarget(target,face,mip)
+      renderer.setClearColor(clear,alpha)
+    }
     enabled.value=1
   }
   return (p,stride)=>{

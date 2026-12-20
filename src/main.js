@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {createPlayer, v, forward, angleDiff, heading, clamp, damp, obstacles} from './motion.js'
+import {buttonKey,takeInput} from './controls.js'
 import {cameraBoom,roomRange,roomShoulder} from './sight.js'
 import {createNyx} from './nyx.js'
 import {createGarden} from './garden.js'
@@ -189,7 +190,14 @@ function event(kind,data){
       face(heading(player.quest.inn.clone().sub(player.p)),.13)
       ;[196,246.94,293.66].forEach((hz,i)=>sound(hz,1.4,.145*i))
       break
-    case 'rescue':boom.reset();turnTime=t;fx.burst(at,36,0xb784ff);break
+    case 'rescue':
+      // Keep the displayed heading, but leave the train's height and
+      // camera lead behind. A short rescue also needs a clean pose cut.
+      cutView(viewYaw+rideAngle,viewPitch)
+      previous.copy(player.p);priorYaw=player.yaw
+      station=vista=track=boost=previewLift=0
+      zoom=distance;boom.reset();turnTime=t
+      fx.burst(at,36,0xb784ff);break
     case 'complete':
       fx.burst(at.add(v(0,1,0)),150,0xffd76b,7)
       message(data,6)
@@ -267,10 +275,11 @@ function faceMarker(){
 }
 el('faceMarker').onclick=faceMarker
 window.addEventListener('keydown',e=>{
-  if(e.metaKey||e.altKey||e.ctrlKey)return
+  if(e.metaKey||e.altKey||e.ctrlKey||buttonKey(e))return
   if(pause&&e.code==='Tab'){
     const page=el('journal').hidden?el('overlay'):el('journal')
-    const stops=[...page.querySelectorAll('button,input,select,summary')].filter(x=>!x.disabled&&x.getClientRects().length)
+    const stops=[...page.querySelectorAll('button,input,select,summary,[tabindex]')]
+      .filter(x=>!x.disabled&&x.tabIndex>=0&&x.getClientRects().length)
     const end=e.shiftKey?0:stops.length-1
     if(stops.length&&(!stops.includes(e.target)||e.target===stops[end])){
       e.preventDefault()
@@ -278,7 +287,8 @@ window.addEventListener('keydown',e=>{
     }
     return
   }
-  if(pause&&e.target.tagName==='SELECT'&&!['Escape','KeyG','KeyJ','KeyT'].includes(e.code))return
+  // A focused native list uses letters to find districts and routes.
+  if(pause&&e.target.tagName==='SELECT'&&e.code!=='Escape')return
   if(pause&&e.code==='KeyT'&&!e.repeat){faceMarker();return}
   if(e.code==='KeyM'){if(!e.repeat)toggleAudio();return}
   if(e.code==='Escape'&&!pause&&look.escape()){e.preventDefault();return}
@@ -295,7 +305,7 @@ window.addEventListener('keydown',e=>{
   if(e.repeat)return
   intro=0
   unlock()
-  if(e.code==='KeyH'){hidden=!hidden;el('hud').classList.toggle('hide',hidden)}
+  if(e.code==='KeyH')hidden=!hidden
   if(e.code==='KeyT')faceMarker()
   if(e.code==='KeyF'&&!player.visits.dialog)face(player.yaw,.245)
   // Discrete alternatives never enter the held movement set. Choosing
@@ -308,11 +318,18 @@ window.addEventListener('keydown',e=>{
   key.add(e.code);pressed.add(e.code)
 })
 window.addEventListener('keyup',e=>key.delete(e.code))
-window.addEventListener('blur',()=>{clearKeys();if(!pause&&t>1)togglePause(true)})
-window.addEventListener('pagehide',saves.flush)
+// A tab can be hidden without a blur or the matching keyup. Drop the
+// entire input queue and require an explicit resume once play has begun.
+function suspend(){
+  if(!pause&&(!intro||t>1))togglePause(true)
+  else{clearKeys();saves.flush()}
+}
+window.addEventListener('blur',suspend)
+window.addEventListener('pagehide',suspend)
 document.addEventListener('visibilitychange',()=>{
+  if(document.hidden)suspend()
+  else last=performance.now()
   audio.pause(pause||document.hidden)
-  if(document.hidden)saves.flush()
 })
 const canvas=renderer.domElement
 const orbit=createOrbit(viewYaw,viewPitch)
@@ -346,21 +363,13 @@ const look=lookControls(canvas,()=>pause,()=>{intro=0;unlock()},(dx,dy)=>{
 canvas.onwheel=e=>{intro=0;distance=clamp(distance+e.deltaY*.004,2.94,9.4)}
 function keys(dt,remaining){
   const axis=(a,b)=>Number(key.has(a))-Number(key.has(b))
-  const x=axis('KeyD','KeyA'),z=axis('KeyW','KeyS')
   const turn=axis('ArrowLeft','ArrowRight'),tilt=axis('ArrowDown','ArrowUp')
   if(!player.visits.dialog&&(turn||tilt)){
     takeControl()
     orbit.turn(turn*dt*2.58,tilt*dt*1.39)
   }
   orbit.advance(dt,remaining)
-  const steer=orbit.yaw
-  const ahead=forward(steer),move=ahead.clone().multiplyScalar(z).addScaledVector(forward(steer-Math.PI/2),x).normalize()
-  const note=['KeyA','KeyS','KeyD'].findIndex(code=>pressed.has(code))
-  const choice=pressed.has('KeyA')?0:pressed.has('KeyD')?1:null
-  const out={move,aim:ahead,bend:x,choice,note:note===-1?null:note,call:pressed.has('KeyL'),catch:pressed.has('KeyE')||pressed.has('KeyQ'),cast:pressed.has('KeyQ'),hold:key.has('KeyE')||key.has('KeyQ'),cancel:pressed.has('KeyX'),
-    jump:pressed.has('Space'),up:key.has('Space'),door:pressed.has('KeyB'),post:pressed.has('KeyP'),sprint:key.has('ShiftLeft')||key.has('ShiftRight'),slow:key.has('KeyC'),reset:pressed.has('KeyR')}
-  pressed.clear()
-  return out
+  return takeInput(key,pressed,orbit.yaw,!!player.aim)
 }
 // Indoor cameras orbit between the trim and the ceiling. At a wall the
 // view rises a little, preserving the line of sight down to Nyx's feet.
@@ -471,12 +480,14 @@ function ui(){
   if(framing>.15||s.room!==lastRoom){hintsUntil=t+(s.room?5:7);lastRoom=s.room}
   const busy=!!(panel||s.visits.dialog||q.stage==='choose'||q.stage==='music')
   const notice=!busy&&t<messageUntil
+  // H hides ordinary guidance, never the controls of an open puzzle.
+  hud.classList.toggle('hide',hidden&&!busy&&!s.luna.chat)
   hud.classList.toggle('reading',busy)
   hud.classList.toggle('quiet',busy||stargazing||!!q.trip||!!run||t>hintsUntil)
   hud.classList.toggle('cinema',stargazing||panel?.kind==='finale')
   hud.classList.toggle('announcing',notice)
   hud.classList.toggle('speaking',s.luna.voice>0)
-  luna.update(stargazing||busy||notice||!!run)
+  luna.update(stargazing||busy||!!run,notice)
   const opacity=notice?'1':'0'
   if(el('note').style.opacity!==opacity)el('note').style.opacity=opacity
   const next=visitGoal(s),goal=next.p,label=next.label

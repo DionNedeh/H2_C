@@ -225,7 +225,7 @@ export function atlas(canvas){
     }
     c.font='14px Georgia'
     const labels=[
-      [pip,'Pip · Garden',34,34],[chimes,'Tideglass',21,21],[berths[0].p,'Bellwater',-13,-14],
+      [pip,'Pip · Garden',34,34],[chimes,'Tideglass',21,21],[districts[2].p,'Bellwater',-73,6],
       [conductor,'Cato · Belfry',23,-20],[nursery,'Nell · Lagoon',9,32],
       [districts[5].p,'Walking Quarter',-62,-18],[berths[1].p,'Poppy Cove',-13,21]
     ]

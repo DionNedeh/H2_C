@@ -5,6 +5,8 @@ const {smoothstep:fade,lerp}=MathUtils
 // The promenade climbs from the garden through the port. At the western
 // shore it sinks gently below the shallows, with two dry berths for the inn.
 export const tide=-.12
+export const lotusPool={x:27,y:.934,z:-11,r:3.94}
+export const waterLevel=(x,z)=>(x-lotusPool.x)**2+(z-lotusPool.z)**2<lotusPool.r**2?lotusPool.y:tide
 export function shore(x,z){
   return Math.hypot((x+2)/59,(z+29)/55)+.022*Math.sin(.27*x+.08*z)+.019*Math.cos(.3*z-.09*x)
 }

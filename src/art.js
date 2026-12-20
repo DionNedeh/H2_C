@@ -3,11 +3,43 @@ import {localLights} from './lamplight.js'
 import {v,tau} from './motion.js'
 export const rgb=c=>new T.Color(c)
 export const random=seed=>()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296)
+
+// Compact a newly built static mesh before it acquires instance data.
+// Match the exact bytes of every channel so hard normals, UV seams and
+// colour boundaries survive. Only the vertex addresses change.
+export function shareVertices(g){
+  const channels=Object.values(g.attributes).map(attr=>{
+    const a=attr.array
+    return {attr,bytes:new Uint8Array(a.buffer,a.byteOffset,a.byteLength),width:attr.itemSize*a.BYTES_PER_ELEMENT}
+  })
+  const seen=new Map(),source=[],indices=[]
+  const count=g.index?.count??g.attributes.position.count
+  for(let j=0;j<count;j++){
+    const i=g.index?g.index.getX(j):j
+    let key=''
+    for(const {bytes,width} of channels)key+=String.fromCharCode(...bytes.subarray(i*width,(i+1)*width))
+    if(!seen.has(key)){
+      seen.set(key,source.length)
+      source.push(i)
+    }
+    indices.push(seen.get(key))
+  }
+  for(const {attr} of channels){
+    const {array,itemSize}=attr,packed=new array.constructor(source.length*itemSize)
+    source.forEach((i,j)=>packed.set(array.subarray(i*itemSize,(i+1)*itemSize),j*itemSize))
+    attr.array=packed;attr.count=source.length
+  }
+  g.setIndex(indices)
+  return g
+}
+
 export const geo={
   orb:new T.SphereGeometry(1,24,16),bud:new T.SphereGeometry(1,9,6),
-  cube:new T.BoxGeometry(),twig:new T.BoxGeometry(),post:new T.CylinderGeometry(1,1,1,16),pole:new T.CylinderGeometry(1,1,1,8),
-  leaf:new T.SphereGeometry(1,6,4),rock:new T.DodecahedronGeometry(1,0),crown:new T.IcosahedronGeometry(1,1),
-  spike:new T.ConeGeometry(1,1,9),ring:new T.TorusGeometry(1,.018,6,64),
+  cube:new T.BoxGeometry(),twig:new T.BoxGeometry(),
+  post:shareVertices(new T.CylinderGeometry(1,1,1,16)),pole:shareVertices(new T.CylinderGeometry(1,1,1,8)),
+  leaf:new T.SphereGeometry(1,6,4),rock:shareVertices(new T.DodecahedronGeometry(1,0)),
+  crown:shareVertices(new T.IcosahedronGeometry(1,1)),spike:shareVertices(new T.ConeGeometry(1,1,9)),
+  ring:new T.TorusGeometry(1,.018,6,64),
   hoop:new T.TorusGeometry(1,.05,8,48),gem:new T.OctahedronGeometry(1)
 }
 // Material variants share one instance batch per primitive. The channel

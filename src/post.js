@@ -16,6 +16,8 @@ export function postalRun(place){
   const region=place.trade==='inn'?'lake':z<=-45?(x<2?'quay':'belfry'):z< -22?'pier':'lagoon'
   return {id:place.id,from:place.guest,route:regions[region],index:0,elapsed:0,region}
 }
+// The postbox has a wider drop zone than the intermediate wind chimes.
+export const postalRadius=post=>post.index===post.route.length-1?2.23:1.95
 export function postalGoal(post){
   const p=post.route[post.index]
   return {p,label:post.index===post.route.length-1?(post.port||'Garden')+' postbox':'Wind chime '+(post.index+1)+' / '+(post.route.length-1)}
@@ -35,10 +37,17 @@ export function tickPost(s,dt,keys,signal){
     a.post=null;signal('hint','Letter returned. Press P in the shop to try again.');return
   }
   post.elapsed+=dt
+  return checkPost(s,signal)
+}
+// Check both ends of a movement tick, counting time only once. A
+// pending target needs another check after movement, a hit never does.
+export function checkPost(s,signal){
+  const a=s.visits,post=a.post
+  if(!post)return
   const point=post.route[post.index]
   const last=post.index===post.route.length-1
-  const close=Math.hypot(s.p.x-point.x,s.p.z-point.z)<(last?2.23:1.95)
-  if(!close||Math.abs(s.p.y-point.y)>(last?2.7:5.6))return
+  const close=Math.hypot(s.p.x-point.x,s.p.z-point.z)<postalRadius(post)
+  if(!close||Math.abs(s.p.y-point.y)>(last?2.7:5.6))return post
   post.index++
   if(post.index<post.route.length){signal('chime',post.index);return}
   const best=a.best.get(post.id)??Infinity

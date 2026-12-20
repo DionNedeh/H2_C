@@ -74,7 +74,7 @@ export const wildlife=[
     'Tiny silver fish shelter in its skirts. Each time it sneezes the school changes direction.'],
   [pearl,20,16,'Ribbon ray','ray','South of the east pearl beds.',
     'The young ones carry their own night-lights. The adults pretend they need one too.']
-].map(([city,x,z,name,kind,hint,story],i)=>({city,p:point(city,x,z),name,kind,hint,story,id:'sketch/'+i}))
+].map(([city,x,z,name,kind,hint,story],i)=>({city,p:point(city,x,z),reach:2.8,name,kind,hint,story,id:'sketch/'+i}))
 export const doors=[
   [null,9,6,'Under the flowers','The small door east of the pond.','I have a face and two hands, yet never clap.',['A moon','A clock','A glove'],1,'A pocket watch bows, takes a very small bowler hat and hurries away.'],
   [null,-13,-48,'The unmarked volume','South of the Bellwater stalls.','My leaves never fall. My spine never bends unless you open me.',['A book','A tree','A fox'],0,'A ladder climbs down into a book. On the first page is a picture of you reading it.'],
@@ -82,7 +82,7 @@ export const doors=[
   [brass,6,26,'An upside-down sign','The south parapet.','Through the glass the sign reads EMIT. What did the painter write?',['MITE','TIME','ITEM'],1,'A paintbrush shakes itself dry. Three drops float back into the pot.'],
   [pearl,-17,20,'The bottomless cup','The southwest shore.','You empty a cup under the sea. What fills it before you can blink?',['Water','Sand','Air'],0,'A polite crab offers a teaspoon. The handle is long enough to stir the ocean.'],
   [pearl,19,-20,'A door without a room','The northeast lookout.','The more light I borrow, the darker I look. I follow your heels.',['Foam','A star','A shadow'],2,'Your shadow goes in first. When it returns it has a little hat.']
-].map(([city,x,z,name,hint,riddle,choices,answer,story],i)=>({city,p:point(city,x,z),name,hint,riddle,choices,answer,story,id:'door/'+i}))
+].map(([city,x,z,name,hint,riddle,choices,answer,story],i)=>({city,p:point(city,x,z),reach:2.1,name,hint,riddle,choices,answer,story,id:'door/'+i}))
 export const wardPins=wards.map(w=>({id:'ward/'+w.id,name:w.name,p:w.p,city:w.city,area:w.id}))
 export const landmarks=[
   {id:'orrery',name:'Garden orrery',p:lens,reach:3.68},
@@ -116,14 +116,19 @@ export function observeVoyage(s){
   if(!a)return
   const v=s.visits
   if(!s.ride&&!s.quest.trip&&s.ground){
-    const p=v.returnPoint?.p||s.p
-    if(v.pin?.p&&v.pin.area==null&&v.pin.region==null&&v.pin.p.distanceToSquared(p)<(v.pin.reach?v.pin.reach**2:5))v.pin=null
-    const city=cityOf(s.last)
+    // A shop entrance can straddle a ward line. Credit the doorstep even
+    // when the player stepped inside from the neighbouring street.
+    const area=s.room?.city?districtAt(s.room.door.x,s.room.door.z):s.last
+    const city=cityOf(area),p=v.returnPoint?.p||s.p,pin=v.pin
+    if(pin?.p&&pin.area==null&&pin.region==null){
+      const reachSq=pin.reach?pin.reach**2:city||s.room?5:6.25
+      if(pin.p.distanceToSquared(p)<reachSq)v.pin=null
+    }
     if(city){
-      const w=allDistricts[s.last]
+      const w=allDistricts[area]
       if(s.room||p.distanceToSquared(w.p)<w.r*w.r){
-        mark(s,'ward/'+s.last)
-        if(v.pin?.area===s.last)v.pin=null
+        mark(s,'ward/'+area)
+        if(v.pin?.area===area)v.pin=null
       }
     }
   }

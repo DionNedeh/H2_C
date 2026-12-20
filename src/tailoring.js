@@ -1,7 +1,7 @@
 import * as T from 'three'
 import {mesh,texture,joint,random,rgb,lit,batcher} from './art.js'
 import {v,tau} from './motion.js'
-import {profile,latitudes,comb,velvet} from './groom.js'
+import {profile,latitudes,comb,velvet,batchRig} from './groom.js'
 
 const seam=0x806177,braid=0x40283e,lining=0x201728,stitching=0xb48388
 const silver=new T.MeshStandardMaterial({color:0xdcc2c1,metalness:.42,roughness:.29})
@@ -23,8 +23,13 @@ export function skyClasp(chest){
     return {hinge,pearl,s}
   })
   const chain=joint(brooch,0,-.061,0)
-  mesh(chain,'hoop',silver,0,-.01,0,.015,.022,.033)
-  mesh(chain,'gem',lit(0xffd6ad),0,-.058,0,.019,.036,.012)
+  chain.name='Nyx pendant'
+  // The link sits on a pin in the lower rim. Leave the middle clear
+  // when the coat flexes toward the pendant in a turn.
+  mesh(chain,'post',silver,0,-.018,.017,.005,.046,.005).rotation.x=Math.PI/2
+  mesh(chain,'hoop',silver,0,-.04,0,.015,.022,.033)
+  mesh(chain,'gem',lit(0xffd6ad),0,-.098,0,.019,.036,.012)
+  batchRig(chain)
   return (t,level,glide,turn)=>{
     brooch.visible=level>=5
     if(!brooch.visible)return
@@ -148,20 +153,55 @@ function stitch(g,curve,count){
   gStitch.setIndex(indices);gStitch.computeVertexNormals()
   embroider(g,gStitch,stitching)
 }
-// A stamped dome with a rolled rim, a recessed enamel well and an eight-point
-// raised compass rose. One die supplies every clasp, down to the tiny cuff pins.
-function buttonDie(){
-  const pos=[],colors=[],index=[],segments=24
+// Alternate stars and little lozenges of satin stitch. Sink the ends of
+// each thread into its neighbouring cloth vertices, leaving a raised knot.
+function starBorder(g,point,u,t,cols,count,side=1){
+  const pos=[],colors=[],index=[]
+  function add(p,tint){
+    pos.push(...p.toArray());colors.push(...rgb(tint).toArray())
+  }
+  for(let i=0;i<count;i++){
+    const x=(u+3*i)/cols,o=pos.length/3,small=i%2===0
+    const center=point(x,t)
+    const along=point(x+1/cols,t).sub(center),down=point(x,t+1/12).sub(center)
+    const out=down.cross(along).normalize().multiplyScalar(side)
+    center.addScaledVector(out,small?.003:.006)
+    add(center,small?0xc68f8b:0xffdda6)
+    const n=small?4:8
+    for(let j=0;j<n;j++){
+      const a=j*tau/n,r=small?.42:j%2?.36:1
+      const tip=point(x+side*r*Math.cos(a)/cols,t-r*Math.sin(a)/12)
+      add(tip.addScaledVector(out,-.001),small?seam:j%2?0x8e5660:0xe9bf96)
+      index.push(o,o+1+j,o+1+(j+1)%n)
+    }
+  }
+  const geo=new T.BufferGeometry()
+  geo.setIndex(index)
+  geo.setAttribute('position',new T.Float32BufferAttribute(pos,3))
+  geo.setAttribute('color',new T.Float32BufferAttribute(colors,3))
+  geo.setAttribute('uv',new T.BufferAttribute(new Float32Array(pos.length/3*2),2))
+  geo.computeVertexNormals()
+  mesh(g,geo,thread)
+}
+// The buttons share the clasp's concentric stamp. The larger setting
+// has a fluted channel and a deeper seat for the illuminated stone.
+function buttonDie(clasp=false){
+  const pos=[],colors=[],index=[],segments=clasp?48:24
   function add(x,y,z,color){
     pos.push(x,y,z);colors.push(...rgb(color).toArray())
   }
-  for(const [r,z,c] of [[.24,-.32,0x463344],[.86,-.055,0x695267],[1,.139,0xbaa4bb],
+  const rings=clasp?[[.81,-1.13,0x482535],[1,.19,0xa76952],[.965,.34,0xffdfae],
+    [.89,.392,0xe3ad86],[.825,.28,0x613557,true],[.762,.38,0xd58b63],[.723,.608,0xffe5bd],
+    [.67,.501,0xc87856],[.63,.409,0x332647]]:
+    [[.24,-.32,0x463344],[.86,-.055,0x695267],[1,.139,0xbaa4bb],
     [.936,.272,0xffdad0],[.77,.401,0x82637c],[.713,.53,0xf8d8ca],[.631,.464,0xb69faf],
-    [.571,.348,0x594455],[.002,.368,0x4e4057]]){
+    [.571,.348,0x594455],[.002,.368,0x4e4057]]
+  for(const [r,z,c,ribbed] of rings){
     const o=pos.length/3
     for(let i=0;i<segments;i++){
       const a=tau*i/segments
-      add(r*Math.cos(a),r*Math.sin(a),z,c)
+      const flute=ribbed&&i%3===0
+      add(r*Math.cos(a),r*Math.sin(a),flute?.469:z,flute?0xffdbad:c)
       if(o){
         const j=o+i,k=o+(i+1)%segments
         index.push(j-segments,k-segments,j,k-segments,k,j)
@@ -169,11 +209,35 @@ function buttonDie(){
     }
   }
   const o=pos.length/3
-  add(0,0,.658,0xfff9cf)
+  if(clasp){
+    add(0,0,.409,0x251b39)
+    for(let i=0;i<segments;i++)index.push(o,o-segments+i,o-segments+(i+1)%segments)
+  }else{
+    add(0,0,.658,0xfff9cf)
+    for(let i=0;i<16;i++){
+      const a=i*tau/16,r=i%2?.168:i%4?.41:.604
+      add(r*Math.cos(a),r*Math.sin(a),.408,i%2?0xb294ae:0xffe7cb)
+      index.push(o,o+1+i,o+1+(i+1)%16)
+    }
+  }
+  const g=new T.BufferGeometry()
+  g.setIndex(index)
+  g.setAttribute('position',new T.Float32BufferAttribute(pos,3))
+  g.setAttribute('color',new T.Float32BufferAttribute(colors,3))
+  g.computeVertexNormals()
+  return g
+}
+// Cut the star from one piece of amber. A shallow table breaks into
+// sixteen facets, with longer rays on the vertical and horizontal axes.
+function starCut(){
+  const pos=[0,0,.027],colors=rgb(0xfff9d4).toArray(),index=[]
   for(let i=0;i<16;i++){
-    const a=i*tau/16,r=i%2?.168:i%4?.41:.604
-    add(r*Math.cos(a),r*Math.sin(a),.408,i%2?0xb294ae:0xffe7cb)
-    index.push(o,o+1+i,o+1+(i+1)%16)
+    const a=i*tau/16,x=Math.cos(a),y=Math.sin(a)
+    const r=i%2?.019:i%4?.034:.047
+    pos.push(x*.011,y*.011,.027,x*r,y*r,.018,x*r*1.08,y*r*1.08,.008)
+    colors.push(...rgb(0xffe4a7).toArray(),...rgb(i%2?0xc74932:0xffbc6b).toArray(),...rgb(0x832740).toArray())
+    const j=1+3*i,k=1+3*((i+1)%16)
+    index.push(0,j,k,j,j+1,k,k,j+1,k+1,j+1,j+2,k+1,k+1,j+2,k+2)
   }
   const g=new T.BufferGeometry()
   g.setIndex(index)
@@ -203,6 +267,7 @@ function sleeve(g,cloth,s,length,width,cuff){
     return v(r*Math.sin(a),-length+.121-.129*f+s*.014*Math.sin(a),r*Math.cos(a))
   }
   surface(g,band,cloth)
+  starBorder(g,band,11,.5,28,3)
   for(const h of [0,.07,.94,1])trim(g,u=>band(u,h),.004,h===0||h===1?braid:seam)
   stitch(g,u=>band(u,.155),30)
   for(const side of [-1,1]){
@@ -316,6 +381,7 @@ export function tailoring(body){
       return v(s*r*Math.sin(a),1.212+(.235+rise+.013*Math.cos(a))*(1-t),r*.86*Math.cos(a)-.023)
     }
     surface(body,collar,cloth.collar,36)
+    starBorder(body,collar,4,.25,36,11,s)
     // Turn the collar cloth over its rounded top edge, leaving a bound lip.
     surface(body,(u,t)=>{
       const p=collar(u,0)
@@ -391,10 +457,9 @@ export function tailoring(body){
     button(side,pocket(.42,.65),s*.96,.021)
     tails.push(side)
   }
-  // Rosette set on a convex base to clear the fabric at every heading.
-  mesh(body,die,engraving,0,1.119,-.214,.087,.087,.027).rotation.y=Math.PI
-  mesh(body,'hoop',silver,0,1.119,-.231,.07)
-  mesh(body,'gem',lit(0xffd49f),0,1.119,-.234,.032,.061,.013)
-  mesh(body,'gem',lit(0xffd49f),0,1.119,-.234,.055,.024,.013)
+  const amber=new T.MeshStandardMaterial({vertexColors:true,flatShading:true,roughness:.25,
+    emissive:0xffad65,emissiveIntensity:.62})
+  mesh(body,buttonDie(true),engraving,0,1.119,-.22,.087,.087,.027).rotation.y=Math.PI
+  mesh(body,starCut(),amber,0,1.119,-.22).rotation.y=Math.PI
   return {tails,cloth}
 }

@@ -149,7 +149,7 @@ export function paperKites(warm,accent){
   }
   const pearl=jewel(new T.IcosahedronGeometry(1,1),warm?0xffefbc:0xd9ffff)
   const cut=jewel(new T.OctahedronGeometry(),0xffffff)
-  return root=>{
+  return (root,center,span,index)=>{
     const wings=[-1,1].map(side=>{
       const wing=mesh(root,shell,paper,side*.022,0,0,side,1,1)
       wing.castShadow=wing.receiveShadow=true
@@ -161,18 +161,52 @@ export function paperKites(warm,accent){
     // Successive twists travel out from the tail pin. The sparks keep
     // their faceted silhouettes even when seen edge-on against the sky.
     const sparks=new T.InstancedMesh(cut,glass,10)
-    const bead=new T.Object3D()
-    sparks.boundingSphere=new T.Sphere(new T.Vector3(0,-.28,-1.16),1.14)
+    const bead=new T.Object3D(),reverse=new T.Quaternion()
+    const tangent=new T.Vector3(),pin=new T.Vector3(),down=new T.Vector3(),forward=new T.Vector3(0,0,1)
+    sparks.boundingSphere=new T.Sphere(new T.Vector3(0,-.18,-1.14),1.4)
     for(let i=0;i<sparks.count;i++)sparks.setColorAt(i,rgb(i%2?0xffffcd:accent))
     root.add(sparks)
-    return phase=>{
+    const rate=.38
+    function direction(u){
+      return tangent.set(span*Math.cos(u),1.68*Math.cos(3*u),-.63*span*Math.sin(u))
+    }
+    return (t,camera,s)=>{
+      const range=s.p.distanceToSquared(center)
+      root.visible=range<32**2
+      if(!root.visible)return
+      const u=t*rate+index*2.516,phase=4.37*t+index
+      root.position.set(center.x+span*Math.sin(u),center.y+4.67+.56*Math.sin(3*u),center.z+.63*span*Math.cos(u))
+      const clearance=root.position.distanceToSquared(camera.position)
+      if(clearance<1.21){root.visible=false;return}
+      root.scale.setScalar(T.MathUtils.smoothstep(clearance,1.21,6.76)*(1-T.MathUtils.smoothstep(range,28**2,32**2)))
+
+      // Pitch follows the uphill and downhill tangent. Bank into the
+      // tighter ends of the oval in proportion to lateral acceleration.
+      const {x,y,z}=direction(u),flat=Math.hypot(x,z)
+      const bank=Math.atan2(.63*span*span*rate*rate,3.4*flat)
+      root.rotation.set(-Math.atan2(y,flat),Math.atan2(x,z),-bank,'YXZ')
       const flap=.27+.4*Math.sin(phase)+.054*Math.sin(2*phase)
       wings[0].rotation.z=-flap;wings[1].rotation.z=flap
+
+      // Lay the next bead along the previous stretch of the flight path.
+      // Recover the trail directly from time so it survives a camera cut
+      // or a return to the island without storing a frame history.
+      reverse.copy(root.quaternion).invert()
+      down.set(0,-1,0).applyQuaternion(reverse)
+      pin.set(0,0,-.56)
+      let past=u
       for(let i=0;i<sparks.count;i++){
-        const u=i/sparks.count,a=phase-i*.69
-        bead.position.set(.15*u*Math.cos(a),u*(.14*Math.sin(a)-.58),-.56-i*.145)
-        bead.rotation.set(-.36+.34*u*Math.cos(a),.49*u*Math.sin(a),a*.55)
-        bead.scale.set(.047-.022*u,.023,.087-.041*u)
+        const f=i/sparks.count,a=phase-i*.69
+        if(i){
+          past-=.145/tangent.length()
+          direction(past).applyQuaternion(reverse)
+          pin.addScaledVector(tangent,-.145/tangent.length())
+        }else tangent.applyQuaternion(reverse)
+        bead.position.copy(pin).addScaledVector(down,.42*f*f)
+        bead.position.x+=.081*f*Math.cos(a)
+        bead.position.y+=.097*f*Math.sin(a)
+        bead.rotation.set(-.29*f+.22*f*Math.cos(a),Math.atan2(tangent.x,tangent.z),a*.55,'YXZ')
+        bead.scale.set(.047-.022*f,.023,.087-.041*f)
         bead.updateMatrix();sparks.setMatrixAt(i,bead.matrix)
       }
       sparks.instanceMatrix.needsUpdate=true

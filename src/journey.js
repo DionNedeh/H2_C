@@ -205,10 +205,15 @@ export function journey(signal){
       signal('complete',berths[q.berth].effect)
     }
   }
+  // A transfer or an intercity crossing leaves the loop at rest. Its
+  // next departure must not reuse the speed from before Cato's call.
+  function stopLoop(){
+    q.engine=carriageGap;departure=0
+  }
   function transfer(s,dt,t,out){
     const f=MathUtils.clamp((t-prepare)/flight,0,1),u=out?1-f:f
     const lift=Math.sin(Math.PI*f)
-    q.engine=carriageGap
+    stopLoop()
     // Rise alongside the carriage before crossing the eaves. On the way
     // out the reverse curve puts both feet beyond the roof before descent.
     target.lerpVectors(step,roof,smootherstep(u,.43,1))
@@ -231,7 +236,10 @@ export function journey(signal){
     trip.time+=dt
     s.bank=MathUtils.damp(s.bank,0,8,dt)
     const t=trip.time
-    if(trip.line&&(t>=0||trip.returning))return intercity(s,dt,signal)
+    if(trip.line&&(t>=0||trip.returning)){
+      stopLoop()
+      return intercity(s,dt,signal)
+    }
     if(t<0){
       const f=(t+trip.wait)/trip.wait
       const v=Math.min(trip.gap*2,trip.wait*cruiseSpeed)
@@ -247,7 +255,10 @@ export function journey(signal){
       transfer(s,dt,t,false)
     }else if(t<transferTime+loopTime){
       trip.phase='cruise'
-      const u=distanceAt(t-transferTime)
+      const elapsed=t-transferTime,u=distanceAt(elapsed)
+      // Rescue can interrupt the ride between ticks. Keep the same ramp
+      // position as a voluntary leap, including under braking.
+      departure=Math.min(elapsed,loopTime-elapsed)
       q.engine=(u+carriageGap)%1
       rail.getPointAt(u,s.p);s.p.y+=roofHeight
       const tangent=rail.getTangentAt(u)
@@ -256,7 +267,6 @@ export function journey(signal){
       if(jump){
         // Step toward the inside of the loop, clear of the following cars.
         q.trip=null;s.ground=false
-        departure=Math.min(t-transferTime,loopTime-(t-transferTime))
         s.vel.set(7*tangent.x-8.5*tangent.z,8.1,7*tangent.z+8.5*tangent.x)
         signal('jump')
       }
@@ -266,7 +276,7 @@ export function journey(signal){
       transfer(s,dt,time,true)
       if(time>=transferTime){
         const first=!q.roundTrip
-        q.trip=null;q.roundTrip=true;departure=0
+        q.trip=null;q.roundTrip=true
         s.p.copy(step);s.vel.set(0,0,0)
         signal('say',first?'Cato  ·  A letter from Brasswick! Their clock has stopped. Press E for the east line.':
           'Luna  ·  Cato, keep my seat. Nyx and I have a little more night left.')

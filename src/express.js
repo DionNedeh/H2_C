@@ -2,6 +2,7 @@ import * as T from 'three'
 import {mesh,texture,random} from './art.js'
 import {tau} from './motion.js'
 import {roofHeight} from './crossing.js'
+import {localLights} from './lamplight.js'
 
 const brass=0xcf8e50,edge=0xf7d59b,blue=0x144063,dark=0x272235
 // A single etched roof skin, shared by all carriages. The two halves
@@ -9,7 +10,12 @@ const brass=0xcf8e50,edge=0xf7d59b,blue=0x144063,dark=0x272235
 function carriageLivery(){
   const rnd=random(6492)
   const map=texture(1024,(c,n)=>{
-    c.fillStyle='#12324d';c.fillRect(0,0,n,n)
+    // Deep blue at the eaves, brighter along the curved shoulder.
+    const enamel=c.createLinearGradient(0,0,0,n)
+    for(const [t,col] of [[0,'#0b172d'],[.16,'#235575'],[.5,'#102d4b'],[.84,'#235575'],[1,'#0b172d']]){
+      enamel.addColorStop(t,col)
+    }
+    c.fillStyle=enamel;c.fillRect(0,0,n,n)
     for(let i=0;i<18000;i++){
       c.fillStyle=rnd()>.45?'#c3eeff16':'#1a124d2d'
       c.fillRect(n*rnd(),n*rnd(),rnd()*10,1+rnd())
@@ -30,16 +36,25 @@ function carriageLivery(){
       grad.addColorStop(.47,'#d09459');grad.addColorStop(.64,'#ffcf81');grad.addColorStop(1,'#7e4a45')
       c.fillStyle=c.strokeStyle=grad
       for(const [y,w] of [[18,13],[36,3],[272,3],[282,1],[332,4],[413,2],[418,4]])c.fillRect(0,y,n,w)
+      // Overlapping scallops at the eave, with the screw heads centred
+      // above the points. Use the same 16 bays on both sides.
       for(let j=0;j<16;j++){
         const x=32+64*j
         star(x,307,j%2?8:14)
-        c.beginPath();c.arc(x,365,6,0,tau);c.stroke()
+        c.lineWidth=3
+        c.beginPath();c.arc(x,365,7,0,tau);c.stroke()
         c.beginPath();c.arc(x,365,2,0,tau);c.fill()
+        c.beginPath();c.moveTo(x-32,419)
+        c.quadraticCurveTo(x-23,466,x,479);c.quadraticCurveTo(x+23,466,x+32,419)
+        c.fillStyle=j%2?'#722943':'#923448';c.fill();c.stroke()
+        c.fillStyle=grad;star(x,442,10)
       }
       c.textAlign='center';c.textBaseline='middle'
       c.shadowColor='#090e24';c.shadowBlur=6;c.shadowOffsetY=6
-      c.font='bold 54px Georgia';c.fillText('V E S P E R',512,149)
-      c.font='24px Georgia';c.fillText('✦    M I D N I G H T    ✦',512,211)
+      // Keep the name clear of the boarding step, which covers the
+      // first 178 pixels of the crown on the passenger coach.
+      c.font='bold 46px Georgia';c.fillText('V E S P E R',512,205)
+      c.font='21px Georgia';c.fillText('✦    M I D N I G H T    ✦',512,248)
       c.shadowColor='transparent'
       for(const side of [-1,1]){
         c.save();c.translate(512,158);c.scale(side,1)
@@ -53,7 +68,11 @@ function carriageLivery(){
         star(227,-56,19);star(321,-54,12);star(428,3,32)
         c.restore()
       }
-      for(const x of [16,85,939,1008]){
+      // Register the painted seams to the four raised hoops.
+      for(const z of [-1.59,-1.34,1.34,1.59]){
+        const x=n*(.5+z/3.287)
+        c.fillStyle='#0b0e2285';c.fillRect(x-13,0,26,513)
+        c.fillStyle=grad
         c.fillRect(x-6,0,12,513)
         c.fillStyle='#ffe0a7';c.fillRect(x-5,0,2,513);c.fillStyle=grad
       }
@@ -67,26 +86,52 @@ function carriageLivery(){
     p.setXYZ(i,-.813*Math.sin(a),1.974+.387*Math.cos(a),-3.287*p.getX(i))
   }
   roof.computeVertexNormals()
-  return {roof,finish:new T.MeshStandardMaterial({map,metalness:.23,roughness:.32,side:T.DoubleSide})}
+  const finish=new T.MeshStandardMaterial({map,bumpMap:map,bumpScale:.002,metalness:.23,roughness:.32,side:T.DoubleSide})
+  finish.onBeforeCompile=localLights
+  return {roof,finish}
 }
 
 // Use the engine's arc length for the drive wheels. They coast with the
 // train and come to rest without spinning under a stationary carriage.
 function spokes(){
-  const g=new T.BoxGeometry(.019,.313,.018),m=new T.MeshStandardMaterial({color:0xe8b274,metalness:.47,roughness:.37})
-  const axis=new T.Object3D()
-  return group=>{
-    const wheels=new T.InstancedMesh(g,m,24)
+  const g=new T.BoxGeometry(),m=new T.MeshStandardMaterial({metalness:.47,roughness:.37})
+  m.onBeforeCompile=localLights
+  const axis=new T.Object3D(),color=new T.Color()
+  return (group,engine)=>{
+    const wheels=new T.InstancedMesh(g,m,engine?48:24)
+    wheels.name=engine?'Locomotive · coupling rods':'Carriage · spokes'
+    wheels.instanceMatrix.setUsage(T.DynamicDrawUsage)
+    wheels.boundingSphere=new T.Sphere(new T.Vector3(0,.391,0),1.41)
     group.add(wheels)
+    let n=0,paint=true
+    function part(tint,x,y,z,w,h,d,roll){
+      axis.position.set(x,y,z)
+      axis.scale.set(w,h,d)
+      axis.rotation.x=roll
+      axis.updateMatrix()
+      if(paint)wheels.setColorAt(n,color.set(tint))
+      wheels.setMatrixAt(n++,axis.matrix)
+    }
     return angle=>{
-      let n=0
-      for(const side of [-1,1])for(let k=-1;k<=1;k++){
-        axis.position.set(side*.788,.391,.95*k)
-        for(let j=0;j<4;j++){
-          axis.rotation.x=angle+j*Math.PI/4;axis.updateMatrix()
-          wheels.setMatrixAt(n++,axis.matrix)
+      n=0
+      for(const side of [-1,1]){
+        // Quarter the locomotive's cranks. The three pins on each side
+        // carry one horizontal rod, whether coasting forward or in reverse.
+        const a=angle+(side<0?Math.PI/2:0)
+        const y=.116*Math.cos(a),z=.116*Math.sin(a)
+        for(let k=-1;k<=1;k++){
+          for(let j=0;j<4;j++)part(0xe8b274,side*.788,.391,.95*k,.019,.313,.018,a+j*Math.PI/4)
+          if(!engine)continue
+          part(0xa34938,side*.796,.391-y,.95*k-z,.023,.058,.161,a)
+          part(brass,side*.807,.391+y,.95*k+z,.051,.065,.065,a)
+          part(edge,side*.833,.391+y,.95*k+z,.006,.031,.031,a+Math.PI/4)
+        }
+        if(engine){
+          part(0x94414a,side*.825,.391+y,z,.009,.052,1.907,0)
+          for(const lip of [-1,1])part(edge,side*.827,.391+y+.022*lip,z,.009,.009,1.885,0)
         }
       }
+      paint=false
       wheels.instanceMatrix.needsUpdate=true
     }
   }
@@ -213,13 +258,73 @@ export function consist(scene,cars,wheels=[]){
   }
 }
 
+function footboard(put){
+  // Seat the tread just under the soles on the passenger's support plane.
+  // Leave the illuminated diamonds at the ends of the step uncovered.
+  for(let k=-3;k<=3;k++){
+    const z=k*.232
+    put('walnut',k%2?0x96503a:0x854138,0,roofHeight-.018,z,.383,.029,.219)
+    for(const s of [-1,1]){
+      put('gem',edge,.158*s,roofHeight-.004,z,.012,.003,.014)
+      put('gem',brass,.23*s,2.37,z,.027,.018,.051)
+    }
+  }
+  for(const s of [-1,1]){
+    put('gilt',brass,0,2.379,.817*s,.536,.024,.027)
+    // Wrap the corners down to the sloping roof instead of leaving
+    // the outer edge of the flat step suspended over the curve.
+    for(const z of [-.924,.924]){
+      put('casing',blue,.41*s,2.321,z,.154,.058,.106,0,0,-s*.29)
+      put('gilt',brass,.364*s,2.369,z,.108,.032,.086)
+      put('bud',edge,.364*s,2.386,z,.021,.009,.021)
+    }
+  }
+}
+
+function skylight(put,z){
+  put('giltPost',brass,0,2.351,z,.304,.059,.304)
+  put('ceramic',0x60b5b1,0,2.381,z,.262,.071,.262)
+  // The first two latitudes of the glass give the pitch of each bar.
+  // The outer shoe turns down into the brass seat beside the lens.
+  for(let j=0;j<8;j++){
+    const yaw=tau*j/8,c=Math.cos(yaw),s=-Math.sin(yaw)
+    const a=yaw+Math.PI/8
+    put('gem',j%2?edge:dark,.282*Math.cos(a),2.382,z-.282*Math.sin(a),.021,.013,.034,0,a)
+    put('gilt',edge,c*.065,2.447,z+s*.065,.136,.012,.014,0,yaw,-.078)
+    put('gilt',edge,c*.176,2.427,z+s*.176,.113,.014,.014,0,yaw,-.276)
+    put('gilt',brass,c*.246,2.397,z+s*.246,.062,.018,.023,0,yaw,-.778)
+  }
+  put('bud',edge,0,2.45,z,.047,.025,.047)
+}
+
+function steamFittings(put){
+  // Two different pipe lengths share one chest, with open whistle
+  // mouths facing back towards Nyx and flanged feet on the casing.
+  put('casing',blue,0,2.369,-.088,.529,.092,.232)
+  put('gilt',brass,0,2.415,-.088,.537,.026,.241)
+  for(const s of [-1,1]){
+    const x=.132*s,h=s<0?.263:.396
+    put('giltPost',brass,x,2.445,-.088,.08,.044,.08)
+    put('copper',edge,x,2.462+h/2,-.088,.055,h,.055)
+    put('enamel',dark,x,2.518,-.088,.058,.043,.058)
+    put('giltPost',brass,x,2.462+h,-.088,.067,.027,.067)
+    put('gem',edge,x,2.48+h,-.088,.049,.052,.049)
+    put('gilt',brass,s*.396,2.383,-.088,.325,.041,.059,0,0,-s*.154)
+  }
+  // A slotted spark guard follows the circular opening of the chimney.
+  for(let k=-3;k<=3;k++){
+    const x=.062*k
+    put('gilt',brass,x,3.136,1,.014,.017,2*Math.sqrt(.261**2-x*x))
+  }
+}
+
 export function express(){
   const {roof,finish}=carriageLivery(),axles=spokes()
   const wheels=[]
   function trim(g,i,put){
     const shell=mesh(g,roof,finish)
     shell.receiveShadow=true
-    wheels.push(axles(g))
+    wheels.push(axles(g,i===0))
     // Fixed collars seat the flexible folds. Only the two outer bumpers
     // project beyond the wooden end wall.
     for(const side of [-1,1]){
@@ -240,13 +345,14 @@ export function express(){
           put('bud',tail?0xff6471:0xffec99,s*.59,.762,1.633*side,.074,.085,.072,0,0,0,true)
         }
       }
-      put('casing',0x902e4e,side*.761,.598,0,.035,.186,3.069)
-      put('gilt',brass,side*.786,.669,0,.037,.025,3.123)
-      put('gilt',brass,side*.79,.521,0,.039,.019,3.08)
+      // The lower lip clears the full throw of the crank pins.
+      put('casing',0x902e4e,side*.761,.64,0,.035,.14,3.069)
+      put('gilt',brass,side*.786,.706,0,.037,.025,3.123)
+      put('gilt',brass,side*.79,.574,0,.039,.019,3.08)
       for(let k=-7;k<=7;k++){
         const z=k*.195
-        put('gem',k%5?brass:edge,.784*side,.596,z,.021,k%5?.027:.069,k%5?.044:.093)
-        put('bud',brass,.797*side,1.89,z,.016,.021,.021)
+        put('gem',k%5?brass:edge,.784*side,.638,z,.021,k%5?.027:.059,k%5?.044:.093)
+        put('gem',brass,.79*side,1.89,z,.019,.025,.025)
       }
       for(let k=-1;k<=1;k++){
         const z=.97*k
@@ -260,28 +366,13 @@ export function express(){
         put('gem',edge,.806*side,1.292,z,.022,.078,.049)
         put('gem',edge,.806*side,1.573,z,.022,.078,.049)
       }
-      if(i===1){
-        for(const z of [-.924,.924]){
-          put('gilt',brass,.364*side,2.369,z,.108,.032,.086)
-          put('bud',edge,.364*side,2.39,z,.021,.009,.021)
-        }
-        for(let k=-3;k<=3;k++)put('gem',brass,.23*side,2.37,k*.232,.027,.018,.051)
-      }else if(i&&side===1){
-        // Shallow brass-rimmed skylights on the Pullman cars.
-        for(let k=-1;k<=1;k++){
-          put('giltPost',brass,0,2.351,k*.777,.304,.059,.304)
-          put('ceramic',0x60b5b1,0,2.381,k*.777,.262,.071,.262)
-          // Follow the dome down on both sides of its crown.
-          for(const s of [-1,1])for(const a of [-.674,.674]){
-            put('gilt',edge,.111*s*Math.cos(a),2.435,k*.777-.111*s*Math.sin(a),.226,.015,.017,0,a,-.15*s)
-          }
-          put('bud',edge,0,2.45,k*.777,.047,.025,.047)
-        }
-      }
     }
+    if(i===1)footboard(put)
+    if(i>1)for(const z of [-.777,0,.777])skylight(put,z)
     if(i===0){
+      steamFittings(put)
       for(const y of [2.317,2.762,2.845,2.934,3.113])put('giltPost',brass,0,y,1,y>2.9?.315:.225,.033,y>2.9?.315:.225)
-      put('enamel',dark,0,3.128,1,.251,.018,.251)
+      put('enamel',dark,0,3.125,1,.251,.018,.251)
       put('giltPost',brass,0,2.371,-.934,.391,.094,.391)
       put('enamel',blue,0,2.423,-.934,.366,.055,.366)
       put('giltPost',edge,0,2.657,-.934,.118,.055,.118)
