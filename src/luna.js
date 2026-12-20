@@ -120,7 +120,8 @@ export function lunaStep(s,dt,k,signal){
     signal('lunaVoice',who)
   }
   const end=()=>{l.chat=null;l.voice=0;l.line=''}
-  const active=!!(k.call||k.jump||k.catch||k.door||k.cancel||k.reset||k.post)
+  const call=k.call&&!k.cancel&&!k.reset
+  const active=!!(call||k.jump||k.catch||k.door||k.cancel||k.reset||k.post)
   const still=s.ground&&!s.room&&!s.ride&&!s.aim&&!q.trip&&!a.post&&s.vel.lengthSq()<.04
   l.age+=dt;l.quiet-=dt
   l.voice=Math.max(0,l.voice-dt);l.cheer=Math.max(0,l.cheer-dt)
@@ -134,16 +135,16 @@ export function lunaStep(s,dt,k,signal){
   }
   if(a.dialog||s.voyage?.panel||q.stage==='choose'||q.stage==='music'){
     end();l.guide=0
-    if(k.call&&q.stage==='music'&&!q.playing){
+    if(call&&q.stage==='music'&&!q.playing){
       l.echo=phrases[q.round][q.progress];l.echoTime=1.1
       signal('lunaEcho',l.echo)
     }
     return
   }
-  if(l.chat&&(active&&!k.call||l.chat.spot.p.distanceToSquared(s.p)>4.5**2||s.ride||q.trip||s.aim))end()
+  if(l.chat&&(active&&!call||l.chat.spot.p.distanceToSquared(s.p)>4.5**2||s.ride||q.trip||s.aim))end()
   if(l.chat&&!l.voice)end()
   if(s.aim||q.trip||s.ride||k.reset||k.catch||k.door)l.guide=0
-  if(k.call){
+  if(call){
     l.idle=0;l.nap=false
     if(s.aim){
       if(l.memories.size>=3&&s.aim.hoop){
@@ -152,6 +153,9 @@ export function lunaStep(s,dt,k,signal){
       }
       return
     }
+    // Motion already consumed L if Q was released on this tick, even
+    // when the tuned launch was blocked and there is no ride to show.
+    if(k.aiming||k.cast)return
     if(q.trip||s.ride){
       const choices=q.trip?railTalk:koiTalk
       say(choices[l.thought++%choices.length]);return

@@ -27,11 +27,13 @@ export function lunaUI(el,s,fx,sound,message){
     }
   }
   let last=null
-  function update(stargazing){
+  function update(hidden,notice){
     const action=lunaAction(s)
     const speaking=l.voice>0&&!s.visits.dialog&&!s.visits.speaking
     const line=speaking?l.line:'',name=speaking?l.speaker:''
-    const key=stargazing?'':name+line+action
+    // Rewards arrive with the third line, and a boarding notice can
+    // outlast a whole reply. CSS moves the notice below active dialogue.
+    const key=hidden||notice&&!speaking?'':name+line+action
     if(last===key)return
     last=key
     card.hidden=!key

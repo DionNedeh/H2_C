@@ -9,6 +9,7 @@ import {nightMail} from '../src/postbird.js'
 import {allShops} from '../src/places.js'
 import {postalRadius,postalRun} from '../src/post.js'
 import {elevation,waterLevel} from '../src/land.js'
+import {obstacles} from '../src/motion.js'
 
 function sceneFor(t){
   const brush=new Proxy({},{get:(o,k)=>o[k]??(()=>brush)})
@@ -107,6 +108,26 @@ test('every Night Post ring clears the path or water and fits the corresponding 
     }
   }
   assert.ok(seen.size>32)
+})
+
+test('Night Post bells tuck inward beside a pillar and open back out at the next stop',t=>{
+  const scene=sceneFor(t),update=nightMail({scene,solid(){}})
+  const n=obstacles.length
+  t.after(()=>obstacles.length=n)
+  const a=new T.Vector3(0,1,10),b=new T.Vector3(6,1,10)
+  const post={route:[a,b],index:0}
+  const s={p:a.clone(),visits:{post,best:new Map()}}
+  obstacles.push({x:1.44,y:1,z:10,r:.34,h:5})
+  for(const [index,expected] of [[0,.5],[1,1.59],[0,.5]]){
+    post.index=index
+    update(1,null,s)
+    const bells=scene.getObjectsByProperty('name','Night Post · chime')
+    assert.equal(bells.length,3)
+    for(const {position:p,scale} of bells){
+      assert.ok(Math.abs(Math.hypot(p.x,p.z)-expected)<1e-6)
+      assert.equal(scale.x<1,index===0)
+    }
+  }
 })
 
 test('the belfry bell has an inner wall and leaves the swinging clapper free inside it',()=>{

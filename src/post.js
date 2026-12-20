@@ -37,10 +37,17 @@ export function tickPost(s,dt,keys,signal){
     a.post=null;signal('hint','Letter returned. Press P in the shop to try again.');return
   }
   post.elapsed+=dt
+  return checkPost(s,signal)
+}
+// Check both ends of a movement tick, counting time only once. A
+// pending target needs another check after movement, a hit never does.
+export function checkPost(s,signal){
+  const a=s.visits,post=a.post
+  if(!post)return
   const point=post.route[post.index]
   const last=post.index===post.route.length-1
   const close=Math.hypot(s.p.x-point.x,s.p.z-point.z)<postalRadius(post)
-  if(!close||Math.abs(s.p.y-point.y)>(last?2.7:5.6))return
+  if(!close||Math.abs(s.p.y-point.y)>(last?2.7:5.6))return post
   post.index++
   if(post.index<post.route.length){signal('chime',post.index);return}
   const best=a.best.get(post.id)??Infinity

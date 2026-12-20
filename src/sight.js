@@ -26,8 +26,17 @@ function box(x,y,z,dx,dy,dz,w,lo,hi,back,front,radius,height){
   }
   // A camera pivot or a launch point resting just inside the padding
   // can still retreat. Flight intervals are fractions of a segment.
-  if(near===0&&(height?x*dx+z*dz>=0:far<.52))return Infinity
-  return near<=far?near:Infinity
+  if(near>far)return Infinity
+  if(near===0){
+    if(!height)return far<.52?Infinity:0
+    // A diagonal can move away from the centre while still entering
+    // a side wall. Test the outward normal of the closest face.
+    const side=w-Math.abs(x),low=y-lo,high=hi-y,rear=z-back,face=front-z
+    const edge=Math.min(side,low,high,rear,face)+1e-7
+    if(side<=edge&&dx*x>=0||low<=edge&&dy<=0||high<=edge&&dy>=0||
+      rear<=edge&&dz<=0||face<=edge&&dz>=0)return Infinity
+  }
+  return near
 }
 export function facadeDistance(target,offset,building,radius=0,height=0){
   const {x,y=0,z,angle,scale=1,stretch=scale}=building

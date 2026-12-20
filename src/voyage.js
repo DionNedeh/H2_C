@@ -48,8 +48,8 @@ export function fieldPrompt(s){
     if(a.stage===10&&near(p,vigil[0],3))return {kind:'vigil',action:'Light the lantern road'}
     if(a.stage>=11&&near(p,lens,3.68))return {kind:'finale',action:a.stage===11?'Give back the sky':'Remember the last night'}
   }
-  for(const door of doors)if(near(p,door.p,2.1))return {kind:'door',door,action:door.name}
-  for(const creature of wildlife)if(near(p,creature.p,2.8))return {kind:'sketch',creature,action:'Watch the '+creature.name.toLowerCase()}
+  for(const door of doors)if(near(p,door.p,door.reach))return {kind:'door',door,action:door.name}
+  for(const creature of wildlife)if(near(p,creature.p,creature.reach))return {kind:'sketch',creature,action:'Watch the '+creature.name.toLowerCase()}
   const person=keepers.find(person=>near(p,person.p,2.23))
   if(person)return {kind:'person',person,action:'Talk to '+person.name}
   return null
@@ -182,7 +182,7 @@ function answer(s,dt,k,signal){
       if(next>=tune.length){d.index=0;d.listen=false;d.error='';return}
       if(next!==d.beat){signal('note',tune[next]);d.beat=next}
     }else if(e){
-      d.index=0;d.time=0;d.listen=true;d.beat=-1
+      d.index=0;d.time=0;d.listen=true;d.beat=-1;d.error=''
     }else if(k.call){
       signal('note',tune.at(-1-d.index))
       d.error='Luna  ·  Play '+['A','S','D'][tune.at(-1-d.index)]+' next.'

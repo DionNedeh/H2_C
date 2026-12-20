@@ -5,7 +5,7 @@ import {turned,opal} from './turnery.js'
 import {elevation,waterLevel} from './land.js'
 import {postRuns} from './isles.js'
 import {box,postalGoal,postalRadius} from './post.js'
-import {tau,v} from './motion.js'
+import {tau,v,obstacles} from './motion.js'
 import {batcher,mesh,joint,shadow,halo,lit} from './art.js'
 
 const red=0xb73546,ink=0x362134,gold=0xeab36a,ivory=0xffdb9d,sky=0x97ffff
@@ -79,12 +79,8 @@ function deliveryRings(root){
       p.needsUpdate=true;g.computeBoundingSphere()
     }
   })
-  let last
   return (center,radius)=>{
-    if(last!==center){
-      for(const fit of rings)fit(center,radius)
-      last=center
-    }
+    for(const fit of rings)fit(center,radius)
   }
 }
 
@@ -101,6 +97,7 @@ function chime(root){
   const casting=mergeGeometries([bell,loop,tongue])
   for(let i=0;i<3;i++){
     const body=mesh(root,casting,opal)
+    body.name='Night Post · chime'
     halo(body,0,-.22,0,1.68,0xffb755,.58)
     bells.push(body)
   }
@@ -114,11 +111,26 @@ function chime(root){
     threads.push(new T.TubeGeometry(new T.CatmullRomCurve3(points),23,.009,4))
   }
   const ribbon=mesh(root,mergeGeometries(threads),lit(0xffc57f))
+  let last,orbit
   return (t,p,radius)=>{
-    fit(p,radius)
+    if(p!==last){
+      last=p
+      fit(p,radius)
+      // Pull the moving ornaments in beside pillars, trees and prism
+      // housings. Leave the actual catch radius and its outline unchanged.
+      orbit=1.59
+      for(const o of obstacles){
+        if(o.y>p.y+3.4||o.y+o.h<p.y+.2||o.koiOnly)continue
+        const d=Math.hypot(p.x-o.x,p.z-o.z)
+        if(d<.01)continue // The destination postbox sits inside the circle.
+        orbit=Math.min(orbit,Math.max(.49,d-o.r-.6))
+      }
+      for(const b of bells)b.scale.setScalar(Math.min(1,orbit/.8))
+      ribbon.scale.set(orbit/1.59,1,orbit/1.59)
+    }
     bells.forEach((b,i)=>{
       const a=t*1.68+i*tau/3
-      b.position.set(Math.sin(a)*1.59,2.68+.22*Math.sin(a*4),Math.cos(a)*1.59)
+      b.position.set(Math.sin(a)*orbit,2.68+.22*Math.sin(a*4),Math.cos(a)*orbit)
       b.rotation.set(0,a,.316*Math.sin(t*4.2+i),'YXZ')
     })
     ribbon.rotation.y=t*1.47
