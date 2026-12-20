@@ -5,7 +5,7 @@ import {conductor,berths} from '../src/journey.js'
 import {brass,pearl,porters,cityOf,wards} from '../src/isles.js'
 import {branches} from '../src/crossing.js'
 import {installVisits,visitGoal} from '../src/visits.js'
-import {guestHouses,allAddresses} from '../src/places.js'
+import {guestHouses,allAddresses,inn} from '../src/places.js'
 import {installSave} from '../src/save.js'
 import {travelTo,rankAt,observeProgress,districtPins,awardKeys} from '../src/progress.js'
 import {moonStars,moonLines} from '../src/fox-chart.js'
@@ -361,4 +361,17 @@ test('The map labels the current shore, changes to the railway in transit and re
     const goal=visitGoal(s).p
     assert.deepEqual(circles.at(-1),[230+5.55*(goal.x-city.x),225+5.55*(goal.z-city.z),10])
   }
+})
+
+test('a marker for the wandering inn survives the return trip and follows the live berth',()=>{
+  const g=fixture(),{s}=g
+  g.opened()
+  s.visits.pin=inn
+  ride(g,brass,true)
+  assert.equal(s.visits.pin,inn)
+  s.quest.inn.copy(berths[1].p)
+  assert.equal(visitGoal(s).p,s.quest.inn)
+  assert.equal(g.reload().s.visits.pin,inn)
+  ride(g,brass)
+  assert.equal(s.visits.pin,null)
 })

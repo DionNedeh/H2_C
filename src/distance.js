@@ -107,6 +107,12 @@ function visibleBatches(scene,src,low,close,distant,cell=2,ordered=false){
       bin.box.union(box.expandByScalar(margin))
       bin.ids.push(id)
     }
+    // Reject whole offscreen neighbourhoods before testing each shelf
+    // or flower bed. Use the padded boxes, including all wind motion.
+    if(bins.size>4){
+      level.box=new T.Box3()
+      for(const bin of bins.values())level.box.union(bin.box)
+    }
     clusters.push(...bins.values())
   }
   const matrices=new Float32Array(src.count*16),colors=new Float32Array(src.count*3)
@@ -182,10 +188,13 @@ function visibleBatches(scene,src,low,close,distant,cell=2,ordered=false){
     }
   }
   return (p,light,changed,frustum,sun)=>{
-    if(changed)for(const level of levels){
-      const d=p.distanceTo(level.bounds.center)
-      level.near=d<=close*(light?.745:1)+(level.near?1.7:0)
-      level.draw=level.near?1:d<distant?2:0
+    for(const level of levels){
+      if(changed){
+        const d=p.distanceTo(level.bounds.center)
+        level.near=d<=close*(light?.745:1)+(level.near?1.7:0)
+        level.draw=level.near?1:d<distant?2:0
+      }
+      level.visible=level.draw&&(!level.box||frustum.intersectsBox(level.box))
     }
     let dirty=0,shadows=0,start=Infinity,end=0
     for(const bin of clusters){
@@ -199,7 +208,7 @@ function visibleBatches(scene,src,low,close,distant,cell=2,ordered=false){
           shadows+=bin.count
         }else bin.shadow=-1
       }
-      const draw=bin.level.draw&&frustum.intersectsBox(bin.box)?bin.level.draw:0
+      const draw=bin.level.visible&&frustum.intersectsBox(bin.box)?bin.level.draw:0
       if(bin.draw===draw)continue
       dirty|=bin.draw|draw
       bin.draw=draw;bin.offset=-1
@@ -247,17 +256,22 @@ export function prepareFixtures(root,indoors=false){
 export function prepareScenery(scene){
   const swapped=[],packed=[],cache=new Map()
   for(const source of [...scene.children]){
-    if(!source.isInstancedMesh||source.count<80)continue
+    if(!source.isInstancedMesh)continue
     const g=source.geometry
     let plan=lowPlans.get(g)
     if(g.type==='PlaneGeometry'&&g.attributes.bend&&g.parameters.widthSegments===5){
       plan=[()=>coarsePatch(g,5,6,2,2),29,Infinity]
     }
     if(source.userData.rosettes)plan=[()=>coarsePatch(g,4,6,2,2),25,59]
+    if(source.userData.flowers)plan=[()=>coarsePatch(g,15,3,5,2),22,63]
     const fixed=source.userData.architecture||source.userData.aquatic
     const opaque=source.instanceColor&&!source.material.transparent&&source.frustumCulled&&source.layers.mask===1
-    if(!plan){
-      if(fixed&&opaque)packed.push(visibleBatches(scene,source,null,Infinity,Infinity))
+    if(!plan||source.count<80){
+      // Even a few dozen full-resolution lanterns, saucers or gilt rings
+      // can cover an entire island. Cull them without changing the mesh.
+      const costly=source.userData.fixture&&source.count*(g.index?.count??g.attributes.position.count)>=6000
+      if(opaque&&(costly||fixed&&source.count>=80))
+        packed.push(visibleBatches(scene,source,null,Infinity,Infinity))
       continue
     }
     const [coarsen,close,distant]=plan

@@ -2,13 +2,16 @@ import * as T from 'three'
 import {globe,seaMesh} from './world.js'
 import {mesh,rgb} from './art.js'
 import {v} from './motion.js'
-import {tide} from './land.js'
+import {tide,elevation} from './land.js'
+import {brass,pearl} from './isles.js'
 import {dusk} from './firmament.js'
 
+const lotus={x:27,y:.934,z:-11,r:3.94}
 const surface=dusk+`
 uniform vec3 planet;
 uniform float live;
-uniform vec3 walker[2],feet;
+uniform vec3 walker[2];
+uniform vec4 paws[4];
 uniform vec4 ports[11];
 uniform sampler2D image,contour;
 uniform mat4 mirrorView;
@@ -24,23 +27,33 @@ vec3 harborLight(vec3 base,vec2 p,vec2 sight,float distanceToEye,vec2 ripple){
     vec4 port=ports[j];
     if(port.z<=0.)continue;
     vec2 delta=port.xy-p;
+    // The longest contributor here is the 34 m quay shadow.
+    float reach=port.z+34.;
+    if(dot(delta,delta)>=reach*reach)continue;
+    float footprint=length(delta)-port.z;
+    // Spray and contact shade wrap around the foot of a seawall, even
+    // when looking out to sea with the reflected windows behind us.
+    if(footprint<4.){
+      float wash=abs(footprint+.62*ripple.x+.25*ripple.y);
+      float foam=1.-smoothstep(.17,1.12,wash);
+      float shallows=1.-smoothstep(.4,2.8,wash);
+      water*=1.-.26*shallows*fade;
+      water+=vec3(.18,.42,.41)*(shallows*.33+foam*(.24+.19*ripple.y))*fade;
+    }
     float along=dot(sight,delta);
     float crossTrack=dot(vec2(-sight.y,sight.x),delta);
     float across=abs(crossTrack)/port.z;
     if(along<0.||along>62.||across>1.36)continue;
-    float footprint=length(delta)-port.z;
-    // The longest contributor here is the 34 m quay shadow.
-    if(footprint>=34.)continue;
+    float projected=fade*smoothstep(0.,5.,along)*(1.-smoothstep(56.,62.,along));
     float waves=.64+.36*ripple.x;
     float mass=(1.-smoothstep(.2,1.22,across))*(1.-smoothstep(.4,34.,footprint));
-    water=mix(water,vec3(.039,.042,.122),mass*.72*fade);
+    water=mix(water,vec3(.039,.042,.122),mass*.72*projected);
     float at=crossTrack*.71+2.3*ripple.x+.58*ripple.y;
     float lengthMask=1.-smoothstep(0.,23.+sin(at)*5.,footprint);
     float slot=.54+.24*sin(at*3.11)+.22*sin(at*5.3);
     float beam=pow(max(0.,slot),5.)*(1.-smoothstep(.56,1.12,across))*lengthMask;
     vec3 tint=mix(vec3(.31,.42,.85),vec3(1.,.453,.109),port.w);
-    water+=tint*(.048*mass+beam)*fade*waves*(1.-smoothstep(76.,158.,distanceToEye));
-    water+=vec3(.18,.42,.41)*(1.-smoothstep(.4,2.8,abs(footprint+.97*ripple.x)))*fade*.327;
+    water+=tint*(.048*mass+beam)*projected*waves*(1.-smoothstep(76.,158.,distanceToEye));
   }
   return water;
 }
@@ -63,22 +76,50 @@ void main(){
   vec2 bend=swell.bg*.028+r1*(.015+.024*nearView)+r2*.027*nearView;
   float edge=0.;
   float rings=0.;
+  vec3 deep=mix(vec3(.007,.023,.067),vec3(.137,.067,.127),west);
+  vec2 bedX=dFdx(p)*.14,bedY=dFdy(p)*.14;
   if(radius<64.){
     // A texel aligns to a vertex of the terrain, including the upper lotus
     // pool. Interpolation yields a continuous waterline on sloping banks.
     float depth=texture2D(contour,((p+vec2(70.,94.))*2.5+.5)/vec2(341.,326.)).r*.58-.09;
     edge=1.-smoothstep(-.011,.056,depth+.015*r1.x);
-    for(int i=0;i<3;i++){
-      vec3 origin=i==2?feet:walker[i];
+    for(int i=0;i<2;i++){
+      vec3 origin=walker[i];
       vec2 away=p-origin.xz;
-      // Both envelopes are exactly zero beyond their outer radius.
-      float radiusMax=i==2?1.46:3.68;
+      float radiusMax=3.68;
       if(dot(away,away)>=radiusMax*radiusMax||abs(pos.y-origin.y)>=.67)continue;
       float dist=length(away);
       float ring=.5+.5*cos(13.*dist-clock*6.5+.38*swell.r);
       float amp=pow(ring,8.)*(1.-smoothstep(.11,radiusMax,dist))*(1.-smoothstep(.15,.67,abs(pos.y-origin.y)));
       rings+=amp;
       bend+=away/max(.1,dist)*amp*.081;
+    }
+    for(int i=0;i<4;i++){
+      vec4 paw=paws[i];
+      float age=clock-paw.w;
+      if(age>=.62)break;
+      vec2 away=p-paw.xz;
+      float reach=.12+1.84*age;
+      if(dot(away,away)>(reach+.12)*(reach+.12)||abs(paw.y-pos.y)>.1)continue;
+      float dist=length(away);
+      float front=dist-reach+.036*r1.x;
+      float crest=1.-smoothstep(.009,.071,abs(front));
+      crest+=.38*(1.-smoothstep(.006,.049,abs(front+.147)));
+      float amp=.69*crest*(1.-smoothstep(.03,.62,age));
+      rings+=amp;
+      bend+=away/max(.1,dist)*amp*.095;
+    }
+    // The bed stays fixed under the moving surface. The displaced view
+    // and narrow threads of focused light fade below the deeper water.
+    float shelf=nearView*smoothstep(.06,.54,horizon)*(1.-smoothstep(.045,.37,depth));
+    if(shelf>.001){
+      vec2 bed=(p+max(0.,depth)*(.81*ray.xz+4.*bend))*.14;
+      vec3 grain=textureGrad(weather,bed,bedX,bedY).rgb;
+      vec3 sand=mix(vec3(.022,.119,.135),vec3(.19,.103,.128),west);
+      sand*=.42+.88*grain.r+.29*grain.g;
+      float lace=1.-smoothstep(.012,.076,abs(r1.y+.54*r2.x+.29*swell.b));
+      sand+=vec3(.104,.189,.166)*lace*(.27+.73*grain.b);
+      deep=mix(deep,sand,shelf);
     }
   }
   vec3 normal=normalize(zenith+vec3(bend.x,0.,bend.y));
@@ -94,7 +135,6 @@ void main(){
     float frame=min(min(uv.x,uv.y),min(1.-uv.x,1.-uv.y));
     reflected=mix(reflected,object.rgb,object.a*.9*smoothstep(0.,.018,frame));
   }
-  vec3 deep=mix(vec3(.007,.023,.067),vec3(.137,.067,.127),west);
   float facing=max(0.,dot(-ray,normal));
   float fresnel=.19+.695*pow(1.-min(facing,1.),2.27);
   vec3 color=mix(deep,reflected,fresnel);
@@ -126,14 +166,45 @@ void main(){
   gl_FragColor=vec4(color,1.);
   #include <colorspace_fragment>
 }`
+// A planted paw has a fixed world-space anchor. Keep the latest impacts
+// newest first so the shader can stop at the first expired wave.
+function footfalls(paws){
+  let contacts=0,grounded=true
+  function splash({x,z},time){
+    const level=(x-lotus.x)**2+(z-lotus.z)**2<lotus.r**2?lotus.y:tide
+    if(elevation(x,z)>level)return
+    const wave=paws.pop()
+    paws.unshift(wave.set(x,level,z,time))
+  }
+  return (p,m,time)=>{
+    if(!m||m.reset){
+      for(const paw of paws)paw.w=-1
+      contacts=0;grounded=true
+      return
+    }
+    const feet=m.feet
+    const planted=(feet[0].planted?1:0)|(feet[1].planted?2:0)
+    if(m.grounded&&p.y<=lotus.y+.08){
+      if(!grounded)splash(p,time)
+      else{
+        const touch=planted&~contacts
+        for(let i=0;i<2;i++)if(touch&(1<<i))splash(feet[i],time)
+      }
+    }
+    contacts=planted
+    grounded=m.grounded
+  }
+}
+
 export function waters(scene,common){
   const mirror=new T.PerspectiveCamera()
   const reflection=new T.WebGLRenderTarget(512,320,{type:T.HalfFloatType})
   mirror.layers.set(2)
-  const view=new T.Matrix4(),enabled={value:0},steps={value:v()},legs=[v(800),v(800)]
+  const view=new T.Matrix4(),enabled={value:0},legs=[v(800),v(800)]
+  const paws=Array.from({length:4},()=>new T.Vector4(0,0,0,-1)),step=footfalls(paws)
   const ports=Array.from({length:11},()=>new T.Vector4(0,0,0,0))
   const contour={value:null}
-  const uniforms={...common,image:{value:reflection.texture},mirrorView:{value:view},live:enabled,walker:{value:legs},feet:steps,
+  const uniforms={...common,image:{value:reflection.texture},mirrorView:{value:view},live:enabled,walker:{value:legs},paws:{value:paws},
     ports:{value:ports},planet:{value:v(globe.x,globe.z,globe.coast)},contour}
   const material=new T.ShaderMaterial({
     uniforms,vertexShader:`varying vec3 pos;void main(){
@@ -143,7 +214,7 @@ export function waters(scene,common){
   })
   // Let opaque coastline and buildings reject the expensive reflection
   // shader before it runs. Water still writes depth before the sky (16).
-  const lagoon=mesh(scene,new T.CircleGeometry(3.94,72),material,27,.934,-11)
+  const lagoon=mesh(scene,new T.CircleGeometry(lotus.r,72),material,lotus.x,lotus.y,lotus.z)
   lagoon.rotation.x=-Math.PI/2
   lagoon.renderOrder=9
   mesh(scene,seaMesh(),material).renderOrder=10
@@ -170,12 +241,17 @@ export function waters(scene,common){
     renderer.setRenderTarget(null);renderer.setClearColor(clear,alpha);renderer.shadowMap.autoUpdate=shadow
     enabled.value=1
   }
-  return p=>{
+  return (p,stride)=>{
     if(!contour.value){
       contour.value=scene.userData.contour
       const near=(scene.userData.harbors||[]).filter(o=>!o.far)
-      near.slice(0,ports.length).forEach((o,i)=>ports[i].set(o.x,o.z,o.r,i%4===1?.35:.9))
+      near.slice(0,ports.length).forEach((o,i)=>{
+        // The two playable quays flare out below their walkable rims.
+        const radius=o===brass||o===pearl?o.r+1.65:o.r
+        const warmth=o===brass?.9:o===pearl?.12:i%4===1?.35:.9
+        ports[i].set(o.x,o.z,radius,warmth)
+      })
     }
-    steps.value.copy(p)
+    step(p,stride,common.clock.value)
   }
 }

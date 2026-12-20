@@ -98,7 +98,9 @@ if(player.journal.restored&&(player.journal.earned.size>1||player.p.distanceToSq
   intro=framing=0;viewYaw=player.yaw
   el('region').textContent=player.floor.name
 }else player.yaw=.477
+let tagWidth=0
 function resize(){
+  tagWidth=0
   const w=innerWidth,h=innerHeight,{high}=view
   renderer.setPixelRatio(Math.min(devicePixelRatio,high?1.65:1,Math.sqrt((high?3200000:1050000)/(w*h))))
   renderer.setSize(w,h);lights.resize(high)
@@ -460,7 +462,7 @@ function follow(dt,player){
   camera.fov=56+boost*8+previewLift*18-5*framing+9.5*vista+11*tight;camera.updateProjectionMatrix();camera.updateMatrixWorld()
 
 }
-let hintsUntil=0,lastRoom,tagWidth=0
+let hintsUntil=0,lastRoom
 function ui(){
   const s=player,tag=el('tag'),q=s.quest
   const {panel,run}=s.voyage
@@ -509,7 +511,7 @@ function ui(){
     const bend=s.aim.aligned?'Ring aligned  ✦  Release Q':s.aim.hoop?'A / D bend through ring':'A / D bend'
     task=(s.aim.b>=0?'To '+s.aim.bName:'Free leap')+'   ·   '+bend+'   ·   Turn to aim   ·   X cancel'
   }
-  if(s.aim?.blocked)task='Path blocked   ·   A / D to bend   ·   Turn to aim   ·   X to cancel'
+  if(s.aim?.blocked)task=s.aim.blocked.offshore?'Beyond the shore   ·   Turn to aim inland   ·   X to cancel':'Path blocked   ·   A / D to bend   ·   Turn to aim   ·   X to cancel'
   const chat=s.luna.chat
   if(chat)task=chat.spot.name+'   ·   L to '+(chat.index===chat.lines.length-1?'close':'continue')+'   ·   X to leave'
   if(s.room)task=roomTask(s)
@@ -541,7 +543,7 @@ function ui(){
   if(el('task').textContent!==task)el('task').textContent=task
   const hideMarker=!!(stargazing||action||panel||s.luna.chat||framing>.23||q.trip||playing||choosing||s.ride||s.aim||(!s.room&&!s.visits.post&&!run&&(nearby||option||q.stage==='docking'))||s.visits.dialog||s.room&&task.startsWith('E  ·'))
   if(tag.hidden!==hideMarker)tag.hidden=hideMarker
-  if(!hideMarker){
+  if(!hideMarker&&!hidden){
     const dest=goal.clone().add(v(0,s.room?(s.visits.target==='host'?2.47:1.93):q.stage==='arrival'?2.05:2.51,0)).project(camera)
     const back=dest.z>1
     const x=clamp(back?(dest.x>0?-1:1):dest.x,-.81,.81)
@@ -599,6 +601,7 @@ function frame(now){
     follow(dt,renderPose)
     renderPose.title=framing<.001?0:framing
     const stride=nyx.animate(dt,time,renderPose)
+    renderPose.stride=stride
     audio.update(renderPose,stride)
     const lamps=rooms(time,dt,renderPose,camera)
     scene.userData.lanterns=player.room?lamps:outside.userData.lanterns

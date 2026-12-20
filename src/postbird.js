@@ -23,11 +23,19 @@ function postbox({scene,solid},box){
   put('bud',gold,0,1.989,0,.087,.124,.087)
   put('gilt',gold,0,1.368,.348,.537,.174,.072)
   put('cube',ink,0,1.369,.387,.426,.104,.023)
+  put('gilt',gold,0,.916,.326,.466,.321,.058)
   put('cube',ivory,0,.916,.345,.415,.269,.043,0,0,0,true)
   for(const s of [-1,1]){
     put('cube',red,s*.094,.967,.369,.237,.023,.023,0,0,s*.59)
-    for(let i=0;i<4;i++)
-      put('bud',gold,s*(.44+i*.055),1.26+i*.124,-.077,.286,.068,.05,0,0,s*(.2+i*.14))
+    // Nested enamel feathers and a cap over each wing root.
+    for(let i=0;i<4;i++){
+      const x=s*(.44+i*.055),y=1.26+i*.124,a=s*(.2+i*.14)
+      put('bud',gold,x,y,-.077,.286,.076,.055,0,0,a)
+      put('ceramic',i%2?ivory:0xffb97b,x,y,-.077,.249,.051,.069,0,0,a)
+    }
+    put('giltPost',gold,s*.358,1.328,-.073,.111,.137,.111,Math.PI/2)
+    put('ceramic',red,s*.358,1.328,.008,.086,.086,.042)
+    put('gem',ivory,s*.358,1.328,.051,.038,.062,.017,0,0,0,true)
   }
   put('ceramic',red,0,.905,.385,.056,.056,.019)
   put('gem',gold,0,.905,.404,.025,.034,.007)

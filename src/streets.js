@@ -2,11 +2,13 @@ import * as T from 'three'
 import {tau} from './motion.js'
 import {here,elevation} from './land.js'
 import {brass} from './isles.js'
-import {random,mesh,joint,batcher,lit} from './art.js'
+import {random,joint,batcher} from './art.js'
+import {paperKites} from './paper-kite.js'
+import {cup,teapot} from './porcelain.js'
 
 // Scatter in ribbons along the outside of a bend. The same signed distance
 // used to stamp paving keeps the beds off crossings and shop thresholds.
-export function borders({city,street,garden,foliage,routes,lamps,put,glow,flowers,accent,free}){
+export function borders({city,street,garden,foliage,routes,lamps,put,flowers,accent,free}){
   const rnd=random(83837+city.id),orchard=city===brass
   for(const [j,road] of routes.entries()){
     for(let i=3;i<road.length-3;i+=2){
@@ -26,12 +28,9 @@ export function borders({city,street,garden,foliage,routes,lamps,put,glow,flower
         const c=flowers[Math.floor(rnd()*flowers.length)]
         for(let n=0;n<3;n++){
           const b=rnd()*tau,u=x+Math.sin(b)*.234,w=z+Math.cos(b)*.234
-          const floor=elevation(u,w)
-          const h=(.29+.28*rnd())*size
-          put('leaf',orchard?0x596338:0x256066,u,floor+.46*h,w,.019,h*.63,.021)
-          put('bud',c,u,floor+h,w,.064,.081,.064,.49,b)
-          if(n===0)glow('bud',accent,u,floor+h+.064,w,.025)
-          else put('leaf',0xffd6c3,u,floor+h+.044,w,.038,.059,.046,.93,b)
+          const h=(.263+.28*rnd())*size
+          garden.blossom(put,u,w,h,.052+.063*size,.09+.105*size,b,
+            orchard?0x596338:0x256066,c,n===0?accent:0xffd6c3)
         }
         if(i%10===1)lamps.light(x,y+size*.63,z,1.28,accent,.45)
       }
@@ -44,10 +43,11 @@ export function borders({city,street,garden,foliage,routes,lamps,put,glow,flower
 function teatime(ctx,origin,angle,color,wonder){
   const {put,glow,lamps}=ctx
   const {x,y,z}=origin,base=new T.Object3D()
-  const gold=0xf4b866,china=0xffead4,tea=0x873536
+  const gold=0xf4b866,china=0xffead4
   base.position.copy(origin);base.rotation.y=angle;base.updateMatrix()
-  const add=(shape,tint,X,Y,Z,w,h=w,d=w,rx=0,ry=0,rz=0,light=false)=>
-    put(shape,tint,X,Y,Z,w,h,d,rx,ry,rz,light,base.matrix)
+  const inFrame=frame=>(shape,tint,X,Y,Z,w,h=w,d=w,rx,ry,rz,light)=>
+    put(shape,tint,X,Y,Z,w,h,d,rx,ry,rz,light,frame)
+  const add=inFrame(base.matrix)
   for(let i=0;i<6;i++){
     const a=i*2.39,r=i===0?0:.6+.13*i,u=r*Math.cos(a),w=r*Math.sin(a)
     const h=i===0?.63:.13+i*.049,R=h*(i===0?.77:.58)
@@ -61,28 +61,25 @@ function teatime(ctx,origin,angle,color,wonder){
       add('bud',0xffe5b3,u+.69*R*Math.sin(b),1.193*h,w+.69*R*Math.cos(b),R*.077,h*.024,.084*R)
     }
   }
-  add('post',gold,0,.754,0,.456,.055,.456)
-  add('post',color,0,.779,0,.431,.034,.431)
-  for(let j=-1;j<=1;j++){
-    const u=j*.268,w=j===0?-.167:.106,h=.805
-    add('post',china,u,h,w,.146,.022,.146)
-    add('ring',gold,u,h+.014,w,.128,.128,.313,Math.PI/2)
-    add('bud',j===0?color:china,u,h+.084,w,.099,.094,.099)
-    add('hoop',gold,u+.089,h+.11,w,.055,.048,.202)
-    if(j===0){
-      add('bud',gold,u,h+.19,w,.035)
-      add('spike',china,u-.091,h+.118,w,.037,.138,.037,.04,0,.904)
-    }else{
-      add('post',china,u,h+.135,w,.097,.076,.097)
-      add('ring',gold,u,h+.172,w,.098,.098,.24,Math.PI/2)
-      add('post',tea,u,h+.175,w,.081,.008,.081)
-    }
+  // Seat the tray above the domed mushroom cap. Two tiny cups face
+  // out across the rim, with the spout just behind them.
+  add('giltPost',gold,0,.782,0,.456,.055,.456)
+  add('enamel',color,0,.804,0,.431,.034,.431)
+  const top=.821
+  for(const side of [-1,1]){
+    const stand=new T.Matrix4().makeRotationY(side===1?0:Math.PI)
+    stand.setPosition(side*.226,top,.119).premultiply(base.matrix)
+    cup(inFrame(stand),0,0,0,.103,china)
   }
+  const pot=new T.Matrix4().makeScale(.277,.277,.277)
+  pot.setPosition(0,top,-.146).premultiply(base.matrix)
+  teapot(inFrame(pot),color)
   lamps.pool(x,y,z,2.23,2.17,.72)
-  glow('bud',0xffbd7b,x,y+1.14,z,.042)
-  lamps.light(x,y+1.14,z,1.73,0xffb867,.58)
+  const spout=new T.Vector3(-.746,.751,0).applyMatrix4(pot)
+  glow('bud',0xffbd7b,spout.x,spout.y+.053,spout.z,.032)
+  lamps.light(spout.x,spout.y+.053,spout.z,1.73,0xffb867,.58)
   // Steam draws a loop in the air above the pot.
-  const steam=joint(ctx.close||ctx.scene,x,y+1.04,z),batch=batcher(steam)
+  const steam=joint(ctx.close||ctx.scene,spout.x,spout.y,spout.z),batch=batcher(steam)
   for(let i=0;i<22;i++){
     const a=i*tau/22
     batch.put(i%3?'bud':'gem',i%2?0xffdfb6:wonder,.268*Math.cos(a),.451*Math.sin(a),0,.013,i%3?.013:.041,.013,0,0,a,true)
@@ -92,7 +89,7 @@ function teatime(ctx,origin,angle,color,wonder){
   ctx.updates.push((t,cam,s)=>{
     steam.visible=s.p.distanceToSquared(origin)<20**2
     if(!steam.visible)return
-    steam.position.y=y+1.31+.052*Math.sin(t*1.7)
+    steam.position.y=spout.y+.51+.052*Math.sin(t*1.7)
     steam.rotation.z=.35*Math.sin(t*2.3)
     steam.rotation.y=angle+t*.97
   })
@@ -112,36 +109,25 @@ export function teaTables(ctx){
 // Folded letters skim the canopy, trailing little sparks of sealing wax.
 export function paperFlights(ctx){
   const {city,close,updates}=ctx
-  const amber=city===brass
-  const paths=amber?[[4,8,7],[-16,-3,6],[14,-14,5]]:[[9,-7,8],[-7,11,6],[-12,-18,5]]
+  const amber=city===brass,kite=paperKites(amber,ctx.accent)
+  // Leave room for the wingtips around the high shop roofs, fruit trees
+  // and the shell even when its pearl is fully raised.
+  const paths=amber?[[-2,9,5],[-14,-4,5],[15,-14,4]]:[[13,-12,5.5],[-7,9,6],[-6.5,-22,3.5]]
   const flocks=paths.map(([u,w,span],index)=>{
     const center=here(city.x+u,city.z+w),g=joint(close)
-    const signs=[]
-    for(const s of [-1,1]){
-      const wing=joint(g)
-      const triangle=new T.BufferGeometry()
-      triangle.setAttribute('position',new T.Float32BufferAttribute([0,0,.38,s*.84,.101,-.45,0,0,-.26],3))
-      triangle.computeVertexNormals()
-      mesh(wing,triangle,new T.MeshLambertMaterial({color:amber?0xffdfac:0xbefdfb,side:T.DoubleSide}))
-      mesh(wing,'gem',lit(amber?0xffba8a:0xc7e0ff),.28*s,.04,-.083,.076,.025,.097)
-      signs.push(wing)
-    }
-    mesh(g,'gem',0xb57665,0,0,.01,.076,.093,.57)
-    mesh(g,'bud',lit(0xffebcd),0,.009,.375,.064)
-    const paper=batcher(g)
-    for(let k=0;k<10;k++)paper.put('gem',k%2?0xffffcd:ctx.accent,.063*Math.sin(k),-.065*k,-.48-k*.145,.032-.002*k,.025,.088,0,0,0,true)
-    paper.flush()
+    const pose=kite(g)
+    g.name=city.name+' · Flying letter'
     return (t,cam,s)=>{
       g.visible=s.p.distanceToSquared(center)<32**2
       if(!g.visible)return
       const u=t*.38+index*2.516
       g.position.set(center.x+span*Math.sin(u),center.y+4.67+.56*Math.sin(u*3),center.z+.63*span*Math.cos(u))
-      // A wing crossing the near plane can fill the view with one triangle.
+      // Keep the full wingspan clear of the near plane.
       const clearance=g.position.distanceToSquared(cam.position)
       if(clearance<1.21){g.visible=false;return}
       g.scale.setScalar(T.MathUtils.smoothstep(clearance,1.21,4.84))
       g.rotation.set(.074*Math.sin(t),Math.atan2(Math.cos(u),-.63*Math.sin(u)),-.28+.17*Math.cos(u*2),'YXZ')
-      signs.forEach((a,i)=>a.rotation.z=(i?1:-1)*(.29+.44*Math.sin(4.37*t+index)))
+      pose(4.37*t+index)
     }
   })
   updates.push((...args)=>flocks.forEach(f=>f(...args)))

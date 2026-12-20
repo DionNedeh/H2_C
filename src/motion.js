@@ -1,6 +1,7 @@
 import {branches} from './crossing.js'
 import {guideways,viaductStart,viaductEnd} from './railway.js'
 import {shopContact} from './plots.js'
+import {facadeDistance} from './sight.js'
 import {islandAt,cityOf,wards} from './isles.js'
 import {districts,allDistricts,here,elevation,shore,districtAt,rail,carriageGap} from './land.js'
 import {journey} from './journey.js'
@@ -52,15 +53,23 @@ const track=guideways.flatMap(line=>{
   })
 })
 const cars=Array.from({length:10},()=>({r:.99,h:2.44}))
+const segment=v()
 let lastEngine=-1,lastBranch=null
-function obstruction(a,b,q){
+function obstruction(a,b,q,fixed=obstacles,railings=track){
   let first=Infinity
-  for(const o of obstacles)first=Math.min(first,contact(a,b,o))
+  segment.subVectors(b,a)
+  for(const o of fixed){
+    first=Math.min(first,contact(a,b,o))
+    // The walking cylinders miss the bay corners, awnings and roof.
+    // Check those same local boxes on both preview and live segments.
+    if(o.facade&&Math.abs(a.x-o.x)<4+Math.abs(segment.x)&&Math.abs(a.z-o.z)<4+Math.abs(segment.z))
+      first=Math.min(first,facadeDistance(a,segment,o.facade,radius,height))
+  }
   const {x,y,z}=q.inn
   first=Math.min(first,contact(a,b,{x,y,z,r:2.08,h:q.stage==='open'?9.25:11.24}))
   const branch=q.parked
   if(Math.max(a.y,b.y)+height<7.5)return first
-  for(const o of track)first=Math.min(first,contact(a,b,o))
+  for(const o of railings)first=Math.min(first,contact(a,b,o))
   if(lastEngine!==q.engine||lastBranch!==branch){
     for(let i=0;i<cars.length;i++){
       const offset=-Math.floor(i/2)+(i%2?1:-1)*.234
@@ -73,16 +82,40 @@ function obstruction(a,b,q){
   for(const o of cars)first=Math.min(first,contact(a,b,o))
   return first
 }
-function previewContact(curve,q){
-  let a=curve.getPoint(0),b=v()
-  const slices=56
-  for(let i=1;i<=slices;i++){
-    curve.getPoint(i/slices,b)
-    const part=obstruction(a,b,q)
-    if(part<=1)return {point:a.lerp(b,part),t:(i-1+part)/slices}
-    const swap=a;a=b;b=swap
+// Sample the same 56 chords as the actual preview, then reject geometry
+// outside their combined bounds once per cast. Rebuild the shortlist for
+// every aim change so new obstacles and moving buildings take effect at once.
+function previewSweep(){
+  const path=Array.from({length:57},()=>v()),fixed=[],railings=[]
+  const lo=v(),hi=v()
+  function collect(source,out){
+    out.length=0
+    for(const o of source){
+      const r=o.facade?4:o.r+radius
+      if(o.x<lo.x-r||o.x>hi.x+r||o.z<lo.z-r||o.z>hi.z+r)continue
+      if(!o.facade&&(o.y>hi.y+height||o.y+o.h<lo.y))continue
+      out.push(o)
+    }
   }
-  return null
+  return ({curve,a:from},q)=>{
+    const slices=path.length-1
+    lo.setScalar(Infinity);hi.setScalar(-Infinity)
+    for(let i=0;i<=slices;i++){
+      const p=curve.getPoint(i/slices,path[i])
+      lo.min(p);hi.max(p)
+    }
+    collect(obstacles,fixed)
+    if(hi.y+height>=7.5)collect(track,railings)
+    for(let i=0;i<slices;i++){
+      const a=path[i],b=path[i+1],part=obstruction(a,b,q,fixed,railings)
+      if(part<=1)return {point:a.clone().lerp(b,part),t:(i+part)/slices}
+    }
+    // A free cast can otherwise preview a landing in open water and
+    // send Nyx straight back to the last checkpoint.
+    const end=path[slices]
+    if(!surface(end)||islandAt(end.x,end.z)!==cityOf(from))return {point:end.clone(),t:1,offshore:true}
+    return null
+  }
 }
 export function surface(p){
   if(shore(p.x,p.z)>1.02&&!islandAt(p.x,p.z))return
@@ -156,7 +189,7 @@ export function airJump(s,signal){
 }
 
 export function createPlayer(signal=()=>{}){
-  const p=home.clone(),vel=v(),safe=home.clone()
+  const p=home.clone(),vel=v(),safe=home.clone(),previewContact=previewSweep()
   const state={p,vel,yaw:Math.PI,floor:districts[0],last:0,ground:true,ride:null,aim:null,unlocked:false,canCast:true,
     links:[natural],quest:journey(signal),luna:newLuna(),finished:false,sprint:0,transfer:0,impact:0,bank:0,rings:0,airJumped:false}
   let coyote=.12,jumpBuffer=0,rideTime=0,bend=0,airTime=0,departure=0
@@ -238,15 +271,15 @@ export function createPlayer(signal=()=>{}){
           bend=state.aim.b%2?3.6:-3.6
           state.aim=makeArc(p,k.aim,state.last,bend)
         }
-        state.aim.blocked=previewContact(state.aim.curve,state.quest)
+        state.aim.blocked=previewContact(state.aim,state.quest)
         if(k.cancel||k.jump){
           state.aim=null
           if(k.jump)jumpBuffer=0
         }
         else if(!k.hold){
           if(state.aim.blocked){
+            signal('hint',state.aim.blocked.offshore?'Aim back toward the shore':'Path blocked · Bend with A / D or try a different angle')
             state.aim=null
-            signal('hint','Path blocked · Bend with A / D or try a different angle')
           }else ride(state.aim,false,0,true)
         }
       }

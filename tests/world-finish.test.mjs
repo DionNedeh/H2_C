@@ -5,6 +5,7 @@ import {familiar} from '../src/nightlife.js'
 import {resident} from '../src/citizens.js'
 import {tradeSigns} from '../src/tradesigns.js'
 import {wisteria} from '../src/wisteria.js'
+import {medallion} from '../src/inlay.js'
 import {allShops} from '../src/places.js'
 
 function paintOnly(t){
@@ -16,6 +17,25 @@ function paintOnly(t){
   })
   globalThis.document={createElement:()=>({getContext:()=>c})}
 }
+
+test('rolled enamel rims stay registered with their atlas and clear the pavilion soffit',t=>{
+  paintOnly(t)
+  const group=new T.Group(),p=new T.Vector3()
+  for(const [region,r] of [[0,2.73*1.167],[1,.42],[2,2.37]]){
+    const ring=medallion(group,region,0,0,0,r)
+    const {position,normal,uv}=ring.geometry.attributes
+    ring.updateMatrix()
+    let highest=0
+    for(let i=0;i<position.count;i++){
+      p.fromBufferAttribute(position,i).applyMatrix4(ring.matrix)
+      assert.ok(Math.abs(p.x/r-(2*uv.getX(i)-1))<1e-6)
+      assert.ok(Math.abs(-p.z/r-(2*uv.getY(i)-1))<1e-6)
+      assert.ok(normal.getZ(i)>0)
+      highest=Math.max(highest,p.y)
+    }
+    assert.ok(highest>0&&highest<4.081-4.074)
+  }
+})
 
 test('the Pollen bun keeps both shells and their fur on separate sides of its head',t=>{
   paintOnly(t)

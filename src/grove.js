@@ -2,6 +2,7 @@ import * as T from 'three'
 import {canopyLight} from './canopy.js'
 import {random,rgb} from './art.js'
 import {tau} from './motion.js'
+import {elevation} from './land.js'
 import flora from '../assets/botanical.png'
 import slate from '../assets/slate.png'
 
@@ -22,6 +23,11 @@ export function pavingRelief(shader){
     vec2 dx=dFdx(vMapUv),dy=dFdy(vMapUv);
     float h=bumpScale*sampledDiffuseColor.r;
     vec2 slope=bumpScale*vec2(texture2D(map,vMapUv+dx).r,texture2D(map,vMapUv+dy).r)-h;
+    // Keep the metal smooth over the slate and bevel the engraved edges.
+    slope*=1.-.86*max(foil,seat);
+    slope+=vec2(dFdx(relief),dFdy(relief))*(1.-smoothstep(.023,.087,feather));
+    roughnessFactor=mix(roughnessFactor,.29,foil);
+    metalnessFactor=mix(metalnessFactor,.56,foil);
     normal=perturbNormalArb(-vViewPosition,normal,slope,faceDirection);
   `)
 }
@@ -41,9 +47,13 @@ export function grove(scene){
   }
   function bush(x,y,z,s){
     const dir=rnd()*tau,heads=rnd()<.43?2:3
+    const onGround=Math.abs(y-elevation(x,z))<.01
     for(let i=0;i<5;i++){
-      const a=dir+i*2.4,h=s*(.44+rnd()*.41),r=s*(i<3?.127:.24)
-      put(i<3?heads:1,x+Math.sin(a)*r,y-.058,z+Math.cos(a)*r,h*(1.06+.31*rnd()),h,a,.14+.29*rnd(),rnd()*.31-.155,
+      const a=dir+i*2.4,h=s*(.49+rnd()*.37),r=s*(i<3?.084:.159)
+      // Keep the sprays together at their roots. Raised planters and pond
+      // edges have their own support height, independent of the hillside.
+      const u=x+Math.sin(a)*r,w=z+Math.cos(a)*r,floor=onGround?elevation(u,w):y
+      put(i<3?heads:1,u,floor-.084*h-.016,w,h*(1.13+.31*rnd()),h,a,(i<3?.09:.36)+.28*rnd(),rnd()*.31-.155,
         i%2?0xffcbea:0xe5ddff,.78+rnd()*.81)
     }
   }
@@ -77,8 +87,10 @@ export function grove(scene){
       const weights=[]
       for(let i=0;i<p.count;i++){
         const x=p.getX(i),y=p.getY(i),f=id===0?.5-y:y+.5
+        if(id>=2)p.setX(i,x*(.66+.34*Math.sin(f*2.46)))
         p.setY(i,id===0?-f:f)
-        p.setZ(i,.23*f*f-.53*x*x+.031*Math.sin(x*12+f*4))
+        const cup=id<2?.53:.18+.69*f
+        p.setZ(i,.23*f*f-cup*x*x+.031*f*Math.sin(x*12+f*4))
         uv.setXY(i,(id%2+uv.getX(i)*.978+.011)*.5,((id<2?1:0)+uv.getY(i)*.978+.011)*.5)
         weights.push(f)
       }
@@ -93,7 +105,7 @@ export function grove(scene){
           vec3 pivot=instanceMatrix[3].xyz;
           float a=windTime*1.53+pivot.x*.82+pivot.z*.74;
           transformed.x+=bend*bend*(.044*sin(a)+.019*sin(a*2.32));
-          lightFactor=.48+.66*bend;
+          lightFactor=.28+.91*smoothstep(.04,.86,bend);
         `)
         shader.fragmentShader='varying float lightFactor;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
           outgoingLight=outgoingLight*.78+diffuseColor.rgb*lightFactor*vec3(.35,.29,.48);

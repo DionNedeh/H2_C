@@ -7,6 +7,7 @@ import {courses} from './structure.js'
 import {quayArcades} from './quay-arcades.js'
 import {tileSurface} from './visibility.js'
 import {paving,pavingRelief} from './grove.js'
+import {inlaidStone} from './inlay.js'
 import {weather} from './noise.js'
 import {mesh,rgb} from './art.js'
 
@@ -68,6 +69,7 @@ export function quays(ctx){
   ctx.updates.push(t=>time.value=t)
   floor.onBeforeCompile=shader=>{
     localLights(shader)
+    inlaidStone(shader)
     pavingRelief(shader)
     shader.uniforms.quayInk={value:weather()}
     shader.uniforms.threadColor={value:rgb(accent)}
@@ -83,37 +85,48 @@ export function quays(ctx){
       #include <map_fragment>
       vec4 grain=texture2D(quayInk,lane*.21);
       vec4 fleck=texture2D(quayInk,lane*.56+.054*grain.rg);
-      float thread=1.-smoothstep(.016,.051,abs(margin+.095));
-      float edge=1.-smoothstep(.013,.043,abs(margin+.19));
-      float inset=1.-smoothstep(.02,.24,abs(margin+.14));
       float herb=smoothstep(-.08,.22,margin+.24*(grain.g-.5));
       float thatch=texture2D(quayInk,lane*2.91+.23*fleck.rb).r;
       float root=.2+.59*grain.r+.32*fleck.b+.46*thatch;
       diffuseColor.rgb=mix(diffuseColor.rgb,groundTint*root*vec3(.65,.73,.79),herb);
-      diffuseColor.rgb*=1.-.43*inset;
-      diffuseColor.rgb+=threadColor*(.16*thread+.048*edge+.053*herb*pow(fleck.r,6.));
+      diffuseColor.rgb+=threadColor*.053*herb*pow(fleck.r,6.);
+      vec2 cuts=roadInlay(margin);
+      vec3 alloy=threadColor*(.82+.32*fleck.g);
+      float gleam=.36;
       // A brass dial and a mother-of-pearl compass rose. The grooves stay
       // in the surface as the streets climb, without a floating decal.
       vec2 delta=lane-court.xy;
       float r=length(delta);
-      float glint=0.;
-      if(r<6.13){
-        float a=atan(delta.x,delta.y+.0001);
-        float tick=abs(sin(a*30.));
-        float notch=abs(sin(a*6.));
-        float band=1.-smoothstep(.3,.326,abs(r-5.48));
-        float rim=1.-smoothstep(.016,.048,min(abs(abs(r-5.48)-.314),abs(r-3.21)));
-        float etch=(1.-smoothstep(.061,.126,notch))*band;
-        etch=max(etch,(1.-smoothstep(.12,.21,tick))*(1.-smoothstep(.09,.112,abs(r-5.56))));
-        float filigree=1.-smoothstep(.02,.062,abs(abs(r-4.176)-.794*abs(sin(a*mix(8.,6.,court.z)))));
-        float sparkle=.5+.5*cos(a*4.+r*3.-courtHour*1.42);
-        glint=max(rim,max(etch,filigree*.49))*(.49+.33*sparkle);
-        diffuseColor.rgb*=1.-.71*band-.26*filigree;
-        diffuseColor.rgb+=threadColor*glint*.64;
+      if(r>2.94&&r<5.94){
+        float a=atan(delta.x,delta.y);
+        // Measure along the arc in world units. Each clock hour or compass
+        // bearing has a long index, four short ticks and an enamel setting.
+        float sectors=mix(8.,12.,court.z);
+        float phase=a*sectors/(2.*PI);
+        float span=2.*PI*r/sectors;
+        float indexGap=abs(fract(phase+.5)-.5)*span;
+        float tickGap=abs(fract(5.*phase+.5)-.5)*span*.2;
+        float band=abs(r-5.48);
+        float rim=min(abs(band-.314)-.032,abs(r-3.21)-.034);
+        float lip=min(abs(band-.233),abs(r-3.31))-.011;
+        float marks=min(max(indexGap-.076,band-.234),max(tickGap-.024,abs(r-5.56)-.095));
+        float line=min(rim,min(lip,marks));
+        diffuseColor.rgb*=.27+.73*smoothstep(.29,.34,band);
+
+        // Loop the wire through twelve roundels, or fold it into eight
+        // sharp rays. Set a gilt lozenge into each glazed centre.
+        float offset=abs(r-4.176);
+        float wave=mix(2.*indexGap/span,abs(sin(.5*sectors*a)),court.z);
+        float wire=.68*abs(offset-.789*wave)-.022;
+        float bezel=length(vec2(indexGap,offset));
+        float glaze=1.-smoothstep(.19,.22,bezel);
+        vec3 enamel=mix(vec3(.27,.13,.54),vec3(.026,.21,.21),court.z);
+        diffuseColor.rgb=mix(diffuseColor.rgb,enamel*(.72+.56*grain.r),glaze);
+        float gem=min(abs(bezel-.214)-.021,offset+1.57*indexGap-.145);
+        float engraving=min(line,min(gem,max(wire,.208-bezel)));
+        cuts=min(cuts,vec2(engraving,engraving-.029));
+        gleam=(.45+.108*cos(a*4.+r*3.-courtHour*1.42))*(1.-.33*smoothstep(.0,.038,line));
       }
-    `).replace('#include <emissivemap_fragment>',`
-      #include <emissivemap_fragment>
-      totalEmissiveRadiance+=threadColor*(thread*.38+glint*.53);
     `)
   }
   const pavement=mesh(main,g,floor)

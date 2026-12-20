@@ -24,20 +24,39 @@ function smallDoors({scene,solid,foliage,updates}){
     put('walnut',0x48263c,0,.437,0,.84,.86,.352)
     put('enamel',col,0,.737,.013,.392,.35,.396,Math.PI/2)
     put('casing',col,0,.381,.131,.73,.72,.138)
+    // A recessed panel, two strap hinges and a stepped sill. The
+    // back of the door extends into the ground on the uphill side.
+    const trim=[0xffb8c5,0xffd483,0x8afaf0][door.city?.id||0]
+    put('walnut',0x48263c,0,.014,.063,.89,.122,.537)
     put('gilt',gold,0,.076,.207,.818,.063,.133)
+    put('walnut',0x4d2031,0,.349,.205,.614,.398,.023)
+    put('casing',col,0,.349,.221,.561,.357,.023)
+    for(const y of [.206,.495]){
+      put('gilt',gold,-.293,y,.25,.217,.041,.026)
+      put('copper',0xb56941,-.385,y,.226,.025,.127,.027)
+      put('bud',vanilla,-.204,y,.267,.014)
+    }
     for(const k of [-1,1]){
       put('copper',gold,.381*k,.418,.18,.043,.784,.043)
-      put('gem',vanilla,k*.173,.338,.21,.102,.176,.02)
+      put('gem',gold,k*.143,.349,.235,.099,.156,.025)
+      put('gem',trim,k*.143,.349,.25,.065,.115,.024)
       put('bud',0x447459,.413*k,.147,.16,.172,.154,.133)
       for(let j=0;j<4;j++)put('bud',j%2?0xf78e96:0xb29dff,k*(.34+.076*j),.29-.036*j,.253,.042)
     }
     for(let k=0;k<15;k++){
       const a=k*Math.PI/14
-      put('bud',k%2?gold:vanilla,Math.cos(a)*.383,.769+.376*Math.sin(a),.206,.055)
+      const u=Math.cos(a),w=Math.sin(a)
+      put('walnut',k%2?0x723547:0x56283f,u*.393,.769+.393*w,.13,.113,.082,.17,0,0,a)
+      put('bud',k%2?gold:vanilla,u*.383,.769+.376*w,.206,.049)
+      if(k%2)put('gem',trim,u*.279,.769+.273*w,.197,.034,.012,.02,0,0,a)
     }
-    put('casing',0x251834,0,.672,.217,.059,.149,.028)
-    put('bud',0x251834,0,.771,.224,.069,.069,.026)
-    put('bud',gold,.247,.554,.23,.067)
+    put('gilt',gold,0,.672,.216,.105,.189,.037)
+    put('bud',gold,0,.771,.215,.117,.117,.036)
+    put('casing',0x251834,0,.672,.247,.059,.149,.028)
+    put('bud',0x251834,0,.771,.247,.069,.069,.028)
+    put('bud',0x76384b,.247,.567,.244,.082,.082,.031)
+    put('bud',gold,.247,.567,.289,.061)
+    put('gem',trim,.247,.567,.344,.028,.034,.016)
     flush()
     solid(p.x,p.y-.25,p.z,.49,1.54)
     const shade=joint(g)
@@ -47,16 +66,17 @@ function smallDoors({scene,solid,foliage,updates}){
     foliage.bush(u,elevation(u,w),w,.78)
     const light=halo(g,0,.77,.276,1.68,gold,.57)
     const badge=mesh(g,'gem',lit(vanilla),0,1.31,0,.076,.158,.076)
-    return {door,g,light,badge}
+    const key=mesh(g,'gem',lit(moon),0,.772,.274,.049,.057,.024)
+    return {door,g,light,badge,key}
   })
   updates.push((t,camera,s)=>{
-    frames.forEach(({door,g,badge,light},i)=>{
+    frames.forEach(({door,g,badge,light,key},i)=>{
       g.visible=s.p.distanceToSquared(door.p)<27**2
       if(!g.visible)return
       const solved=s.voyage.marks.has(door.id)
       light.material.color.set(solved?moon:gold)
       light.material.opacity=.55+.22*Math.sin(t*3+i)
-      badge.visible=solved;badge.rotation.y=t*2.1
+      badge.visible=key.visible=solved;badge.rotation.y=t*2.1
     })
   })
 }
