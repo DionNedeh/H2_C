@@ -1,4 +1,6 @@
 import * as T from 'three'
+import {prepareDraws,checkFixed,releaseDraws} from './rendering.js'
+import {paving} from './grove.js'
 import {createPlayer, v, forward, angleDiff, heading, clamp, damp, obstacles} from './motion.js'
 import {buttonKey,takeInput} from './controls.js'
 import {cameraBoom,roomRange,roomShoulder} from './sight.js'
@@ -29,24 +31,40 @@ import {lookControls,createOrbit,orbitAngle} from './look.js'
 import {soundscape,soundSettings} from './sound.js'
 import {settingsUI,viewSettings} from './settings.js'
 
-const el=id=>document.getElementById(id)
+const elements=new Map()
+function el(id){
+  if(!elements.has(id))elements.set(id,document.getElementById(id))
+  return elements.get(id)
+}
 const key=new Set(),pressed=new Set()
 let pause=false,t=0,messageUntil=0,hidden=false
 const settings=viewSettings(()=>window.localStorage),{view}=settings
 let viewYaw=Math.PI,viewPitch=.245,distance=5.37,turnTime=-10,intro=1,framing=1
 let renderer,stargazing=false,skyTilt=0
+// Context attributes cannot be changed after creation. High only blits
+// the graded quad here. Light still draws and blends directly on canvas.
+function createRenderer({high,opaque}){
+  const canvas=document.createElement('canvas')
+  const context=canvas.getContext('webgl2',{
+    antialias:!high,depth:!high,alpha:!high&&!opaque,powerPreference:'high-performance'
+  })
+  if(!context)throw Error('WebGL 2 unavailable')
+  const next=new T.WebGLRenderer({canvas,context})
+  next.setClearColor(0x150f2a)
+  canvas.setAttribute('aria-label','Nyx & Luna: The Borrowed Sky — 3D game')
+  return next
+}
+let detail=view.high,opaqueEdges=view.opaque,compiling=false,resizePending=false
 try{
-  renderer=new T.WebGLRenderer({antialias:true,powerPreference:'high-performance'})
+  renderer=createRenderer(view)
 }catch(error){
   el('loading').firstElementChild.textContent='This game needs WebGL 2. Enable hardware acceleration in your browser and reopen the game.'
   throw error
 }
-renderer.setClearColor(0x150f2a)
-renderer.domElement.setAttribute('aria-label','Nyx & Luna: The Borrowed Sky — 3D game')
 document.body.append(renderer.domElement)
 const scene=new T.Scene(),camera=new T.PerspectiveCamera(56,1,.075,418)
 scene.fog=new T.FogExp2(0x67558d,.0073)
-const lights=lighting(renderer,scene)
+const lights=lighting(scene)
 const outside=new T.Group()
 scene.add(outside)
 const garden=createGarden(outside),fx=magic(outside),nyx=createNyx(scene)
@@ -102,9 +120,33 @@ if(player.journal.restored&&(player.journal.earned.size>1||player.p.distanceToSq
 let tagWidth=0
 function resize(){
   tagWidth=0
-  const w=innerWidth,h=innerHeight,{high}=view
+  const w=innerWidth,h=innerHeight
+  if(compiling){resizePending=true;return}
+  resizePending=false
+  if(detail!==view.high||!detail&&opaqueEdges!==view.opaque){
+    let next
+    try{next=createRenderer(view)}
+    catch{
+      view.high=detail;view.opaque=opaqueEdges
+      message('Could not switch graphics mode',4)
+      return
+    }
+    const old=renderer
+    renderer=next
+    detail=view.high;opaqueEdges=view.opaque
+    look.replaceCanvas(next.domElement)
+    next.domElement.onwheel=old.domElement.onwheel
+    old.domElement.replaceWith(next.domElement)
+    releaseDraws()
+    lights.dispose()
+    outside.userData.releaseReflection()
+    old.dispose();old.forceContextLoss()
+  }
+  const {high}=view
+  const map=paving(),filter=view.sharp?renderer.capabilities.getMaxAnisotropy():8
+  if(map.anisotropy!==filter){map.anisotropy=filter;map.needsUpdate=true}
   renderer.setPixelRatio(Math.min(devicePixelRatio,high?1.65:1,Math.sqrt((high?3200000:1050000)/(w*h))))
-  renderer.setSize(w,h);lights.resize(high)
+  renderer.setSize(w,h);lights.resize(renderer,high,view.dither)
   camera.aspect=w/h;camera.updateProjectionMatrix()
 }
 resize()
@@ -331,7 +373,6 @@ document.addEventListener('visibilitychange',()=>{
   else last=performance.now()
   audio.pause(pause||document.hidden)
 })
-const canvas=renderer.domElement
 const orbit=createOrbit(viewYaw,viewPitch)
 let rideAngle=0,manualRide=null
 function cutView(angle,tilt){
@@ -353,37 +394,39 @@ function face(angle,tilt){
   takeControl()
   orbit.face(angle,tilt)
 }
-const look=lookControls(canvas,()=>pause,()=>{intro=0;unlock()},(dx,dy)=>{
+const look=lookControls(renderer.domElement,()=>pause,()=>{intro=0;unlock()},(dx,dy)=>{
   if(player.visits.dialog)return
   stargazing=false
   takeControl()
   const scale=view.sensitivity/100
   orbit.turn(-dx*.00345*scale,dy*.0031*scale*(view.invert?-1:1))
 },()=>orbit.reset(viewYaw,viewPitch))
-canvas.onwheel=e=>{intro=0;distance=clamp(distance+e.deltaY*.004,2.94,9.4)}
+renderer.domElement.onwheel=e=>{intro=0;distance=clamp(distance+e.deltaY*.004,2.94,9.4)}
+const axis=(a,b)=>Number(key.has(a))-Number(key.has(b))
+const input={move:v(),aim:v()},right=v()
 function keys(dt,remaining){
-  const axis=(a,b)=>Number(key.has(a))-Number(key.has(b))
   const turn=axis('ArrowLeft','ArrowRight'),tilt=axis('ArrowDown','ArrowUp')
   if(!player.visits.dialog&&(turn||tilt)){
     takeControl()
     orbit.turn(turn*dt*2.58,tilt*dt*1.39)
   }
   orbit.advance(dt,remaining)
-  return takeInput(key,pressed,orbit.yaw,!!player.aim)
+  return takeInput(key,pressed,orbit.yaw,!!player.aim,input,right)
 }
+const facing=v(),focus=v(),boomOffset=v(),lateral=v(),marker=v()
 // Indoor cameras orbit between the trim and the ceiling. At a wall the
 // view rises a little, preserving the line of sight down to Nyx's feet.
 function indoorCamera(dt,s){
   if(s.portrait)return framePortrait(camera,s)
   const p=s.p
   focusY=damp(focusY,p.y+1.14,s.ground?17:8.7,dt)
-  const f=forward(viewYaw),center=v(p.x,focusY,p.z)
+  const f=forward(viewYaw,facing),center=focus.set(p.x,focusY,p.z)
   const extent=clamp(distance*.94,2.75,5.76)
   // Offset the shoulder line so Nyx never masks a keeper directly ahead.
-  const across=forward(viewYaw-Math.PI/2)
+  const across=forward(viewYaw-Math.PI/2,lateral)
   center.addScaledVector(across,roomShoulder(p))
   const incline=clamp(viewPitch,-.079,1.004)
-  const offset=f.clone().multiplyScalar(-Math.cos(incline)).setY(Math.sin(incline))
+  const offset=boomOffset.copy(f).multiplyScalar(-Math.cos(incline)).setY(Math.sin(incline))
   zoom=roomBoom.step(dt,center,viewYaw,incline,extent,zoom)
   camera.position.copy(center).addScaledVector(offset,zoom)
   camera.position.y=clamp(camera.position.y+Math.max(0,2.97-zoom)*1.05,.85,5.44)
@@ -440,7 +483,7 @@ function follow(dt,player){
   rideAngle=orbitAngle(rideAngle,side,dt,14,3.6)
   if(rideAngle<.0001)rideAngle=0
   const angle=viewYaw+.105*framing+rideAngle
-  const f=forward(angle)
+  const f=forward(angle,facing)
   const q=player.quest
   const dx=q.inn.x-p.x,dz=q.inn.z-p.z
   const range=Math.hypot(dx,dz)
@@ -448,9 +491,9 @@ function follow(dt,player){
   const shoreView=(1-T.MathUtils.smoothstep(range,11,34))*viewing
   const idle=T.MathUtils.smoothstep(t-turnTime,.75,1.65)*(1-T.MathUtils.smoothstep(player.vel.lengthSq(),.04,2.25))
   vista=damp(vista,steady||stargazing||player.ride||q.trip?0:shoreView*idle,3.7,dt)
-  const target=v(p.x,focusY-.094*framing+vista*1.73,p.z)
+  const target=focus.set(p.x,focusY-.094*framing+vista*1.73,p.z)
   const elevation=viewPitch-.186*track-previewLift-.165*framing-.272*vista
-  const offset=f.clone().multiplyScalar(-Math.cos(elevation)).setY(Math.sin(elevation))
+  const offset=boomOffset.copy(f).multiplyScalar(-Math.cos(elevation)).setY(Math.sin(elevation))
   const desired=distance+boost*1.12+station*1.58+(player.aim ? .78 : 0)-1.55*framing+.49*track+3.24*vista
   zoom=boom.step(dt,target,angle,elevation,desired,zoom)
   // Start rising earlier so the last metre against a wall isn't a pitch kick.
@@ -461,7 +504,7 @@ function follow(dt,player){
   // When a wall pins the lens above the ears, keep a strip of the street
   // ahead in frame. Ease out of the wider lens before normal orbit resumes.
   const tight=1-T.MathUtils.smoothstep(zoom,.51,2.52)
-  const sight=target.clone().addScaledVector(forward(viewYaw+rideAngle),(1.61-.97*framing+.11*track)*(1-.56*close)+.88*tight)
+  const sight=target.addScaledVector(forward(viewYaw+rideAngle,lateral),(1.61-.97*framing+.11*track)*(1-.56*close)+.88*tight)
   // Tilt from the collision-checked camera, keeping the lens above ground.
   if(skyTilt>.001){
     const rise=Math.hypot(camera.position.x-sight.x,camera.position.z-sight.z)*.53
@@ -471,22 +514,27 @@ function follow(dt,player){
   camera.fov=56+boost*8+previewLift*18-5*framing+9.5*vista+11*tight;camera.updateProjectionMatrix();camera.updateMatrixWorld()
 
 }
-let hintsUntil=0,lastRoom
+let hintsUntil=0,lastRoom,tagX,tagY
+const hud=el('hud'),hudFlags={}
+function hudClass(name,on){
+  if(hudFlags[name]===on)return
+  hudFlags[name]=on
+  hud.classList.toggle(name,on)
+}
 function ui(){
   const s=player,tag=el('tag'),q=s.quest
   const {panel,run}=s.voyage
   const action=fieldPrompt(s)
-  const hud=el('hud')
   if(framing>.15||s.room!==lastRoom){hintsUntil=t+(s.room?5:7);lastRoom=s.room}
   const busy=!!(panel||s.visits.dialog||q.stage==='choose'||q.stage==='music')
   const notice=!busy&&t<messageUntil
   // H hides ordinary guidance, never the controls of an open puzzle.
-  hud.classList.toggle('hide',hidden&&!busy&&!s.luna.chat)
-  hud.classList.toggle('reading',busy)
-  hud.classList.toggle('quiet',busy||stargazing||!!q.trip||!!run||t>hintsUntil)
-  hud.classList.toggle('cinema',stargazing||panel?.kind==='finale')
-  hud.classList.toggle('announcing',notice)
-  hud.classList.toggle('speaking',s.luna.voice>0)
+  hudClass('hide',hidden&&!busy&&!s.luna.chat)
+  hudClass('reading',busy)
+  hudClass('quiet',busy||stargazing||!!q.trip||!!run||t>hintsUntil)
+  hudClass('cinema',stargazing||panel?.kind==='finale')
+  hudClass('announcing',notice)
+  hudClass('speaking',s.luna.voice>0)
   luna.update(stargazing||busy||!!run,notice)
   const opacity=notice?'1':'0'
   if(el('note').style.opacity!==opacity)el('note').style.opacity=opacity
@@ -494,15 +542,15 @@ function ui(){
   const option=s.room?null:outsidePrompt(s)
   const nearby=s.room?'':q.prompt(s)
   const choosing=q.stage==='choose',playing=q.stage==='music'
-  const guide={
-    intro:'Luna missed the midnight train. Find Pip by the pond.',
-    shoal:'Lead the fry to the pier bells · Walk or ride the golden trail',
-    arrival:q.inn.distanceTo(landing)>.26?'Watch the inn wade ashore · T to face it':'Meet Orla beneath the red inn',
-    lead:'Guide the inn to '+berths[q.berth].name+' · Your footsteps draw its road',
-    docking:'The inn is following your road to '+berths[q.berth].name,
-    open:next.hint||'Ride the sky train at the belfry · Or visit the inn to move the festival'
+  let task=nearby||''
+  if(!nearby)switch(q.stage){
+    case 'intro':task='Luna missed the midnight train. Find Pip by the pond.';break
+    case 'shoal':task='Lead the fry to the pier bells · Walk or ride the golden trail';break
+    case 'arrival':task=q.inn.distanceTo(landing)>.26?'Watch the inn wade ashore · T to face it':'Meet Orla beneath the red inn';break
+    case 'lead':task='Guide the inn to '+berths[q.berth].name+' · Your footsteps draw its road';break
+    case 'docking':task='The inn is following your road to '+berths[q.berth].name;break
+    case 'open':task=next.hint||'Ride the sky train at the belfry · Or visit the inn to move the festival';break
   }
-  let task=nearby||guide[q.stage]||''
   if(s.near&&!nearby&&!playing&&!choosing&&!s.aim&&(q.stage==='open'||q.stage==='shoal'&&!s.unlocked))task='E to ride the wake'+(s.unlocked?'   ·   Hold Q to draw a shortcut':'')
   if(q.stage==='lead'&&!nearby&&(s.p.x>-9||s.p.z< -46||s.p.z> -4||s.p.x< -45))task='Return to the western shallows to continue your road'
   if(s.visits.pin&&!nearby)task=next.hint||'Follow the marker to '+s.visits.pin.name+'   ·   G to change destination'
@@ -555,7 +603,9 @@ function ui(){
   const hideMarker=!!(stargazing||action||panel||s.luna.chat||framing>.23||q.trip||playing||choosing||s.ride||s.aim||(!s.room&&!s.visits.post&&!run&&(nearby||option||q.stage==='docking'))||s.visits.dialog||s.room&&task.startsWith('E  ·'))
   if(tag.hidden!==hideMarker)tag.hidden=hideMarker
   if(!hideMarker&&!hidden){
-    const dest=goal.clone().add(v(0,s.room?(s.visits.target==='host'?2.47:1.93):q.stage==='arrival'?2.05:2.51,0)).project(camera)
+    const dest=marker.copy(goal)
+    dest.y+=s.room?(s.visits.target==='host'?2.47:1.93):q.stage==='arrival'?2.05:2.51
+    dest.project(camera)
     const back=dest.z>1
     const x=clamp(back?(dest.x>0?-1:1):dest.x,-.81,.81)
     const text=(x<=-.81?'‹  ':'')+label+'  ·  '+Math.round(goal.distanceTo(s.p))+' m'+(x>=.81?'  ›':'')
@@ -566,8 +616,9 @@ function ui(){
     const across=clamp(.5+x*.5,pad,1-pad)
     const edge=T.MathUtils.smoothstep(Math.abs(across-.5),.115,.25)
     const y=back?46:50-dest.y*50
-    tag.style.left=100*across+'%'
-    tag.style.top=clamp(y,17+edge*(s.luna.voice||!el('award').hidden?19:8),28+40*edge)+'%'
+    const top=clamp(y,17+edge*(s.luna.voice||!el('award').hidden?19:8),28+40*edge)
+    if(across!==tagX){tagX=across;tag.style.left=100*across+'%'}
+    if(top!==tagY){tagY=top;tag.style.top=top+'%'}
   }
 }
 let last=performance.now(),debt=0
@@ -602,7 +653,7 @@ function frame(now){
       seatPassenger(renderPose.p,renderPose.deckUp,track,d)
     }else renderPose.deckUp.set(0,1,0)
     const time=t+debt
-    const {high}=view
+    const high=detail
     outside.visible=!player.room
     outside.userData.reduced=!high
     if(player.room&&outside.parent)scene.remove(outside)
@@ -622,7 +673,8 @@ function frame(now){
       garden(time,camera,renderPose,sun);fx.update(time,dt,renderPose);pod(time,renderPose)
     }
     companion(time,dt,renderPose,camera,player.luna.guide?visitGoal(player).p:null)
-    ui();lights.render(camera,renderPose,high)
+    if(__QA__)checkFixed(scene)
+    ui();lights.render(renderer,camera,renderPose,high)
     const cover=el('loading')
     if(!cover.hidden&&!cover.dataset.ready){
       cover.dataset.ready='1'
@@ -633,8 +685,36 @@ function frame(now){
   requestAnimationFrame(frame)
 }
 if(__QA__)window.debugNyx={
-  player,visits,addresses,obstacles,look,camera,scene,renderer,keys:key,press:pressed,time:()=>t,
+  player,visits,addresses,obstacles,look,camera,scene,get renderer(){return renderer},keys:key,press:pressed,time:()=>t,
   warp:(x,y,z,a)=>{player.p.set(x,y,z);player.vel.set(0,0,0);cutView(a,viewPitch)},
   orbit:(a,b,d)=>{cutView(a,b);distance=zoom=d;intro=framing=0;turnTime=t}
 }
-T.DefaultLoadingManager.onLoad=()=>{T.DefaultLoadingManager.onLoad=undefined;requestAnimationFrame(frame)}
+async function warm(root){
+  compiling=true
+  try{await lights.compile(renderer,root,camera,detail)}
+  catch(error){
+    // A driver without working precompilation can still compile on draw.
+    if(__QA__)throw error
+    console.warn('Could not warm shaders',error)
+  }finally{
+    compiling=false
+    if(resizePending)resize()
+  }
+}
+T.DefaultLoadingManager.onLoad=async()=>{
+  T.DefaultLoadingManager.onLoad=undefined
+  prepareDraws(scene)
+  await warm(scene)
+  last=performance.now()
+  requestAnimationFrame(frame)
+  // Warm one nearby shop. Other addresses keep their lazy construction.
+  const preload=()=>{
+    if(player.room)return
+    const distance=r=>(r.door??player.quest.inn).distanceToSquared(player.p)
+    const room=addresses.reduce((a,b)=>distance(a)<=distance(b)?a:b)
+    const root=rooms.preload(room)
+    if(root)warm(root)
+  }
+  if(window.requestIdleCallback)requestIdleCallback(preload,{timeout:3500})
+  else setTimeout(preload,1500)
+}

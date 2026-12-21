@@ -1,4 +1,6 @@
 import * as T from 'three'
+import {solidColor} from './rig-batches.js'
+import {fixed} from './rendering.js'
 import {localLights} from './lamplight.js'
 import {v,tau} from './motion.js'
 export const rgb=c=>new T.Color(c)
@@ -59,6 +61,7 @@ export function mat(color,basic=false){
   if(!mats.has(key)){
     const material=basic?new T.MeshBasicMaterial({color}):new T.MeshStandardMaterial({color,roughness:.7})
     if(!basic)material.onBeforeCompile=localLights
+    solidColor(material)
     mats.set(key,material)
   }
   return mats.get(key)
@@ -85,21 +88,52 @@ export function texture(n,paint,height=n){
   map.colorSpace=T.SRGBColorSpace;return map
 }
 let glowMap,shadeMap
+const glows=new Map(),shades=new Map()
+const matte=new T.MeshLambertMaterial()
+matte.onBeforeCompile=localLights
 export const radial=sharp=>texture(128,c=>{
   const grad=c.createRadialGradient(64,64,0,64,64,64)
   for(const [x,k] of (sharp?[[0,1],[.34,.87],[.68,.25],[1,0]]:[[0,1],[.1,.78],[.25,.37],[.54,.09],[1,0]]))grad.addColorStop(x,'rgba(255,255,255,'+k+')')
   c.fillStyle=grad;c.fillRect(0,0,128,128)
 })
-export function halo(g,x,y,z,size,color,opacity=.6){
+export function halo(g,x,y,z,size,color,opacity=.6,shared=false){
   glowMap??=radial(false)
-  const s=attach(g,new T.Sprite(new T.SpriteMaterial({color,map:glowMap,transparent:true,opacity,depthWrite:false,blending:T.AdditiveBlending})),x,y,z)
+  const key=color+'-'+opacity
+  const material=shared&&glows.get(key)||new T.SpriteMaterial({color,map:glowMap,transparent:true,opacity,depthWrite:false,blending:T.AdditiveBlending})
+  if(shared)glows.set(key,material)
+  const s=attach(g,new T.Sprite(material),x,y,z)
   s.scale.setScalar(size);return s
 }
-export function shadow(g,x,y,z,a,b,opacity=.68,col=0x110c29){
+export function staticHalo(g,x,y,z,size,color,opacity){
+  return fixed(halo(g,x,y,z,size,color,opacity,true))
+}
+// The same radial texture, opacity and camera-facing size as an ordinary
+// halo, without the lantern field's animated intensity.
+export function haloBatch(parent,count,size,color,opacity=.6){
+  glowMap??=radial(false)
+  const material=new T.MeshBasicMaterial({map:glowMap,color,opacity,transparent:true,depthWrite:false,blending:T.AdditiveBlending})
+  material.onBeforeCompile=shader=>{
+    shader.vertexShader=shader.vertexShader.replace('#include <project_vertex>',`
+      vec4 mvPosition=modelViewMatrix*instanceMatrix[3];
+      mvPosition.xy+=position.xy;
+      gl_Position=projectionMatrix*mvPosition;
+    `)
+  }
+  const batch=new T.InstancedMesh(new T.PlaneGeometry(size,size),material,count)
+  parent.add(fixed(batch))
+  return batch
+}
+export function shadow(g,x,y,z,a,b,opacity=.68,col=0x110c29,shared=false){
   shadeMap??=radial(true)
-  const m=mesh(g,new T.PlaneGeometry(a,b),new T.MeshBasicMaterial({map:shadeMap,color:col,transparent:true,opacity,depthWrite:false}),x,y+.012,z)
+  const key=col+'-'+opacity
+  const material=shared&&shades.get(key)||new T.MeshBasicMaterial({map:shadeMap,color:col,transparent:true,opacity,depthWrite:false})
+  if(shared)shades.set(key,material)
+  const m=mesh(g,new T.PlaneGeometry(a,b),material,x,y+.012,z)
   m.rotation.x=-Math.PI/2
   return m
+}
+export function staticShadow(g,x,y,z,a,b,opacity,col){
+  return fixed(shadow(g,x,y,z,a,b,opacity,col,true))
 }
 // Sweep an elliptical section over a 3D spine. Per-ring widths give tapered, curved silhouettes.
 export function sweep(points,radii,aspect=1,sides=12,steps=20,gradient=null){
@@ -146,15 +180,14 @@ export function batcher(g){
     for(const {shape,light,entries,surface} of batches.values()){
       const model=surface?shape.clone():shape
       if(surface)model.setAttribute('finishId',new T.InstancedBufferAttribute(Float32Array.from(entries,e=>e[2]),1))
-      const material=surface&&finishes.enamel?finishes.enamel:light?lit(0xffffff):new T.MeshLambertMaterial()
-      if(material.isMeshLambertMaterial)material.onBeforeCompile=localLights
+      const material=surface&&finishes.enamel?finishes.enamel:light?lit(0xffffff):matte
       const m=new T.InstancedMesh(model,material,entries.length)
       m.userData.fixture=true
       m.userData.architecture=surface||shape===geo.cube||shape===geo.twig||shape===geo.post||shape===geo.pole||shape===geo.spike
       entries.forEach(([matrix,c],i)=>{m.setMatrixAt(i,matrix);m.setColorAt(i,c)})
       m.castShadow=!light&&[geo.post,geo.pole,geo.rock,geo.ford,geo.crown,geo.spike,geo.cube,geo.twig].includes(shape)
       m.receiveShadow=!light&&(surface||[geo.rock,geo.crown,geo.bud,geo.leaf,geo.post].includes(shape))
-      g.add(m)
+      g.add(fixed(m))
     }
     batches.clear()
   }

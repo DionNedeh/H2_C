@@ -174,6 +174,6 @@ export function moonlight(scene,chest){
       }
     }
     sparks.visible=n>0;geo.setDrawRange(0,n)
-    positions.needsUpdate=sizes.needsUpdate=true
+    if(n)positions.needsUpdate=sizes.needsUpdate=true
   }
 }

@@ -222,7 +222,6 @@ export function waters(scene,common){
   function walkersInView(){
     const walkers=scene.userData.movingFacades
     if(!walkers?.length)return true
-    frustum.setFromProjectionMatrix(view)
     for(const house of walkers){
       // The facade anchor follows the floor, including the inn's kneeling
       // pose. An unplaced walker starts below the lake. Keep the pass if
@@ -241,6 +240,16 @@ export function waters(scene,common){
     }
     return false
   }
+  const walkers=scene.userData.reflectors=[]
+  scene.userData.releaseReflection=()=>reflection.dispose()
+  function reflected(o){
+    if(!o.visible)return false
+    if(o.layers.test(mirror.layers)&&o.material?.visible){
+      if(o.isSprite&&(!o.frustumCulled||frustum.intersectsSprite(o)))return true
+      if((o.isMesh||o.isLine||o.isPoints)&&o.count!==0&&(!o.frustumCulled||frustum.intersectsObject(o)))return true
+    }
+    return o.children.some(reflected)
+  }
   // Limit the reflected scene to walking houses. Their actual leg positions
   // feed the small capillary waves whether or not a reflection is requested.
   scene.userData.reflect=(renderer,camera,p,high)=>{
@@ -254,7 +263,8 @@ export function waters(scene,common){
     mirror.projectionMatrix.copy(camera.projectionMatrix)
     mirror.updateMatrixWorld()
     view.multiplyMatrices(mirror.projectionMatrix,mirror.matrixWorldInverse)
-    if(!walkersInView())return
+    frustum.setFromProjectionMatrix(view)
+    if(!walkersInView()||walkers.length&&!walkers.some(reflected))return
     renderer.getClearColor(clear)
     const alpha=renderer.getClearAlpha(),shadow=renderer.shadowMap.autoUpdate
     const target=renderer.getRenderTarget(),face=renderer.getActiveCubeFace(),mip=renderer.getActiveMipmapLevel()

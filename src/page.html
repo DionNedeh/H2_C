@@ -1,5 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-SCRIPT_HASH'; style-src 'unsafe-inline'; img-src data: blob:; base-uri 'none'; form-action 'none'">
 <title>Nyx &amp; Luna: The Borrowed Sky</title>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <style>
@@ -135,6 +136,11 @@ article p{font-size:14px;color:#ded3ed}article button{padding:9px 21px;margin:4p
 <label id="invertRow"><input type="checkbox" id="invertLook"> Invert vertical mouse movement</label>
 <button id="quality">Detail · High</button><button id="steady">Camera · Flow</button>
 <p>Steady softens camera motion. Light reduces rendering load.</p>
+<div id="fineDetail">
+<label><input type="checkbox" id="sharp"> Sharper paving</label>
+<label><input type="checkbox" id="dither"> Smooth gradients (High)</label>
+<label><input type="checkbox" id="opaque"> Untinted foliage edges (Light)</label>
+</div>
 <small>Sound</small>
 <div id="mix" role="group" aria-label="Sound levels">
 <label>Music<input id="musicLevel" type="range" min="0" max="100"></label>

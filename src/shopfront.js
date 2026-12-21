@@ -144,10 +144,14 @@ export function highStreet(scene,updates,street=shops){
     }
     star.closePath()
     const earned=new T.InstancedMesh(new T.ExtrudeGeometry(star,{depth:.037,bevelSize:.015,bevelThickness:.018,bevelSegments:2}),lit(0xffdc8c),19)
-    earned.frustumCulled=false;scene.add(earned)
+    // Allow for bobbing, the extruded tips and all walking-inn positions.
+    const bounds=new T.Box3().setFromPoints(rewards.map(([,p])=>p))
+    if(street===shops)bounds.union(new T.Box3(v(-100,-60,-110),v(100,72,110)))
+    earned.boundingSphere=bounds.expandByScalar(.6).getBoundingSphere(new T.Sphere())
+    earned.visible=false;scene.add(earned)
     const dummy=new T.Object3D()
-    const add=(p,i,t)=>{
-      dummy.position.copy(p);dummy.position.y+=.123*Math.sin(2.14*t+i)
+    const add=(p,i,t,lift=0)=>{
+      dummy.position.copy(p);dummy.position.y+=lift+.123*Math.sin(2.14*t+i)
       dummy.rotation.set(.086*Math.sin(2*t),t*1.65+i,.12*Math.cos(t+i));dummy.updateMatrix()
       earned.setMatrixAt(i,dummy.matrix)
     }
@@ -155,8 +159,8 @@ export function highStreet(scene,updates,street=shops){
       const done=s.visits.done
       let n=0
       for(const [id,p] of rewards)if(done.has(id))add(p,n++,t)
-      if(street===shops&&done.has('inn'))add(s.quest.inn.clone().add(v(0,s.quest.stage==='open'?9.96:11.95,0)),n++,t)
-      earned.count=n
+      if(street===shops&&done.has('inn'))add(s.quest.inn,n++,t,s.quest.stage==='open'?9.96:11.95)
+      earned.count=n;earned.visible=n>0
       if(n)earned.instanceMatrix.needsUpdate=true
     })
   }

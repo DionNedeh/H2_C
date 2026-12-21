@@ -10,7 +10,18 @@ import {pip,conductor,nursery,chimes,berths} from './journey.js'
 // Pause draws a single local map from the same roads, railway and live routes.
 export function atlas(canvas){
   const c=canvas.getContext('2d')
-  let cx,cz,scale
+  let cx,cz,scale,coast
+  function coastline(){
+    const coast=[]
+    for(let i=0;i<=176;i++){
+      const a=i*Math.PI/88
+      for(let r=1.1;r>.8;r-=.008){
+        const x=-2+59*r*Math.sin(a),z=-29+55*r*Math.cos(a)
+        if(shore(x,z)<1.01){coast.push({x,z});break}
+      }
+    }
+    return coast
+  }
   const xx=x=>230+scale*(x-cx),yy=z=>225+scale*(z-cz)
   // Record the actual ink positions as we draw, including the inn's live
   // position. Give the tiny diamonds precedence over nearby captions.
@@ -170,14 +181,7 @@ export function atlas(canvas){
     }
     if(city)cityMap(city,player)
     else{
-    const coast=[]
-    for(let i=0;i<=176;i++){
-      const a=i*Math.PI/88
-      for(let r=1.1;r>.8;r-=.008){
-        const x=-2+59*r*Math.sin(a),z=-29+55*r*Math.cos(a)
-        if(shore(x,z)<1.01){coast.push({x,z});break}
-      }
-    }
+    coast??=coastline()
     line(coast,'#66cedc1f',18);line(coast,'#66cedc42',8);line(coast,'#e3d697',2)
     c.save();c.clip()
     paper('#386068','#162e45')

@@ -17,7 +17,16 @@ const ground=(x,z)=>finite(x)&&finite(z)&&shore(x,z)<=1.02
 const walkable=(x,z)=>ground(x,z)||!!islandAt(x,z)
 const position=p=>Array.isArray(p)&&p.length===3&&p.every(finite)&&Math.abs(p[0])<100&&Math.abs(p[1])<60&&Math.abs(p[2])<110
 const vector=p=>v().fromArray(p)
-const track=path=>path.keys.map(k=>[...k.p.toArray(),k.s])
+// Trail points are immutable once appended. Reset replaces the array
+// and the newest point changes even after the 1,600-row window fills.
+const trails=new WeakMap()
+function track({keys}){
+  const end=keys.at(-1),saved=trails.get(keys)
+  if(saved&&saved.end===end)return saved.json
+  const json=JSON.stringify(keys.map(k=>[k.p.x,k.p.y,k.p.z,k.s]))
+  trails.set(keys,{end,json})
+  return json
+}
 function pathData(rows){
   if(!Array.isArray(rows)||rows.length>1600)throw Error('Invalid trail')
   let prev=-1
@@ -46,15 +55,16 @@ function readLink({a,b,points,hoop}){
 function encode(s,checkpoint){
   const q=s.quest,a=s.visits,j=s.journal,v=s.voyage
   const stage=q.stage==='music'?'shoal':q.stage==='choose'?(q.finale?'open':'arrival'):q.stage
-  return JSON.stringify({
+  const data=JSON.stringify({
     version:1,checkpoint,earned:[...j.earned],trail:j.trail,auto:j.auto,rings:s.rings,memories:[...s.luna.memories],
     voyage:{marks:[...v.marks],prisms:v.prisms,best:v.best,postcards:[...s.luna.postcards]},
     orders:[...a.orders].map(([id,o])=>[id,o.progress]),best:[...a.best],
     pin:a.pin?.id,post:a.post&&[a.post.id,a.post.index,a.post.elapsed,a.post.origin],
     stage,inn:q.inn.toArray(),berth:stage==='open'?q.docked:q.berth,docked:q.docked,finale:q.finale,
-    nursery:q.nursery,school:track(q.school),road:track(q.road),travel:q.travel,
+    nursery:q.nursery,travel:q.travel,
     links:s.links.filter(l=>l!==natural).map(savedLink)
   })
+  return data.slice(0,-1)+',"school":'+track(q.school)+',"road":'+track(q.road)+'}'
 }
 // Validate the entire record before changing the running simulation. A
 // damaged or newer save stays untouched, even if another session is opened.

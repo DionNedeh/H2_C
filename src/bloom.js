@@ -74,5 +74,9 @@ export function createBloom(){
     try{filter(renderer,image)}
     finally{renderer.autoClear=autoClear}
   }
-  return {render,texture:x[0].texture,setSize:(w,h)=>pass.setSize(w,h)}
+  function dispose(){
+    pass.dispose()
+    for(const material of paired)material.dispose()
+  }
+  return {render,dispose,texture:x[0].texture,setSize:(w,h)=>pass.setSize(w,h)}
 }

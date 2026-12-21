@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {fixed} from './rendering.js'
 
 // Static, indexed surfaces in world space. Share all vertex attributes,
 // including smoothed normals at the seams. Sort just the triangles into
@@ -9,7 +10,10 @@ export function tileSurface(mesh,size,wind=0,cover=null){
   const groups=new Map(),index=g.index.array
   for(let i=0;i<index.length;i+=3){
     const u=index[i]
-    let key=Math.floor(position.getX(u)/size)*65536+Math.floor(position.getZ(u)/size)
+    // Snake through adjacent columns so a visible edge continues into
+    // the next column instead of breaking the draw at every boundary.
+    const x=Math.floor(position.getX(u)/size),z=Math.floor(position.getZ(u)/size)
+    let key=x*65536+(x%2?-z:z)
     // Keep the covered part contiguous at the end of the same index buffer.
     if(cover&&cover.mask[u]&&cover.mask[index[i+1]]&&cover.mask[index[i+2]])key+=2**32
     if(!groups.has(key))groups.set(key,[])
@@ -36,7 +40,7 @@ export function tileSurface(mesh,size,wind=0,cover=null){
     draw.receiveShadow=mesh.receiveShadow
     draw.name=mesh.name
     draw.frustumCulled=false
-    parent.add(draw)
+    parent.add(fixed(draw))
     draws.push(draw)
     return draw
   }
@@ -53,6 +57,8 @@ export function tileSurface(mesh,size,wind=0,cover=null){
     return
   }
   const frustum=new T.Frustum(),clip=new T.Matrix4()
+  // Make the surface available to shader compilation before the first cull.
+  addDraw().visible=false
   let used=0
   return (t,camera)=>{
     frustum.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
@@ -105,7 +111,7 @@ export function splitBuildings(parent){
       piece.layers.mask=src.layers.mask
       piece.renderOrder=src.renderOrder
       piece.computeBoundingSphere()
-      parent.add(piece)
+      parent.add(fixed(piece))
     }
     parent.remove(src)
   }

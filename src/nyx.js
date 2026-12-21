@@ -1,5 +1,6 @@
 import * as T from 'three'
-import {localLights} from './lamplight.js'
+import {queueRig} from './rig-batches.js'
+import {localLights,pavingRelief} from './lamplight.js'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {mesh,joint,sweep,halo,rgb} from './art.js'
 import {v,clamp,damp,angleDiff,tau} from './motion.js'
@@ -118,6 +119,7 @@ function shade(root,moonLight){
       next.onBeforeCompile=shader=>{
         old.onBeforeCompile(shader)
         localLights(shader)
+        if(old.bumpMap&&old.map===old.bumpMap)pavingRelief(shader)
         // A local, warm bounce from the floating companion. It affects only
         // Nyx and fades before the other side of his body.
         shader.uniforms.nyxCrescentLight={value:moonLight}
@@ -188,6 +190,7 @@ function skinPart(parent,part,skeleton,weights){
   geometry.setAttribute('skinIndex',joints);geometry.setAttribute('skinWeight',influence)
   const cloth=new T.SkinnedMesh(geometry,material)
   cloth.userData.fibres=part.userData.fibres
+  cloth.userData.rigid=part.userData.rigid
   parent.remove(part);parent.add(cloth)
   cloth.bind(skeleton,parent.matrixWorld)
   cloth.frustumCulled=false
@@ -247,6 +250,7 @@ export function createNyx(scene){
   const tails=panels.map(bindHem)
   const moonLight=v(25,25,25)
   shade(root,moonLight)
+  queueRig(body)
   const clasp=skyClasp(chest)
   const sample=strideController()
   const hand=v(),tailTip=v()

@@ -48,14 +48,20 @@ test('the score waits for interaction, skips missed bars and cancels queued note
   const {audio,sources,levels,update}=session()
   update(0)
   assert.equal(sources.length,0)
+  levels.effects=0
   audio.unlock();update(.1)
   const first=sources.length
-  assert.ok(first>3&&sources.some(o=>o.at>1))
+  assert.ok(first>3&&sources.every(o=>o.at<=.28))
   update(.12)
   assert.equal(sources.length,first)
+  update(.73)
+  assert.ok(sources.length>first)
+  assert.ok(sources.slice(first).every(o=>o.at>=.73&&o.at<=.91))
+  const scheduled=sources.length
   update(40)
-  assert.ok(sources.length<=first+16)
-  assert.ok(sources.slice(first).every(o=>o.at>=40))
+  assert.ok(sources.length<=scheduled+16)
+  assert.ok(sources.slice(scheduled).every(o=>o.at>=40&&o.at<=40.18))
+  levels.effects=90;audio.refresh()
   audio.sound(440,.5,1)
   audio.pause(true)
   assert.ok(sources.every(o=>o.end<40.1))
@@ -125,4 +131,22 @@ test('mix preferences are independent of progress and tolerate missing audio or 
   fallback.save()
   const audio=soundscape(fallback.levels,()=>-1,unavailable)
   audio.unlock();audio.update();audio.sound(392)
+})
+
+test('incremental scheduling retains every absolute attack across a bar',()=>{
+  const {audio,levels,sources,update}=session(),expected=[]
+  levels.effects=0
+  playBar(0,'garden',(name,n,delay)=>{
+    const at=.012+delay
+    expected.push(at)
+    if(name==='bow')expected.push(at+.038)
+    if(name==='harp')expected.push(at+.142)
+  })
+  audio.unlock()
+  for(let i=0;i<119;i++){
+    update(i/60)
+    assert.ok(sources.every(o=>o.at<=i/60+.18))
+  }
+  const chronological=(a,b)=>a-b
+  assert.deepEqual(sources.map(o=>o.at).sort(chronological),expected.sort(chronological))
 })

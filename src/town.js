@@ -9,7 +9,7 @@ import {doorway,highStreet,platform} from './shopfront.js'
 import {tradeSigns} from './tradesigns.js'
 import {v,tau,damp,obstacles} from './motion.js'
 import {elevation,tide} from './land.js'
-import {mesh,lit,halo,batcher,joint,geo,random} from './art.js'
+import {mesh,lit,halo,staticHalo,batcher,joint,geo,random} from './art.js'
 import {resident} from './citizens.js'
 
 const brass=0xc28549,lead=0x352736,ivory=0xeecba5,honey=0xffcc78,teal=0x204c64
@@ -102,7 +102,7 @@ export function townhouse(g,color,roof,detailed,block=batcher(g)){
       put('gilt',brass,.98*s,3.28,1.841,.057,.066,.847)
       beam(put,'gilt',brass,v(.894*s,2.25,1.411),v(.894*s,2.61,2.174),.073)
       glow('orb',1.55*s,1.62,2.28,.126,.179,.126)
-      halo(g,1.55*s,1.62,2.32,1.32,0xffaf52,.74)
+      staticHalo(g,1.55*s,1.62,2.32,1.32,0xffaf52,.74)
     }
   }
   flush()
@@ -122,6 +122,7 @@ function walker({scene},color,scale,offset,main){
   if(!main)obstacles.push(shell)
   const facade={x:0,y:-30,z:0,angle:0,scale}
   scene.userData.movingFacades.push(facade)
+  scene.userData.reflectors.push(group)
   const keeper=main?resident(house,'owl',0,2.67,1.94,.88):null
   if(main){
     doorway(put,0x754158)
@@ -313,7 +314,7 @@ function railway(context){
       put('post',lead,0,2.28,1,.179,1.57,.179)
       put('giltPost',brass,0,3.01,1,.304,.224,.304)
       put('orb',honey,0,1.1,1.59,.23,.235,.124,0,0,0,true)
-      halo(g,0,1.1,1.71,2.96,0xffb04c)
+      staticHalo(g,0,1.1,1.71,2.96,0xffb04c)
       for(let j=0;j<9;j++)steam.push(halo(g,0,3.31,1,.4,0xffc294))
       for(let j=0;j<4;j++)put('giltPost',brass,0,2.381+.152*j,1,.196,.032,.196)
       put('bud',brass,0,2.34,-.934,.371,.312,.311)

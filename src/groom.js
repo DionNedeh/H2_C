@@ -119,6 +119,7 @@ export function batchRig(root){
       })
       const merged=geometries.length===1?geometries[0]:mergeGeometries(geometries)
       const part=mesh(parent,merged,mat)
+      part.userData.rigid=true
       part.userData.fibres=entries[0].o.userData.fibres
     }
   }

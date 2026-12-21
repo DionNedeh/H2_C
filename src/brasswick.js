@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
+import {mergeFixed} from './rendering.js'
 import {batcher,joint,mesh,lit} from './art.js'
 import {medallion} from './inlay.js'
 import {turned,opal} from './turnery.js'
@@ -123,7 +124,7 @@ export function clockworks(ctx,g){
     [-2.097,.099,gold],[-2.037,.044,gold],[-1.373,.041,copper],[-1.318,.077,enamel],
     [-1.045,.077,ivory],[-1.009,.052,gold],[-.314,.042,copper],[-.261,.097,gold],
     [-.194,.097,enamel],[-.155,.073,gold],[0,.073]],10)
-  const trains=[],bobs=[]
+  const trains=[],bobs=[],mounts=[]
   for(let k=0;k<4;k++){
     const a=k*half,dx=Math.sin(a),dz=Math.cos(a)
     const frame=joint(g,dx*1.962,3.66,dz*1.962)
@@ -156,6 +157,7 @@ export function clockworks(ctx,g){
       beatScale(put,x,y,z,dz,roof,metal)
       mesh(frame,'cube',metal,0,2.014,0,.361,.381,.289)
       mesh(frame,'post',ink,0,1.95,.058,.126,.494,.126).rotation.x=half
+      mounts.push(...frame.children)
       const pendulum=joint(frame,0,1.95,.078)
       pendulum.name='Brasswick · Escapement pendulum'
       mesh(pendulum,rod,brassSkin).name='Brasswick · Beat pointer'
@@ -166,6 +168,7 @@ export function clockworks(ctx,g){
       bobs.push(pendulum)
     }
   }
+  mergeFixed(g,mounts)
   // The instrument restarts its sweep at each catch. Hand the bob over
   // gently from the last angle, before the first possible gold band.
   let beat=-1,from=0,changed=-1
@@ -375,6 +378,7 @@ function millHouse({put,far,lamps,metal,roof},h,bearing){
 
 export function windmills(ctx){
   const {city,main,solid,metal,updates}=ctx
+  const posts=[]
   for(const {u,w,bearing} of millSites){
     const h=spot(city,u,w)
     solid(h.x,h.y-.591,h.z,1.565,13.067)
@@ -384,6 +388,7 @@ export function windmills(ctx){
     mesh(frame,'post',ink,0,0,1.651,.185,1.248,.185).rotation.x=half
     mesh(frame,'post',metal,0,0,1.419,.363,.244,.363).rotation.x=half
     mesh(frame,'post',gold,0,0,2.127,.267,.172,.267).rotation.x=half
+    posts.push(...frame.children)
     const hub=joint(frame,0,0,2.24),b=batcher(hub)
     hub.name='Striped sails'
     for(let i=0;i<4;i++){
@@ -412,6 +417,7 @@ export function windmills(ctx){
     b.flush()
     updates.push(t=>hub.rotation.z=t*.34)
   }
+  mergeFixed(main,posts)
 }
 
 // Little sunflowers keep slightly different time along the five avenues.

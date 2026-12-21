@@ -1,12 +1,14 @@
 import * as T from 'three'
+import {queueRig} from './rig-batches.js'
+import {showBranch} from './rendering.js'
 import {v,tau,damp,angleDiff,up} from './motion.js'
-import {mesh,joint,lit,halo,shadow,taper,random,sweep,rgb,texture} from './art.js'
+import {mesh,joint,lit,halo,staticHalo,haloBatch,geo,mat,shadow,taper,random,sweep,rgb,texture} from './art.js'
 import {elevation} from './land.js'
 import {pip,chimes,nursery,conductor,berths} from './journey.js'
 import {batchRig,comb,latitudes,profile} from './groom.js'
 import {goggles} from './resident-optics.js'
 import {wingLobes} from './resident-silk.js'
-import {localLights} from './lamplight.js'
+import {localLights,pavingRelief} from './lamplight.js'
 
 const gold=0xe4a65a,silk=0xffddae,night=0x28192e,ivory=0xffecd1
 const smooth=T.MathUtils.smoothstep
@@ -26,6 +28,7 @@ const skin=cloth.clone(),fibres=cloth.clone()
 enamel.onBeforeCompile=localLights
 cloth.onBeforeCompile=shader=>{
   localLights(shader)
+  if(cloth.bumpMap)pavingRelief(shader)
   // A low satin sheen across the turned edges of the embroidered fabric.
   shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
     float nap=1.-clamp(abs(dot(normal,normalize(vViewPosition))),0.,1.);
@@ -173,7 +176,7 @@ function undercoat(){
   map.wrapS=T.RepeatWrapping;map.anisotropy=4
   pelt=skin.clone()
   pelt.map=pelt.bumpMap=map;pelt.bumpScale=.00172
-  pelt.onBeforeCompile=skin.onBeforeCompile
+  pelt.onBeforeCompile=shader=>{skin.onBeforeCompile(shader);pavingRelief(shader)}
   pelt.customProgramCacheKey=()=>'resident-undercoat'
   return pelt
 }
@@ -1360,7 +1363,7 @@ function distanceRig(kind){
       line(g,[[.45,.572,.214],[.68,.868,.16],[.783,1.101,.157]],[.017,.019,.014],gold,1,skin,6)
       piece(g,'pole',0xffb566,.783,1.341,.157,.119,.317,.119,luminous)
       piece(g,'spike',gold,.783,1.551,.157,.143,.118,.143)
-      halo(g,.783,1.34,.157,1.19,0xff9244,.69)
+      staticHalo(g,.783,1.34,.157,1.19,0xff9244,.69)
     }
     if(cat||owl){
       piece(g,'post',dye,0,1.496,0,.35,.164,.321,cloth)
@@ -1397,7 +1400,7 @@ export function resident(parent,kind,x,y,z,size=1,{trade='',variant=0,detail=tru
   const root=model(kind,trade,detail)
   tailor(root,variant,kind,city)
   root.position.set(x,y,z);root.scale.setScalar(size);parent.add(root)
-  const shade=(!owl||trade)&&shadow(root,0,.022,0,1.44,1.13,.57)
+  const shade=(!owl||trade)&&shadow(root,0,.022,0,1.44,1.13,.57,undefined,true)
   const pavement=shade&&!trade&&streetPlane(root,size,shade)
   const part=name=>root.getObjectByName(name)
   const body=part('body'),head=part('head'),mouth=part('smile'),tail=part('tail'),prop=part('lantern')||part('tea')
@@ -1422,9 +1425,10 @@ export function resident(parent,kind,x,y,z,size=1,{trade='',variant=0,detail=tru
   const phase=x*.317+z+variant*2.755+city*1.65
   const hairs=[]
   root.traverse(m=>{if(m.userData.fibres)hairs.push(m)})
+  queueRig(body,{prop,hairs,height:1,radius:1.8})
   let last=null,talk=0,attention=0,walk=0,hover=1,carry=0
   let lookX=0,lookY=0,voice=0,swing=0
-  return (t,p,angle=0,talking=false,pace=0,gift=null,step=0)=>{
+  function animate(t,p,angle=0,talking=false,pace=0,gift=null,step=0){
     const dt=last===null?0:Math.min(.099,Math.max(0,t-last))
     if(p)root.rotation.y+=angleDiff(root.rotation.y,angle)*(last===null||talking&&p.portrait&&!voice?1:1-Math.exp(-dt*8.6))
     last=t
@@ -1433,8 +1437,11 @@ export function resident(parent,kind,x,y,z,size=1,{trade='',variant=0,detail=tru
     const d2=p?.p?at.distanceToSquared(p.p):0
     const time=t+phase,breath=Math.sin(time*3.4)
     if(far){
-      far.visible=!talking&&!p?.room&&d2>(far.visible?300:365)
-      body.visible=!far.visible
+      const distant=!talking&&!p?.room&&d2>(far.visible?300:365)
+      // A setup pose has no player yet. Leave the hidden model attached
+      // until its surface variants have been prepared with the near rig.
+      if(p||far.visible)showBranch(root,far,distant)
+      showBranch(root,body,!distant)
       if(far.visible){
         far.position.y=moth?.34+.11*Math.sin(time*2.53):.007*breath+.023*step*step
         far.rotation.z=.055*pace
@@ -1540,6 +1547,7 @@ export function resident(parent,kind,x,y,z,size=1,{trade='',variant=0,detail=tru
     }
     return root
   }
+  return Object.assign(animate,{root})
 }
 function carillon({scene,put,glow}){
   const {x,y,z}=chimes,hang=[]
@@ -1557,6 +1565,7 @@ function carillon({scene,put,glow}){
     taper(g,gold,0,-1.526,0,.497,.547,.118)
     mesh(g,'orb',night,0,-1.63,0,.133)
     const light=halo(g,0,-1.261,.341,2.55,[0x80eeff,0xffac5d,0xef91ff][i],.41)
+    batchRig(g)
     hang.push({g,light})
   }
   return (t,camera,s)=>{
@@ -1571,9 +1580,9 @@ export function citizens(context){
   const {scene,updates}=context
   updates.push(carillon(context))
   for(const [point,kind] of [[pip,'otter'],[conductor,'cat'],[nursery,'moth']]){
-    const update=resident(scene,kind,...point.toArray(),1.11)
+    const update=resident(scene,kind,...point.toArray(),1.11),delta=v()
     updates.push((t,camera,s)=>{
-      const delta=s.p.clone().sub(point)
+      delta.subVectors(s.p,point)
       const talking=kind==='cat'?s.quest.trip?.phase==='approach':kind==='otter'&&s.quest.stage==='intro'
       update(t,s,Math.atan2(delta.x,delta.z),talking&&delta.lengthSq()<14)
     })
@@ -1609,25 +1618,42 @@ export function citizens(context){
   // Alternate arrivals change the district that hosts the festival.
   const rnd=random(143)
   berths.forEach(({p},id)=>{
-    const festival=joint(scene,...p.toArray()),drift=[]
-    for(let j=0;j<32;j++){
+    const festival=joint(scene,...p.toArray()),lantern=id===0
+    const drift=Array.from({length:32},(_,j)=>{
       const a=j*2.4,d=2.55+3.58*rnd()
-      const b=joint(festival,Math.cos(a)*d,.4+3*rnd(),Math.sin(a)*d)
-      if(id===0){
-        mesh(b,'post',lit(0xff994d),0,0,0,.141,.351,.141)
-        for(const h of [-.173,.174])mesh(b,'post',gold,0,h,0,.145,.039,.145)
-        halo(b,0,0,0,1.4,0xff8233,.69)
-      }else{
-        for(const s of [-1,1])mesh(b,'leaf',lit(j%2?0x9efaff:0xffb9fd),s*.1,0,0,.111,.171,.026).rotation.z=-s*.8
-        halo(b,0,0,0,1.18,0xcb67ff,.58)
-      }
-      drift.push(b)
+      rnd() // Keep the original spacing sequence for both berths.
+      return v(Math.cos(a)*d,0,Math.sin(a)*d)
+    })
+    const glow=lantern?haloBatch(festival,32,1.4,0xff8233,.69):haloBatch(festival,32,1.18,0xcb67ff,.58)
+    const pieces=[]
+    function add(shape,material,x,y,w,h,d,roll=0){
+      const draw=new T.InstancedMesh(shape,material,32),part=new T.Object3D()
+      part.position.set(x,y,0);part.scale.set(w,h,d);part.rotation.z=roll;part.updateMatrix()
+      if(!lantern)for(let j=0;j<32;j++)draw.setColorAt(j,rgb(j%2?0x9efaff:0xffb9fd))
+      pieces.push({draw,local:part.matrix})
+      festival.add(draw)
     }
+    if(lantern){
+      add(geo.post,lit(0xff994d),0,0,.141,.351,.141)
+      for(const h of [-.173,.174])add(geo.post,mat(gold),0,h,.145,.039,.145)
+    }else for(const s of [-1,1])add(geo.leaf,lit(0xffffff),s*.1,0,.111,.171,.026,-s*.8)
+    for(const draw of festival.children){
+      draw.boundingSphere=new T.Sphere(v(0,2.3,0),7.5)
+      draw.instanceMatrix.setUsage(T.DynamicDrawUsage)
+    }
+    const basis=new T.Matrix4(),transform=new T.Matrix4()
     updates.push((t,camera,s)=>{
-      festival.visible=s.quest.stage==='open'&&s.quest.berth===id
+      showBranch(scene,festival,s.quest.stage==='open'&&s.quest.berth===id)
       if(!festival.visible)return
       festival.rotation.y=t*.14
-      drift.forEach((b,j)=>{b.position.y=2.3+1.73*Math.sin(t*.84+j);b.rotation.y=t*2+j})
+      for(let j=0;j<drift.length;j++){
+        const p=drift[j]
+        p.y=2.3+1.73*Math.sin(t*.84+j)
+        basis.makeRotationY(t*2+j).setPosition(p)
+        glow.setMatrixAt(j,basis)
+        for(const {draw,local} of pieces)draw.setMatrixAt(j,transform.multiplyMatrices(basis,local))
+      }
+      for(const draw of festival.children)draw.instanceMatrix.needsUpdate=true
     })
   })
 }

@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {mesh,texture,random,shadow} from './art.js'
+import {mesh,texture,random,shadow,staticShadow} from './art.js'
 import {tau} from './motion.js'
 
 // Illustrated props for the counter close-up.
@@ -164,7 +164,7 @@ function serviceBell(root,put){
   put('post',0x6e3635,x,1.078,z,.016,.042,.017)
   put('bud',0xf9bc63,x,1.104,z,.05,.018,.048)
   put('ring',0x713746,x,.99,z,.136,.136,.141,tau/4)
-  shadow(root,x,.865,z,.492,.492,.88)
+  staticShadow(root,x,.865,z,.492,.492,.88)
 }
 
 export function desktop(root,batch){
@@ -187,8 +187,8 @@ export function desktop(root,batch){
   pen('giltPost',0xe9a550,0,.04,-.146,.026,.151,.026,tau/4)
   pen('gilt',0xffcd86,0,.066,-.139,.012,.009,.139)
   for(const z of [-.046,.162,.207])pen('giltPost',0xffc771,0,.04,z,.023,.014,.023,tau/4)
-  shadow(root,-1.28,.866,-3.218,1.161,.97,.721)
-  shadow(root,1.317,.866,-3.238,.97,.773,.801)
+  staticShadow(root,-1.28,.866,-3.218,1.161,.97,.721)
+  staticShadow(root,1.317,.866,-3.238,.97,.773,.801)
   bindings(batch)
   serviceBell(root,batch.put)
 }

@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {showBranch,prepareDraws} from './rendering.js'
 import {localLights} from './lamplight.js'
 import {medallion} from './inlay.js'
 import {v,tau,obstacles} from './motion.js'
@@ -15,7 +16,7 @@ import {borders,teaTables,paperFlights} from './streets.js'
 import {resident} from './citizens.js'
 import {lit,joint,mesh,batcher,random,texture,sweep,rgb} from './art.js'
 import {masonry} from './harbor-mesh.js'
-import {harborAtlas,tile} from './harbor-atlas.js'
+import {harborMaterial,tile} from './harbor-atlas.js'
 import {lanternField} from './lanterns.js'
 import {prepareFixtures,prepareScenery} from './distance.js'
 import {tileSurface} from './visibility.js'
@@ -195,7 +196,8 @@ function terminal(ctx){
     c.fillText('✦    T O   V E S P E R    ✦',256,101)
   },256)
   map.anisotropy=4
-  for(const s of [-1,1])mesh(arch,new T.PlaneGeometry(5.14,1.21),new T.MeshBasicMaterial({map}),0,4.21,s*.11).rotation.y=s===1?0:Math.PI
+  const sign=new T.MeshBasicMaterial({map})
+  for(const s of [-1,1])mesh(arch,new T.PlaneGeometry(5.14,1.21),sign,0,4.21,s*.11).rotation.y=s===1?0:Math.PI
 }
 function gardens(ctx){
   const {city:c,rnd,street,free,foliage,far,put,glow,solid,main,lamps,flowers,accent,routes}=ctx
@@ -311,14 +313,15 @@ function neighbours({city:c,close,updates}){
       const dt=Math.min(.08,t-last);last=t
       const {center:p,dx,dz}=walk
       if(p.distanceToSquared(s.p)>28**2){
-        if(model)model.visible=false
+        if(model)showBranch(close,model,false)
         return
       }
       if(!animate){
         animate=resident(close,walk.kind,...p.toArray(),.87,{city:c.id,variant:walk.sketch%2,detail:false})
+        prepareDraws(animate.root)
         model=animate(t,s);model.name=walk.name
       }
-      model.visible=true
+      showBranch(close,model,true)
       const talk=s.visits.speaking===local
       if(!talk)phase+=dt*.41
       const x=p.x+dx*Math.sin(phase)+.47*Math.cos(phase)
@@ -338,15 +341,16 @@ function neighbours({city:c,close,updates}){
     for(const actor of cast){
       const {k,i}=actor,p=k.p
       if(p.distanceToSquared(s.p)>30**2){
-        if(actor.root)actor.root.visible=false
+        if(actor.root)showBranch(close,actor.root,false)
         continue
       }
       if(!actor.animate){
         actor.animate=resident(close,k.kind,...p.toArray(),i?1.03:1.16,{variant:i%2+1,detail:true,city:c.id})
+        prepareDraws(actor.animate.root)
         actor.root=actor.animate(t,s,i*2.4)
         actor.root.name=k.name
       }
-      actor.root.visible=true
+      showBranch(close,actor.root,true)
       const d=s.voyage.panel
       const talking=s.visits.speaking===k&&d?.lines?.[d.index]?.[0]===k.name
       const angle=talking||p.distanceToSquared(s.p)<36?Math.atan2(s.p.x-p.x,s.p.z-p.z):i*2.4+.247*Math.sin(t*.91)
@@ -359,7 +363,7 @@ function neighbours({city:c,close,updates}){
 export function ports(context){
   const {scene,updates,foliage,solid}=context
   scene.userData.harbors.push(...cities)
-  const material=new T.MeshBasicMaterial({map:harborAtlas(),vertexColors:true})
+  const material=harborMaterial()
   const anchors=[clock,shell,...chase,...floats,...postRuns.flat(),...keepers.map(r=>r.p),
     ...doors.map(r=>r.p),...wildlife.map(r=>r.p),...prisms.map(r=>r.p),chapter[8].p,
     ...guestHouses.map(r=>r.door),...branches.map(b=>b.step),...wards.map(w=>w.p)]
@@ -396,14 +400,7 @@ export function ports(context){
       // The quays are still visible from across the water when detail sleeps.
       ctx.cullPavement(t,camera)
       showHarbor(camera,sun)
-      const visible=d<(cutoff+(close.visible?2:0))**2
-      if(visible!==close.visible){
-        // Hidden descendants still receive Three's matrix walk. Keep the
-        // group alive but outside the scene graph until the next approach.
-        close.visible=visible
-        if(visible)main.add(close)
-        else main.remove(close)
-      }
+      showBranch(main,close,d<(cutoff+(close.visible?2:0))**2)
       distant.visible=!close.visible
       close.userData.reduced=scene.userData.reduced
       if(d<156**2)for(const update of detail)update(t,camera,s,sun)

@@ -1,5 +1,5 @@
 import {tau} from './motion.js'
-import {joint,batcher,halo,random} from './art.js'
+import {joint,batcher,staticHalo,random} from './art.js'
 import {cup,lantern,pastry,wheel} from './workshop.js'
 
 const brass=0xae6a3b,gold=0xffc16b,cream=0xffedbd,navy=0x382338,pink=0xed7ba1
@@ -25,7 +25,7 @@ function innSign({put,g},i){
   }
   put('post',brass,.223,.704,-.061,.042,.486,.044)
   put('post',gold,.223,.918,-.061,.065,.06,.065)
-  halo(g,0,0,.353,1.441,0xffae42,.52)
+  staticHalo(g,0,0,.353,1.441,0xffae42,.52)
 }
 function canopy({put}){
   for(let j=-4;j<=4;j++){
@@ -76,7 +76,7 @@ function vines({put,g},i){
     }
     put('bud',0xe2a5ff,x*.587,-.106*len,z*.594,.041,.057,.041,0,0,0,true)
   }
-  halo(g,0,-.424,.331,2,0xb560ff,.38)
+  staticHalo(g,0,-.424,.331,2,0xb560ff,.38)
 }
 function paperKoi({put,g},i){
   const color=[0xff9946,0xdc8afb,0x68e5f1][i]
@@ -89,7 +89,7 @@ function paperKoi({put,g},i){
     put('gem',cream,s*.517,-.602,0,.041,.134,.048,0,0,0,true)
     put('orb',navy,s*.126,.175,.221,.04)
   }
-  halo(g,0,.079,.231,2.38,color,.61)
+  staticHalo(g,0,.079,.231,2.38,color,.61)
 }
 function pages({put},i){
   put('copper',brass,0,.514,.088,.023,.218,.023,pi/2)
@@ -121,7 +121,7 @@ function pour({put,g,tick},i){
     b.put('bud',0xffc565,0,-k*.127,0,.039,.067,.039,0,0,0,true)
   }
   b.flush()
-  halo(g,-.385,-.271,.074,1.17,0xff9e51,.53)
+  staticHalo(g,-.385,-.271,.074,1.17,0xff9e51,.53)
   tick.push(time=>pour.position.y=.188-.127*((time*3.78)%1))
 }
 const art={inn:innSign,bakery:canopy,clockworks:gears,apothecary:vines,lanterns:paperKoi,library:pages,teahouse:pour}

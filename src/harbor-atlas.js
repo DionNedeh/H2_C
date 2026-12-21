@@ -1,3 +1,4 @@
+import {MeshBasicMaterial} from 'three'
 import {texture,random} from './art.js'
 import {tau} from './motion.js'
 
@@ -10,7 +11,10 @@ export const tile={
   dome:12,shingles:13,beacon:14,cliffs:15
 }
 
-let shared
+let shared,material
+export function harborMaterial(){
+  return material??=new MeshBasicMaterial({map:harborAtlas(),vertexColors:true})
+}
 export function harborAtlas(){
   if(!shared){
     shared=paintAtlas()

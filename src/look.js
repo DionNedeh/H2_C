@@ -101,7 +101,7 @@ export function lookControls(canvas,paused,begin,turn,stop=()=>{}){
     if(doc.pointerLockElement===canvas)doc.exitPointerLock()
     show()
   }
-  canvas.addEventListener('click',e=>{
+  function engage(e){
     if(paused()||e.button!==0||locked)return
     begin()
     if(free){release();return}
@@ -110,7 +110,15 @@ export function lookControls(canvas,paused,begin,turn,stop=()=>{}){
     try{
       canvas.requestPointerLock()?.catch(fallback)
     }catch{fallback()}
-  })
+  }
+  canvas.addEventListener('click',engage)
+  function replaceCanvas(next){
+    release()
+    canvas.removeEventListener('click',engage)
+    canvas=next
+    canvas.addEventListener('click',engage)
+    show()
+  }
   doc.addEventListener('pointerlockerror',fallback)
   doc.addEventListener('pointerlockchange',()=>{
     const before=locked
@@ -149,7 +157,7 @@ export function lookControls(canvas,paused,begin,turn,stop=()=>{}){
     pending=null;magnitude=size;lastX=x;lastY=y
     turn(x,y)
   })
-  return {release,escape(){
+  return {release,replaceCanvas,escape(){
     if(!wanted&&!locked&&!free)return performance.now()-unlockedAt<220
     release();return true
   }}

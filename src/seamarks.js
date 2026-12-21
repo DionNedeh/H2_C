@@ -1,7 +1,6 @@
-import {MeshBasicMaterial} from 'three'
 import {joint} from './art.js'
 import {masonry} from './harbor-mesh.js'
-import {harborAtlas,tile} from './harbor-atlas.js'
+import {harborMaterial,tile} from './harbor-atlas.js'
 import {seaLevel} from './world.js'
 import {branches} from './crossing.js'
 import {beam} from './structure.js'
@@ -102,7 +101,7 @@ function tideglass(ctx,m,material,{x,y,z,h}){
 export function leadingLights(ctx){
   // Reuse the waterfront texture atlas. One static draw per crossing and
   // a single moving part for each marker, with no additional point lights.
-  const material=new MeshBasicMaterial({map:harborAtlas(),vertexColors:true})
+  const material=harborMaterial()
   for(const [i,sites] of seamarks.entries()){
     const m=masonry(ctx.scene,material),stone=i?0x8782b6:0xd4826d
     for(const site of sites){

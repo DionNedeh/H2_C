@@ -1,7 +1,8 @@
 import * as T from 'three'
+import {mergeFixed} from './rendering.js'
 import {v,tau} from './motion.js'
 import {here} from './land.js'
-import {mesh,texture,batcher,joint,lit} from './art.js'
+import {mesh,texture,batcher,joint,lit,geo,rgb} from './art.js'
 import {clock} from './almanac.js'
 import {wards} from './isles.js'
 import {clockDrive,clockworks,towerCase,windmills,clockflowers} from './brasswick.js'
@@ -103,7 +104,14 @@ export function clocktower(ctx){
   }
   towerCase(ctx,clock)
   clockworks(ctx,g)
-  const hands=[],porcelainFace=new T.CircleGeometry(2.255,64)
+  const hands=[],plates=[],porcelainFace=new T.CircleGeometry(2.255,64)
+  const needles=new T.InstancedMesh(geo.gem,lit(0xffffff),8)
+  const rings=new T.InstancedMesh(geo.ring,lit(0xffd385),8)
+  g.add(needles,rings)
+  for(const draw of [needles,rings]){
+    draw.boundingSphere=new T.Sphere(v(0,8.984,0),4)
+    draw.instanceMatrix.setUsage(T.DynamicDrawUsage)
+  }
   for(let k=0;k<4;k++){
     const a=k*half,dir=v(Math.sin(a),0,Math.cos(a))
     const side=joint(g,dir.x*2.57,8.984,dir.z*2.57)
@@ -119,15 +127,20 @@ export function clocktower(ctx){
       put('gem',i%3?ivory:0xffa865,x+dir.x*2.665+dir.z*r,y+8.984+2.294*Math.cos(b),
         z+dir.z*2.665-dir.x*r,.056,i%3?.072:.143,.053,0,a,-b,true)
     }
-    for(let j=0;j<2;j++){
-      const pivot=joint(side,0,0,.099+j*.071)
-      const length=j?1.93:1.32
-      mesh(pivot,'gem',lit(j?ivory:0xf6a25f),0,.412*length,0,.093,length*.605,.033)
-      mesh(pivot,'ring',lit(0xffd385),0,length*.68,0,.141,.141,.54)
-      hands.push({pivot,j})
-    }
     mesh(side,'bud',gold,0,0,.231,.153)
+    side.updateMatrix()
+    plates.push(...side.children)
+    for(let j=0;j<2;j++){
+      const length=j?1.93:1.32
+      const anchor=new T.Matrix4().makeTranslation(0,0,.099+j*.071).premultiply(side.matrix)
+      const needle=new T.Matrix4().makeScale(.093,length*.605,.033).setPosition(0,.412*length,0)
+      const ring=new T.Matrix4().makeScale(.141,.141,.54).setPosition(0,length*.68,0)
+      needles.setColorAt(hands.length,rgb(j?ivory:0xf6a25f))
+      hands.push({anchor,needle,ring,j})
+    }
   }
+  mergeFixed(g,plates)
+  const pivot=new T.Matrix4(),part=new T.Matrix4()
   const orbit=joint(g,0,18.93,0),drive=clockDrive(.93,.6)
   orbit.rotation.z=.53
   for(let k=0;k<2;k++)mesh(orbit,'ring',lit(ivory),0,0,0,2.54+k*.53,2.54+k*.53,1.03).rotation.x=half
@@ -135,7 +148,13 @@ export function clocktower(ctx){
   mesh(orbit,'orb',lit(0xffdb91),-3.08,0,0,.24)
   updates.push((t,cam,s)=>{
     const minute=drive(t,s.voyage.stage)*.143
-    for(const {pivot,j} of hands)pivot.rotation.z=j?.19-minute:-.523-minute/12
+    for(let i=0;i<hands.length;i++){
+      const {anchor,needle,ring,j}=hands[i]
+      pivot.makeRotationZ(j?.19-minute:-.523-minute/12).premultiply(anchor)
+      needles.setMatrixAt(i,part.multiplyMatrices(pivot,needle))
+      rings.setMatrixAt(i,part.multiplyMatrices(pivot,ring))
+    }
+    needles.instanceMatrix.needsUpdate=rings.instanceMatrix.needsUpdate=true
     orbit.rotation.y=t*.31
   })
   windmills(ctx)

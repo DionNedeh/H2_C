@@ -1,7 +1,7 @@
 import * as T from 'three'
 import {mesh,texture,random} from './art.js'
 import {tau} from './motion.js'
-import {localLights} from './lamplight.js'
+import {luminousMap} from './lamplight.js'
 
 // Both distances are negative inside a cut. The fine wire sits beside a
 // half-round strip of metal, both let into the same dark channel. The
@@ -87,7 +87,7 @@ function gilding(region){
   map.anisotropy=4
   const material=new T.MeshStandardMaterial({map,side:T.DoubleSide,roughness:.34,metalness:.32,
     emissiveMap:map,emissive:0xb9b1b9})
-  material.onBeforeCompile=localLights
+  material.onBeforeCompile=luminousMap
   return jewels[region]=material
 }
 
