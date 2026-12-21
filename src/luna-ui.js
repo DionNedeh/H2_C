@@ -1,3 +1,4 @@
+import {writePrompt} from './prompts.js'
 import {lunaAction,memories,postcards} from './luna.js'
 import {v} from './motion.js'
 
@@ -14,8 +15,8 @@ export function lunaUI(el,s,fx,sound,message){
       case 'mooncall':sound(1046,.68,.17,.022);sound(1568,.86,.31,.015);break
       case 'memory':{
         const count=l.memories.size
-        const unlock=count===1?'Moonfall · Hold Space while falling to glide':
-          count===3?'Ring tune · Tap L while aiming Q at a ring':
+        const unlock=count===1?'Moonfall · Hold [Space] while falling to glide':
+          count===3?'Ring tune · Tap [L] while aiming [Q] at a ring':
           count===memories.length?'All seven memories · Aurora wings unlocked':data.name
         const n=l.postcards.size
         const stamp=n===postcards.length?'All six postcards · Luna’s pearl crown':data.name+' · Postcard '+n+' / '+postcards.length
@@ -41,9 +42,9 @@ export function lunaUI(el,s,fx,sound,message){
     card.classList.toggle('chatting',speaking)
     card.classList.toggle('nyx',speaking&&l.speaker==='Nyx')
     el('lunaName').textContent=name
-    el('lunaLine').textContent=line
+    writePrompt(el('lunaLine'),line)
     el('lunaKey').hidden=!action
-    el('lunaAction').textContent=action
+    writePrompt(el('lunaAction'),action||'')
   }
   return {signal,update}
 }

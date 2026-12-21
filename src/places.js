@@ -160,9 +160,9 @@ export function residents(){
     ['Dandy','My clock sings for lunch. Usually mine, occasionally somebody else’s.'],
     ['Skiff','The little gold lights mark doors. Try the crescent buns at Pipkin’s!'],
     ['Mimi','Cato saves Luna a seat every night. She keeps leaving little silver crumbs on the roof.'],
-    ['Kit','The map lists every shop in Vesper. Pin one and press T to face its door.'],
+    ['Kit','The map lists every shop in Vesper. Pin one and press [T] to face its door.'],
     ['Flora','Iris makes a tonic from blue lotus. Find her striped awning beyond the pavilion.'],
-    ['Dusty','Even when the inn is walking, you can climb aboard. Press B near its feet.']
+    ['Dusty','Even when the inn is walking, you can climb aboard. Press [B] near its feet.']
   ].map(([name,line])=>({name,line,p:new Vector3(0,-100,0)}))
     .concat(ramblers.map(local=>({...local,p:new Vector3(0,-100,0)})))
 }

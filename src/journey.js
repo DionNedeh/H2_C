@@ -8,7 +8,7 @@ export const berths=[
   {p:here(-36,-10),name:'Poppy Cove',effect:'The inn has opened in Poppy Cove. Watch the moths take flight!'}
 ]
 export const phrases=[[0,2,1],[0,2,1,0,2]]
-export const notes=['A','S','D']
+export const notes=['[A]','[S]','[D]']
 export const conductor=here(13,-60),nursery=here(24,-14)
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z)
 const toward=(a,b,d)=>a.lerp(b,Math.min(1,d/Math.max(.0001,dist(a,b))))
@@ -96,14 +96,14 @@ export function journey(signal){
   function prompt(s){
     const p=s.p
     if(!s.ground||s.aim||s.ride||q.trip)return ''
-    if(q.stage==='intro'&&near(p,pip))return 'E  ·  Talk to Pip'
-    if(q.stage==='shoal'&&near(p,chimes))return 'E  ·  Play the inn’s call'
-    if(q.stage==='arrival'&&near(p,inn,4)&&dist(inn,landing)<.2)return 'E  ·  Talk to Orla the innkeeper'
-    if(q.stage==='lead'&&near(p,goal().p,3.35))return 'E  ·  Moor the inn here'
-    if(q.stage==='open'&&near(p,inn,4))return 'E  ·  Take the inn to another berth'
-    if(near(p,conductor))return q.finale?'E  ·  Board the midnight train':'E  ·  Talk to Cato'
-    if(near(p,nursery))return 'E  ·  '+(q.nursery?'Lower the tide':'Lift the tide')
-    if(near(p,pip)&&q.stage!=='intro')return 'E  ·  Talk to Pip'
+    if(q.stage==='intro'&&near(p,pip))return '[E]  ·  Talk to Pip'
+    if(q.stage==='shoal'&&near(p,chimes))return '[E]  ·  Play the inn’s call'
+    if(q.stage==='arrival'&&near(p,inn,4)&&dist(inn,landing)<.2)return '[E]  ·  Talk to Orla the innkeeper'
+    if(q.stage==='lead'&&near(p,goal().p,3.35))return '[E]  ·  Moor the inn here'
+    if(q.stage==='open'&&near(p,inn,4))return '[E]  ·  Take the inn to another berth'
+    if(near(p,conductor))return q.finale?'[E]  ·  Board the midnight train':'[E]  ·  Talk to Cato'
+    if(near(p,nursery))return '[E]  ·  '+(q.nursery?'Lower the tide':'Lift the tide')
+    if(near(p,pip)&&q.stage!=='intro')return '[E]  ·  Talk to Pip'
     return ''
   }
   function listen(){
@@ -116,7 +116,7 @@ export function journey(signal){
       if(q.stage==='intro'){
         school.add(p);q.stage='shoal'
         signal('say','Pip  ·  My fry remember every turn. Lead them to the pier bells to call the lost inn.')
-      }else signal('say',q.stage==='open'?'Pip  ·  The fry still swim the very first road you showed them.':'Pip  ·  Press T to face the next stop. The bells carry sound across the lake.')
+      }else signal('say',q.stage==='open'?'Pip  ·  The fry still swim the very first road you showed them.':'Pip  ·  Press [T] to face the next stop. The bells carry sound across the lake.')
     }else if(near(p,conductor)){
       if(q.finale){
         q.trip=callTrain(p,q.engine)
@@ -278,7 +278,7 @@ export function journey(signal){
         const first=!q.roundTrip
         q.trip=null;q.roundTrip=true
         s.p.copy(step);s.vel.set(0,0,0)
-        signal('say',first?'Cato  ·  A letter from Brasswick! Their clock has stopped. Press E for the east line.':
+        signal('say',first?'Cato  ·  A letter from Brasswick! Their clock has stopped. Press [E] for the east line.':
           'Luna  ·  Cato, keep my seat. Nyx and I have a little more night left.')
       }
     }

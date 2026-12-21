@@ -10,13 +10,13 @@ import {berths,nursery,conductor,chimes,pip} from './journey.js'
 export const feats=[
   ['pip','The lost moon','Meet Pip by the garden pond and offer to guide the fry.',0],
   ['leap','Koi Leap','Follow the golden wake to Tideglass or walk to the pier.',1],
-  ['bells','The inn’s call','Lead Pip’s fry to the bells. Echo both phrases with A, S and D.',1],
+  ['bells','The inn’s call','Lead Pip’s fry to the bells. Echo both phrases with [A], [S] and [D].',1],
   ['moor','A home for the inn','Meet Orla at the shore and guide the inn to its first festival.',5],
   ['rail','The midnight express','Board with Cato and stay aboard until Nyx steps off at the belfry.',3],
   ['festival','Two nights out','Take the inn to the other festival.',5],
   ['tide','An upside-down sea','Ask Nell beside the lotus pool to raise the tide.',4],
-  ['weave','A road of light','Hold Q on the ground. Aim at another district and ride the whole arc.',1],
-  ['ring','Through the sky ring','Aim a long Koi Leap. Bend with A or D until the ring lights up and fly through it.',1]
+  ['weave','A road of light','Hold [Q] on the ground. Aim at another district and ride the whole arc.',1],
+  ['ring','Through the sky ring','Aim a long Koi Leap. Bend with [A] or [D] until the ring lights up and fly through it.',1]
 ].map(([id,title,hint,region])=>({id,title,hint,region}))
 export const totalStars=feats.length+districts.length+addresses.length*2
 export const ranks=[
@@ -99,7 +99,7 @@ function unfinished(s,city){
   const visit=wardPins.find(w=>match(w)&&!m.has(w.id))
   if(visit)return {p:visit.p,label:visit.name,hint:'Discover '+visit.name+' in '+city.name}
   const nature=wildlife.find(e=>match(e)&&!m.has(e.id))
-  if(nature)return {p:nature.p,label:nature.name,hint:'Stand still by the '+nature.name.toLowerCase()+' and press E to watch'}
+  if(nature)return {p:nature.p,label:nature.name,hint:'Stand still by the '+nature.name.toLowerCase()+' and press [E] to watch'}
   const riddle=doors.find(e=>match(e)&&!m.has(e.id))
   if(riddle)return {p:riddle.p,label:riddle.name,hint:'Solve the riddle behind the little door'}
   const rooms=guestHouses.filter(match)
@@ -117,30 +117,30 @@ export function nextGoal(s){
     const remaining=conversations.filter(m=>!heard(s.luna,m))
     const stop=remaining.find(m=>!m.city&&!cityOf(s.last)||m.city===cityOf(s.last))||remaining[0]
     if(stop){
-      const route=passageGoal(s,{p:stop.p,label:stop.name,hint:'Press L at the marker to talk to Luna'})
+      const route=passageGoal(s,{p:stop.p,label:stop.name,hint:'Press [L] at the marker to talk to Luna'})
       return {...route,hint:'Both constellations complete · '+route.hint}
     }
-    return passageGoal(s,{p:pip,label:'Pip · Garden',hint:'Both constellations complete · All of Luna’s stories found · J to look north'})
+    return passageGoal(s,{p:pip,label:'Pip · Garden',hint:'Both constellations complete · All of Luna’s stories found · [J] to look north'})
   }
   if(cityOf(s.last))return unfinished(s,cityOf(s.last))||passageGoal(s,{p:conductor})
   if(!has('festival'))return {p:q.inn,label:'Orla · Walking inn',hint:'Bring Orla to '+berths[nextFestival(s)].name+' for the second festival'}
   if(!has('tide'))return {p:nursery,label:'Nell · Lagoon',hint:'Ask Nell to lift the tide at Lotus Lagoon'}
   const missing=districtPins.find(r=>!has(r.id))
-  if(missing)return {p:missing.p,label:missing.name,hint:'Discover '+missing.name+' · T to face the marker'}
+  if(missing)return {p:missing.p,label:missing.name,hint:'Discover '+missing.name+' · [T] to face the marker'}
   const orders=s.visits.orders
   const shop=addresses.find(r=>orders.has(r.id))||addresses.find(r=>!s.visits.done.has(r.id))||addresses.find(r=>!s.visits.best.has(r.id))
   if(shop){
     const action=s.visits.done.has(shop.id)?'Carry a letter from ':orders.has(shop.id)?'Finish the order at ':'Meet '+shop.host+' at '
     return {p:shop===inn?q.inn:shop.door,label:shop.name,hint:action+shop.name}
   }
-  if(!has('weave')||!has('ring'))return {p:chimes,label:'Koi Leap · Tideglass',hint:has('weave')?'Bend a long Koi Leap through a sky ring':'Draw a shortcut between two districts with Q'}
+  if(!has('weave')||!has('ring'))return {p:chimes,label:'Koi Leap · Tideglass',hint:has('weave')?'Bend a long Koi Leap through a sky ring':'Draw a shortcut between two districts with [Q]'}
   if(s.voyage.marks.size<entryById.size){
     for(const city of [null,...cities]){
       const goal=unfinished(s,city)
       if(goal)return passageGoal(s,goal)
     }
   }
-  return {p:pip,label:'Pip · Garden',hint:'Both constellations complete · J to see the sky'}
+  return {p:pip,label:'Pip · Garden',hint:'Both constellations complete · [J] to see the sky'}
 }
 export function trackedGoal(s){
   const pin=s.visits.pin

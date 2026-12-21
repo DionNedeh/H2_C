@@ -13,6 +13,44 @@ export function viewSettings(storage){
   return {view,save(){try{storage().setItem(key,JSON.stringify(view))}catch{}}}
 }
 
+const padDefaults={sensitivity:100,invert:false,family:'auto'}
+const padKey='nyx.borrowedSky.pad.v1'
+export function controllerSettings(storage){
+  const options={...padDefaults}
+  try{
+    const data=JSON.parse(storage().getItem(padKey))
+    const n=data?.sensitivity
+    if(Number.isInteger(n)&&n>=35&&n<=200&&n%5===0)options.sensitivity=n
+    if(typeof data?.invert==='boolean')options.invert=data.invert
+    if(['auto','xbox','playstation','switch'].includes(data?.family))options.family=data.family
+  }catch{}
+  return {options,save(){try{storage().setItem(padKey,JSON.stringify(options))}catch{}}}
+}
+
+// Attach only after a controller has been seen.
+export function controllerUI(el,{options,save},relabel){
+  const speed=el('padSpeed'),invert=el('padInvert'),family=el('padLabels')
+  function paint(){
+    speed.value=options.sensitivity
+    el('padPercent').textContent=options.sensitivity+'%'
+    invert.checked=options.invert
+    family.value=options.family
+  }
+  speed.oninput=()=>{
+    options.sensitivity=speed.valueAsNumber
+    el('padPercent').textContent=options.sensitivity+'%'
+  }
+  speed.onchange=save
+  invert.onchange=()=>{options.invert=invert.checked;save()}
+  family.onchange=()=>{options.family=family.value;save();relabel()}
+  el('resetSettings').addEventListener('click',()=>{
+    Object.assign(options,padDefaults)
+    paint();save();relabel()
+  })
+  el('padSettings').hidden=false
+  paint()
+}
+
 export function settingsUI(el,settings,sound,resize,refreshSound){
   const {view,save}=settings
   const speed=el('lookSpeed'),invert=el('invertLook')

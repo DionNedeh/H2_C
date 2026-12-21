@@ -80,7 +80,7 @@ function begin(s,next){
   if(kind==='mira')d.lines=seaTalk
   if(kind==='gears')d.hands=[1,2,3]
   if(kind==='race')d.lines=[['Roux','A minute escaped! Follow the ten gold arches in order. It’s your own time you’re racing.']]
-  if(kind==='nursery')d.lines=[['Mira','Hold C to walk. Keep the little rays close. If they fall behind, stop for a moment at the next pool.']]
+  if(kind==='nursery')d.lines=[['Mira','Hold [C] to walk. Keep the little rays close. If they fall behind, stop for a moment at the next pool.']]
   if(kind==='vigil')d.lines=[['Pip','Every window on the road has lent us a little light. Carry it through the lanterns to the garden.']]
   if(kind==='song'){d.round=0;d.listen=true;d.beat=-1}
   if(kind==='finale'){d.lines=finale;a.flare=0}
@@ -185,7 +185,7 @@ function answer(s,dt,k,signal){
       d.index=0;d.time=0;d.listen=true;d.beat=-1;d.error=''
     }else if(k.call){
       signal('note',tune.at(-1-d.index))
-      d.error='Luna  ·  Play '+['A','S','D'][tune.at(-1-d.index)]+' next.'
+      d.error='Luna  ·  Play '+['[A]','[S]','[D]'][tune.at(-1-d.index)]+' next.'
     }else if(k.note!=null){
       if(k.note!==tune.at(-1-d.index)){d.error='Read the shell from right to left.';return}
       d.error='';signal('note',k.note)

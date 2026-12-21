@@ -1,8 +1,12 @@
+import {writePrompt,showDevice,usingPad} from './prompts.js'
 import * as T from 'three'
 import {prepareDraws,checkFixed,releaseDraws} from './rendering.js'
 import {paving} from './grove.js'
 import {createPlayer, v, forward, angleDiff, heading, clamp, damp, obstacles} from './motion.js'
-import {buttonKey,takeInput} from './controls.js'
+import {createPad} from './gamepad.js'
+import {buttons} from './bindings.js'
+import {focusable,padMenu} from './pad-menu.js'
+import {buttonKey,takeInput,padActions,puzzleOpen} from './controls.js'
 import {cameraBoom,roomRange,roomShoulder} from './sight.js'
 import {createNyx} from './nyx.js'
 import {createGarden} from './garden.js'
@@ -29,7 +33,7 @@ import {fieldPrompt} from './voyage.js'
 import panorama from '../assets/vesper.png'
 import {lookControls,createOrbit,orbitAngle} from './look.js'
 import {soundscape,soundSettings} from './sound.js'
-import {settingsUI,viewSettings} from './settings.js'
+import {settingsUI,viewSettings,controllerSettings,controllerUI} from './settings.js'
 
 const elements=new Map()
 function el(id){
@@ -112,6 +116,11 @@ const service=serviceUI(el,player)
 const instrument=fieldUI(el,player)
 let savedView
 const showMap=mapChoices(el,player,atlas(el('atlas')))
+const pad=createPad(),menu=padMenu(el,showMap)
+const context={menu:false,room:false,puzzle:false,aiming:false}
+let sticks,checkedAudio=false
+window.addEventListener('gamepadconnected',pad.wake)
+window.addEventListener('gamepaddisconnected',pad.wake)
 const refreshMap=()=>showMap(viewYaw)
 if(player.journal.restored&&(player.journal.earned.size>1||player.p.distanceToSquared(v(0,0,10))>.01)){
   intro=framing=0;viewYaw=player.yaw
@@ -152,7 +161,7 @@ function resize(){
 resize()
 window.addEventListener('resize',resize)
 function message(text,hold=2){
-  messageUntil=t+hold;el('note').textContent=text
+  messageUntil=t+hold;writePrompt(el('note'),text)
 }
 function event(kind,data){
   audio.cue(kind,player)
@@ -204,7 +213,7 @@ function event(kind,data){
       const {post,best}=data
       const score=post.elapsed.toFixed(1)+' s'
       const result=best===Infinity?'First delivery':best>post.elapsed?'New best!':'Best '+best.toFixed(1)+' s'
-      message(post.from+'’s letter arrived in '+score+'  ·  '+result+(best===Infinity?'  ·  J to read it':''),5)
+      message(post.from+'’s letter arrived in '+score+'  ·  '+result+(best===Infinity?'  ·  [J] to read it':''),5)
       fx.burst(at.add(v(0,1,0)),135,0xffd477,6.6)
       ;[294,440,587,740,880].forEach((n,i)=>sound(n,.8,.085*i))
       break
@@ -248,6 +257,7 @@ function event(kind,data){
 }
 function clearKeys(){
   key.clear();pressed.clear();player.aim=null
+  pad.flush();menu.reset()
 }
 function togglePause(value=!pause,journal=false){
   pause=value;clearKeys();stargazing=false
@@ -259,9 +269,10 @@ function togglePause(value=!pause,journal=false){
     look.release()
     saves.flush()
     el('faceMarker').hidden=!canFaceMarker()
-    if(journal){book.show();el('closeJournal').focus()}
+    if(journal){book.show();focusBook()}
     else{refreshMap();el('resume').focus()}
   }else{
+    el('padLost').hidden=true
     unlock()
     document.activeElement?.blur()
     saves.flush()
@@ -269,6 +280,7 @@ function togglePause(value=!pause,journal=false){
 }
 function showAudio(){
   const {muted}=levels
+  if(muted)el('soundHint').hidden=true
   el('waves').setAttribute('d',muted?'M16 9l6 6m0-6l-6 6':'M16 8q4 4 0 8M19 5q7 7 0 14')
   el('sound').setAttribute('aria-label',muted?'Unmute sound':'Mute sound')
   el('mixMute').textContent=muted?'Unmute':'Mute'
@@ -316,12 +328,27 @@ function faceMarker(){
   face(heading((goal.aim||goal.p).clone().sub(player.p)),.253)
 }
 el('faceMarker').onclick=faceMarker
+function focusBook(){
+  const target=usingPad()?el('chapters').querySelector('[aria-pressed=true]'):el('closeJournal')
+  target.focus()
+}
+function useKeys(e){
+  if(!e.isTrusted||e.type==='mousemove'&&!e.movementX&&!e.movementY)return
+  if(usingPad()){showDevice('keys');menu.reset()}
+  if(!el('soundHint').hidden&&e.type!=='mousemove'){
+    el('soundHint').hidden=true
+    unlock()
+  }
+}
+window.addEventListener('mousemove',useKeys)
+window.addEventListener('pointerdown',useKeys)
+window.addEventListener('wheel',useKeys,{passive:true})
 window.addEventListener('keydown',e=>{
+  useKeys(e)
   if(e.metaKey||e.altKey||e.ctrlKey||buttonKey(e))return
   if(pause&&e.code==='Tab'){
     const page=el('journal').hidden?el('overlay'):el('journal')
-    const stops=[...page.querySelectorAll('button,input,select,summary,[tabindex]')]
-      .filter(x=>!x.disabled&&x.tabIndex>=0&&x.getClientRects().length)
+    const stops=focusable(page)
     const end=e.shiftKey?0:stops.length-1
     if(stops.length&&(!stops.includes(e.target)||e.target===stops[end])){
       e.preventDefault()
@@ -331,38 +358,86 @@ window.addEventListener('keydown',e=>{
   }
   // A focused native list uses letters to find districts and routes.
   if(pause&&e.target.tagName==='SELECT'&&e.code!=='Escape')return
-  if(pause&&e.code==='KeyT'&&!e.repeat){faceMarker();return}
-  if(e.code==='KeyM'){if(!e.repeat)toggleAudio();return}
-  if(e.code==='Escape'&&!pause&&look.escape()){e.preventDefault();return}
-  if(!e.repeat&&['Escape','KeyG','KeyJ'].includes(e.code)){
-    e.preventDefault()
-    if(e.code==='KeyJ')togglePause(el('journal').hidden,true)
-    else if(e.code==='KeyG')togglePause(el('overlay').hidden)
+  if(keyDown(e.code,e.repeat))e.preventDefault()
+})
+function keyDown(code,repeat,fromPad=false){
+  if(pause&&code==='KeyT'&&!repeat){faceMarker();return}
+  if(code==='KeyM'){if(!repeat)toggleAudio();return}
+  if(code==='Escape'&&!pause&&look.escape())return true
+  if(!repeat&&['Escape','KeyG','KeyJ'].includes(code)){
+    if(code==='KeyJ')togglePause(el('journal').hidden,true)
+    else if(code==='KeyG')togglePause(el('overlay').hidden)
     else togglePause()
-    return
+    return true
   }
   if(pause)return
   stargazing=false
-  if(e.code.startsWith('Arrow')||e.code==='Space')e.preventDefault()
-  if(e.repeat)return
+  const prevent=code.startsWith('Arrow')||code==='Space'
+  if(repeat)return prevent
   intro=0
   unlock()
-  if(e.code==='KeyH')hidden=!hidden
-  if(e.code==='KeyT')faceMarker()
-  if(e.code==='KeyF'&&!player.visits.dialog)face(player.yaw,.245)
+  if(code==='KeyH')hidden=!hidden
+  if(code==='KeyT')faceMarker()
+  if(code==='KeyF'&&!player.visits.dialog)face(player.yaw,.245)
   // Discrete alternatives never enter the held movement set. Choosing
   // a note as a puzzle closes cannot start Nyx walking into the counter.
-  if(e.code==='Enter'||e.code==='NumpadEnter'){e.preventDefault();pressed.add('KeyE');return}
-  if(player.visits.dialog||player.voyage.panel||['music','choose'].includes(player.quest.stage)){
-    const choice={Digit1:'KeyA',Digit2:'KeyS',Digit3:'KeyD',Numpad1:'KeyA',Numpad2:'KeyS',Numpad3:'KeyD'}[e.code]
-    if(choice||['KeyA','KeyS','KeyD'].includes(e.code)){pressed.add(choice||e.code);return}
+  if(code==='Enter'||code==='NumpadEnter'){pressed.add('KeyE');return true}
+  if(puzzleOpen(player)){
+    const choice={Digit1:'KeyA',Digit2:'KeyS',Digit3:'KeyD',Numpad1:'KeyA',Numpad2:'KeyS',Numpad3:'KeyD'}[code]
+    if(choice||['KeyA','KeyS','KeyD'].includes(code)){pressed.add(choice||code);return}
   }
-  key.add(e.code);pressed.add(e.code)
-})
+  if(!fromPad)key.add(code)
+  pressed.add(code)
+  return prevent
+}
+const sendPad=code=>keyDown(code,false,true)
+function relabel(){
+  if(usingPad())showDevice('pad',sticks.family==='auto'?pad.state.family:sticks.family)
+}
+function pollPad(now,dt){
+  const s=pad.poll(now,!document.hidden&&document.hasFocus())
+  if(s.disconnected){
+    if(!pause)togglePause(true)
+    else clearKeys()
+    el('padLost').hidden=false
+    showDevice('keys')
+    return
+  }
+  if(!s.connected)return
+  if(!sticks){
+    const controller=controllerSettings(()=>window.localStorage)
+    sticks=controller.options
+    controllerUI(el,controller,relabel)
+  }
+  if(el('padNotice').hidden!==s.standard)el('padNotice').hidden=s.standard
+  if(s.used){
+    el('padLost').hidden=true
+    if(showDevice('pad',sticks.family==='auto'?s.family:sticks.family)){
+      look.release()
+      if(!el('journal').hidden&&document.activeElement===el('closeJournal'))focusBook()
+    }
+    if(!checkedAudio&&!levels.muted){
+      checkedAudio=true
+      unlock()
+      setTimeout(()=>{el('soundHint').hidden=!audio.suspended||levels.muted},700)
+    }
+  }
+  if(s.used||s.moveX||s.moveY||s.lookX||s.lookY){
+    intro=0;stargazing=false
+  }
+  context.menu=pause
+  context.room=!!player.room
+  context.puzzle=puzzleOpen(player)
+  context.aiming=!!player.aim||!context.room&&!!(s.buttons&buttons.aim)
+  padActions(pad,context,sendPad)
+  if(pause&&context.menu&&usingPad())menu.update(s,dt)
+}
 window.addEventListener('keyup',e=>key.delete(e.code))
 // A tab can be hidden without a blur or the matching keyup. Drop the
 // entire input queue and require an explicit resume once play has begun.
 function suspend(){
+  // There may be no animation frame between losing and regaining focus.
+  pad.poll(0,false)
   if(!pause&&(!intro||t>1))togglePause(true)
   else{clearKeys();saves.flush()}
 }
@@ -406,12 +481,15 @@ const axis=(a,b)=>Number(key.has(a))-Number(key.has(b))
 const input={move:v(),aim:v()},right=v()
 function keys(dt,remaining){
   const turn=axis('ArrowLeft','ArrowRight'),tilt=axis('ArrowDown','ArrowUp')
-  if(!player.visits.dialog&&(turn||tilt)){
+  const s=pad.state
+  if(!player.visits.dialog&&(turn||tilt||s.lookX||s.lookY)){
     takeControl()
-    orbit.turn(turn*dt*2.58,tilt*dt*1.39)
+    const speed=sticks?sticks.sensitivity/100:1
+    orbit.turn(turn*dt*2.58-s.lookX*dt*3.2*speed,tilt*dt*1.39+s.lookY*dt*1.7*speed*(sticks?.invert?-1:1))
   }
+  if(s.zoom)distance=clamp(distance+s.zoom*dt*4,2.94,9.4)
   orbit.advance(dt,remaining)
-  return takeInput(key,pressed,orbit.yaw,!!player.aim,input,right)
+  return takeInput(key,pressed,orbit.yaw,!!player.aim,s.connected?s:null,input,right)
 }
 const facing=v(),focus=v(),boomOffset=v(),lateral=v(),marker=v()
 // Indoor cameras orbit between the trim and the ceiling. At a wall the
@@ -546,33 +624,33 @@ function ui(){
   if(!nearby)switch(q.stage){
     case 'intro':task='Luna missed the midnight train. Find Pip by the pond.';break
     case 'shoal':task='Lead the fry to the pier bells · Walk or ride the golden trail';break
-    case 'arrival':task=q.inn.distanceTo(landing)>.26?'Watch the inn wade ashore · T to face it':'Meet Orla beneath the red inn';break
+    case 'arrival':task=q.inn.distanceTo(landing)>.26?'Watch the inn wade ashore · [T] to face it':'Meet Orla beneath the red inn';break
     case 'lead':task='Guide the inn to '+berths[q.berth].name+' · Your footsteps draw its road';break
     case 'docking':task='The inn is following your road to '+berths[q.berth].name;break
     case 'open':task=next.hint||'Ride the sky train at the belfry · Or visit the inn to move the festival';break
   }
-  if(s.near&&!nearby&&!playing&&!choosing&&!s.aim&&(q.stage==='open'||q.stage==='shoal'&&!s.unlocked))task='E to ride the wake'+(s.unlocked?'   ·   Hold Q to draw a shortcut':'')
+  if(s.near&&!nearby&&!playing&&!choosing&&!s.aim&&(q.stage==='open'||q.stage==='shoal'&&!s.unlocked))task='[E] to ride the wake'+(s.unlocked?'   ·   Hold [Q] to draw a shortcut':'')
   if(q.stage==='lead'&&!nearby&&(s.p.x>-9||s.p.z< -46||s.p.z> -4||s.p.x< -45))task='Return to the western shallows to continue your road'
-  if(s.visits.pin&&!nearby)task=next.hint||'Follow the marker to '+s.visits.pin.name+'   ·   G to change destination'
-  if(nearMemory(s)&&s.visits.pin?.region!=null)task='L  ·  Talk to Luna here'
-  if(option)task=nearby?nearby+'   ·   B  '+option.action:(option.place===inn?'B':'E')+'  ·  '+option.action
-  if(s.visits.post&&!s.room)task='Night Post   ·   '+s.visits.post.elapsed.toFixed(1)+' s   ·   '+(s.visits.post.index===s.visits.post.route.length-1?'Reach the postbox':'Run through the chimes')+'   ·   X to stop'
-  if(q.trip)task={approach:'Cato is calling the train to the belfry…',board:'All aboard the midnight express',cruise:'Midnight express  ·  Space to leap off  ·  Stay aboard to return',exit:'Arriving at the High Belfry'}[q.trip.phase]
+  if(s.visits.pin&&!nearby)task=next.hint||'Follow the marker to '+s.visits.pin.name+'   ·   [G] to change destination'
+  if(nearMemory(s)&&s.visits.pin?.region!=null)task='[L]  ·  Talk to Luna here'
+  if(option)task=nearby?nearby+'   ·   [B]  '+option.action:(option.place===inn?'[B]':'[E]')+'  ·  '+option.action
+  if(s.visits.post&&!s.room)task='Night Post   ·   '+s.visits.post.elapsed.toFixed(1)+' s   ·   '+(s.visits.post.index===s.visits.post.route.length-1?'Reach the postbox':'Run through the chimes')+'   ·   [X] to stop'
+  if(q.trip)task={approach:'Cato is calling the train to the belfry…',board:'All aboard the midnight express',cruise:'Midnight express  ·  [Space] to leap off  ·  Stay aboard to return',exit:'Arriving at the High Belfry'}[q.trip.phase]
   if(q.trip?.line){
     const dest=q.trip.returning?'Vesper':q.trip.line.city.name
     task=(q.trip.phase==='cruise'?'Skytrain   ✦   ':q.trip.phase==='exit'?'Arriving in ':'Boarding for ')+dest
   }
-  if(action)task='E  ·  '+action.action
-  if(s.visits.post&&nearby.includes('Board'))task='E  ·  Ride the loop     X  ·  Return letter'
+  if(action)task='[E]  ·  '+action.action
+  if(s.visits.post&&nearby.includes('Board'))task='[E]  ·  Ride the loop     [X]  ·  Return letter'
   if(run)task=routeTask(run)
-  if(s.ride)task=s.unlocked?'Space to leap off early':'Ride to the pier to learn Koi Leap'
+  if(s.ride)task=s.unlocked?'[Space] to leap off early':'Ride to the pier to learn Koi Leap'
   if(s.aim){
-    const bend=s.aim.aligned?'Ring aligned  ✦  Release Q':s.aim.hoop?'A / D bend through ring':'A / D bend'
-    task=(s.aim.b>=0?'To '+s.aim.bName:'Free leap')+'   ·   '+bend+'   ·   Turn to aim   ·   X cancel'
+    const bend=s.aim.aligned?'Ring aligned  ✦  Release [Q]':s.aim.hoop?'[A] / [D] bend through ring':'[A] / [D] bend'
+    task=(s.aim.b>=0?'To '+s.aim.bName:'Free leap')+'   ·   '+bend+'   ·   Turn to aim   ·   [X] cancel'
   }
-  if(s.aim?.blocked)task=s.aim.blocked.offshore?'Beyond the shore   ·   Turn to aim inland   ·   X to cancel':'Path blocked   ·   A / D to bend   ·   Turn to aim   ·   X to cancel'
+  if(s.aim?.blocked)task=s.aim.blocked.offshore?'Beyond the shore   ·   Turn to aim inland   ·   [X] to cancel':'Path blocked   ·   [A] / [D] to bend   ·   Turn to aim   ·   [X] to cancel'
   const chat=s.luna.chat
-  if(chat)task=chat.spot.name+'   ·   L to '+(chat.index===chat.lines.length-1?'close':'continue')+'   ·   X to leave'
+  if(chat)task=chat.spot.name+'   ·   [L] to '+(chat.index===chat.lines.length-1?'close':'continue')+'   ·   [X] to leave'
   if(s.room)task=roomTask(s)
   service()
   const modal=el('encounter')
@@ -582,25 +660,25 @@ function ui(){
   if(panel)task=controls
   if(playing||choosing){
     const title=playing?'The inn’s call  ·  '+(q.round+1)+' / 2':'Orla  ·  Where shall we open tonight?'
-    const detail=playing?(q.playing?'Listen for the three bells':'Echo the notes with A, S and D'):
+    const detail=playing?(q.playing?'Listen for the three bells':'Echo the notes with [A], [S] and [D]'):
       (q.berth===0?'Bellwater  ·  A lantern market by the quay':'Poppy Cove  ·  A dance of luminous moths')
     const tune=playing?phrases[q.round]:[0,1]
-    const shown=tune.map((n,i)=>playing?(q.playing&&i>Math.floor(q.callTime/.61)?'·':notes[n]):['A  Bellwater','D  Poppy Cove'][i])
+    const shown=tune.map((n,i)=>playing?(q.playing&&i>Math.floor(q.callTime/.61)?'·':notes[n]):['[A]  Bellwater','[D]  Poppy Cove'][i])
     const signature=[title,detail,shown.join(''),q.progress,q.berth,q.beat,q.playing?Math.floor(q.callTime/.61):0,s.luna.echo].join('|')
     if(modal.dataset.active!==signature){
       modal.dataset.active=signature
-      el('speaker').textContent=title;el('phrase').textContent=detail
+      el('speaker').textContent=title;writePrompt(el('phrase'),detail)
       el('phraseKeys').replaceChildren(...shown.map((txt,i)=>{
-        const span=document.createElement('span');span.textContent=txt
+        const span=document.createElement('span');writePrompt(span,txt)
         span.className=(playing?(q.playing?i===Math.floor(q.callTime/.61):i<q.progress):i===q.berth)?'lit':''
         if(playing&&s.luna.echo>=0&&i===q.progress)span.classList.add('echo')
         return span
       }))
     }
-    task=playing?'A / S / D to play  ·  L for a hint  ·  E to listen again  ·  X to leave':'A or D to choose  ·  E to lead  ·  X to leave'
+    task=playing?'[A] / [S] / [D] to play  ·  [L] for a hint  ·  [E] to listen again  ·  [X] to leave':'[A] or [D] to choose  ·  [E] to lead  ·  [X] to leave'
   }
-  if(el('task').textContent!==task)el('task').textContent=task
-  const hideMarker=!!(stargazing||action||panel||s.luna.chat||framing>.23||q.trip||playing||choosing||s.ride||s.aim||(!s.room&&!s.visits.post&&!run&&(nearby||option||q.stage==='docking'))||s.visits.dialog||s.room&&task.startsWith('E  ·'))
+  writePrompt(el('task'),task)
+  const hideMarker=!!(stargazing||action||panel||s.luna.chat||framing>.23||q.trip||playing||choosing||s.ride||s.aim||(!s.room&&!s.visits.post&&!run&&(nearby||option||q.stage==='docking'))||s.visits.dialog||s.room&&task.startsWith('[E]  ·'))
   if(tag.hidden!==hideMarker)tag.hidden=hideMarker
   if(!hideMarker&&!hidden){
     const dest=marker.copy(goal)
@@ -628,6 +706,7 @@ renderPose.deckUp=v(0,1,0)
 let priorYaw=player.yaw
 function frame(now){
   const dt=Math.max(.001,Math.min((now-last)*.001,.085));last=now
+  pollPad(now,dt)
   if(!pause){
     debt+=dt
     while(debt>=1/120){

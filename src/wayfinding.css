@@ -103,3 +103,22 @@
   #folio #faceMarker kbd{display:none}
   #folio #faceMarker,#folio #viewStars{padding:4px 7px}
 }
+
+body:not(.pad) .padOnly,body.pad .keysOnly{display:none!important}
+body.pad>canvas{cursor:none}
+body.pad #overlay :focus,body.pad #folio :focus{outline:2px solid #ffdc9c;outline-offset:2px}
+body.pad #controlsPage dl{grid-template-columns:auto auto}
+body.pad .padHelp{font-size:13px;color:#ffdfa9;text-align:center;margin:4px 0}
+#mapFrame{position:relative;width:fit-content;max-width:100%;margin:auto}
+#mapCursor{position:absolute;transform:translate(-50%,-50%);width:20px;height:20px;pointer-events:none;border:2px solid #fff3cc;border-radius:50%;box-shadow:0 0 0 2px #2b1d44,0 0 12px #ffb04d,inset 0 0 4px #120920}
+#mapCursor:after{content:"";position:absolute;inset:6px;background:#fff3cc;border-radius:50%;box-shadow:0 0 4px #120920}
+#padStatus{position:fixed;z-index:8;left:50%;transform:translateX(-50%);top:8px;text-align:center;pointer-events:none}
+#padStatus span{background:#241935;color:#ffe3af;display:block;font:14px/1.5 "Segoe UI",sans-serif;border:1px solid #cfac83;border-radius:12px;padding:6px 14px}
+#padSettings label{display:block}
+#padSettings label[for=padLabels]{display:inline-block;margin:12px 12px 0 0}
+#padLabels{background:#221833;color:#ffe3b5;border:1px solid #c8a77c82;border-radius:7px;font:14px Georgia;padding:4px 8px}
+#padSpeed{width:100%;margin:10px 0}
+#padPercent{float:right;font-variant-numeric:tabular-nums;color:#ffe0b5}
+body.pad #items,body.pad #phraseKeys{flex-wrap:wrap;gap:7px}
+body.pad #items span,body.pad #phraseKeys span{font-size:15px;padding:7px 10px;white-space:nowrap}
+body.pad footer{flex-wrap:wrap;gap:5px 12px}

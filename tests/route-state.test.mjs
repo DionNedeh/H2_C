@@ -1,3 +1,4 @@
+import {label} from '../src/bindings.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {createPlayer,v} from '../src/motion.js'
@@ -73,7 +74,7 @@ test('replaying the shell clears the old answer hint before the first note',()=>
   const d=s.voyage.panel
   for(let i=0;d.listen&&i<300;i++)step()
   step({note:1});step({call:true})
-  assert.match(d.error,/Play D/)
+  assert.match(label(d.error,'keys'),/Play D/)
   step({catch:true})
   assert.equal(d.listen,true)
   assert.equal(d.index,0)
