@@ -6,7 +6,12 @@ Luna, a pocket-sized crescent moon, missed the midnight train. Without her light
 
 **30-second launch trailers** · [Desktop (16:9)](release/nyx-and-luna-1.0-desktop.mp4?raw=true) · [Mobile (9:16)](release/nyx-and-luna-1.0-mobile.mp4?raw=true)
 
-## What’s new in 1.0.1
+## What’s new in 1.1.0
+
+- Use a controller for movement, the camera, puzzles, the journal and the map. The game switches prompts when you switch devices.
+- Set stick sensitivity, vertical inversion and button labels in **Map → Settings**.
+
+### In 1.0.1
 
 - Turn the camera in a full circle while walking or running. The camera filters sudden mouse spikes and eases past posts, trees and buildings.
 - Pan during a Koi ride or Skytrain trip to keep control of the view through arrival. Press **F** to recenter behind Nyx or **T** after landing to face your next marker.
@@ -14,11 +19,11 @@ Luna, a pocket-sized crescent moon, missed the midnight train. Without her light
 
 ## Play online or offline
 
-Use a desktop browser with WebGL 2, hardware acceleration, a keyboard and a mouse.
+Use a desktop browser with WebGL 2 and hardware acceleration. Play with a keyboard and mouse or a standard gamepad.
 
-To play offline, extract the ZIP and open `index.html`, or open [docs/index.html](docs/index.html) from a local copy of the repository. The file contains the game, its rendering library, music and textures.
+For offline controller play, open [docs/index.html](docs/index.html) from a local copy of this version. The 1.0.1 ZIP above is the earlier keyboard and mouse release. The file contains the game, its rendering library, music and textures.
 
-**Updating an offline copy?** Close the game and replace `index.html` in the same folder. Keep using the same browser profile to access your progress. Online and offline saves are separate. Open **G → Settings** to check for **v1.0.1**.
+**Updating an offline copy?** Close the game and replace `index.html` in the same folder. Keep using the same browser profile to access your progress. Online and offline saves are separate. Open **G → Settings** to check for **v1.1.0**.
 
 Click into the world or press a movement key to start the music. The theme changes with each island, the Skytrain and interiors. It falls quiet during listening puzzles. Open **G → Settings** for separate Music and Effects sliders, mouse sensitivity, vertical inversion, detail and camera motion. **M** mutes both channels. The browser remembers these settings separately from your adventure when storage is available.
 
@@ -96,26 +101,35 @@ After serving a guest, press **P** inside their shop or inn to take their letter
 
 ## Controls
 
-| Keys | Action |
-|---|---|
-| WASD, C | Move, hold C to walk |
-| Click in the game, Esc | Capture the mouse for free look, release it |
-| Arrow keys, wheel | Orbit, zoom |
-| Space | Jump or leave a trail early. Tap again in midair for a double jump. Hold for a higher jump and, after one memory, a glide on descent |
-| L | Talk to Luna, call for guidance, echo a bell note or tune a Koi ring |
-| Hold Shift while moving | Sprint |
-| E or Enter | Talk, enter a shop, use a device, board or catch a nearby trail |
-| A / S / D or 1 / 2 / 3 | Select notes or choices. Use the outer pair for two-way controls |
-| B, P | Enter the inn or leave a room, start the Night Post after serving a guest |
-| T, F | Face the next marker, recenter behind Nyx |
-| Hold Q, A / D, release Q | Aim, bend, cast |
-| X | Leave a conversation, activity or choice, cancel a preview or return a letter |
-| R | Return to the last safe position |
-| J | Open or close the journal, track goals, choose a trail or travel |
-| G, or Esc with the mouse already released | Pause, view the map and controls, adjust sound, graphics or camera, return to the garden |
-| H, M | Hide or show guidance, toggle sound |
+| Keyboard and mouse | Controller (Xbox labels) | Action |
+|---|---|---|
+| WASD, C | Left stick, LB | Move, hold C or LB to walk slowly |
+| Click in the game, Esc | — | Capture the mouse for free look, release it |
+| Arrow keys, wheel | Right stick, D-pad ↑ / ↓ | Orbit, zoom |
+| Space | A | Jump or leave a trail early. Tap again in midair for a double jump. Hold for a higher jump and, after one memory, a glide on descent |
+| L | Y | Talk to Luna, call for guidance, echo a bell note or tune a Koi ring |
+| Hold Shift while moving | RT | Sprint |
+| E or Enter | X | Talk, enter a shop, use a device, board or catch a nearby trail |
+| A / S / D or 1 / 2 / 3 | D-pad ← / ↓ / → | Select notes or choices. Use the outer pair for two-way controls |
+| B, P | RB, LT indoors | Enter the inn or leave a room, start the Night Post after serving a guest |
+| T, F | Left stick click, right stick click | Face the next marker, recenter behind Nyx |
+| Hold Q, A / D, release Q | Hold LT, left stick or D-pad ← / →, release LT | Aim, bend, cast |
+| X | B | Leave a conversation, activity or choice, cancel a preview or return a letter |
+| R | Click both sticks together | Return to the last safe position |
+| J | View | Open or close the journal, track goals, choose a trail or travel |
+| G, or Esc with the mouse already released | Menu | Pause, view the map and controls, adjust sound, graphics or camera, return to the garden |
+| H, M | D-pad ← / → | Hide or show guidance, toggle sound |
 
 H keeps active conversations and puzzle choices visible. In the map or journal, use Tab and Shift+Tab to move between controls. Enter or Space activates a focused button. When a list has focus, type a letter to find an entry. Switching tabs pauses play and clears held keys.
+
+### Playing with a controller
+
+Press a button with the game in focus. The last controller used takes over. Disconnecting it pauses the game. After pausing, let go of the buttons and center both sticks before resuming. A key press, click or mouse movement brings back keyboard prompts.
+
+- **Puzzles** use left, down and right in place of A, S and D. A left-stick flick works too. Center it between notes. For two choices, use left and right. The jump button also confirms while a puzzle or shop conversation is open. Use the interact button to replay a phrase.
+- **Menus** use the D-pad or left stick to move focus. Press the bottom face button to select and the right face button to resume. Use left and right to adjust sliders and lists. The shoulder buttons switch tabs. Move the right stick to scroll the journal or point at a map marker, then confirm to pin or unpin it.
+- **Settings** appear for a controller once the game detects one. Stick speed and vertical inversion are independent of mouse settings. Choose Auto, Xbox, PlayStation or Switch labels. Changing labels keeps the physical button positions the same.
+- **Troubleshooting** — If sound stays off, click once or press a key. If the controller stays idle, focus the page and press a button. If you embed the game, allow `gamepad` in the host frame. Try opening the game directly if an embedded page restricts access. Unrecognized layouts use only the first four axes and four buttons and may need keyboard assistance.
 
 If a browser blocks pointer lock, a click still enables mouse look within the window. Escape releases it. The Light detail setting skips bloom, dynamic shadows and the extra lake reflection pass. Three additional options are off by default. **Sharper paving** uses the device’s maximum anisotropic filtering. **Smooth gradients** adds subtle dithering in High. **Untinted foliage edges** prevents the page background from showing through covered pixels in Light. Changing detail or the foliage option recreates the graphics context and can briefly pause rendering.
 
@@ -142,7 +156,8 @@ Run `npm run check:scenery` to compare outdoor geometry across 16 fixed camera p
 - `src/town.js`, `src/shopfront.js`, `src/harbor.js` and `src/citizens.js` create buildings, walkers, rail cars, residents and festivals.
 - `src/light.js`, `src/lanterns.js`, `src/finishes.js` and `src/art.js` handle lighting and materials. `src/turnery.js` makes the banded metal profiles used by `src/orrery.js`, `src/path-lamps.js` and the post bells. `src/creatures.js`, `src/skywhales.js` and `src/magic.js` animate Luna, sky whales, particles and koi.
 - `src/luna.js` controls memories, contextual dialogue and hints. `src/luna-ui.js` and `src/luna.css` present the portrait and lines. `src/moonlight.js` draws her guiding lights and wings. The opening and the small portrait share `assets/nyx-and-luna-title.png`. The companion tests in `tests/luna.test.mjs` cover memories, saves and abilities.
-- `src/main.js`, `src/controls.js`, `src/look.js` and `src/page.html` handle keyboard and mouse input, the camera and the interface.
+- `src/main.js`, `src/controls.js`, `src/look.js` and `src/page.html` handle shared actions, the camera and the interface.
+- `src/gamepad.js` samples controllers once per frame. `src/bindings.js` maps their buttons to actions and labels. `src/prompts.js` updates key hints, and `src/pad-menu.js` navigates the existing menus.
 - `src/score.js` holds the melody and arrangements. `src/sound.js` synthesizes the instruments and mixes the music, world sounds and gameplay cues. `src/foley.js` follows paw contacts, the inn, the train and nearby scenery.
 - `tests/movement.test.mjs` exercises the movement simulation. `tests/stride.test.mjs` covers gait timing across refresh rates, slopes, jump transitions and travel. `tests/rig.test.mjs` checks paw placement, spine articulation and coat deformation. `tests/visits.test.mjs` and `tests/post.test.mjs` cover the indoor activities, input and courier progression. The avatar, resident and horizon suites check model clearances, the curved sea, camera obstructions and foliage detail levels. All tests run without WebGL.
 - The generated textures in `assets/` supply the panoramic sky (`vesper.png`), planting (`botanical.png`), paving (`slate.png`), twilight clouds (`dawn.png`), architectural surfaces (`gilt.png`) and interior fabrics, stained glass and artwork (`parlour.png`). The build keeps the original PNGs and their metadata in `assets/`. It embeds lossless WebP copies in the game and compares decoded RGBA bytes, including transparent pixels, against each original. Geometry, shaders, additional textures and sounds are constructed at runtime. Three.js is bundled under the MIT license. Its notice is included in the built file.
@@ -151,7 +166,7 @@ Run `npm run check:scenery` to compare outdoor geometry across 16 fixed camera p
 
 The three islands have 13 districts and 31 enterable addresses. The 30 shops share six trade layouts with individual keepers, colors, signs and orders. The walking inn has its own interior. The smaller walking houses, stalls, towers and remaining distant harbors are scenery. Collisions are approximate, so a cast, moving building or camera can intersect decorations. Leaving the playable shoreline returns Nyx to safety.
 
-The game uses keyboard and mouse. Combat, controller and touch controls are outside this build.
+The game supports keyboard and mouse and standard gamepads. Combat and touch controls are outside this build.
 
 ## Publishing on GitHub Pages
 

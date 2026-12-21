@@ -1,3 +1,4 @@
+import {writePrompt,promptText} from './prompts.js'
 import {districtAt,allDistricts} from './land.js'
 import {addresses,inn,allAddresses,guestHouses} from './places.js'
 import {letters} from './letters.js'
@@ -82,7 +83,7 @@ export function shopRows(s,post,rooms=addresses){
     if(post){
       if(active)detail='On the way · '+a.post.index+' / 5 chimes · '+a.post.elapsed.toFixed(1)+' s'
       else if(best)detail='Delivered · Best '+best.toFixed(1)+' s'
-      else detail=served?'Press P inside to take the letter.':'Serve '+r.guest+' to unlock this letter.'
+      else detail=served?'Press [P] inside to take the letter.':'Serve '+r.guest+' to unlock this letter.'
     }else if(order){
       const next=order.progress===3?'Bring it to '+r.guest:activity(r,order.progress).title.split('  ·  ')[0]
       detail=order.progress+' / 3 steps · '+next
@@ -134,7 +135,9 @@ export function journalUI(el,s,{track,travel,save,celebrate,panorama}){
   function hud(){
     const i=rankAt(count()),rank=ranks[i],next=ranks[i+1]
     el('level').textContent='Lv. '+(i+1)
-    el('openBook').title='Journal (J) · '+rank.name+' · '+starCount(count())+' stars'
+    const button=el('openBook')
+    button.dataset.tip='Journal ([J]) · '+rank.name+' · '+starCount(count())+' stars'
+    button.title=promptText(button.dataset.tip)
     el('levelMeter').style.width=(next?(count()-rank.at)/(next.at-rank.at)*100:100)+'%'
   }
   function head(){
@@ -168,7 +171,7 @@ export function journalUI(el,s,{track,travel,save,celebrate,panorama}){
     li.innerHTML='<div class="stamp">'+glyph(stamp)+'</div><div class="entry"><div class="where"></div><h4></h4><div class="detail"></div></div>'
     li.querySelector('h4').textContent=info.title
     li.querySelector('.where').textContent=(info.done&&tab!=='areas'?'Complete · ':info.current?'Active · ':'')+info.where
-    li.querySelector('.detail').textContent=(info.unlock?info.unlock+'. ':'')+info.hint
+    writePrompt(li.querySelector('.detail'),(info.unlock?info.unlock+'. ':'')+info.hint)
     if(info.letter){
       const [to,line]=info.letter
       const note=document.createElement('details')
@@ -253,7 +256,7 @@ export function journalUI(el,s,{track,travel,save,celebrate,panorama}){
     const optional=[...wildlife,...doors].map(e=>{
       const done=lit.has(e.id)
       return {where:entryPlace(e),title:e.name,done,pin:e,unlock:lockedPort(s,e.city),
-        hint:done?e.story:e.hint+(e.kind?' Stand still, then press E to watch.':' Press E to answer the riddle.')}
+        hint:done?e.story:e.hint+(e.kind?' Stand still, then press [E] to watch.':' Press [E] to answer the riddle.')}
     })
     for(const info of [...entries,...optional]){
       if(filter==='done'&&!info.done||filter==='open'&&info.done)continue
@@ -270,19 +273,19 @@ export function journalUI(el,s,{track,travel,save,celebrate,panorama}){
     if(filter==='all'){
       const card=row({title:n===memories.length?'A night of our own':'Borrowed hours',
         where:'Luna  ·  '+n+' / '+memories.length+' memories',
-        hint:n===memories.length?'Nyx   “'+duet[0]+'”\nLuna   “'+duet[1]+'”':'Call Luna with L for a trail of light or a bell hint. Visit the places below and press L to talk.'},'moon')
+        hint:n===memories.length?'Nyx   “'+duet[0]+'”\nLuna   “'+duet[1]+'”':'Call Luna with [L] for a trail of light or a bell hint. Visit the places below and press [L] to talk.'},'moon')
       if(n===memories.length)card.classList.add('memory')
       const portrait=card.firstElementChild
       portrait.replaceChildren();portrait.classList.add('lunaIcon')
       const gifts=[
-        [1,'Moonfall','Hold Space on the way down to glide.'],
-        [3,'Ring tune','Tap L while aiming a long Koi Leap with Q. Luna lines up the ring.'],
+        [1,'Moonfall','Hold [Space] on the way down to glide.'],
+        [3,'Ring tune','Tap [L] while aiming a long Koi Leap with [Q]. Luna lines up the ring.'],
         [7,'Aurora wings','Glide with all the colors of the northern sky.']
       ]
       for(const [at,name,desc] of gifts){
         const gift=document.createElement('div')
         gift.className='gift'+(n>=at?' ready':'')
-        gift.textContent=(n>=at?'✦  ':at+(at===1?' memory · ':' memories · '))+name+'  ·  '+desc
+        writePrompt(gift,(n>=at?'✦  ':at+(at===1?' memory · ':' memories · '))+name+'  ·  '+desc)
         card.querySelector('.entry').append(gift)
       }
     }
@@ -290,7 +293,7 @@ export function journalUI(el,s,{track,travel,save,celebrate,panorama}){
       if(m===postcards[0]&&filter==='all'){
         const full=s.luna.postcards.size===postcards.length
         row({title:full?'Luna’s pearl crown':'Postcards for Luna',where:s.luna.postcards.size+' / '+postcards.length+' postcards',
-          hint:full?'A pearl for every stop, strung together by Mira.':'Press L at each of the six ward markers to make Luna a pearl crown.'},'moon')
+          hint:full?'A pearl for every stop, strung together by Mira.':'Press [L] at each of the six ward markers to make Luna a pearl crown.'},'moon')
       }
       const done=heard(s.luna,m)
       if(filter==='open'&&done||filter==='done'&&!done)continue
@@ -328,7 +331,7 @@ export function journalUI(el,s,{track,travel,save,celebrate,panorama}){
       trails:'Stars unlock new colors for your sprint and Koi trails. Choose one to keep it.',
       log:'Moon atlas and Vesper discoveries, most recent first in each list.'
     }
-    el('chapterHint').textContent=a.post&&!s.room&&tab!=='trails'&&tab!=='log'?'Deliver your letter or press X outside to change the marker.':captions[tab]
+    writePrompt(el('chapterHint'),a.post&&!s.room&&tab!=='trails'&&tab!=='log'?'Deliver your letter or press [X] outside to change the marker.':captions[tab])
     if(tab==='trails')rewards()
     else if(tab==='voyage')moonPage()
     else if(tab==='luna')companionPage()
@@ -414,7 +417,7 @@ export function journalUI(el,s,{track,travel,save,celebrate,panorama}){
     const travelUnlocked=(pending.some(star=>star.key==='rail')||levelUp&&i===2)&&i>=2&&j.earned.has('rail')
     el('awardLabel').textContent=levelUp?'Level '+(i+1)+' · '+ranks[i].name:(pending.length>1?pending.length+' stars':'Star earned')+' · '+starCount(count())
     el('awardTitle').textContent=levelUp?ranks[i].trail+' trail unlocked':title
-    el('awardWhere').textContent=travelUnlocked?'Fast travel unlocked · J → Districts':levelUp?title:stars.at(-1).place
+    writePrompt(el('awardWhere'),travelUnlocked?'Fast travel unlocked · [J] → Districts':levelUp?title:stars.at(-1).place)
     el('award').hidden=false;noticeTime=levelUp?5:3.7
     if(!matchMedia('(prefers-reduced-motion: reduce)').matches)el('award').animate(
       [{opacity:0,transform:'translateX(20px)'},{opacity:1,transform:'translateX(0)'}],{duration:350,easing:'ease-out'})
@@ -433,8 +436,8 @@ export function journalUI(el,s,{track,travel,save,celebrate,panorama}){
       const next=lights.at(-1),n=s.voyage.marks.size
       el('awardLabel').textContent='Moon atlas   ·   '+n+' / '+entryById.size
       el('awardTitle').textContent=n===entryById.size?'The Borrowed Moon shines':next.name
-      el('awardWhere').textContent=n===entryById.size?'All lights found · Look north in the journal':
-        (lights.length>1?lights.length+' lights   ·   ':'')+entryPlace(next)
+      writePrompt(el('awardWhere'),n===entryById.size?'All lights found · Look north in the journal':
+        (lights.length>1?lights.length+' lights   ·   ':'')+entryPlace(next))
       el('award').hidden=false;noticeTime=3.67;lights.length=0
       celebrate(false)
     }

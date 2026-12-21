@@ -30,7 +30,7 @@ export function activity(room,stage){
   if(trade==='clockworks'&&stage===1)
     return {...d,kind:'dial',hour:3,answer:[6,12,9][variant]}
   if(step.length===1)
-    return {...d,kind:'time',line:step[0]+'. Press E inside the gold band.',age:0,needle:0,center:[.55,.38,.69][variant],speed:1.82+.14*variant}
+    return {...d,kind:'time',line:step[0]+'. Press [E] inside the gold band.',age:0,needle:0,center:[.55,.38,.69][variant],speed:1.82+.14*variant}
   const turn=(stage+variant*2+1)%3
   const choices=step.map((_,i)=>step[(i+turn)%3])
   let correct=variant
@@ -81,25 +81,25 @@ function nearStation(s){
 }
 export function roomTask(s){
   const a=s.visits,r=s.room,d=a.dialog
-  if(d?.kind==='chat'&&d.target==='guest'&&a.done.has(r.id)&&!a.post)return 'E  ·  Close    /    P  ·  Carry a letter to the '+(r.city?'city postbox':'garden')
+  if(d?.kind==='chat'&&d.target==='guest'&&a.done.has(r.id)&&!a.post)return '[E]  ·  Close    /    [P]  ·  Carry a letter to the '+(r.city?'city postbox':'garden')
   if(d)return {
-    offer:'E  ·  Take the order     X  ·  Later',chat:'E  ·  Close',delivery:'E  ·  Deliver '+r.item+'     X  ·  Later',
-    pick:'A / S / D  ·  Choose     X  ·  Step back',time:'E  ·  Time it     X  ·  Step back',
-    dial:'A / D  ·  Turn the dial     E  ·  Set     X  ·  Step back',trace:'A / S / D  ·  Trace     X  ·  Step back'
+    offer:'[E]  ·  Take the order     [X]  ·  Later',chat:'[E]  ·  Close',delivery:'[E]  ·  Deliver '+r.item+'     [X]  ·  Later',
+    pick:'[A] / [S] / [D]  ·  Choose     [X]  ·  Step back',time:'[E]  ·  Time it     [X]  ·  Step back',
+    dial:'[A] / [D]  ·  Turn the dial     [E]  ·  Set     [X]  ·  Step back',trace:'[A] / [S] / [D]  ·  Trace     [X]  ·  Step back'
   }[d.kind]
   const k=nearStation(s)
   if(a.target==='exit'){
     const best=a.best.get(r.id)
-    if(k==='exit')return 'E  ·  Step outside'
-    if(k==='host')return 'E  ·  Talk to '+r.host+'     B  ·  Leave'
-    if(a.post)return 'B  ·  Continue your route'
-    return 'P  ·  Fly the Night Post'+(best?'  ·  Best '+best.toFixed(1)+' s':'')+'    /    B  ·  Leave'
+    if(k==='exit')return '[E]  ·  Step outside'
+    if(k==='host')return '[E]  ·  Talk to '+r.host+'     [B]  ·  Leave'
+    if(a.post)return '[B]  ·  Continue your route'
+    return '[P]  ·  Fly the Night Post'+(best?'  ·  Best '+best.toFixed(1)+' s':'')+'    /    [B]  ·  Leave'
   }
   if(k&&(k===a.target||k==='guest'||k==='host'||k==='exit')){
-    if(k==='exit')return 'E  ·  Step outside'
-    return 'E  ·  '+(k===a.target&&k==='guest'?'Serve '+r.guest:k==='host'||k==='guest'?'Talk to '+label(r,k):'Use '+label(r,k))
+    if(k==='exit')return '[E]  ·  Step outside'
+    return '[E]  ·  '+(k===a.target&&k==='guest'?'Serve '+r.guest:k==='host'||k==='guest'?'Talk to '+label(r,k):'Use '+label(r,k))
   }
-  if(a.target==='host')return 'Meet '+r.host+' at the counter  ·  T to face the marker'
+  if(a.target==='host')return 'Meet '+r.host+' at the counter  ·  [T] to face the marker'
   if(a.target==='guest')return 'Bring the '+r.item.toLowerCase()+' to '+r.guest
   return r.item+'   ·   '+(a.active.progress+1)+' / 3   ·   '+label(r,a.target)
 }

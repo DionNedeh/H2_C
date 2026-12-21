@@ -61,7 +61,7 @@ export const postcards=[
     'What?','You and me, standing here whispering.']
 ].map(([name,...lines],i)=>{
   const w=wards[i]
-  return {id:'postcard/'+i,city:w.city,region:w.id,p:w.p,name,lines,hint:'Find the floating letter in '+w.name+' · Press L to talk.'}
+  return {id:'postcard/'+i,city:w.city,region:w.id,p:w.p,name,lines,hint:'Find the floating letter in '+w.name+' · Press [L] to talk.'}
 })
 export const conversations=[...memories,...postcards]
 export const heard=(l,m)=>(m.city?l.postcards:l.memories).has(m.region)

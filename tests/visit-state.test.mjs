@@ -1,4 +1,5 @@
 import test from 'node:test'
+import {label} from '../src/bindings.js'
 import assert from 'node:assert/strict'
 import {createPlayer,flat,v} from '../src/motion.js'
 import {inn,shops,furniture} from '../src/places.js'
@@ -24,7 +25,7 @@ test('a closer idle workstation does not block a keeper or a waiting guest',()=>
     const distance=flat(s.p,furniture[target])
     assert.ok(distance<(target==='guest'?2.43:3.14))
     assert.ok(flat(s.p,furniture[target==='guest'?'right':'back'])<distance)
-    assert.match(roomTask(s),/^E .* (Serve|Talk to) /)
+    assert.match(label(roomTask(s),'keys'),/^E .* (Serve|Talk to) /)
     step({catch:true})
     assert.equal(a.dialog?.kind,kind)
   }

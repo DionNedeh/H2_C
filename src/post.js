@@ -34,7 +34,7 @@ export function tickPost(s,dt,keys,signal){
   const a=s.visits,post=a.post
   if(!post||s.room||s.quest.trip||['music','choose'].includes(s.quest.stage))return
   if(keys.cancel&&!s.aim){
-    a.post=null;signal('hint','Letter returned. Press P in the shop to try again.');return
+    a.post=null;signal('hint','Letter returned. Press [P] in the shop to try again.');return
   }
   post.elapsed+=dt
   return checkPost(s,signal)

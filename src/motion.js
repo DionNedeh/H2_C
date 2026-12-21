@@ -330,7 +330,7 @@ export function createPlayer(signal=()=>{}){
       if(k.catch&&!state.aim){
         if(!k.cast&&state.quest.interact(state)){vel.set(0,0,0);state.sprint=0;state.near=null;return}
         if(state.near&&(!k.cast||!state.unlocked))ride(state.near.line,state.near.reverse,state.near.u)
-        else if(state.unlocked&&!k.cast)signal('hint','Move closer to a trail or hold Q to aim')
+        else if(state.unlocked&&!k.cast)signal('hint','Move closer to a trail or hold [Q] to aim')
         else if(state.unlocked&&state.canCast){state.aim={};bend=0}
         else signal('hint',state.unlocked?'Touch down to refill your tail':'Ride the golden trail or reach Tideglass to learn Koi Leap')
       }
@@ -346,7 +346,7 @@ export function createPlayer(signal=()=>{}){
         }
         else if(!k.hold){
           if(state.aim.blocked){
-            signal('hint',state.aim.blocked.offshore?'Aim back toward the shore':'Path blocked · Bend with A / D or try a different angle')
+            signal('hint',state.aim.blocked.offshore?'Aim back toward the shore':'Path blocked · Bend with [A] / [D] or try a different angle')
             state.aim=null
           }else ride(state.aim,false,0,true)
         }

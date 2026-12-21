@@ -1,3 +1,4 @@
+import {writePrompt} from './prompts.js'
 import {notes,berths} from './journey.js'
 import {conversations,heard} from './luna.js'
 import {allAddresses as addresses} from './places.js'
@@ -12,7 +13,7 @@ export function serviceUI(el,s){
   let last=null,lastValue='',lastRoom=null,lastStep=-1
   const token=(text,style='')=>{
     const b=document.createElement('span')
-    b.textContent=text;b.className=style
+    writePrompt(b,text);b.className=style
     return b
   }
   return ()=>{
@@ -31,7 +32,7 @@ export function serviceUI(el,s){
       if(!d)return
       card.classList.toggle('dialogue',['host','guest'].includes(d.target))
       el('serviceTitle').textContent=d.title
-      el('speech').textContent=d.line
+      writePrompt(el('speech'),d.line)
       track.hidden=d.kind!=='time'
       if(!track.hidden)el('band').style.left=100*(d.center-.15)+'%'
     }
@@ -40,13 +41,13 @@ export function serviceUI(el,s){
     const signature=[d.error,d.index,d.hour,d.wrong].join('|')
     if(signature===lastValue)return
     lastValue=signature
-    el('feedback').textContent=d.error||''
+    writePrompt(el('feedback'),d.error||'')
     if(d.kind==='pick'){
       items.replaceChildren(...d.choices.map((name,i)=>token(notes[i]+'  '+name,i===d.wrong?'wrong':'')))
     }else if(d.kind==='trace'){
       items.replaceChildren(...d.pattern.map((n,i)=>token(notes[n],i<d.index?'done':i===d.index?'next':'')))
     }else if(d.kind==='dial'){
-      items.replaceChildren(token('A  ‹'),token(d.hour+' o’clock','done'),token('›  D'))
+      items.replaceChildren(token('[A]  ‹'),token(d.hour+' o’clock','done'),token('›  [D]'))
     }else items.replaceChildren()
   }
 }
@@ -59,11 +60,11 @@ export function storyBrief(s){
   }
   const steps={
     intro:'Luna missed the midnight train. Find Pip by the garden pond to learn why Orla’s inn is wandering the salt lake.',
-    shoal:'Lead the fry to Tideglass Pier. Follow the road or ride the golden wake. Press E at the bells.',
-    music:'Echo phrase '+(q.round+1)+' of 2 with A, S and D. Press L for the next note or E to listen again.',
+    shoal:'Lead the fry to Tideglass Pier. Follow the road or ride the golden wake. Press [E] at the bells.',
+    music:'Echo phrase '+(q.round+1)+' of 2 with [A], [S] and [D]. Press [L] for the next note or [E] to listen again.',
     arrival:'Follow the red inn as it wades ashore. Meet Orla beneath the front step and choose a berth.',
-    choose:'Choose Bellwater with A or Poppy Cove with D. Press E to guide the inn.',
-    lead:'Guide the inn through the western shallows to '+berths[q.berth].name+'. Press E in the mooring circle.',
+    choose:'Choose Bellwater with [A] or Poppy Cove with [D]. Press [E] to guide the inn.',
+    lead:'Guide the inn through the western shallows to '+berths[q.berth].name+'. Press [E] in the mooring circle.',
     docking:'Orla is following your footsteps. Wait for the inn to reach '+berths[q.berth].name+'.',
     open:'Meet Cato at the High Belfry and ride a full circuit to open the east line.'
   }
@@ -75,16 +76,16 @@ export function mapChoices(el,s,draw){
   const locations=addresses.slice().sort((a,b)=>a.label.localeCompare(b.label)||a.name.localeCompare(b.name))
   const prompt='Select a map marker or choose below'
   const options=new Map(destinations.map(p=>[p.id,p]))
-  function hover(e){
+  function hover(x,y){
     if(menu.disabled)return
-    const id=draw.pick(e.clientX,e.clientY)
+    const id=draw.pick(x,y)
     const place=options.get(id)
     canvas.style.cursor=place?'pointer':'default'
     help.textContent=place?(a.pin===place?'Unpin  ·  ':'Track  ·  ')+place.name:prompt
     return place
   }
-  canvas.onpointermove=hover
-  canvas.onpointerleave=()=>{if(!menu.disabled)help.textContent=prompt}
+  canvas.onpointermove=e=>hover(e.clientX,e.clientY)
+  function leave(){if(!menu.disabled)help.textContent=prompt}
   function refresh(yaw){
     const item=(label,value)=>new Option(label,value)
     const city=cityOf(s.last),voyage=s.voyage
@@ -93,11 +94,11 @@ export function mapChoices(el,s,draw){
     el('mapKey').textContent=s.quest.trip?.line?'Gold line · Current route     Violet arrow · Nyx':
       city?'✦ Discovered · ⊙ Postbox · Violet arrow · Nyx':'✦ Discovered · Red dot · Inn · Violet arrow · Nyx'
     const [step,title,brief]=storyBrief(s)
-    el('storyStep').textContent=step;el('storyName').textContent=title;el('storyBrief').textContent=brief
+    el('storyStep').textContent=step;el('storyName').textContent=title;writePrompt(el('storyBrief'),brief)
     const memories=s.luna.memories.size
-    el('abilityHelp').textContent=s.room?'Serve a guest, then press P inside to carry their letter. X stops a delivery.':
-      !memories?'Press L near a memory to talk. Finish the exchange to unlock Luna’s glide.':
-      'Hold Space on the way down to glide. '+(memories>=3?'Tap L while aiming Q to line up a ring.':'Share three memories to unlock Ring tune.')
+    writePrompt(el('abilityHelp'),s.room?'Serve a guest, then press [P] inside to carry their letter. [X] stops a delivery.':
+      !memories?'Press [L] near a memory to talk. Finish the exchange to unlock Luna’s glide.':
+      'Hold [Space] on the way down to glide. '+(memories>=3?'Tap [L] while aiming [Q] to line up a ring.':'Share three memories to unlock Ring tune.'))
     el('home').textContent=a.post?.port?'Return letter & go home':'Back to garden'
     const allowed=p=>!lockedPort(s,p.city)&&(voyage.stage>=7||!prisms.includes(p))
     menu.replaceChildren(item('Journey  ·  '+nextGoal(s).label,''),...districtPins.map(p=>
@@ -115,14 +116,16 @@ export function mapChoices(el,s,draw){
     el('destination').textContent=trip?.line?'Skytrain to '+(trip.returning?'Vesper':trip.line.city.name):trip?'Riding the midnight express':
       s.room&&a.pin?'Outside  ·  '+a.pin.name:(s.room?s.room.name+'  ·  ':'')+visitGoal(s).label
   }
-  return yaw=>{
-    canvas.onclick=e=>{
-      const place=hover(e)
-      if(!place)return
-      menu.value=a.pin===place?'':place.id
-      menu.onchange()
-      hover(e)
-    }
+  function pickAt(x,y,select=true){
+    const place=hover(x,y)
+    if(!select||!place)return
+    menu.value=a.pin===place?'':place.id
+    menu.onchange()
+    hover(x,y)
+  }
+  canvas.onpointerleave=leave
+  canvas.onclick=e=>pickAt(e.clientX,e.clientY)
+  function show(yaw){
     menu.onchange=()=>{
       a.pin=options.get(menu.value)||null
       s.luna.guide=0;s.luna.chat=null;s.luna.voice=0
@@ -130,4 +133,5 @@ export function mapChoices(el,s,draw){
     }
     refresh(yaw)
   }
+  return Object.assign(show,{pickAt,leave})
 }

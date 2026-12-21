@@ -84,14 +84,14 @@ article p{font-size:14px;color:#ded3ed}article button{padding:9px 21px;margin:4p
 <div id="hud">
 <header><svg id="crest" viewBox="0 0 52 64"><path d="M26 2C25 18 19 28 3 31C19 34 25 45 26 62C28 45 33 34 49 31C33 28 28 18 26 2Z"/><ellipse cx="26" cy="31" rx="19" ry="19" opacity=".7"/><path d="M26 16L30 28L38 31L30 34L26 46L22 34L14 31L22 28Z" fill="currentColor"/></svg><div><small>Nyx &amp; Luna: The Borrowed Sky</small><h1 id="region">Celestial Garden</h1><div id="order" hidden></div></div></header>
 <nav>
-<button id="openBook" aria-label="Open journal (J)"><svg viewBox="0 0 24 24"><path d="M12 6Q7 3 2 5V19Q7 17 12 20Q17 17 22 19V5Q17 3 12 6V20M6 10L8 10M16 10H18"/></svg><span id="level"></span><kbd>J</kbd><i id="levelMeter"></i></button>
-<button id="sound" aria-label="Toggle sound" title="Sound (M)"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3z"/><path id="waves" d="M16 8q4 4 0 8M19 5q7 7 0 14"/></svg></button>
-<button id="pause" aria-label="Pause and controls" title="Pause (Esc)"><svg viewBox="0 0 24 24"><path d="M9 5v14M15 5v14" stroke-width="3"/></svg></button></nav>
+<button id="openBook" aria-label="Open journal (J)" data-aria="Open journal ([J])"><svg viewBox="0 0 24 24"><path d="M12 6Q7 3 2 5V19Q7 17 12 20Q17 17 22 19V5Q17 3 12 6V20M6 10L8 10M16 10H18"/></svg><span id="level"></span><kbd data-prompt="[J]">J</kbd><i id="levelMeter"></i></button>
+<button id="sound" aria-label="Toggle sound" title="Sound (M)" data-tip="Sound ([M])"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3z"/><path id="waves" d="M16 8q4 4 0 8M19 5q7 7 0 14"/></svg></button>
+<button id="pause" aria-label="Pause and controls" title="Pause (Esc)" data-tip="Pause ([Esc])"><svg viewBox="0 0 24 24"><path d="M9 5v14M15 5v14" stroke-width="3"/></svg></button></nav>
 <div id="award" role="status" hidden><span aria-hidden="true">✦</span><div><small id="awardLabel"></small><strong id="awardTitle"></strong><span id="awardWhere"></span></div></div>
 <div id="companion" hidden>
   <div class="lunaIcon" aria-hidden="true"></div>
   <div id="lunaText"><small id="lunaName"></small><div id="lunaLine" aria-live="polite"></div>
-    <div id="lunaKey"><kbd>L</kbd> <span id="lunaAction"></span></div>
+    <div id="lunaKey"><kbd data-prompt="[L]">L</kbd> <span id="lunaAction"></span></div>
   </div>
 </div>
 <div id="tag"></div><div id="note" aria-live="polite"></div>
@@ -102,18 +102,18 @@ article p{font-size:14px;color:#ded3ed}article button{padding:9px 21px;margin:4p
 <div id="timing" hidden><i id="band"></i><i id="needle"></i></div><div id="feedback"></div>
 </section>
 <div id="guide"><div id="task"></div></div>
-<footer><span><kbd>WASD</kbd> Move</span><span><kbd id="lookKey">Click</kbd><span> Look</span></span><span><kbd>Space</kbd> Jump</span><span><kbd>Shift</kbd> Sprint</span><span><kbd>E</kbd> Interact</span><span><kbd>T</kbd> Face marker</span><span id="koiKeys"><kbd>Q</kbd> Koi Leap</span><span id="roomKeys" hidden><kbd>B</kbd> Leave</span><span><kbd>G</kbd> Map · pause</span></footer>
+<footer><span><kbd data-prompt="[WASD]">WASD</kbd> Move</span><span class="keysOnly"><kbd id="lookKey">Click</kbd><span> Look</span></span><span class="padOnly"><kbd>Right stick</kbd> Look</span><span><kbd data-prompt="[Space]">Space</kbd> Jump</span><span><kbd data-prompt="[Shift]">Shift</kbd> Sprint</span><span><kbd data-prompt="[E]">E</kbd> Interact</span><span><kbd data-prompt="[T]">T</kbd> Face marker</span><span id="koiKeys"><kbd data-prompt="[Q]">Q</kbd> Koi Leap</span><span id="roomKeys" hidden><kbd data-prompt="[B]">B</kbd> Leave</span><span><kbd data-prompt="[G]">G</kbd> Map · pause</span></footer>
 </div>
 <div id="overlay" role="dialog" aria-modal="true" aria-labelledby="storyName" hidden><article><section>
 <small id="storyStep">Nyx &amp; Luna: The Borrowed Sky</small><h2 id="storyName">The Wandering Inn</h2>
 <p id="storyBrief">Luna missed the midnight train. Without her light, Orla’s inn is wandering the salt lake. Talk to Pip by the pond, lead the fry to the bells and echo the inn’s call. Choose a berth and show the inn the way.</p>
-<div id="pauseActions"><button id="resume">Resume</button><button id="mapJournal">Journal · J</button><button id="home">Back to garden</button></div>
+<div id="pauseActions"><button id="resume">Resume</button><button id="mapJournal" data-prompt="Journal · [J]">Journal · J</button><button id="home">Back to garden</button></div>
 <div id="optionsTabs" role="group" aria-label="Game options">
 <button id="controlsTab" aria-controls="controlsPage" aria-pressed="true">Controls</button>
 <button id="settingsTab" aria-controls="settingsPage" aria-pressed="false">Settings</button>
 </div>
 <div id="controlsPage">
-<dl><dt>Move · walk slowly</dt><dd>WASD · C</dd>
+<dl class="keysOnly"><dt>Move · walk slowly</dt><dd>WASD · C</dd>
 <dt>Look · release · zoom</dt><dd>Click · Esc · wheel</dd>
 <dt>Turn with keys</dt><dd>Arrows</dd>
 <dt>Jump · double jump</dt><dd>Space · tap again in air</dd>
@@ -127,10 +127,27 @@ article p{font-size:14px;color:#ded3ed}article button{padding:9px 21px;margin:4p
 <dt>Face marker · map</dt><dd>T · G</dd>
 <dt>Recenter · return to safety</dt><dd>F · R</dd>
 <dt>Hide HUD · sound</dt><dd>H · M</dd></dl>
+<dl class="padOnly">
+<dt>Move · look</dt><dd data-prompt="Left · right stick"></dd>
+<dt>Walk slowly · sprint</dt><dd data-prompt="[C] · [Shift]"></dd>
+<dt>Jump · double jump</dt><dd data-prompt="[Space] · tap again in air"></dd>
+<dt>Talk · use · ride</dt><dd data-prompt="[E]"></dd>
+<dt>Call Luna · talk · echo</dt><dd data-prompt="[L]"></dd>
+<dt>Enter · step outside</dt><dd data-prompt="[B]"></dd>
+<dt>Night Post inside</dt><dd data-prompt="[P]"></dd>
+<dt>Notes · choices</dt><dd data-prompt="[A] / [S] / [D]"></dd>
+<dt>Confirm · replay · cancel</dt><dd data-prompt="[Enter] · [E] · [X]"></dd>
+<dt>Aim · bend · cast</dt><dd data-prompt="Hold [Q] · ← / → · release"></dd>
+<dt>Face marker · recenter</dt><dd data-prompt="[T] · [F]"></dd>
+<dt>Return to safety</dt><dd data-prompt="[R]"></dd>
+<dt>Map · journal</dt><dd data-prompt="[G] · [J]"></dd>
+<dt>Zoom · HUD · sound</dt><dd data-prompt="D-pad ↕ · ← · →"></dd>
+</dl>
+<p class="padOnly">You can also flick the left stick for notes. Use ← and → for two choices. Center the stick between answers.</p>
 <p id="abilityHelp"></p>
 </div>
 <div id="settingsPage" hidden>
-<small>View  ·  v1.0.1</small>
+<small>View  ·  v1.1.0</small>
 <label for="lookSpeed">Mouse sensitivity <output id="lookPercent" for="lookSpeed">100%</output></label>
 <input type="range" id="lookSpeed" min="35" max="200" step="5" value="100">
 <label id="invertRow"><input type="checkbox" id="invertLook"> Invert vertical mouse movement</label>
@@ -141,21 +158,32 @@ article p{font-size:14px;color:#ded3ed}article button{padding:9px 21px;margin:4p
 <label><input type="checkbox" id="dither"> Smooth gradients (High)</label>
 <label><input type="checkbox" id="opaque"> Untinted foliage edges (Light)</label>
 </div>
+<div id="padSettings" hidden>
+<small>Controller</small>
+<p id="padNotice" hidden>Unrecognized layout. Only the sticks and four face buttons are available.</p>
+<label for="padSpeed">Stick sensitivity <output id="padPercent" for="padSpeed">100%</output></label>
+<input type="range" id="padSpeed" min="35" max="200" step="5" value="100">
+<label><input type="checkbox" id="padInvert"> Invert vertical stick movement</label>
+<label for="padLabels">Button labels</label>
+<select id="padLabels"><option value="auto">Auto</option><option value="xbox">Xbox</option><option value="playstation">PlayStation</option><option value="switch">Switch</option></select>
+</div>
 <small>Sound</small>
 <div id="mix" role="group" aria-label="Sound levels">
 <label>Music<input id="musicLevel" type="range" min="0" max="100"></label>
 <label>Effects<input id="effectsLevel" type="range" min="0" max="100"></label>
-<button id="mixMute" title="Toggle sound (M)">Mute</button>
+<button id="mixMute" title="Toggle sound (M)" data-tip="Toggle sound ([M])">Mute</button>
 </div>
 <button id="resetSettings">Restore default settings</button>
 </div>
 </section>
 <section id="overview"><small id="mapTitle">Vesper · Next stop</small><div id="destination"></div>
-<canvas id="atlas" width="920" height="900" aria-label="Local map with Nyx, the current objective, streets and shops"></canvas>
+<div id="mapFrame"><canvas tabindex="-1" id="atlas" width="920" height="900" aria-label="Local map with Nyx, the current objective, streets and shops"></canvas><i id="mapCursor" hidden></i></div>
 <div id="mapInfo"><div id="shopKey"><span>◆ Shop</span> · <span>◆ Started</span> · <span>◆ Served</span> · ✉ Sent</div><div id="mapKey">✦ Discovered · Red dot · Inn · Violet arrow · Nyx</div></div>
 <div id="ledger"></div>
 <label for="route"><small id="mapHelp">Select a map marker or choose below</small></label>
 <select id="route"></select>
+<p class="padOnly padHelp" data-prompt="[C] / [B] tabs · [Enter] select · [X] resume · ← / → adjust"></p>
+<p class="padOnly padHelp">Move the right stick to point at a marker.</p>
 </section></article></div>
 <div id="journal" role="dialog" aria-modal="true" aria-labelledby="bookTitle" hidden>
 <div id="folio">
@@ -163,8 +191,8 @@ article p{font-size:14px;color:#ded3ed}article button{padding:9px 21px;margin:4p
     <svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="14"/><path d="M20 1Q22 18 37 20Q22 22 20 39Q18 22 3 20Q18 18 20 1ZM20 12L23 20L20 28L17 20Z"/></svg>
     <h2 id="bookTitle">Nyx’s journal</h2>
     <span id="bookCount">✦ <span id="totalStars"></span></span>
-    <button id="journalMap">Map <kbd>G</kbd></button>
-    <button id="closeJournal" aria-label="Close journal and resume (J)" title="Resume (J)"><svg viewBox="0 0 24 24"><path d="M6 6L18 18M18 6L6 18"/></svg></button>
+    <button id="journalMap">Map <kbd data-prompt="[G]">G</kbd></button>
+    <button id="closeJournal" aria-label="Close journal and resume (J)" data-aria="Close journal and resume ([J])" title="Resume (J)" data-tip="Resume ([J])"><svg viewBox="0 0 24 24"><path d="M6 6L18 18M18 6L6 18"/></svg></button>
   </div>
   <div id="bookPages">
     <aside>
@@ -188,8 +216,9 @@ article p{font-size:14px;color:#ded3ed}article button{padding:9px 21px;margin:4p
       <ol id="records" tabindex="0" aria-labelledby="chapterTitle"></ol>
     </section>
   </div>
-  <div class="bookFoot"><span id="saveState"></span><button id="viewStars" title="Face the constellations">✦ &nbsp; Look north</button><button id="faceMarker"><kbd>T</kbd> Face marker</button><span><kbd>J</kbd> Resume</span></div>
+  <div class="bookFoot"><span id="saveState"></span><button id="viewStars" title="Face the constellations">✦ &nbsp; Look north</button><button id="faceMarker"><kbd data-prompt="[T]">T</kbd> Face marker</button><span class="keysOnly"><kbd data-prompt="[J]">J</kbd> Resume</span><span class="padOnly" data-prompt="[C] / [B] tabs · [Enter] select · [X] resume"></span></div>
 </div>
 </div>
+<div id="padStatus" role="status"><span id="padLost" hidden>Controller disconnected</span><span id="soundHint" hidden>Press any key or click once for sound</span></div>
 <!--game-->
 </body></html>

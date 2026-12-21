@@ -209,5 +209,6 @@ export function soundscape(levels,roadAt,create=()=>new AudioContext()){
     if(music>0)mix.schedule(now)
     if(scenery>0)world.update(s,stride,now,level)
   }
-  return {unlock,refresh,pause,sound,cue,update}
+  return {unlock,refresh,pause,sound,cue,update,
+    get suspended(){return ctx?.state==='suspended'||ctx?.state==='interrupted'}}
 }
