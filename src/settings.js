@@ -1,12 +1,12 @@
 import {defaultLevels} from './sound.js'
 
-const defaults={high:true,steady:false,sensitivity:100,invert:false}
+const defaults={high:true,steady:false,sensitivity:100,invert:false,opaque:false,dither:false,sharp:false}
 const key='nyx.borrowedSky.view.v1'
 export function viewSettings(storage){
   const view={...defaults}
   try{
     const data=JSON.parse(storage().getItem(key))
-    for(const field of ['high','steady','invert'])if(typeof data?.[field]==='boolean')view[field]=data[field]
+    for(const field of ['high','steady','invert','opaque','dither','sharp'])if(typeof data?.[field]==='boolean')view[field]=data[field]
     const n=data?.sensitivity
     if(Number.isInteger(n)&&n>=35&&n<=200&&n%5===0)view.sensitivity=n
   }catch{}
@@ -17,6 +17,11 @@ export function settingsUI(el,settings,sound,resize,refreshSound){
   const {view,save}=settings
   const speed=el('lookSpeed'),invert=el('invertLook')
   const detail=el('quality'),camera=el('steady')
+  const visuals=['opaque','dither','sharp']
+  for(const name of visuals)el(name).onchange=()=>{
+    view[name]=el(name).checked
+    resize();paint();save()
+  }
   function show(tab){
     for(const name of ['controls','settings']){
       el(name+'Tab').setAttribute('aria-pressed',String(name===tab))
@@ -29,6 +34,9 @@ export function settingsUI(el,settings,sound,resize,refreshSound){
     speed.value=view.sensitivity
     el('lookPercent').textContent=view.sensitivity+'%'
     invert.checked=view.invert
+    for(const name of visuals)el(name).checked=view[name]
+    el('opaque').disabled=view.high
+    el('dither').disabled=!view.high
     camera.textContent='Camera · '+(view.steady?'Steady':'Flow')
     detail.textContent='Detail · '+(view.high?'High':'Light')
     for(const name of ['music','effects'])el(name+'Level').value=sound.levels[name]
@@ -39,14 +47,12 @@ export function settingsUI(el,settings,sound,resize,refreshSound){
   }
   speed.onchange=save
   invert.onchange=()=>{view.invert=invert.checked;save()}
-  detail.onclick=()=>{view.high=!view.high;paint();resize();save()}
+  detail.onclick=()=>{view.high=!view.high;resize();paint();save()}
   camera.onclick=()=>{view.steady=!view.steady;paint();save()}
   el('resetSettings').onclick=()=>{
-    const changed=view.high!==defaults.high
     Object.assign(view,defaults)
     Object.assign(sound.levels,defaultLevels)
-    paint();save();sound.save();refreshSound()
-    if(changed)resize()
+    resize();paint();save();sound.save();refreshSound()
   }
   paint()
 }

@@ -1,6 +1,7 @@
 import * as T from 'three'
+import {mergeFixed,prepareDraws,showBranch} from './rendering.js'
 import {v,damp} from './motion.js'
-import {joint,mesh,lit,shadow,halo,batcher} from './art.js'
+import {joint,mesh,lit,shadow,staticShadow,halo,batcher} from './art.js'
 import {resident,orderParcel} from './citizens.js'
 import {roomCast,faceVisitor} from './resident-framing.js'
 import {loadFabrics,parlour} from './parlour.js'
@@ -59,7 +60,7 @@ function actor(g,room,host){
   return (t,s,occluded)=>{
     const talking=s.visits.dialog?.target===target
     const direction=faceVisitor(s.p,target,talking&&s.portrait)
-    root.visible=talking||!occluded(p,.641,2.31)
+    showBranch(g,root,talking||!occluded(p,.641,2.31))
     if(!root.visible)return
     if(gift)gift.visible=s.visits.done.has(s.room.id)
     animate(t,s,direction,talking,0,gift?.visible?gift:null)
@@ -74,6 +75,7 @@ function guidance(root,lamps){
     const a=i*Math.PI/3
     mesh(crown,'gem',lit(0xffedb1),Math.sin(a),0,Math.cos(a),.043,.11,.043)
   }
+  mergeFixed(crown,crown.children)
   const glow=halo(root,0,3.08,6.31,2.87,0xffca51)
   const star=mesh(root,'gem',lit(0xffe8af),0,3.58,6.315,.197,.372,.173)
   const lamp=Object.assign(v(),{color:0xffca64,power:3})
@@ -129,8 +131,8 @@ export function interiors(scene,firmament){
   function decorate(){
     const fabrics=maps()
     shell=parlour(root,fabrics,lamps)
-    sign=lintel(root)
     const batch=batcher(root)
+    sign=lintel(root,batch)
     benches(root,batch)
     fire=furnish(root,batch,fabrics,lamps,firmament)
     batch.flush()
@@ -151,7 +153,7 @@ export function interiors(scene,firmament){
       const g=new T.Group()
       stock(g,room.trade)
       const stands=workshops(g,room.trade)
-      if(roomCast.guests[room.trade]==='owl')shadow(g,roomCast.guest.x,.015,roomCast.guest.z,1.55,1.211,.51)
+      if(roomCast.guests[room.trade]==='owl')staticShadow(g,roomCast.guest.x,.015,roomCast.guest.z,1.55,1.211,.51)
       trades.set(room.trade,{g,stands,showStock:prepareFixtures(g,true),display:mobiles(g,room.trade)})
     }
     if(!hosts.has(room.id)){
@@ -161,8 +163,9 @@ export function interiors(scene,firmament){
     current=trades.get(room.trade)
     host=hosts.get(room.id)
     root.add(current.g,host.g,decor.g)
+    prepareDraws(root)
   }
-  return (t,dt,s,camera)=>{
+  function update(t,dt,s,camera){
     if(!s.room){
       if(root.parent)scene.remove(root)
       return null
@@ -185,4 +188,10 @@ export function interiors(scene,firmament){
     guide(t,dt,s)
     return lamps
   }
+  update.preload=room=>{
+    if(root.parent||shell)return
+    enter(room)
+    return root
+  }
+  return update
 }

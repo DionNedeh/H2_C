@@ -2,7 +2,7 @@ import * as T from 'three'
 import {v,tau} from './motion.js'
 import {moonlight} from './moonlight.js'
 import {postcards} from './luna.js'
-import {joint,mesh,halo,lit,sweep,rgb,batcher} from './art.js'
+import {joint,mesh,halo,staticHalo,lit,sweep,rgb,batcher} from './art.js'
 import {batchRig,latitudes} from './groom.js'
 
 const smooth=T.MathUtils.smoothstep
@@ -136,7 +136,7 @@ function crescent(body){
   for(let i=0;i<2;i++)mesh(star,'gem',lit(0xffefad),0,0,0,.009,.052-i*.012,.012).rotation.z=i*Math.PI/2
   mesh(star,'gem',lit(0xffefad),0,0,0,.014)
   batchRig(body)
-  halo(star,0,0,0,.29,0xffc255,.62)
+  staticHalo(star,0,0,0,.29,0xffc255,.62)
   return {eyes,brows,jaw,moveJaw,star}
 }
 

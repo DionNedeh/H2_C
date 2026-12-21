@@ -4,13 +4,13 @@ import {stamp} from './tradesigns.js'
 
 // One physical sign, repainted only on entry. The line below the shop
 // name tells the player where this particular door leads.
-export function lintel(root){
+export function lintel(root,batch){
+  const trim=batch??batcher(root)
   const map=texture(1024,()=>{},256)
   map.anisotropy=4
   const board=mesh(root,new T.PlaneGeometry(4.01,1.003),new T.MeshBasicMaterial({map}),0,5.076,6.52)
   board.rotation.y=Math.PI
   const ctx=map.image.getContext('2d')
-  const trim=batcher(root)
   trim.put('walnut',0x381c31,0,5.076,6.64,4.12,1.13,.232)
   for(const s of [-1,1]){
     trim.put('gilt',0xe8a951,0,5.076+s*.531,6.521,4.114,.048,.072)
@@ -21,7 +21,7 @@ export function lintel(root){
     trim.put('bud',0xf7af66,s*2.07,5.076,6.61,.14)
     trim.put('gem',0xffdc84,s*2.192,5.076,6.61,.066,.178,.066)
   }
-  trim.flush()
+  if(!batch)trim.flush()
   return room=>{
     const area=room.city?.id||0
     const ground=ctx.createLinearGradient(0,0,0,256)

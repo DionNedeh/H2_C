@@ -93,18 +93,34 @@ function mixer(ctx){
   }
   const chime=bus=>(hz,duration=.32,delay=0,level=.044,pan=0,endHz=hz)=>
     tone(bus,'sine',hz,ctx.currentTime+delay,duration,level,pan,endHz)
+  // Keep the arrangement fixed for the bar but allocate voices only
+  // as their start times enter the scheduling window.
+  const pending=[]
+  function queue(name,hz,at,duration,level,pan){
+    pending.push({name,hz,at,duration,level,pan})
+  }
+  function schedule(now){
+    let count=0
+    for(const note of pending){
+      const {name,hz,at,duration,level,pan}=note
+      if(at>now+.18)pending[count++]=note
+      else if(at>=now)tone(music,name,hz,at,duration,level,pan)
+    }
+    pending.length=count
+  }
   function bar(index,place,when){
     playBar(index,place,(name,n,delay,duration,level,pan)=>{
       const hz=pitch(n),at=when+delay
-      tone(music,name,hz,at,duration,level,pan)
-      if(name==='bow')tone(music,name,hz*1.003,at+.038,duration,.42*level,-pan)
-      if(name==='harp')tone(music,'sine',hz*1.002,at+.142,duration*.89,.17*level,-.48)
-      if(name==='box'||name==='glass')tone(music,'sine',hz*2.013,at,duration*.41,.19*level,pan)
+      queue(name,hz,at,duration,level,pan)
+      if(name==='bow')queue(name,hz*1.003,at+.038,duration,.42*level,-pan)
+      if(name==='harp')queue('sine',hz*1.002,at+.142,duration*.89,.17*level,-.48)
+      if(name==='box'||name==='glass')queue('sine',hz*2.013,at,duration*.41,.19*level,pan)
     })
   }
   // Cancel queued notes too. A quick unmute must never replay a fanfare
   // or a phrase that was waiting for its turn when the game paused.
   function volume(bus,level){
+    if(bus===music&&!level)pending.length=0
     bus.gain.setTargetAtTime(level,ctx.currentTime,level===0 ? .012 : .085)
     if(level===0)for(const [node,target] of playing){
       if(target===bus){
@@ -113,7 +129,7 @@ function mixer(ctx){
       }
     }
   }
-  return {music,effects,scenery,bar,sound:chime(effects),foley:{sound:chime(scenery),brush},volume}
+  return {music,effects,scenery,bar,schedule,sound:chime(effects),foley:{sound:chime(scenery),brush},volume}
 }
 
 export function arrangement(s){
@@ -190,6 +206,7 @@ export function soundscape(levels,roadAt,create=()=>new AudioContext()){
       mix.bar(index++,arrangement(s),next)
       next+=barLength
     }
+    if(music>0)mix.schedule(now)
     if(scenery>0)world.update(s,stride,now,level)
   }
   return {unlock,refresh,pause,sound,cue,update}

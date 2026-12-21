@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {fixed} from './rendering.js'
 import {tau} from './motion.js'
 import {tile} from './harbor-atlas.js'
 
@@ -117,7 +118,7 @@ export function masonry(parent,material,heading=0,host=null){
     geometry.computeBoundingSphere()
     const mesh=new T.Mesh(geometry,material)
     mesh.name=name
-    parent.add(mesh)
+    parent.add(fixed(mesh))
     return mesh
   }
   return {face,turn,drum,platform,block,roof,flush,branch}
@@ -173,7 +174,7 @@ export function signalLights(parent,updates){
     })
     const mesh=new T.Mesh(geom,mat)
     mesh.name='Vesper • waterfront lights'
-    parent.add(mesh)
+    parent.add(fixed(mesh))
     updates.push(t=>time.value=t)
   }
   return {add,flush}

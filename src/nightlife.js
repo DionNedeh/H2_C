@@ -1,4 +1,6 @@
 import * as T from 'three'
+import {queueRig} from './rig-batches.js'
+import {showBranch} from './rendering.js'
 import {mesh,joint,lit,halo,sweep,tube,shadow,random,rgb} from './art.js'
 import {latitudes,batchRig,comb} from './groom.js'
 import {here,elevation} from './land.js'
@@ -241,6 +243,7 @@ export function familiar(scene,kind,size=1){
   }
   if(!mammal)tube(body,[v(-.043,h-.024,z+.044),v(0,h-.047,z+.054),v(.043,h-.024,z+.044)],.008,0x302238,10,5)
   batchRig(root)
+  queueRig(body,{height:.2,radius:1.6})
   const aura=halo(root,0,0,-.23,1.76,accent,.31)
   const crest=mesh(root,'gem',lit(0xffedac),0,mammal?1.28:.86,0,.049,.109,.038)
   return {root,pose(t,attention,known){
@@ -282,7 +285,8 @@ export function creatures({scene,updates}){
     let attention=0
     return (t,cam,s,dt)=>{
       const d=s.p.distanceTo(p)
-      ground.visible=pet.root.visible=d<29
+      showBranch(scene,pet.root,d<29)
+      ground.visible=d<29
       if(d>=29)return
       attention=T.MathUtils.damp(attention,1-T.MathUtils.smoothstep(d,2.4,5.3),5,dt)
       const time=t+i*4.11,l=1-attention
@@ -306,7 +310,7 @@ export function creatures({scene,updates}){
     const den=a.stage>=9?spot(pearl,5,-3):chapter[8].p
     const p=r?r.fish:den
     school.forEach((pet,i)=>{
-      pet.root.visible=p.distanceToSquared(s.p)<32**2
+      showBranch(scene,pet.root,p.distanceToSquared(s.p)<32**2)
       if(!pet.root.visible)return
       const w=i*tau/3+t*.73,scale=r?1.41:a.stage>=9?3.54:1.06
       pet.root.position.set(p.x+Math.sin(w)*scale,p.y+(a.stage>=9?3.28:1.11)+.31*Math.sin(w*2),p.z+Math.cos(w)*scale)

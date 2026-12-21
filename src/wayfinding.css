@@ -72,6 +72,9 @@
 #settingsPage input{accent-color:#ffcf9b;cursor:pointer}
 #lookSpeed{width:100%;margin:10px 0}
 #lookPercent{float:right;font-variant-numeric:tabular-nums;color:#ffe0b5}
+#fineDetail{display:grid;gap:6px}
+#fineDetail label{display:flex;gap:9px;align-items:center;cursor:pointer}
+#fineDetail label:has(:disabled){opacity:.62;cursor:default}
 #invertRow{display:flex;gap:9px;align-items:center;margin:0 0 13px;cursor:pointer}
 #settingsPage #resetSettings{margin-top:18px}
 #mix{border:0;margin:0;padding:0}

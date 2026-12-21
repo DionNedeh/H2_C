@@ -1,11 +1,12 @@
 import * as T from 'three'
+import {enableShadowLayer,fixed} from './rendering.js'
 import {createBloom} from './bloom.js'
 import {boundLights,lampPool} from './lamplight.js'
 import {roomCast} from './resident-framing.js'
 import {SunView} from './sun-view.js'
 import {FullScreenQuad} from 'three/addons/postprocessing/Pass.js'
 
-export function lighting(renderer,scene){
+export function lighting(scene){
   const hemi=new T.HemisphereLight(0xbad3ff,0x825097,.63)
   scene.add(hemi)
   const sun=new T.DirectionalLight(0xffc6ae,2.46)
@@ -18,8 +19,6 @@ export function lighting(renderer,scene){
   sun.shadow.bias=-.00027;sun.shadow.normalBias=.028
   const receivers=new SunView(sun.shadow)
   sun.shadow.getFrustum=()=>receivers
-  renderer.shadowMap.enabled=true
-  renderer.shadowMap.type=T.PCFSoftShadowMap
   const rim=new T.DirectionalLight(0x758aff,.76)
   rim.position.set(6,5,9);scene.add(rim)
   const aura=new T.PointLight(0xffdbbd,4.1,4.2),back=new T.PointLight(0xc865ff,6.7,4.2)
@@ -31,14 +30,20 @@ export function lighting(renderer,scene){
     return l
   })
   const locals=[aura,back,...lamps]
+  // The mirror has the same light layout, but no local illumination.
+  // This keeps the lighting program stable across alternating cameras.
+  for(const _ of locals){
+    const dark=new T.PointLight(0,0)
+    dark.layers.set(2);dark.position.set(0,-1000,0);scene.add(fixed(dark))
+  }
   const nearby=lampPool(lamps.length)
   const target=new T.WebGLRenderTarget(1,1,{samples:4,type:T.HalfFloatType,resolveDepthBuffer:false})
   const bloom=createBloom()
   const material=new T.ShaderMaterial({
     depthTest:false,depthWrite:false,
-    uniforms:{image:{value:target.texture},bloom:{value:bloom.texture}},
+    uniforms:{dither:{value:false},image:{value:target.texture},bloom:{value:bloom.texture}},
     vertexShader:'varying vec2 coord;void main(){coord=uv;gl_Position=vec4(position.xy,0.,1.);}',
-    fragmentShader:`varying vec2 coord;uniform sampler2D image,bloom;
+    fragmentShader:`varying vec2 coord;uniform sampler2D image,bloom;uniform bool dither;
     void main(){
       vec4 glow=texture2D(bloom,coord);
       vec3 c=texture2D(image,coord).rgb+glow.rgb*glow.a;
@@ -49,12 +54,19 @@ export function lighting(renderer,scene){
       c+=vec3(.001,.001,.003);
       gl_FragColor=vec4(c,1.);
       #include <colorspace_fragment>
+      if(dither){
+        float grain=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+        gl_FragColor.rgb+=(grain-.5)/255.;
+      }
     }`
   })
   const quad=new FullScreenQuad(material)
   for(const light of [sun,hemi,rim])light.layers.enable(2)
   const size=new T.Vector2()
-  function resize(high){
+  function resize(renderer,high,dither){
+    material.uniforms.dither.value=dither
+    renderer.shadowMap.enabled=high
+    renderer.shadowMap.type=T.PCFSoftShadowMap
     renderer.getDrawingBufferSize(size)
     // Only High uses the HDR buffers. Release their storage on Light.
     target.setSize(high?size.x:1,high?size.y:1)
@@ -93,7 +105,15 @@ export function lighting(renderer,scene){
       return sun.shadow.getFrustum()
     }
   }
-  function render(camera,player,high){
+  function compile(renderer,root,camera,high){
+    const previous=renderer.getRenderTarget()
+    try{
+      renderer.setRenderTarget(high?target:null)
+      return renderer.compileAsync(root,camera,scene)
+    }finally{renderer.setRenderTarget(previous)}
+  }
+  const subject=new T.Vector3(),side=new T.Vector3()
+  function render(renderer,camera,player,high){
     const p=player.p
     const inside=!!player.room
     const west=inside?0:T.MathUtils.smoothstep(-p.x,5,29)
@@ -136,20 +156,30 @@ export function lighting(renderer,scene){
     back.position.copy(p);back.position.y+=2;back.position.z-=1.45
     if(player.portrait){
       const role=player.visits.dialog.target
-      const subject=roomCast[role].clone().setY(role==='guest'?1.19:1.34)
-      const side=camera.getWorldDirection(new T.Vector3()).cross(camera.up)
+      subject.copy(roomCast[role]).setY(role==='guest'?1.19:1.34)
+      camera.getWorldDirection(side).cross(camera.up)
       aura.position.lerpVectors(camera.position,subject,.41).addScaledVector(side,-1.05);aura.position.y+=.68
       back.position.lerpVectors(camera.position,subject,1.43).addScaledVector(side,.64)
       back.position.y+=.76
     }
-    scene.userData.reflect?.(renderer,camera,p,high)
-    boundLights(locals,p,camera.matrixWorldInverse)
-    if(!high){renderer.render(scene,camera);return}
-    renderer.setRenderTarget(target)
-    renderer.render(scene,camera)
+    if(high)enableShadowLayer(renderer.shadowMap)
+    const automatic=scene.matrixWorldAutoUpdate
+    scene.updateMatrixWorld()
+    scene.matrixWorldAutoUpdate=false
+    try{
+      scene.userData.reflect?.(renderer,camera,p,high)
+      boundLights(locals,p,camera.matrixWorldInverse)
+      if(high)renderer.setRenderTarget(target)
+      renderer.render(scene,camera)
+    }finally{scene.matrixWorldAutoUpdate=automatic}
+    if(!high)return
     bloom.render(renderer,target.texture)
     renderer.setRenderTarget(null)
     quad.render(renderer)
   }
-  return {resize,prepareSun,render}
+  function dispose(){
+    target.dispose();bloom.dispose();material.dispose();quad.dispose()
+    sun.shadow.dispose();sun.shadow.map=null
+  }
+  return {resize,prepareSun,render,compile,dispose}
 }

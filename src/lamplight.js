@@ -78,3 +78,20 @@ export function localLights(shader){
   shader.uniforms.localVolume=volume
   shader.fragmentShader='uniform vec4 localVolume;\n'+shader.fragmentShader.replace(token,direct)
 }
+
+// Paving uses the same slate texture and UVs for colour and height.
+// Reuse the filtered centre sample for Three's forward bump gradient.
+export function pavingRelief(shader){
+  shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_maps>',`
+    vec2 dx=dFdx(vMapUv),dy=dFdy(vMapUv);
+    float h=bumpScale*sampledDiffuseColor.r;
+    vec2 slope=bumpScale*vec2(texture2D(map,vMapUv+dx).r,texture2D(map,vMapUv+dy).r)-h;
+    normal=perturbNormalArb(-vViewPosition,normal,slope,faceDirection);
+  `)
+}
+
+export function luminousMap(shader){
+  localLights(shader)
+  shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>',
+    'totalEmissiveRadiance *= sampledDiffuseColor.rgb;')
+}

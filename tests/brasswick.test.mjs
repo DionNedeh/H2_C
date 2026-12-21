@@ -154,7 +154,9 @@ test('both mill hoops finish at the jambs and leave the hatch clear',()=>{
     if(h===.137)parts.push({type,p:v(x,y,z),w,d,dx:Math.sin(ry)*Math.cos(rx),dz:Math.cos(ry)*Math.cos(rx)})
   }
   windmills({city:brass,main,metal:0xd1974e,roof:0x234a57,put,far:put,updates:[],solid(){},lamps:{light(){}}})
-  for(const frame of main.children){
+  const mills=main.getObjectsByProperty('name','Brasswick · Mill')
+  assert.equal(mills.length,2)
+  for(const frame of mills){
     const joints=[]
     for(const {type,p,w,d,dx,dz} of parts){
       const q=frame.worldToLocal(p.clone())

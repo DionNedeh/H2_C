@@ -10,6 +10,8 @@ const engraving=new T.MeshStandardMaterial({vertexColors:true,metalness:.46,roug
 // Nyx glides. Small inlaid pearls record the return of the tide.
 export function skyClasp(chest){
   const brooch=joint(chest,0,1.119-chest.position.y,-.239)
+  // The clasp and pendant unlock independently of the coat.
+  brooch.userData.independent=true
   const fans=[-1,1].map(s=>{
     const hinge=joint(brooch,s*.055,0,0),gold=batcher(hinge)
     for(let i=0;i<3;i++){

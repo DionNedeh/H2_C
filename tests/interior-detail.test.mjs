@@ -135,14 +135,17 @@ test('clock hands reach their planets and the swaying ornaments stay clear of th
     }
   }
   const curtains=root.getObjectsByProperty('name','Lunette · curtain')
-  assert.equal(curtains.length,2)
+  assert.equal(curtains.length,1)
+  const sides=[0,0]
   for(const curtain of curtains){
     const a=curtain.geometry.attributes.position
     for(let i=0;i<a.count;i++){
       p.fromBufferAttribute(a,i).sub(minute.position)
+      sides[Number(p.x>0)]++
       assert.ok(Math.hypot(p.x,p.y)>radius+.02)
     }
   }
+  assert.deepEqual(sides,[73*55,73*55])
   for(const region of [0,1,2]){
     const art=automata(root,region)
     for(let k=0;k<16;k++){

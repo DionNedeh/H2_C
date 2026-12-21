@@ -1,6 +1,7 @@
 import * as T from 'three'
+import {mergeFixed} from './rendering.js'
 import {v,tau} from './motion.js'
-import {mesh,halo,geo,random,rgb,shadow,batcher,texture} from './art.js'
+import {mesh,halo,staticHalo,geo,random,rgb,staticShadow,batcher,texture} from './art.js'
 import {frame} from './parlour.js'
 import {desktop} from './desktop.js'
 import {bottle,cup,lantern,pastry} from './workshop.js'
@@ -69,7 +70,7 @@ function garland(put,x,y,z,rnd,width=2.71){
 }
 function counter(root,batch,lamps){
   const put=frame(batch,0,0,-3.2)
-  shadow(root,0,.007,-3.21,6.14,2.31,.9)
+  staticShadow(root,0,.007,-3.21,6.14,2.31,.9)
   put('walnut',ebony,0,.428,0,4.24,.763,1.08)
   for(const [y,h,col] of [[.068,.122,brass],[.188,.091,walnut],[.681,.052,gold],[.777,.13,cherry],[.855,.032,gold]]){
     put(col===walnut||col===cherry?'walnut':'gilt',col,0,y,0,y>.7?4.61:4.4,h,y>.7?1.26:1.153)
@@ -104,7 +105,7 @@ function counter(root,batch,lamps){
     put('pole',ebony,1.944*s,1.631,0,.009,.062,.009)
     put('bud',0xffde8b,1.944*s,1.714,0,.053,.126,.056,0,0,0,true)
     put('bud',0xff9d42,1.944*s,1.662,0,.061,.063,.061,0,0,0,true)
-    halo(root,1.944*s,1.741,-3.2,1.44,0xff9f32,.76)
+    staticHalo(root,1.944*s,1.741,-3.2,1.44,0xff9f32,.76)
     lamps.push(Object.assign(v(1.944*s,1.819,-3.15),{color:0xffb876,power:4.65}))
   }
   desktop(root,batch)
@@ -445,8 +446,9 @@ export function furnish(root,batch,maps,lamps,firmament){
         const a=i*tau/12
         side('gem',i%3?gold:cream,1.123*Math.sin(a),3.621+1.123*Math.cos(a),.303,.034,i%3?.059:.133,.031,0,0,-a,i%3===0)
       }
-      halo(root,6.46*s,3.61,z,3.706,0x8653ee,.36)
+      staticHalo(root,6.46*s,3.61,z,3.706,0x8653ee,.36)
     }
   }
+  mergeFixed(root,root.children.filter(o=>o.material===window))
   return flicker
 }

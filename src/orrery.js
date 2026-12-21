@@ -2,7 +2,7 @@ import * as T from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {tau} from './motion.js'
 import {joint,mesh,halo,texture,random} from './art.js'
-import {localLights} from './lamplight.js'
+import {luminousMap} from './lamplight.js'
 import {turned,opal} from './turnery.js'
 
 const brass=0xd08644,gold=0xffd788,ink=0x582951,cream=0xfff7c9
@@ -59,7 +59,7 @@ function chart(){
   map.wrapS=T.RepeatWrapping
   const glaze=new T.MeshStandardMaterial({map,emissiveMap:map,emissive:0xe9deff,emissiveIntensity:.74,
     roughness:.32,metalness:.11})
-  glaze.onBeforeCompile=localLights
+  glaze.onBeforeCompile=luminousMap
   return glaze
 }
 

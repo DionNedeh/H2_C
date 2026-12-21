@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {tau} from './motion.js'
-import {batcher,random,mesh,joint,lit,halo,shadow,texture,geo} from './art.js'
+import {batcher,random,mesh,joint,lit,halo,staticHalo,staticShadow,texture,geo} from './art.js'
 import {furniture,stationKeys} from './places.js'
 import {patterns} from './visits.js'
 import {frame} from './parlour.js'
@@ -234,7 +234,7 @@ function cauldron({put,g,tick}){
     put('hoop',gold,s*.539,.491,0,.149,.156,.487)
     put('copper',brass,s*.321,.141,0,.076,.272,.076,0,0,-s*.29)
   }
-  halo(g,0,.788,.1,1.806,0x64d9ff,.73)
+  staticHalo(g,0,.788,.1,1.806,0x64d9ff,.73)
   const bubbles=Array.from({length:8},(_,i)=>mesh(g,'bud',lit(i%2?0x7affda:0xfadcff),.391*Math.sin(i*2),0,.247*Math.cos(i),.05))
   tick.push(t=>bubbles.forEach((m,i)=>{
     const f=(i*.125+t*.716)%1
@@ -402,7 +402,7 @@ const turns=[pi/2,-pi/2,.57]
 export function benches(root,batch){
   stationKeys.forEach((key,i)=>{
     const {x,z}=furniture[key],put=frame(batch,x,0,z,turns[i])
-    shadow(root,x,.002,z,2.83,2.72,.77)
+    staticShadow(root,x,.002,z,2.83,2.72,.77)
     for(const [y,r,h,col] of [[.067,.664,.126,wood],[.148,.596,.062,brass],[.374,.243,.409,navy],
       [.416,.257,.071,gold],[.613,.426,.133,brass],[.751,.962,.174,wood],[.841,.989,.063,gold],[.891,.968,.043,navy]]){
       put('post',col,0,y,0,r,h,r)

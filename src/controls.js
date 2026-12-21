@@ -1,4 +1,4 @@
-import {forward} from './motion.js'
+import {forward,v} from './motion.js'
 
 // Enter and Space activate the focused button without also becoming a
 // gameplay action. Holding a key across a dialog change must not press
@@ -12,20 +12,28 @@ export function buttonKey(event){
 
 // Take the pending presses exactly once, even on frames with multiple
 // simulation steps. Only Q sustains aiming. E may still be down on release.
-export function takeInput(held,pressed,yaw,aiming){
+export function takeInput(held,pressed,yaw,aiming,input={move:v(),aim:v()},right=v()){
   const x=Number(held.has('KeyD'))-Number(held.has('KeyA'))
   const z=Number(held.has('KeyW'))-Number(held.has('KeyS'))
-  const aim=forward(yaw),move=aim.clone().multiplyScalar(z).addScaledVector(forward(yaw-Math.PI/2),x).normalize()
-  const note=['KeyA','KeyS','KeyD'].findIndex(code=>pressed.has(code))
-  const choice=pressed.has('KeyA')?0:pressed.has('KeyD')?1:null
-  const cast=pressed.has('KeyQ')
-  const input={
-    move,aim,aiming,bend:x,choice,note:note===-1?null:note,
-    call:pressed.has('KeyL'),catch:cast||pressed.has('KeyE'),cast,hold:held.has('KeyQ'),
-    cancel:pressed.has('KeyX'),jump:pressed.has('Space'),up:held.has('Space'),
-    door:pressed.has('KeyB'),post:pressed.has('KeyP'),reset:pressed.has('KeyR'),
-    sprint:held.has('ShiftLeft')||held.has('ShiftRight'),slow:held.has('KeyC')
-  }
+  const {move,aim}=input
+  forward(yaw,aim)
+  move.copy(aim).multiplyScalar(z).addScaledVector(forward(yaw-Math.PI/2,right),x).normalize()
+  input.aiming=aiming
+  input.bend=x
+  input.choice=pressed.has('KeyA')?0:pressed.has('KeyD')?1:null
+  input.note=pressed.has('KeyA')?0:pressed.has('KeyS')?1:pressed.has('KeyD')?2:null
+  input.call=pressed.has('KeyL')
+  input.cast=pressed.has('KeyQ')
+  input.catch=pressed.has('KeyE')||input.cast
+  input.hold=held.has('KeyQ')
+  input.cancel=pressed.has('KeyX')
+  input.jump=pressed.has('Space')
+  input.up=held.has('Space')
+  input.door=pressed.has('KeyB')
+  input.post=pressed.has('KeyP')
+  input.sprint=held.has('ShiftLeft')||held.has('ShiftRight')
+  input.slow=held.has('KeyC')
+  input.reset=pressed.has('KeyR')
   pressed.clear()
   return input
 }

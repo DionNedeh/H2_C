@@ -128,7 +128,6 @@ export function journalUI(el,s,{track,travel,save,celebrate,panorama}){
     const next=tabButtons[(to+tabs.length)%tabs.length]
     next.focus();next.click()
   }
-  el('foxSky').style.backgroundImage='linear-gradient(0deg,#171331 0%,#19133844 70%),url("'+panorama+'")'
   el('byDistrict').append(...allDistricts.map(r=>new Option(r.name,r.id)))
   el('byDistrict').onchange=()=>{region=el('byDistrict').value;renderList()}
   for(const b of el('stateFilter').children)b.onclick=()=>{filter=b.dataset.mode;renderList()}
@@ -390,6 +389,7 @@ export function journalUI(el,s,{track,travel,save,celebrate,panorama}){
   }
   el('allShores').onclick=()=>show(tab,'',filter)
   function show(id,area='',mode='all',onlyCities=false){
+    if(!el('foxSky').style.backgroundImage)el('foxSky').style.backgroundImage='linear-gradient(0deg,#171331 0%,#19133844 70%),url("'+panorama+'")'
     if(!id){head();renderList(true);return}
     tab=id;filter=mode;region=area;citiesOnly=onlyCities
     for(const option of el('byDistrict').options){

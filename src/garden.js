@@ -1,8 +1,9 @@
+import {mergeFixed,fixed} from './rendering.js'
 import * as T from 'three'
 import {canopyLight,aimThroughBranches} from './canopy.js'
 import {barkDetail} from './bark.js'
 import {v,tau,obstacles,natural} from './motion.js'
-import {geo,mesh,lit,halo,random,batcher,joint,sweep,rgb} from './art.js'
+import {geo,mesh,lit,staticHalo,haloBatch,random,batcher,joint,sweep,rgb} from './art.js'
 import {elevation,tide,lotusPool} from './land.js'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {botany,weatherStone} from './herbarium.js'
@@ -87,30 +88,30 @@ export function createGarden(scene){
     }
   }
   const goldWake=natural.curve.getSpacedPoints(98)
+  const bark=new T.MeshStandardMaterial({vertexColors:true,roughness:.83})
+  bark.onBeforeCompile=shader=>{
+    canopyLight(shader)
+    shader.uniforms.barkField={value:weather()}
+    shader.vertexShader='varying vec2 trunkUV;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\ntrunkUV=uv;')
+    shader.fragmentShader='uniform sampler2D barkField; varying vec2 trunkUV;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+      #include <color_fragment>
+      float v=trunkUV.y;
+      vec3 swirl=texture2D(barkField,trunkUV*vec2(.96,.316)).rgb-.5;
+      float grain=trunkUV.x*6.283+0.062*sin(v*8.)+.041*sin(v*19.)+.077*swirl.x;
+      float ridge=.45*sin(26.*grain)+.26*cos(87.*grain+sin(v*6.))+.19*sin(grain*169.);
+      float fade=1.-smoothstep(6.,22.,length(vViewPosition));
+      diffuseColor.rgb*=1.+ridge*.58*fade+swirl.g*.32;
+      diffuseColor.rgb+=vec3(.044,.02,.017)*pow(.5+.5*cos(grain*17.),9.)*fade;
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.033,.071,.055),
+        .73*(1.-smoothstep(.04,.17,v+.19*swirl.z)));
+    `)
+  }
   function tree(x,y,z,s,sign=1){
     solid(x,y,z,.53*s,3.3*s)
     lamps.pool(x,y,z,4.6*s,4.2*s)
     const point=(dx,h,dz)=>v(x+sign*s*dx,y+s*h,z+s*dz)
     const trunk=[point(0,-.35,0),point(-.14,1.43,.08),point(.14,2.7,0),point(.88,3.55,-.05),point(2.18,4.09,0)]
     const limbs=[]
-    const bark=new T.MeshStandardMaterial({vertexColors:true,roughness:.83})
-    bark.onBeforeCompile=shader=>{
-      canopyLight(shader)
-      shader.uniforms.barkField={value:weather()}
-      shader.vertexShader='varying vec2 trunkUV;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\ntrunkUV=uv;')
-      shader.fragmentShader='uniform sampler2D barkField; varying vec2 trunkUV;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
-        #include <color_fragment>
-        float v=trunkUV.y;
-        vec3 swirl=texture2D(barkField,trunkUV*vec2(.96,.316)).rgb-.5;
-        float grain=trunkUV.x*6.283+0.062*sin(v*8.)+.041*sin(v*19.)+.077*swirl.x;
-        float ridge=.45*sin(26.*grain)+.26*cos(87.*grain+sin(v*6.))+.19*sin(grain*169.);
-        float fade=1.-smoothstep(6.,22.,length(vViewPosition));
-        diffuseColor.rgb*=1.+ridge*.58*fade+swirl.g*.32;
-        diffuseColor.rgb+=vec3(.044,.02,.017)*pow(.5+.5*cos(grain*17.),9.)*fade;
-        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.033,.071,.055),
-          .73*(1.-smoothstep(.04,.17,v+.19*swirl.z)));
-      `)
-    }
     const b=(pts,rs)=>{
       limbs.push(sweep(pts,rs.map(v=>v*s),1,wood.sides,wood.steps,(t,a)=>rgb(0x24142d).lerp(rgb(0x995757),.21+.187*Math.cos(a*6+t)+t*.165)))
     }
@@ -152,7 +153,7 @@ export function createGarden(scene){
         if(rnd()<.28)glow('bud',0xffbfe1,xx,tip.y-s*len*.11,zz,.011*s)
       }
     }
-    const timber=mesh(scene,mergeGeometries(limbs),bark)
+    const timber=fixed(mesh(scene,mergeGeometries(limbs),bark))
     timber.castShadow=timber.receiveShadow=true
     wood.add(timber)
     for(let i=0;i<6;i++){
@@ -205,8 +206,12 @@ export function createGarden(scene){
   teaTables(context)
   updates.push(highTide(scene),wood.update,flowers.bloom(),foliage.build(),garden.build(roadAt))
   flush()
+  // Only overhead branches open a sightline. Other batches share the
+  // standard matte surface, including flowers and shop merchandise.
+  const branchMaterial=new T.MeshLambertMaterial()
+  branchMaterial.onBeforeCompile=canopyLight
   for(const branch of scene.children)if(branch.geometry===geo.crown||branch.geometry===geo.twig)
-    branch.material.onBeforeCompile=canopyLight
+    branch.material=branchMaterial
   updates.push(aimThroughBranches)
   weatherStone(scene)
   roadAt.groundContacts()
@@ -266,9 +271,11 @@ function architecture(context){
     put('spike',trim,x,y+h+r*1.57,z,.192*r,r*1.27,.192*r)
     put('giltPost',trim,x,y+h+r*1.13,z,.213*r,.154*r,.213*r)
     glow('bud',warm,x,y+h+r*2.23,z,.137*r)
-    halo(scene,x,y+h+r*2.23,z,3,0xffab54)
+    staticHalo(scene,x,y+h+r*2.23,z,3,0xffab54)
   }
+  const canopy=new T.MeshStandardMaterial({color:0xe6bfb3,side:T.DoubleSide})
   function gazebo(x,y,z,r){
+    const gleam=haloBatch(scene,10,1.6,0xff8744),place=new T.Matrix4()
     for(let i=0;i<18;i++){
       const angle=tau*i/18
       obstacles.push({x:x+.96*r*Math.cos(angle),y:y+3.86,z:z+.96*r*Math.sin(angle),r:r*.241,h:.63,koiOnly:true})
@@ -297,19 +304,20 @@ function architecture(context){
       for(const h of [.405,2.99,3.58])put('giltPost',trim,xx,y+h,zz,.18,.051,.18)
       for(const h of [3.103,3.497])put('giltPost',trim,xx,y+h,zz,.211,.075,.211)
       glow('post',warm,xx,y+3.3,zz,.186,.364,.186)
-      halo(scene,xx,y+3.3,zz,1.6,0xff8744)
+      gleam.setMatrixAt(j,place.makeTranslation(xx,y+3.3,zz))
     }
+    const rim=joint(scene)
     for(const h of [0,3.94,4.31]){
-      mesh(scene,'hoop',trim,x,y+h,z,r*1.06).rotation.x=1.57
-      mesh(scene,'ring',lit(warm),x,y+h+(h>4?-.058:.066),z,r).rotation.x=1.57
+      mesh(rim,'hoop',trim,x,y+h,z,r*1.06).rotation.x=1.57
+      mesh(rim,'ring',lit(warm),x,y+h+(h>4?-.058:.066),z,r).rotation.x=1.57
     }
-    const canopy=new T.MeshStandardMaterial({color:0xe6bfb3,side:T.DoubleSide})
-    mesh(scene,new T.RingGeometry(r*.71,r*1.18,80),canopy,x,y+4.23,z).rotation.x=Math.PI/2
-    for(const k of [.71,1.18])mesh(scene,new T.CylinderGeometry(r*k,r*k,.152,80,1,true),canopy,x,y+4.157,z)
-    mesh(scene,new T.RingGeometry(r*.71,r*1.18,80),canopy,x,y+4.081,z).rotation.x=Math.PI/2
+    mesh(rim,new T.RingGeometry(r*.71,r*1.18,80),canopy,x,y+4.23,z).rotation.x=Math.PI/2
+    for(const k of [.71,1.18])mesh(rim,new T.CylinderGeometry(r*k,r*k,.152,80,1,true),canopy,x,y+4.157,z)
+    mesh(rim,new T.RingGeometry(r*.71,r*1.18,80),canopy,x,y+4.081,z).rotation.x=Math.PI/2
     for(const h of [4.074,4.237])medallion(scene,0,x,y+h,z,r*1.167)
-    mesh(scene,new T.CylinderGeometry(r*1.06,r*1.06,.198,80,1,true),canopy,x,y+4.031,z)
-    for(const k of [.71,.73,1.16])mesh(scene,'ring',lit(0xffb366),x,y+4.18,z,r*k).rotation.x=Math.PI/2
+    mesh(rim,new T.CylinderGeometry(r*1.06,r*1.06,.198,80,1,true),canopy,x,y+4.031,z)
+    for(const k of [.71,.73,1.16])mesh(rim,'ring',lit(0xffb366),x,y+4.18,z,r*k).rotation.x=Math.PI/2
+    mergeFixed(rim,rim.children)
     pavilionCrown(context,x,y,z,r)
     orrery(context,x,y,z)
   }
@@ -470,7 +478,7 @@ function highTide(scene){
       }`
   }))
   scene.add(dew)
-  halo(scene,37,23,-14,16,0x6deafa,.74)
+  staticHalo(scene,37,23,-14,16,0x6deafa,.74)
   let last=0
   return (t,camera,s)=>{
     const dt=t-last;last=t

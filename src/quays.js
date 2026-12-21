@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {fixed} from './rendering.js'
 import {localLights} from './lamplight.js'
 import {brass,cityRoutes,nearestStreet,quaySurvey,terrace,wards} from './isles.js'
 import {guestHouses} from './places.js'
@@ -14,6 +15,7 @@ import {mesh,rgb} from './art.js'
 // Stamp the districts into a single continuous, walkable stone surface.
 // A signed distance channel lets copper and opal inlay follow curved streets
 // without drawing stacked polygons or casting a ray for each footstep.
+const quayStone=new T.MeshLambertMaterial({vertexColors:true}),quayLight=new T.MeshBasicMaterial({vertexColors:true})
 export function quays(ctx){
   const {city:c,main,far,rnd,lamps,foliage,accent,metal,roof}=ctx
   const warm=c===brass,n=180,w=c.r*2+2,scale=n/w
@@ -141,9 +143,9 @@ export function quays(ctx){
     [roof,-.46,1.44,-.58,.038],[metal,-.46,1.5,-.629,-.545],
     [roof,0,.165,-.034,.194],[metal,0,.112,.169,.226],[metal,0,.083,.589,.664]
   ],true)
-  mesh(main,masonry,new T.MeshLambertMaterial({vertexColors:true})).receiveShadow=true
+  fixed(mesh(main,masonry,quayStone)).receiveShadow=true
   const strip=courses(rim,[[accent,-1.19,.042,-.423,-.377]],true)
-  mesh(main,strip,new T.MeshBasicMaterial({vertexColors:true}))
+  fixed(mesh(main,strip,quayLight))
   for(const [i,p] of rim.entries()){
     const {x:u,y,z:w,nx,nz}=p,dx=-nx,dz=-nz,a=Math.atan2(dx,dz)
     far('gilt',metal,u,y+.347,w,.074,.693,.09,0,a)

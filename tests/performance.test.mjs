@@ -5,6 +5,9 @@ import {batcher,geo} from '../src/art.js'
 import {createBloom,pairedTaps} from '../src/bloom.js'
 import {prepareScenery,prepareFixtures} from '../src/distance.js'
 import {boundLights,localLights,lampPool} from '../src/lamplight.js'
+import {checkFixed,fixed,prepareDraws,showBranch,enableShadowLayer,shadowLayer} from '../src/rendering.js'
+import {waters} from '../src/water.js'
+import {lighting} from '../src/light.js'
 import {SunView} from '../src/sun-view.js'
 import {splitBuildings,tileSurface} from '../src/visibility.js'
 
@@ -296,6 +299,7 @@ test('offscreen architecture still casts into the street and glass IDs follow ea
     const depth=scene.children.find(m=>m.visible&&m.castShadow)
     assert.equal(face.count,120)
     assert.equal(depth.count,0)
+    assert.ok(!depth.layers.test(eye.layers)&&depth.layers.isEnabled(shadowLayer))
     depth.onBeforeShadow()
     assert.equal(depth.count,120)
     for(let i=0;i<face.count;i++){
@@ -376,19 +380,19 @@ test('full-resolution street ornaments are culled across town without changing t
 test('switching to Light frees the High shadow target until the next shadow pass',async()=>{
   const {lighting}=await import('../src/light.js')
   const renderer={shadowMap:{},getDrawingBufferSize:v=>v.set(832,600)}
-  const scene=new T.Scene(),lights=lighting(renderer,scene)
+  const scene=new T.Scene(),lights=lighting(scene)
   const sun=scene.children.find(o=>o.castShadow)
   for(let i=0;i<3;i++){
-    lights.resize(true)
+    lights.resize(renderer,true)
     assert.ok(sun.castShadow)
     const target=new T.WebGLRenderTarget(2048,2048)
     let freed=0
     target.addEventListener('dispose',()=>freed++)
     sun.shadow.map=target
-    lights.resize(true)
+    lights.resize(renderer,true)
     assert.equal(freed,0)
-    lights.resize(false)
-    lights.resize(false)
+    lights.resize(renderer,false)
+    lights.resize(renderer,false)
     assert.equal(freed,1)
     assert.equal(sun.shadow.map,null)
     assert.equal(sun.castShadow,false)
@@ -486,4 +490,179 @@ test('leaving both views clears a district before its packed offsets are reused'
     verify(depth,sunZ)
     depth.onAfterShadow()
   }
+})
+
+test('fixed children still follow moving parents and detached groups resume without drift',()=>{
+  const scene=new T.Group(),parent=new T.Group(),child=new T.Mesh()
+  scene.add(parent);parent.add(child)
+  child.position.x=3;fixed(child)
+  parent.position.z=6;scene.updateMatrixWorld()
+  assert.deepEqual(child.getWorldPosition(new T.Vector3()).toArray(),[3,0,6])
+  showBranch(scene,parent,false)
+  assert.equal(parent.parent,null)
+  parent.position.z=9
+  showBranch(scene,parent,true);showBranch(scene,parent,true)
+  scene.updateMatrixWorld()
+  assert.equal(scene.children.length,1)
+  assert.equal(child.matrixWorld.elements[14],9)
+  checkFixed(scene)
+  child.scale.y=2
+  assert.throws(()=>checkFixed(scene),/Changed fixed transform/)
+})
+
+test('different vertex inputs keep shader hooks and independent material and depth state',()=>{
+  const scene=new T.Group(),g=new T.BoxGeometry(),m=new T.MeshStandardMaterial()
+  m.onBeforeCompile=shader=>{shader.patched=true}
+  m.customProgramCacheKey=()=>'custom'
+  const rigid=new T.Mesh(g,m),same=new T.Mesh(g,m),tinted=new T.InstancedMesh(g,m,1)
+  tinted.setColorAt(0,new T.Color())
+  const instances=new T.InstancedMesh(g,m,1),skin=new T.SkinnedMesh(g,m)
+  const shape=g.clone()
+  shape.morphAttributes.position=[shape.attributes.position.clone()]
+  const morph=new T.Mesh(shape,m)
+  const cut=new T.Mesh(g,new T.MeshLambertMaterial({alphaToCoverage:true}))
+  const leaf=new T.Mesh(g,new T.MeshLambertMaterial({alphaTest:.5}))
+  const tail=new T.Mesh(g,m),custom=tail.customDepthMaterial=new T.MeshDepthMaterial()
+  const kinds=[rigid,instances,tinted,skin,morph]
+  scene.add(...kinds,same,cut,leaf,tail)
+  scene.children.forEach(o=>o.castShadow=true)
+  prepareDraws(scene)
+  const materials=kinds.map(o=>o.material)
+  assert.equal(new Set(materials).size,kinds.length)
+  assert.equal(new Set(kinds.map(o=>o.customDepthMaterial)).size,kinds.length)
+  assert.equal(rigid.material,same.material)
+  assert.equal(rigid.customDepthMaterial,same.customDepthMaterial)
+  assert.equal(tail.customDepthMaterial,custom)
+  assert.equal(cut.customDepthMaterial,undefined)
+  assert.equal(leaf.customDepthMaterial,undefined)
+  prepareDraws(scene)
+  kinds.forEach((o,i)=>{
+    assert.equal(o.material,materials[i])
+    assert.equal(o.material.customProgramCacheKey(),'custom')
+    const shader={}
+    o.material.onBeforeCompile(shader)
+    assert.equal(shader.patched,true)
+    assert.equal(o.customDepthMaterial.depthPacking,T.RGBADepthPacking)
+  })
+})
+
+test('the extra instance layer is visible only during shadow submission, including on error',()=>{
+  const camera=new T.PerspectiveCamera()
+  camera.layers.enable(5)
+  const mask=camera.layers.mask
+  const map={render(lights,scene,eye){
+    assert.equal(eye,camera)
+    assert.equal(this,map)
+    assert.ok(eye.layers.isEnabled(shadowLayer))
+    throw Error('interrupted')
+  }}
+  enableShadowLayer(map)
+  const render=map.render
+  enableShadowLayer(map)
+  assert.equal(map.render,render)
+  assert.throws(()=>map.render([],null,camera),/interrupted/)
+  assert.equal(camera.layers.mask,mask)
+})
+
+test('serpentine surface order joins columns along a visible edge',()=>{
+  const scene=new T.Group(),g=new T.BufferGeometry(),positions=[],indices=[]
+  for(let x=0;x<4;x++)for(const z of [-10,10]){
+    const i=positions.length/3
+    positions.push(x,0,z,x+.2,0,z,x,.2,z)
+    indices.push(i,i+1,i+2)
+  }
+  g.setAttribute('position',new T.Float32BufferAttribute(positions,3));g.setIndex(indices)
+  const mesh=new T.Mesh(g)
+  scene.add(mesh)
+  const cull=tileSurface(mesh,1)
+  cull(0,new T.PerspectiveCamera(70,1,.1,30))
+  const visible=scene.children.filter(o=>o.visible)
+  assert.equal(visible.length,3)
+  assert.equal(visible.reduce((n,o)=>n+o.geometry.drawRange.count,0),12)
+})
+
+test('the lake skips an empty mirror, tracks moving reflectors and restores renderer state',()=>{
+  const scene=new T.Scene(),world=new T.Group(),walker=new T.Group()
+  scene.add(world);world.add(walker)
+  waters(world,{})
+  world.userData.reflectors.push(walker)
+  const cabin=new T.Mesh(new T.BoxGeometry(),new T.MeshStandardMaterial())
+  cabin.layers.enable(2);walker.add(cabin)
+  const eye=new T.PerspectiveCamera(65,1,.1,80)
+  eye.position.set(-18,2,-20);eye.updateMatrixWorld()
+  const mirror=world.userData.reflect
+  const target={},color=new T.Color(0x123456)
+  let selected=target,alpha=.3,passes=0
+  const renderer={
+    shadowMap:{autoUpdate:true},getClearColor(out){return out.copy(color)},getClearAlpha:()=>alpha,
+    getRenderTarget:()=>selected,getActiveCubeFace:()=>0,getActiveMipmapLevel:()=>0,setRenderTarget(t){selected=t},
+    setClearColor(c,a){color.set(c);alpha=a},
+    render(root,camera){
+      assert.equal(root,scene)
+      assert.ok(cabin.layers.test(camera.layers))
+      assert.equal(this.shadowMap.autoUpdate,false)
+      assert.equal(alpha,0)
+      passes++
+    }
+  }
+  const check=(x,z,n,high=true)=>{
+    walker.position.set(x,1,z);scene.updateMatrixWorld()
+    mirror(renderer,eye,eye.position,high)
+    assert.equal(passes,n)
+    assert.equal(renderer.shadowMap.autoUpdate,true)
+    assert.equal(selected,target)
+    assert.equal(alpha,.3)
+    assert.equal(color.getHex(),0x123456)
+  }
+  check(-18,-10,0)
+  check(-18,-34,1)
+  check(7,-34,1)
+  check(-18,-34,1,false)
+  walker.visible=false;check(-18,-34,1)
+  walker.visible=true;check(-18,-34,2)
+})
+
+test('the lit and reflected scene share one matrix update, equal light counts and the correct compile target',async()=>{
+  const scene=new T.Scene(),camera=new T.PerspectiveCamera(),light=lighting(scene)
+  const layout=layer=>scene.children.filter(o=>o.isPointLight&&o.layers.isEnabled(layer))
+  assert.equal(layout(0).length,8)
+  assert.equal(layout(2).length,layout(0).length)
+  assert.ok(layout(2).every(o=>!o.intensity&&o.color.getHex()===0))
+  let walks=0,target=null
+  const update=scene.updateMatrixWorld.bind(scene)
+  scene.updateMatrixWorld=()=>{walks++;update()}
+  scene.userData.lanterns=[]
+  scene.userData.reflect=renderer=>renderer.render(scene,camera)
+  const renderer={
+    shadowMap:{},getRenderTarget:()=>target,setRenderTarget(t){target=t},
+    render(root){if(root===scene)assert.equal(root.matrixWorldAutoUpdate,false)},
+    async compileAsync(root,eye,environment){
+      assert.equal(environment,scene)
+      assert.equal(eye,camera)
+      assert.equal(target.texture.type,T.HalfFloatType)
+      assert.equal(target.samples,4)
+    }
+  }
+  await light.compile(renderer,new T.Group(),camera,true)
+  assert.equal(target,null)
+  light.render(renderer,camera,{p:new T.Vector3()},true)
+  assert.equal(walks,1)
+  assert.equal(scene.matrixWorldAutoUpdate,true)
+  assert.equal(target,null)
+  light.dispose()
+})
+
+test('packed cutouts keep their shadow side, alpha texture and built-in depth variant',()=>{
+  const root=new T.Group(),batch=batcher(root)
+  batch.put('cube',0xffffff,0,0,-8,1,1,1)
+  batch.flush()
+  const alphaMap=new T.Texture()
+  root.children[0].material=new T.MeshStandardMaterial({alphaMap,alphaTest:.4,shadowSide:T.DoubleSide})
+  prepareFixtures(root,false,1)
+  prepareDraws(root)
+  const depth=root.children.find(o=>o.castShadow)
+  assert.equal(depth.material.alphaMap,alphaMap)
+  assert.equal(depth.material.alphaTest,.4)
+  assert.equal(depth.material.shadowSide,T.DoubleSide)
+  assert.equal(depth.customDepthMaterial,undefined)
 })

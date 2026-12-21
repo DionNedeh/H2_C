@@ -1,6 +1,7 @@
 import * as T from 'three'
+import {showBranch} from './rendering.js'
 import {doors,chapter,lens,clock} from './almanac.js'
-import {mesh,batcher,joint,halo,lit,random,shadow} from './art.js'
+import {mesh,batcher,joint,halo,staticHalo,lit,random,staticShadow} from './art.js'
 import {tau} from './motion.js'
 import {elevation} from './land.js'
 
@@ -61,7 +62,7 @@ function smallDoors({scene,solid,foliage,updates}){
     solid(p.x,p.y-.25,p.z,.49,1.54)
     const shade=joint(g)
     seatOnSlope(shade,p,g.rotation.y,.66)
-    shadow(shade,0,.014,0,1.92,1.29,.63)
+    staticShadow(shade,0,.014,0,1.92,1.29,.63)
     const u=p.x-.46*Math.sin(g.rotation.y),w=p.z-.46*Math.cos(g.rotation.y)
     foliage.bush(u,elevation(u,w),w,.78)
     const light=halo(g,0,.77,.276,1.68,gold,.57)
@@ -71,7 +72,7 @@ function smallDoors({scene,solid,foliage,updates}){
   })
   updates.push((t,camera,s)=>{
     frames.forEach(({door,g,badge,light,key},i)=>{
-      g.visible=s.p.distanceToSquared(door.p)<27**2
+      showBranch(scene,g,s.p.distanceToSquared(door.p)<27**2)
       if(!g.visible)return
       const solved=s.voyage.marks.has(door.id)
       light.material.color.set(solved?moon:gold)
@@ -106,13 +107,14 @@ function passage(scene){
   const lamp=joint(g)
   mesh(lamp,'orb',lit(vanilla),0,.13,0,.221,.371,.225)
   for(const i of [-1,1])mesh(lamp,'post',gold,0,.121+i*.343,0,.21,.107,.21)
-  halo(lamp,0,.1,0,4.34,0xff934b)
+  staticHalo(lamp,0,.1,0,4.34,0xff934b)
   const ahead=joint(scene)
   let lastTarget
   for(let i=0;i<3;i++)mesh(ahead,'gem',lit(gold),0,1.56+i*.44,0,.083,.197,.082)
   return (t,cam,s)=>{
     const run=s.voyage.run
-    g.visible=!!run;ahead.visible=!!run&&run.index<run.path.length-1
+    showBranch(scene,g,!!run)
+    showBranch(scene,ahead,!!run&&run.index<run.path.length-1)
     if(!run)return
     const target=run.path[run.index],next=run.path[run.index+1]
     const race=run.kind==='race'

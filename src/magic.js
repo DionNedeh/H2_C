@@ -1,4 +1,6 @@
 import * as T from 'three'
+import {luminousMap} from './lamplight.js'
+import {prepareDraws,showBranch} from './rendering.js'
 import {ranks} from './progress.js'
 import {batchRig} from './groom.js'
 import {v,up,tau,natural,surface,clamp} from './motion.js'
@@ -39,6 +41,7 @@ function fish(scene,scale){
   const body=mesh(axis,sweep([v(0,0,-.76),v(0,.036,-.23),v(0,0,.26),v(0,0,.54)],[.05,.18,.202,.037],1.2,28,28),silk)
   body.geometry.computeBoundingSphere()
   silk.onBeforeCompile=shader=>{
+    luminousMap(shader)
     shader.uniforms.beat=beat
     shader.vertexShader='uniform float beat;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
@@ -149,7 +152,7 @@ function echoes(scene){
       count=0;previous=path;head=path.keys[0];swim=0
     }
     const waiting=q.stage==='intro'
-    group.visible=!waiting
+    showBranch(scene,group,!waiting&&path.length>=.01)
     const here=guiding?q.travel:0
     const start=guiding?Math.max(0,path.keys.findIndex(key=>key.s>=here)):0
     if(count!==path.keys.length){
@@ -161,7 +164,7 @@ function echoes(scene){
     }
     points.setDrawRange(start,count-start)
     strand.visible=guiding||q.stage==='shoal'
-    if(waiting||path.length<.01){group.visible=false;return}
+    if(!group.visible)return
     const follow=guiding||q.stage==='shoal'
     if(!follow)swim+=dt*5.3
     for(let i=0;i<fry.length;i++){
@@ -226,14 +229,26 @@ export function magic(scene){
   const dummy=new T.Object3D()
   const specks=new T.InstancedMesh(new T.OctahedronGeometry(1),lit(0xffffff),160)
   specks.frustumCulled=false;scene.add(specks)
-  const sparks=[]
-  let flecks=0
+  specks.setColorAt(0,rgb(0xffffff))
+  specks.count=0;specks.visible=false
+  const sparks=Array.from({length:160},()=>({p:v(),v:v(),color:rgb(0)}))
+  let flecks=0,count=0
   function burst(p,n=30,color=0xffd66f,force=3){
-    for(let i=0;i<n;i++)sparks.push({
-      p:p.clone(),v:v((Math.random()-.5)*force,Math.random()*force,(Math.random()-.5)*force),
-      color:rgb(color),age:0,max:.32+.45*Math.random(),r:.009+Math.random()*.025
-    })
-    if(sparks.length>160)sparks.splice(0,sparks.length-160)
+    // Keep the newest sparks in emission order, reusing expired slots.
+    const drop=Math.max(0,count+n-sparks.length)
+    if(drop){
+      const keep=Math.max(0,count-drop)
+      for(let i=0;i<keep;i++){
+        const slot=sparks[i];sparks[i]=sparks[i+drop];sparks[i+drop]=slot
+      }
+      count=keep
+    }
+    for(let i=0;i<Math.min(n,sparks.length);i++){
+      const b=sparks[count++]
+      b.p.copy(p);b.color.set(color)
+      b.v.set((Math.random()-.5)*force,Math.random()*force,(Math.random()-.5)*force)
+      b.age=0;b.max=.32+.45*Math.random();b.r=.009+Math.random()*.025
+    }
   }
   function update(t,dt,s){
     dust(t)
@@ -247,7 +262,11 @@ export function magic(scene){
       aligned.visible=arc.aligned
     }
     for(const line of active){
-      if(!lines.has(line))lines.set(line,ribbon(scene,line.curve,line===natural))
+      if(!lines.has(line)){
+        const wake=ribbon(scene,line.curve,line===natural)
+        prepareDraws(wake.g)
+        lines.set(line,wake)
+      }
       lines.get(line).update(t,dt,s.ride?.line===line?s.ride:null)
     }
     for(const [line,obj] of lines)if(!active.includes(line)){
@@ -312,17 +331,18 @@ export function magic(scene){
         flecks%=1
       }
     }
-    for(let i=sparks.length-1;i>=0;i--){
+    let alive=0
+    for(let i=0;i<count;i++){
       const b=sparks[i];b.age+=dt
-      if(b.age>=b.max){sparks.splice(i,1);continue}
+      if(b.age>=b.max)continue
+      sparks[i]=sparks[alive];sparks[alive]=b
       b.p.addScaledVector(b.v,dt);b.v.y-=dt*4.5
-    }
-    sparks.forEach((b,i)=>{
       dummy.position.copy(b.p);dummy.scale.setScalar(b.r*(1-b.age/b.max));dummy.scale.y*=2;dummy.updateMatrix()
-      specks.setMatrixAt(i,dummy.matrix);specks.setColorAt(i,b.color)
-    })
-    specks.count=sparks.length;specks.instanceMatrix.needsUpdate=true
-    if(specks.instanceColor)specks.instanceColor.needsUpdate=true
+      specks.setMatrixAt(alive,dummy.matrix);specks.setColorAt(alive++,b.color)
+    }
+    count=specks.count=alive
+    specks.visible=alive>0
+    if(alive)specks.instanceMatrix.needsUpdate=specks.instanceColor.needsUpdate=true
   }
   return {update,burst}
 }

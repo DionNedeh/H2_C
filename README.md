@@ -75,7 +75,7 @@ Press **J** to pause and see what you have done and where. **Story & feats** lis
 
 The journal footer shows save status. Milestones, order steps and delivery checkpoints save automatically. The game also saves periodically, when paused and when leaving the page. Reopen the same file in the same browser profile. Nyx returns to the latest outdoor checkpoint, just outside the door if you saved indoors. A train ride, jump or conversation does not resume in motion. Personal bests, shortcuts, trail choices, unfinished orders, story steps, prism settings and Luna’s memories and postcards stay with the adventure. Start an interrupted course or instrument again at its starting point. Previous journal saves keep their Vesper progress.
 
-Each browser profile and hosted location has its own storage. Moving the file, clearing site data or using private browsing can separate you from a save. If the journal reads **Session only**, keep the page open to keep playing. A blocked, unreadable or externally changed save is left alone. Builds from before the journal kept everything in memory, so an adventure still open in one of those builds cannot transfer on reload.
+Saves and preferences use browser storage. Pages on the same web origin share that storage, including other projects hosted on the same GitHub Pages domain. Moving the file, clearing site data or using private browsing can separate you from a save. If the journal reads **Session only**, keep the page open to keep playing. A blocked, unreadable or externally changed save is left alone. Builds from before the journal kept everything in memory, so an adventure still open in one of those builds cannot transfer on reload.
 
 ## Views from the train
 
@@ -117,7 +117,9 @@ After serving a guest, press **P** inside their shop or inn to take their letter
 
 H keeps active conversations and puzzle choices visible. In the map or journal, use Tab and Shift+Tab to move between controls. Enter or Space activates a focused button. When a list has focus, type a letter to find an entry. Switching tabs pauses play and clears held keys.
 
-If a browser blocks pointer lock, a click still enables mouse look within the window. Escape releases it. The Light detail setting skips bloom, dynamic shadows and the extra lake reflection pass. Steady camera disables the automatic tracking shot and speed-based field of view. Use T after landing when you want to turn toward the next destination.
+If a browser blocks pointer lock, a click still enables mouse look within the window. Escape releases it. The Light detail setting skips bloom, dynamic shadows and the extra lake reflection pass. Three additional options are off by default. **Sharper paving** uses the device’s maximum anisotropic filtering. **Smooth gradients** adds subtle dithering in High. **Untinted foliage edges** prevents the page background from showing through covered pixels in Light. Changing detail or the foliage option recreates the graphics context and can briefly pause rendering.
+
+Steady camera disables the automatic tracking shot and speed-based field of view. Use T after landing when you want to turn toward the next destination.
 
 ## Development
 
@@ -143,7 +145,7 @@ Run `npm run check:scenery` to compare outdoor geometry across 16 fixed camera p
 - `src/main.js`, `src/controls.js`, `src/look.js` and `src/page.html` handle keyboard and mouse input, the camera and the interface.
 - `src/score.js` holds the melody and arrangements. `src/sound.js` synthesizes the instruments and mixes the music, world sounds and gameplay cues. `src/foley.js` follows paw contacts, the inn, the train and nearby scenery.
 - `tests/movement.test.mjs` exercises the movement simulation. `tests/stride.test.mjs` covers gait timing across refresh rates, slopes, jump transitions and travel. `tests/rig.test.mjs` checks paw placement, spine articulation and coat deformation. `tests/visits.test.mjs` and `tests/post.test.mjs` cover the indoor activities, input and courier progression. The avatar, resident and horizon suites check model clearances, the curved sea, camera obstructions and foliage detail levels. All tests run without WebGL.
-- The generated textures in `assets/` supply the panoramic sky (`vesper.png`), planting (`botanical.png`), paving (`slate.png`), twilight clouds (`dawn.png`), architectural surfaces (`gilt.png`) and interior fabrics, stained glass and artwork (`parlour.png`). Geometry, shaders, additional textures and sounds are constructed at runtime. Three.js is bundled under the MIT license. Its notice is included in the built file.
+- The generated textures in `assets/` supply the panoramic sky (`vesper.png`), planting (`botanical.png`), paving (`slate.png`), twilight clouds (`dawn.png`), architectural surfaces (`gilt.png`) and interior fabrics, stained glass and artwork (`parlour.png`). The build keeps the original PNGs and their metadata in `assets/`. It embeds lossless WebP copies in the game and compares decoded RGBA bytes, including transparent pixels, against each original. Geometry, shaders, additional textures and sounds are constructed at runtime. Three.js is bundled under the MIT license. Its notice is included in the built file.
 
 ## Scope
 

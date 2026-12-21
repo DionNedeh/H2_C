@@ -1,6 +1,7 @@
 import * as T from 'three'
+import {mergeFixed} from './rendering.js'
 import {v,tau} from './motion.js'
-import {joint,mesh,halo,texture,shadow,random,batcher,rgb} from './art.js'
+import {joint,mesh,staticHalo,texture,staticShadow,random,batcher,rgb} from './art.js'
 import parlourURL from '../assets/parlour.png'
 
 const gold=0xeab169,brass=0xb56a39,oak=0x703837,ebony=0x341d30,cream=0xffdea2
@@ -170,9 +171,9 @@ function lunette(root,batch,maps){
     mesh(arm,brasswork.translate(0,0,-.0135),gold)
     mesh(arm,'orb',0x704ba6,0,r,0,.128)
     mesh(arm,'ring',cream,0,r,0,.195,.195,.81).rotation.x=.413
-    halo(arm,0,r,.121,.7,0xff8cfd,.47)
+    staticHalo(arm,0,r,.121,.7,0xff8cfd,.47)
   }
-  halo(root,0,y,z+.6,7,0x5792ff,.24)
+  staticHalo(root,0,y,z+.6,7,0x5792ff,.24)
   // Diluted reflection travelling out across the boards below the glass.
   const pool=mesh(root,new T.CircleGeometry(1,64),new T.MeshBasicMaterial({
     transparent:true,map:maps.glass,opacity:.14,depthWrite:false,blending:T.AdditiveBlending
@@ -276,7 +277,7 @@ function transom(root,batch,maps){
     for(const y of [2.08,2.67])put('giltPost',brass,x,y,.387,.137,.106,.137)
     put('spike',gold,x,2.84,.387,.178,.314,.178)
     put('gem',gold,x,1.852,.387,.069,.333,.069)
-    halo(root,x,2.37,6.55,2.52,0xff9a38,.63)
+    staticHalo(root,x,2.37,6.55,2.52,0xff9a38,.63)
   }
 }
 
@@ -298,7 +299,7 @@ function lights(root,batch,lamps){
       put('copper',gold,.116*Math.cos(a),y+.1,.68+.116*Math.sin(a),.014,.344,.014)
     }
     const p=v(x+.943*Math.sin(angle),y+.1,z+.943*Math.cos(angle))
-    halo(root,...p.toArray(),2.36,dye,.69)
+    staticHalo(root,...p.toArray(),2.36,dye,.69)
     lamps.push(Object.assign(p,{color:dye,power:6.7}))
   }
   for(const s of [-1,1]){
@@ -325,7 +326,7 @@ function chandlery(root){
       put('post',cream,x*1.63,.214,z*1.63,.056,.304,.056)
       put('bud',0xffb448,x*1.63,.419,z*1.63,.059,.117,.059,0,0,0,true)
       put('bud',0xffffcb,x*1.63,.397,z*1.63,.064,.057,.067,0,0,0,true)
-      halo(wheel,x*1.63,.443,z*1.63,1.181,0xff9a43,.74)
+      staticHalo(wheel,x*1.63,.443,z*1.63,1.181,0xff9a43,.74)
     }else{
       put('copper',gold,x*1.63,-.155,z*1.63,.016,.281,.017)
       put('gem',i===3?0xff99df:0x96c7ff,x*1.63,-.313,z*1.63,.093,.174,.093,0,0,0,true)
@@ -388,7 +389,7 @@ export function parlour(root,maps,lamps){
       const panel=mesh(root,plane,silk,-7*s+3.5*side*c,3.2,-7*c-3.5*side*s)
       panel.rotation.y=a
     }
-    shadow(root,-6.8*s,.001,-6.8*c,j%2?3:18,j%2?18:3,.81)
+    staticShadow(root,-6.8*s,.001,-6.8*c,j%2?3:18,j%2?18:3,.81)
   }
   put('walnut',ebony,0,6.44,0,14,.1,14)
   timber(batch)
@@ -408,6 +409,7 @@ export function parlour(root,maps,lamps){
     put('bud',gold,3.177*side,6.081,-6.313,.126)
     put('copper',brass,3.177*side,6.081,-6.589,.052,.609,.052,pi/2)
   }
+  mergeFixed(root,root.children.filter(o=>o.material===silk||o.material===velvet))
   const orbit=lunette(root,batch,maps),sparkle=atmosphere(root),chandelier=chandlery(root)
   batch.flush()
   // Keep the roof from extinguishing the animated key light.

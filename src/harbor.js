@@ -1,9 +1,10 @@
 import * as T from 'three'
+import {localLights,pavingRelief} from './lamplight.js'
 import {archipelago,beamOfLight} from './archipelago.js'
 import {tau} from './motion.js'
 import {belfryBell} from './orrery.js'
 import {elevation} from './land.js'
-import {random,texture,mesh,halo,lit,joint,shadow} from './art.js'
+import {random,texture,mesh,halo,staticHalo,lit,joint,staticShadow} from './art.js'
 import {lanterns,bellFrame} from './vesper.js'
 
 const blue=0x273457,stone=0xbb918b,copper=0xc68054,ink=0x342337,light=0xffcc8e
@@ -48,7 +49,9 @@ function limewash(){
     }
   })
   map.anisotropy=4
-  return new T.MeshStandardMaterial({map,bumpMap:map,bumpScale:.065,roughness:.83})
+  const stone=new T.MeshStandardMaterial({map,bumpMap:map,bumpScale:.065,roughness:.83})
+  stone.onBeforeCompile=shader=>{localLights(shader);pavingRelief(shader)}
+  return stone
 }
 function lathe(parent,x,y,z,hue,profile,segments=24){
   const curve=profile.map(([r,h])=>new T.Vector2(r,h))
@@ -58,7 +61,7 @@ function lathe(parent,x,y,z,hue,profile,segments=24){
 export function harbor({scene,put,glow,foliage,updates}){
   // Conform the wide contact shadow to the sloping ground at the tower.
   function groundShadow(x,y,z,w,d,opacity){
-    const patch=shadow(scene,x,y,z,w,d,opacity)
+    const patch=staticShadow(scene,x,y,z,w,d,opacity)
     const plane=new T.PlaneGeometry(1,1,12,12)
     const p=plane.attributes.position
     for(let i=0;i<p.count;i++){
@@ -164,11 +167,11 @@ export function harbor({scene,put,glow,foliage,updates}){
       put('giltPost',copper,x,y+2.91,z,.087,.086,.087)
       glow('post',0xffcd82,x,y+2.32,z,.162,.62,.162)
       put('spike',copper,x,y+2.81,z,.262,.297,.262)
-      halo(scene,x,y+2.32,z,2.34,0xff9746,.71)
+      staticHalo(scene,x,y+2.32,z,2.34,0xff9746,.71)
     }
     for(const [x,z] of [[-17.64,-49.18],[-14.36,-49.18],[-21,-56],[18.52,-58.04]]){
       const y=elevation(x,z)-.021
-      shadow(scene,x,y+.04,z,1.71,.98,.72)
+      staticShadow(scene,x,y+.04,z,1.71,.98,.72)
       for(let i=0;i<3;i++){
         const ox=x+(i-1)*.34,h=.23+(i%2)*.156
         const foot=Math.min(y,elevation(ox-.16,z),elevation(ox+.16,z))-.066

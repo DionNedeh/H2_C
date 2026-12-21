@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {localLights} from './lamplight.js'
 import {mesh,rgb} from './art.js'
 import {v,tau} from './motion.js'
 import {latitudes,profile} from './groom.js'
@@ -19,6 +20,7 @@ optics.name='Swimmer lenses'
 // Reflect broad swathes of the night sky and two high windows in the
 // convex glass. The glints follow the viewing angle as the otter nods.
 optics.onBeforeCompile=shader=>{
+  localLights(shader)
   shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
     vec3 gleam=reflect(-normalize(vViewPosition),normal);
     float cloud=1.-smoothstep(.005,.17,abs(gleam.y-.64-.12*gleam.x));

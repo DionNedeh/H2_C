@@ -2,7 +2,7 @@ import * as T from 'three'
 import {random,joint} from './art.js'
 import {tau} from './motion.js'
 import {globe,seaLevel} from './world.js'
-import {harborAtlas,tile} from './harbor-atlas.js'
+import {harborMaterial,tile} from './harbor-atlas.js'
 import {headland,hangingGardens} from './harbor-terraces.js'
 import {masonry,polar,signalLights} from './harbor-mesh.js'
 
@@ -507,7 +507,7 @@ function liner(parent,material,updates,polarAngle,radius,altitude,hue,speed){
 export function archipelago(scene,updates,leaves){
   const group=joint(scene),signals=signalLights(group,updates)
   group.name='The outer harbors'
-  const material=new T.MeshBasicMaterial({map:harborAtlas(),vertexColors:true})
+  const material=harborMaterial()
   const botanical=new T.MeshBasicMaterial({map:leaves,alphaTest:.375,alphaToCoverage:true,side:T.DoubleSide,vertexColors:true})
   const near=capitals.map(c=>anchor(c))
   const far=[],rand=random(1071)

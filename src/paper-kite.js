@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {mesh,texture,rgb,random} from './art.js'
-import {localLights} from './lamplight.js'
+import {localLights,luminousMap} from './lamplight.js'
 import {tau} from './motion.js'
 
 // The same sheet wraps the top and underside. Paint in the wing's plan
@@ -129,7 +129,7 @@ function lacquer(map=null){
     material.emissiveMap=map
     material.emissive.setScalar(.145)
   }
-  material.onBeforeCompile=localLights
+  material.onBeforeCompile=map?luminousMap:localLights
   return material
 }
 

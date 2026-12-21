@@ -6,6 +6,7 @@ import * as T from 'three'
 import {createPlayer,v} from '../src/motion.js'
 import {installVisits} from '../src/visits.js'
 import {newJournal} from '../src/progress.js'
+import {prepareDraws,checkFixed} from '../src/rendering.js'
 import {lighting} from '../src/light.js'
 
 // Build the actual gardens without a browser. Atlas painting and image
@@ -23,7 +24,8 @@ const {createGarden}=await import('../src/garden.js')
 const garden=new T.Group(),draw=createGarden(garden),s=createPlayer()
 installVisits(s)
 s.journal=newJournal()
-const lights=lighting({shadowMap:{}},new T.Scene())
+prepareDraws(garden)
+const lights=lighting(new T.Scene())
 const eye=new T.PerspectiveCamera(56,670/440,.075,418)
 const view=new T.Frustum(),clip=new T.Matrix4(),matrix=new T.Matrix4()
 const stops=[
@@ -78,6 +80,7 @@ for(const high of [false,true]){
       draw((high?stops.length:0)+i+k/60,eye,s,sun)
       garden.updateMatrixWorld()
     }
+    checkFixed(garden)
     const {meshes,triangles}=census(),mode=high?'High':'Light'
     rows[i][mode+' meshes']=meshes
     rows[i][mode+' triangles']=triangles

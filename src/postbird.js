@@ -1,4 +1,6 @@
 import * as T from 'three'
+import {prepareFixtures} from './distance.js'
+import {prepareDraws,showBranch} from './rendering.js'
 import {mailSwallow} from './mail-swallow.js'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {turned,opal} from './turnery.js'
@@ -6,15 +8,16 @@ import {elevation,waterLevel} from './land.js'
 import {postRuns} from './isles.js'
 import {box,postalGoal,postalRadius} from './post.js'
 import {tau,v,obstacles} from './motion.js'
-import {batcher,mesh,joint,shadow,halo,lit} from './art.js'
+import {batcher,mesh,joint,staticShadow,halo,staticHalo,lit} from './art.js'
 
 const red=0xb73546,ink=0x362134,gold=0xeab36a,ivory=0xffdb9d,sky=0x97ffff
-function postbox({scene,solid},box){
+function postbox({scene,solid},box,fixtures){
   const root=joint(scene,box.x,box.y,box.z)
   root.rotation.y=-.83
-  const {put,flush}=batcher(root)
+  root.updateMatrix()
+  const put=fixtures.inFrame(root.matrix)
   solid(box.x,box.y,box.z,.38,2.02)
-  shadow(root,0,.01,0,1.97,1.78,.8)
+  staticShadow(root,0,.01,0,1.97,1.78,.8)
   put('post',ink,0,.117,0,.46,.232,.46)
   put('enamel',red,0,.947,0,.333,1.53,.333)
   for(const y of [.225,.403,1.17,1.648,1.72])
@@ -48,7 +51,6 @@ function postbox({scene,solid},box){
     put('gem',gold,.339*Math.sin(a),1.536,.339*Math.cos(a),.041,.074,.014,0,a)
     put('bud',ivory,.345*Math.sin(a),1.54,.345*Math.cos(a),.017,.029,.014,0,a,0,true)
   }
-  flush()
   const flag=joint(root,.382,1.29,.035)
   mesh(flag,'pole',ink,0,.244,0,.023,.511,.023)
   mesh(flag,'cube',red,.118,.478,0,.226,.141,.055)
@@ -98,7 +100,7 @@ function chime(root){
   for(let i=0;i<3;i++){
     const body=mesh(root,casting,opal)
     body.name='Night Post · chime'
-    halo(body,0,-.22,0,1.68,0xffb755,.58)
+    staticHalo(body,0,-.22,0,1.68,0xffb755,.58)
     bells.push(body)
   }
   const threads=[]
@@ -137,14 +139,19 @@ function chime(root){
   }
 }
 export function nightMail(context){
-  const boxes=[box,...postRuns.map(r=>r.at(-1))].map(p=>postbox(context,p))
+  const stands=joint(context.scene),fixtures=batcher(stands)
+  const boxes=[box,...postRuns.map(r=>r.at(-1))].map(p=>postbox(context,p,fixtures))
+  fixtures.flush()
+  // Even a three-piece batch can span the whole archipelago.
+  const showBoxes=prepareFixtures(stands,false,1)
   const flock=joint(context.scene),target=joint(flock)
   let guide,ring,previous=0
-  return (t,camera,s)=>{
+  return (t,camera,s,sun)=>{
+    if(camera)showBoxes(camera,sun)
     for(const update of boxes)update(t,s)
-    flock.visible=!!s.visits.post
+    showBranch(context.scene,flock,!!s.visits.post)
     if(!flock.visible)return
-    if(!guide){guide=mailSwallow(flock);ring=chime(target)}
+    if(!guide){guide=mailSwallow(flock);ring=chime(target);prepareDraws(flock)}
     const {p}=postalGoal(s.visits.post)
     target.position.copy(p)
     guide(t,Math.min(.1,t-previous),s,p)

@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {luminousMap} from './lamplight.js'
 import {mesh,texture,random,rgb} from './art.js'
 import {latitudes} from './groom.js'
 import {tau,v} from './motion.js'
@@ -91,6 +92,7 @@ function scales(){
   })
   map.anisotropy=4
   silk=new T.MeshStandardMaterial({map,emissiveMap:map,emissive:0x603654,roughness:.69,vertexColors:true})
+  silk.onBeforeCompile=luminousMap
   silk.name='Moth silk'
   return silk
 }

@@ -1,6 +1,9 @@
 import * as T from 'three'
+import {fixed,shadowLayer} from './rendering.js'
 import {geo} from './art.js'
 import {splitBuildings} from './visibility.js'
+
+const shadowOnly=new T.MeshBasicMaterial()
 
 // The garden uses world-space instances. Retain their transforms (including
 // their wind phase) in both levels of detail. Shadow casters stay in
@@ -66,6 +69,7 @@ function partition(source,low,ids){
   // replacement geometry. The same conservative bounds work for either.
   near.boundingSphere.radius+=1.25
   far.boundingSphere=near.boundingSphere.clone()
+  fixed(near);fixed(far)
   return {near,far,sphere:near.boundingSphere}
 }
 
@@ -133,8 +137,13 @@ function visibleBatches(scene,src,low,close,distant,cell=2,ordered=false){
     if(finish)bin.finishes=finishes.subarray(start,cursor)
     bin.ids=null
   }
+  // The depth pass reads face orientation, cutouts and displacement
+  // from the source material, even when it never draws in colour.
+  const surface=src.material
+  const depthSource=surface.side!==T.FrontSide||surface.shadowSide!=null||surface.alphaTest||
+    surface.alphaToCoverage||surface.clipShadows||surface.displacementMap?surface:shadowOnly
   function draw(geometry,depth){
-    const batch=new T.InstancedMesh(geometry,src.material,src.count)
+    const batch=new T.InstancedMesh(geometry,depth?depthSource:surface,src.count)
     batch.instanceMatrix.setUsage(T.DynamicDrawUsage)
     if(!depth){
       batch.instanceColor=new T.InstancedBufferAttribute(new Float32Array(src.count*3),3).setUsage(T.DynamicDrawUsage)
@@ -146,7 +155,7 @@ function visibleBatches(scene,src,low,close,distant,cell=2,ordered=false){
     batch.layers.mask=src.layers.mask
     batch.frustumCulled=false
     batch.visible=false
-    scene.add(batch)
+    scene.add(fixed(batch))
     return batch
   }
   const draws=[null,ordered?src:draw(g,false)]
@@ -154,8 +163,8 @@ function visibleBatches(scene,src,low,close,distant,cell=2,ordered=false){
   const caster=src.castShadow?draw(g,true):null
   let shadowCount=0
   if(caster){
-    // Three visits the same object for the shadow and colour passes.
-    // Enable this matrix stream only while drawing the depth map.
+    // Keep empty shadow streams out of the colour render list.
+    caster.layers.set(shadowLayer)
     caster.castShadow=true
     caster.count=0
     caster.onBeforeShadow=()=>{caster.count=shadowCount}
@@ -272,10 +281,10 @@ const costly=o=>o.userData.fixture&&o.count*(o.geometry.index?.count??o.geometry
 // for a portrait. Pack only visible clusters, keeping the same full meshes
 // and a separate view of the outdoor shadow casters. Both roots use world
 // coordinates. Moving fittings on child joints are deliberately excluded.
-export function prepareFixtures(root,indoors=false){
+export function prepareFixtures(root,indoors=false,minimum=24){
   const packed=[]
   for(const src of [...root.children]){
-    if(!src.userData.fixture||src.count<24&&!costly(src)||src.material.transparent||src.layers.mask!==1)continue
+    if(!src.userData.fixture||src.count<minimum&&!costly(src)||src.material.transparent||src.layers.mask!==1)continue
     if(indoors&&src.castShadow)continue
     packed.push(visibleBatches(root,src,null,Infinity,Infinity,indoors?.58:2,true))
   }
