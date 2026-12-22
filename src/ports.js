@@ -33,7 +33,7 @@ const themes=[
 // Tall residential crescents are a single textured mesh. Keep an open sea
 // view between groups, particularly on the approaches to the two stations.
 function crescent({city:c,main,material,metal,roof,rnd,solid,lamps,foliage,free,street}){
-  const m=masonry(main,material),warm=c===brass,sprig=random(6151+c.id)
+  const m=masonry(main,material),warm=c===brass,sprigRnd=random(6151+c.id)
   for(let j=0;j<38;j++){
     const a=j*tau/38,dx=Math.sin(a),dz=Math.cos(a)
     if(j%7===0||j%7===1||warm&&dx<-.72&&dz>-.12||!warm&&dz>.81)continue
@@ -71,7 +71,7 @@ function crescent({city:c,main,material,metal,roof,rnd,solid,lamps,foliage,free,
       const u=x-dx*1.7-dz*.95*side,q=z-dz*1.7+dx*.95*side,floor=elevation(u,q)
       if(Math.abs(elevation(u-dz*.7,q+dx*.7)+elevation(u+dz*.7,q-dx*.7)-2*floor)<.03)lamps.pool(u,floor,q,2.8,2.8)
       const p=here(x-dx*1.95-dz*.9*side,z-dz*1.95+dx*.9*side)
-      if(street(p.x,p.z)>.2&&free(p.x,p.z,.1))foliage.bush(p.x,p.y,p.z,.8,sprig)
+      if(street(p.x,p.z)>.2&&free(p.x,p.z,.1))foliage.bush(p.x,p.y,p.z,.8,sprigRnd)
     }
     solid(x,y-.74,z,2.19,tip-y+2.51)
   }
@@ -219,7 +219,7 @@ function gardens(ctx){
   // The city's own stream decides where each tree, bed and lamp stands.
   // Roots and broad leaves draw from a second and the sprays at a tree's
   // foot from a third, so that nothing planted before them is dealt anew.
-  const plant=random(4409+c.id),sprig=random(5333+c.id)
+  const rootRnd=random(4409+c.id),sprigRnd=random(5333+c.id)
   const timber=[]
   // Branches and roots wear one bark, so a root matches the bole it leaves.
   const stain=(k,f,a)=>rgb(warm?0x45253a:0x3a3864).lerp(rgb(warm?0xab6247:0xef98ce),k+.085*Math.sin(6*a+f*8))
@@ -244,8 +244,8 @@ function gardens(ctx){
     branch([base,v(x+.19,y+.214*h,z+.077),fork,v(x,y+h,z)],[.441,.29,.21,.042])
     for(let k=0;k<4;k++){
       // Four roots leave the bole, sink at the knee and end short of paving.
-      const b=a+.6+k*half+.5*plant(),dx=Math.cos(b),dz=Math.sin(b)
-      const reach=Math.min((.4+.62*scale)*(.85+.3*plant()),street(x,z)-.15)
+      const b=a+.6+k*half+.5*rootRnd(),dx=Math.cos(b),dz=Math.sin(b)
+      const reach=Math.min((.4+.62*scale)*(.85+.3*rootRnd()),street(x,z)-.15)
       const knee=here(x+.45*dx,z+.45*dz),toe=here(x+reach*dx,z+reach*dz)
       knee.y+=.11;toe.y-=.07
       const root=sweep([v(x+.06*dx,y+.3+.3*scale,z+.06*dz),knee,toe],[.2,.16,.05],1,6,4,(f,t)=>stain(.13-.08*f,f,t))
@@ -256,8 +256,8 @@ function gardens(ctx){
       timber.push(root)
       // Flowers and broad leaves settle in the crooks between them.
       const g=a+1.64+k*half,p=here(x+.64*Math.cos(g),z+.64*Math.sin(g))
-      if(k%2===0)foliage.bush(p.x,p.y,p.z,.5,sprig)
-      else if(k===1)ctx.garden.rosette(p.x,p.y,p.z,.55,plant)
+      if(k%2===0)foliage.bush(p.x,p.y,p.z,.5,sprigRnd)
+      else if(k===1)ctx.garden.rosette(p.x,p.y,p.z,.55,rootRnd)
     }
     for(let j=0;j<7;j++){
       const turn=j*2.4+a,dx=Math.sin(turn),dz=Math.cos(turn),reach=(1.03+rnd()*1.46)*scale
@@ -317,7 +317,7 @@ function gardens(ctx){
         warm?0x6f845a:0x228687,hue,k===3?accent:null)
     }
     if(i%9===0)lamps.light(x,y+s*.36,z,1.6,hue,.34)
-    if(i%4===0&&s>.6)ctx.garden.rosette(x,y,z,.3+.42*s,plant)
+    if(i%4===0&&s>.6)ctx.garden.rosette(x,y,z,.3+.42*s,rootRnd)
   }
   const used=[]
   routes.forEach((path,index)=>{

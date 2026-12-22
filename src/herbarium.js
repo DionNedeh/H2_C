@@ -153,13 +153,13 @@ export function botany(scene){
   }
   // The scattered rosettes below take their places from the shared stream.
   // A planting added elsewhere brings its own, so that none of them move.
-  function rosette(x,y,z,s,r=rnd){
-    const a=r()*tau,palette=[0x9cc1b9,0x82a2c5,0x99bb9f,0x9994dc,0xacbfba]
-    const tint=palette[Math.floor(r()*palette.length)]
+  function rosette(x,y,z,s,chance=rnd){
+    const a=chance()*tau,palette=[0x9cc1b9,0x82a2c5,0x99bb9f,0x9994dc,0xacbfba]
+    const tint=palette[Math.floor(chance()*palette.length)]
     for(let i=0;i<9;i++){
-      const f=i/9,d=(.69-.216*f+r()*.186)*s
-      add(blades,x,y-.019,z,a+2.4*i,-.067-.82*f,.173*(r()-.5),
-        d*(.703+r()*.526),d,d,i%4?tint:0xdfdafb)
+      const f=i/9,d=(.69-.216*f+chance()*.186)*s
+      add(blades,x,y-.019,z,a+2.4*i,-.067-.82*f,.173*(chance()-.5),
+        d*(.703+chance()*.526),d,d,i%4?tint:0xdfdafb)
     }
   }
   function blossom(put,x,z,h,r,depth,turn,stem,hue,pollen){
