@@ -117,3 +117,23 @@ test('foliage packs from near to far while buildings and stock keep their own or
       assert.ok(at(i)>at(i-1))
     }
 })
+
+test('a window that opens from nothing gets a fresh selection on its first real frame',()=>{
+  const eye=new T.PerspectiveCamera(56,16/9,.075,418),lights=lighting(new T.Scene()),p=new T.Vector3()
+  eye.position.set(0,2.6,-5);eye.lookAt(0,1.3,0);eye.updateMatrixWorld()
+  const root=()=>{const g=field();for(const o of g.children)o.userData.fixture=true;return g}
+  const tried=(empty,high)=>{
+    const scenery=field(),stock=root(),show=prepareScenery(scenery,{roomy:true}),fit=prepareFixtures(stock,{roomy:true})
+    for(const aspect of [empty,16/9]){
+      eye.aspect=aspect;eye.updateProjectionMatrix()
+      const sun=high?lights.prepareSun(p,false,true,eye):undefined
+      show(0,eye,null,sun);fit(eye,sun)
+    }
+    return [scenery,stock].map(g=>g.children.reduce((n,o)=>n+(o.isInstancedMesh&&o.visible&&!o.castShadow?o.count:0),0))
+  }
+  for(const high of [false,true]){
+    const normal=tried(16/9,high)
+    assert.ok(normal.every(n=>n>0&&n<2000),String(normal))
+    for(const empty of [0,NaN])assert.deepEqual(tried(empty,high),normal,'opened from '+empty)
+  }
+})

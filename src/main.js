@@ -210,8 +210,10 @@ function resize(){
   const {width,height}=known?exact:picture
   renderer.setSize(width,height,false)
   Object.assign(renderer.domElement.style,style)
+  // Zooming the page can leave the count as it was, and then nobody reports it.
+  if(dense&&!known)watchPixels()
   lights.resize(renderer,high,view.dither,picture.scale)
-  camera.aspect=w/h;camera.updateProjectionMatrix()
+  camera.aspect=Math.max(1,w)/Math.max(1,h);camera.updateProjectionMatrix()
   stale=true
   // A new context has no shaders or textures. Prepare them behind the menu.
   // Indoors the town is detached and needs its own pass, and so do the

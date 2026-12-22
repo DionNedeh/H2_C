@@ -316,7 +316,11 @@ export function roomyView(){
   }
   function covers(camera){
     clip.multiplyMatrices(camera.matrixWorld,camera.projectionMatrixInverse)
-    return corners.every(c=>picked.view.containsPoint(corner.copy(c).applyMatrix4(clip)))
+    // A view that is not a number, from a window without a size, covers nothing.
+    return corners.every(c=>{
+      corner.copy(c).applyMatrix4(clip)
+      return picked.view.planes.every(p=>p.distanceToPoint(corner)>=0)
+    })
   }
   return (camera,sun,reset)=>{
     if(!reset&&previous===sun&&covers(camera)&&(!sun||light.covers(sun)))return

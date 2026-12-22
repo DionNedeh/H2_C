@@ -123,9 +123,9 @@ They are done in this order. Each one ends with `npm test`, and with `npm run ch
 
 ### 9. Finish
 
-- [ ] Review the whole diff independently and fix what is confirmed.
+- [x] Review the whole diff independently and fix what is confirmed.
 - [x] Short browser check of High and Light, pausing, resizing and switching Detail.
-- [ ] Update `README.md`, rebuild `docs/index.html`, and confirm the build is reproducible.
+- [x] Update `README.md`, rebuild `docs/index.html`, and confirm the build is reproducible.
 
 ## Coverage
 
