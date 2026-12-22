@@ -368,6 +368,7 @@ function atmosphere(root){
       void main(){
         float d=length(gl_PointCoord-.5);
         gl_FragColor=vec4(tint,1.-smoothstep(.02,.49,d));
+        #include <colorspace_fragment>
       }`
   }))
   root.add(sparks)

@@ -153,3 +153,16 @@ test('the Night Post swallow and chimes are ready before the first letter',()=>{
   look(v(0,0,10))
   assert.equal(names().length,0)
 })
+
+test('every hand-written shader outdoors converts its colour for the screen',async()=>{
+  const {magic}=await import('../src/magic.js')
+  const sparkle=new T.Group();magic(sparkle)
+  let found=0
+  for(const root of [town,sparkle])root.traverse(({material:m})=>{
+    if(!m?.isShaderMaterial||m.colorWrite===false)return
+    found++
+    // Light draws straight to the canvas, where nothing else would do it.
+    assert.match(m.fragmentShader,/^\s*#include <colorspace_fragment>\s*$/m,m.fragmentShader.slice(0,240))
+  })
+  assert.ok(found>8,found+' shaders')
+})

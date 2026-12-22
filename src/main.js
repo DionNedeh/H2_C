@@ -17,6 +17,7 @@ import {lunaStep,nearMemory} from './luna.js'
 import {lunaUI} from './luna-ui.js'
 import {notes,phrases,berths,landing} from './journey.js'
 import {seatPassenger} from './express.js'
+import {sceneBlend} from './blend.js'
 import {guideways} from './railway.js'
 import {elevation as terrainY} from './land.js'
 import {atlas} from './atlas.js'
@@ -755,13 +756,16 @@ let last=performance.now(),debt=0
 const previous=player.p.clone(),renderPose=Object.create(player)
 renderPose.p=v()
 renderPose.deckUp=v(0,1,0)
+// For the scenery alone. The camera compares the ride itself to notice that
+// the player has taken over, so it keeps the plain pose, as do Nyx and Luna.
+const between=sceneBlend(player,renderPose),scenePose=between.view
 let priorYaw=player.yaw
 // Fit the scenery to this view. A redraw behind the menu needs it as well,
 // because a change of detail leaves the old selection in the batches.
 function dress(time){
   outside.userData.reduced=!detail
   const sun=lights.prepareSun(renderPose.p,!!player.room,detail,camera)
-  if(outside.visible)garden(time,camera,renderPose,sun)
+  if(outside.visible)garden(time,camera,scenePose,sun)
 }
 function frame(now){
   const dt=Math.max(.001,Math.min((now-last)*.001,.085));last=now
@@ -772,6 +776,7 @@ function frame(now){
     while(debt>=1/120){
       const step=1/120
       previous.copy(player.p);priorYaw=player.yaw
+      between.hold()
       const input=keys(step,Math.max(1,Math.floor(debt*120+1e-8)))
       visits.step(step,input)
       if(!intro)lunaStep(player,step,input,luna.signal)
@@ -785,10 +790,11 @@ function frame(now){
     viewPitch=T.MathUtils.lerp(orbit.previousPitch,orbit.pitch,f)
     renderPose.p.lerpVectors(previous,player.p,f)
     renderPose.yaw=priorYaw+angleDiff(priorYaw,player.yaw)*f
-    const trip=player.quest.trip
+    between.blend(f)
+    const {trip,engine}=scenePose.quest
     if(trip?.phase==='cruise'){
       const track=trip.line??guideways[0]
-      const d=trip.line?trip.metres:player.quest.engine*track.length-3.46
+      const d=trip.line?trip.metres:engine*track.length-3.46
       seatPassenger(renderPose.p,renderPose.deckUp,track,d)
     }else renderPose.deckUp.set(0,1,0)
     const time=t+debt
@@ -807,7 +813,7 @@ function frame(now){
     scene.userData.lanterns=player.room?lamps:outside.userData.lanterns
     scene.userData.reflect=player.room?null:outside.userData.reflect
     dress(time)
-    if(outside.visible){fx.update(time,dt,renderPose);pod(time,renderPose)}
+    if(outside.visible){fx.update(time,dt,scenePose);pod(time,renderPose)}
     companion(time,dt,renderPose,camera,player.luna.guide?visitGoal(player).p:null)
     if(__QA__)checkFixed(scene)
     ui();lights.render(renderer,camera,renderPose,high)

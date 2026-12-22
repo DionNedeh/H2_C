@@ -91,7 +91,7 @@ They are done in this order. Each one ends with `npm test`, and with `npm run ch
 - [x] **A3** Select with a margin and repack only when the view or the light leaves it. Off by default, on for Vesper
       and both cities (problems 1 and 2).
 - [x] **A4** Pack foliage from near to far on each repack (problem 3).
-- [ ] **D3, F4** Keep small plants to about 100 m, and stop rocks and nearby treetops changing shape (*visual*).
+- [x] **D3, F4** Keep small plants to about 100 m, and stop rocks and nearby treetops changing shape (*visual*).
 
 ### 5. Cities, residents and wildlife: `ports.js`, `lanterns.js`, `keepsakes.js`, `nightlife.js`, `citizens.js`
 
@@ -109,9 +109,9 @@ They are done in this order. Each one ends with `npm test`, and with `npm run ch
 
 ### 7. Motion and particles: `main.js`, `magic.js`, `parlour.js`
 
-- [ ] **E1** Blend the train, the walking inn and the ridden koi between simulation steps, as Nyx already is.
-- [ ] **E2** The same number of sparks at every refresh rate.
-- [ ] **F6** Correct particle colours in Light (*visual*).
+- [x] **E1** Blend the train, the walking inn and the ridden koi between simulation steps, as Nyx already is.
+- [x] **E2** The same number of sparks at every refresh rate.
+- [x] **F6** Correct particle colours in Light (*visual*).
 
 ### 8. Nyx's shadow, signs and defaults: `rig-batches.js`, `nyx.js`, `tradesigns.js`, `shopfront.js`, `settings.js`
 

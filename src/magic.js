@@ -133,7 +133,11 @@ function ribbon(scene,curve,first){
         gl_Position=projectionMatrix*q;gl_PointSize=pointScale*clamp(49.*bloom/-q.z,1.,18.);
       }`,
     fragmentShader:`varying float bloom; uniform vec3 fire;
-      void main(){float d=length(gl_PointCoord-.5);gl_FragColor=vec4(fire*2.,bloom*(1.-smoothstep(.06,.5,d)));}`
+      void main(){
+        float d=length(gl_PointCoord-.5);
+        gl_FragColor=vec4(fire*2.,bloom*(1.-smoothstep(.06,.5,d)));
+        #include <colorspace_fragment>
+      }`
   })))
   const swim=fish(g,first?1.26:1.08)
   let trail=.035,dirSign=1
@@ -216,6 +220,7 @@ function motes(scene){
     fragmentShader:`varying vec3 tint;void main(){
       vec2 d=abs(gl_PointCoord-.5);float a=max(0.,1.-length(d)*2.);
       gl_FragColor=vec4(tint*1.5,pow(a,3.)+a*(1.-smoothstep(0.,.05,min(d.x,d.y))));
+      #include <colorspace_fragment>
     }`
   })
   scene.add(new T.Points(points,m))
@@ -246,7 +251,9 @@ export function magic(scene){
   specks.setColorAt(0,rgb(0xffffff))
   specks.count=0;specks.visible=false
   const sparks=Array.from({length:160},()=>({p:v(),v:v(),color:rgb(0)}))
-  let flecks=0,count=0
+  // Sparks still owed from fractions of earlier frames, so every screen
+  // shows the same number a second.
+  let flecks=0,owed=0,leap=0,count=0
   function burst(p,n=30,color=0xffd66f,force=3){
     // Keep the newest sparks in emission order, reusing expired slots.
     const drop=Math.max(0,count+n-sparks.length)
@@ -330,16 +337,24 @@ export function magic(scene){
       const lift=Math.abs(s.transfer)
       stepLight.position.copy(s.p).y+=.14
       stepLight.material.opacity=.81*lift
-      for(const side of [-1,1]){
+      leap+=74*dt*lift
+      const n=Math.floor(leap)
+      leap-=n
+      if(n)for(const side of [-1,1]){
         const angle=t*8,d=side*(.19+.28*lift)
         const point=s.p.clone().add(v(Math.cos(angle)*d,.18,Math.sin(angle)*d))
-        burst(point,Math.ceil(74*dt*lift),side===1?0xffd688:0xefabff,1.13)
+        burst(point,n,side===1?0xffd688:0xefabff,1.13)
       }
     }
     const palette=ranks[s.journal?.trail??0].colors
     const trailTint=palette.length>2?palette[Math.floor(t*8)%palette.length]:palette[s.ride?1:0]
-    if(s.ride)burst(s.p.clone().addScaledVector(up,.09),Math.max(1,Math.round(160*dt)),trailTint,2.35)
-    else if(s.ground&&s.sprint>.13&&s.vel.lengthSq()>48){
+    if(s.ride){
+      owed+=160*dt
+      if(owed>=1){
+        burst(s.p.clone().addScaledVector(up,.09),Math.floor(owed),trailTint,2.35)
+        owed%=1
+      }
+    }else if(s.ground&&s.sprint>.13&&s.vel.lengthSq()>48){
       flecks+=dt*44*s.sprint
       if(flecks>=1){
         const point=s.p.clone().addScaledVector(s.vel,-.024).addScaledVector(up,.057)
