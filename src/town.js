@@ -35,7 +35,7 @@ export function townhouse(g,color,roof,detailed,block=batcher(g)){
     put('giltPost',brass,s*1.26,6.34,-.74,.183,2.41,.183)
     for(const y of [7.14,7.55])put('post',lead,s*1.26,y,-.74,.237,.137,.237)
   }
-  put('facing',color,0,4.94,0,1.98,2.47,1.46)
+  put('facing',color,0,4.94,0,3.96,2.47,2.92)
   put('walnut',lead,0,7.368,0,.184,.148,3.566)
   put('bud',brass,0,7.49,0,.143,.21,.143)
   const window=(x,y,z,turn,w,h)=>{
@@ -340,9 +340,12 @@ function railway(context){
 }
 export function town(context){
   const {scene,updates,solid,foliage,put,glow,lamp}=context
-  const face=new T.Shape()
-  face.moveTo(-1,0);face.lineTo(-.47,.74);face.lineTo(0,1);face.lineTo(.47,.74);face.lineTo(1,0);face.closePath()
-  geo.gable=new T.ExtrudeGeometry(face,{depth:2,bevelEnabled:false}).translate(0,0,-1)
+  // The attic wall follows the kinks of the mansard and stays inside its
+  // slates. One sheet of limewash crosses it without folding back.
+  const face=new T.Shape([[-.5,0],[-.3535,.2915],[-.2555,.683],[0,1],[.2555,.683],[.3535,.2915],[.5,0]].map(p=>new T.Vector2(...p)))
+  const gable=geo.gable=new T.ExtrudeGeometry(face,{depth:1,bevelEnabled:false}).translate(0,0,-.5)
+  const {position,normal,uv}=gable.attributes
+  for(let i=0;i<uv.count;i++)uv.setXY(i,.615*(.5+(Math.abs(normal.getZ(i))>.5?position.getX(i):position.getZ(i))),position.getY(i))
   updates.push(walker(context,0xaf3544,1,0,true),walker(context,0x72456c,.69,1,false),walker(context,0x218079,.65,2,false))
   const rnd=random(947)
   // Fixed houses share draw calls. Keep each walking house in its own frame.
