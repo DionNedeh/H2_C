@@ -87,14 +87,14 @@ export function quays(ctx){
     shader.uniforms.court={value:new T.Vector3(yard.x,yard.z,warm?1:0)}
     shader.uniforms.courtHour=time
     shader.uniforms.sward={value:lawn}
-    shader.vertexShader='attribute float street,lamp; varying float margin,drift,lamplit; varying vec2 lane;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+    shader.vertexShader='attribute float street,lamp; varying float margin,drift,lampGlow; varying vec2 lane;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
       margin=street;
       lane=position.xz;
       drift=.49+.27*sin(position.x*.73+sin(position.z))+.21*cos(position.z*1.42+.441*position.x);
-      lamplit=lamp;
+      lampGlow=lamp;
     `)
-    shader.fragmentShader='uniform sampler2D quayInk;uniform vec3 threadColor,court,sward[4];uniform float courtHour; varying float margin,drift,lamplit; varying vec2 lane;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+    shader.fragmentShader='uniform sampler2D quayInk;uniform vec3 threadColor,court,sward[4];uniform float courtHour; varying float margin,drift,lampGlow; varying vec2 lane;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
       #include <map_fragment>
       vec4 grain=texture2D(quayInk,lane*.21);
       vec4 fleck=texture2D(quayInk,lane*.56+.054*grain.rg);
@@ -103,16 +103,16 @@ export function quays(ctx){
       float thatch=texture2D(quayInk,mat2(3.83,-.95,2.09,1.74)*lane+.23*fleck.rb).r;
       float clarity=1.-smoothstep(6.,22.,length(vViewPosition));
       float tuft=smoothstep(.25,.75,.45*fleck.g+.35*fleck.b+.1*grain.b+.1*grain.r+.5*(thatch-.5));
-      float sod=.5*tuft+.5*thatch;
-      float verge=1.-smoothstep(.02,.34,margin+.1*(fleck.b-.5));
-      float root=(.75+.18*tuft+.14*(grain.r-.5)+.36*(thatch-.5)*(.3+.7*clarity))*(1.-.3*verge);
-      vec3 turf=mix(sward[0],sward[1],drift)*root*mix(sward[2],sward[3],.15+.7*tuft);
+      float nap=.5*tuft+.5*thatch;
+      float kerb=1.-smoothstep(.02,.34,margin+.1*(fleck.b-.5));
+      float root=(.75+.18*tuft+.14*(grain.r-.5)+.36*(thatch-.5)*(.3+.7*clarity))*(1.-.3*kerb);
+      vec3 dirt=mix(sward[0],sward[1],drift)*root*mix(sward[2],sward[3],.15+.7*tuft);
       // The vertex colours carry pale stone a whole cell into the grass.
       // Divide them out here, and the lawn keeps its own colour to the kerb.
       // A sample off the edge of a triangle reads them below zero, so they
       // are held above it here and where they are multiplied back in.
       vec3 paint=max(vColor,vec3(.004));
-      diffuseColor.rgb=mix(diffuseColor.rgb,turf/paint,herb);
+      diffuseColor.rgb=mix(diffuseColor.rgb,dirt/paint,herb);
       vec2 cuts=roadInlay(margin);
       vec3 alloy=threadColor*(.82+.32*fleck.g);
       float gleam=.36;
@@ -159,13 +159,13 @@ export function quays(ctx){
       .replace('#include <roughnessmap_fragment>',`
         #include <roughnessmap_fragment>
         roughnessFactor=mix(roughnessFactor,.95,herb);
-        totalEmissiveRadiance+=diffuseColor.rgb*threadColor*lamplit;
+        totalEmissiveRadiance+=diffuseColor.rgb*threadColor*lampGlow;
       `)
       .replace('#include <metalnessmap_fragment>',`
         #include <metalnessmap_fragment>
         metalnessFactor*=1.-herb;
       `)
-      .replace('slope*=1.-.86*max(foil,seat);',`slope=mix(slope,clarity*vec2(dFdx(sod),dFdy(sod)),herb);
+      .replace('slope*=1.-.86*max(foil,seat);',`slope=mix(slope,clarity*vec2(dFdx(nap),dFdy(nap)),herb);
         slope*=1.-.86*max(foil,seat);`)
   }
   const pavement=mesh(main,g,floor)

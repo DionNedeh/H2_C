@@ -111,8 +111,8 @@ test('the lawn keeps its own colour where a road has greyed the ground',()=>{
   const shader={vertexShader,fragmentShader,uniforms:{}}
   patches[0].material.onBeforeCompile(shader)
   const vs=shader.vertexShader,tone='vec3\\(([-.\\de]+),([-.\\de]+),([-.\\de]+)\\)'
-  const sway=new Function('position','sin','cos','return '+vs.match(/float sway=([^;]+);/)[1])
-  const sod=vs.match(new RegExp(`vec3 sod=mix\\(mix\\(${tone},${tone},sway\\),${tone},([.\\d]+)\\*smoothstep\\(([.\\d]+),([.\\d]+),-position\\.x\\)\\);`)).slice(1).map(Number)
+  const drift=new Function('position','sin','cos','return '+vs.match(/float drift=([^;]+);/)[1])
+  const sod=vs.match(new RegExp(`vec3 sod=mix\\(mix\\(${tone},${tone},drift\\),${tone},([.\\d]+)\\*smoothstep\\(([.\\d]+),([.\\d]+),-position\\.x\\)\\);`)).slice(1).map(Number)
   const lawn=vs.match(new RegExp(`lawn=color\\*sod/mix\\(${tone},sod,smoothstep\\(([-.\\d]+),([-.\\d]+),edge\\)\\);`)).slice(1).map(Number)
   const {color,edge}=patches[0].geometry.attributes
   let plain=0,dry=0,paved=0
@@ -120,7 +120,7 @@ test('the lawn keeps its own colour where a road has greyed the ground',()=>{
     if(position.getY(i)<.1)continue
     dry++
     // What the vertex shader works out, for each channel in turn.
-    const at={x:position.getX(i),z:position.getZ(i)},n=sway(at,Math.sin,Math.cos)
+    const at={x:position.getX(i),z:position.getZ(i)},n=drift(at,Math.sin,Math.cos)
     const rose=sod[9]*T.MathUtils.smoothstep(-at.x,sod[10],sod[11]),f=T.MathUtils.smoothstep(edge.getX(i),lawn[3],lawn[4])
     const kept=[0,1,2].map(k=>{
       const grass=T.MathUtils.lerp(T.MathUtils.lerp(sod[k],sod[3+k],n),sod[6+k],rose)

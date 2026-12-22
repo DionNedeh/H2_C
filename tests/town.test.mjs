@@ -128,9 +128,9 @@ test('both island lawns are shaded by one ground program that keeps every hook',
     assert.equal(text.split(line).length,2,line)
     return text.indexOf(line)
   }
-  const turf=at('float sod='),matte=at('roughnessFactor=mix(roughnessFactor,.95,herb);')
+  const turf=at('float nap='),matte=at('roughnessFactor=mix(roughnessFactor,.95,herb);')
   const dull=at('metalnessFactor*=1.-herb;'),relief=at('slope=mix(slope,')
-  const lit=at('totalEmissiveRadiance+=diffuseColor.rgb*threadColor*lamplit;')
+  const lit=at('totalEmissiveRadiance+=diffuseColor.rgb*threadColor*lampGlow;')
   // The painted ground is divided out of the lawn and multiplied back in.
   // Both use one value held above zero, in place of Three's own multiply,
   // or a sample off a triangle's edge comes out far below black.

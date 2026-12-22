@@ -73,8 +73,8 @@ export function terrain({scene,foliage,put,lamp,plants,glow,tree,updates}){
   // junctions, shop walks and sloping squares, stopping at the waterline.
   land.setAttribute('edge',new T.BufferAttribute(field,1))
   // Lamplight on the ground, filled in once every lantern has its place.
-  const pools=new Uint8Array(p.count)
-  land.setAttribute('lamp',new T.BufferAttribute(pools,1,true))
+  const shine=new Uint8Array(p.count)
+  land.setAttribute('lamp',new T.BufferAttribute(shine,1,true))
   ground.material.onBeforeCompile=shader=>{
     groundLights(shader)
     inlaidStone(shader)
@@ -83,7 +83,7 @@ export function terrain({scene,foliage,put,lamp,plants,glow,tree,updates}){
     shader.fragmentShader=shader.fragmentShader.replace('normal=perturbNormalArb(','slope*=1.-turf;\n normal=perturbNormalArb(')
     shader.uniforms.loam={value:weather()}
     shader.uniforms.waterline={value:tide}
-    const ink=c=>`vec3(${c.toArray()})`
+    const tone=c=>`vec3(${c.toArray()})`
     // The third distance is the height over still water. A level shore is
     // steepened to a one-in-five bank, so its tide line stays as narrow.
     // The vertex colours fade to slate beside a road, and lawn is what each
@@ -92,9 +92,9 @@ export function terrain({scene,foliage,put,lamp,plants,glow,tree,updates}){
       #include <begin_vertex>
       float lift=position.y-waterline,fall=length(normal.xz)/max(normal.y,.05);
       verge=vec3(edge,smoothstep(.025,.11,lift),lift*clamp(.2/max(fall,.001),1.,8.));site=position.xz;lampGlow=lamp;
-      float sway=.5+.25*sin(position.x*1.3+sin(position.z))+.25*cos(.5*position.z+.38*position.x);
-      vec3 sod=mix(mix(${ink(shade)},${ink(blade)},sway),${ink(heather)},.49*smoothstep(11.,38.,-position.x));
-      lawn=color*sod/mix(${ink(slate)},sod,smoothstep(-.16,.29,edge));
+      float drift=.5+.25*sin(position.x*1.3+sin(position.z))+.25*cos(.5*position.z+.38*position.x);
+      vec3 sod=mix(mix(${tone(shade)},${tone(blade)},drift),${tone(heather)},.49*smoothstep(11.,38.,-position.x));
+      lawn=color*sod/mix(${tone(slate)},sod,smoothstep(-.16,.29,edge));
     `)
     shader.fragmentShader='uniform sampler2D loam;varying vec3 verge,lawn;varying vec2 site;varying float lampGlow;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
       vec4 tint=diffuseColor;
@@ -321,15 +321,16 @@ export function terrain({scene,foliage,put,lamp,plants,glow,tree,updates}){
     color.needsUpdate=true
   }
   // Each lantern lights the ground around its foot at any distance and on
-  // either preset. The tall pier lamps cast a wider and fainter pool.
-  roadAt.lamplight=lanterns=>{
-    const sites=[...lanterns.map(([x,y,z,s])=>[x,y,z,2.6*s,1]),
+  // either preset. A post is that foot and the lantern's size. The tall pier
+  // lamps cast a wider and fainter pool.
+  roadAt.lamplight=posts=>{
+    const sites=[...posts.map(([x,y,z,s])=>[x,y,z,2.6*s,1]),
       ...pierLamps.map(([x,z])=>[x,elevation(x,z),z,3.8,.55])]
     // A pool is measured from the lantern's foot, down a slope as along it.
     for(const [x,y,z,r,gain] of sites){
       around(x,z,r,v=>{
         const d=Math.hypot(p.getX(v)-x,p.getY(v)-y,p.getZ(v)-z)/r
-        if(d<1)pools[v]=Math.min(255,pools[v]+255*gain*(1-d*d)**2)
+        if(d<1)shine[v]=Math.min(255,shine[v]+255*gain*(1-d*d)**2)
       })
     }
     land.getAttribute('lamp').needsUpdate=true
