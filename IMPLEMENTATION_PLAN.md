@@ -51,12 +51,12 @@ They are done in this order. Each one ends with `npm test`, and with `npm run ch
 
 ### 1. Sunlight: `lamplight.js`, `light.js`
 
-- [ ] **A1 + D1** `sunShadow()`: four hardware comparisons in place of sixteen reads, then a fade over the last 16% of
+- [x] **A1 + D1** `sunShadow()`: four hardware comparisons in place of sixteen reads, then a fade over the last 16% of
       the map (*visual*). The map gains a depth texture and keeps its colour output for materials that use Three's
       own lookup.
-- [ ] **B1 + I1** Snap the light to its own shadow grid, then slide the map sideways toward the view, never past the
+- [x] **B1 + I1** Snap the light to its own shadow grid, then slide the map sideways toward the view, never past the
       edge of what the camera sees (*visual*). Rooms do not slide.
-- [ ] The reflection pass uses the matrix that belongs to the map it reads (problem 4).
+- [x] The reflection pass uses the matrix that belongs to the map it reads (problem 4).
 
 ### 2. Final image: `light.js`, `bloom.js`, `water.js`, `main.js`, `wayfinding.css`
 

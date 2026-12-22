@@ -4,10 +4,10 @@ import * as T from 'three'
 import {batcher,geo} from '../src/art.js'
 import {createBloom,pairedTaps} from '../src/bloom.js'
 import {prepareScenery,prepareFixtures} from '../src/distance.js'
-import {boundLights,localLights,lampPool} from '../src/lamplight.js'
+import {boundLights,localLights,lampPool,solidShadow,sunDepth} from '../src/lamplight.js'
 import {checkFixed,fixed,prepareDraws,showBranch,enableShadowLayer,shadowLayer} from '../src/rendering.js'
 import {waters} from '../src/water.js'
-import {lighting} from '../src/light.js'
+import {lighting,viewSlide} from '../src/light.js'
 import {SunView} from '../src/sun-view.js'
 import {splitBuildings,tileSurface} from '../src/visibility.js'
 
@@ -246,7 +246,7 @@ test('bloom retains all five scales without intermediate depth or a full-size bl
   assert.equal(renderer.autoClear,true)
 })
 
-test('light rejection keeps Three’s shadow filters, spotlights and clearcoat path',()=>{
+test('light rejection keeps the soft sun shadow, Three’s other filters, spotlights and clearcoat path',()=>{
   const shader={fragmentShader:'#include <lights_fragment_begin>',uniforms:{}}
   localLights(shader)
   localLights(shader)
@@ -259,8 +259,82 @@ test('light rejection keeps Three’s shadow filters, spotlights and clearcoat p
   const tail='#if ( NUM_RECT_AREA_LIGHTS'
   assert.equal(code.slice(code.indexOf(tail)),original.slice(original.indexOf(tail)))
   assert.equal(code.match(/uniform vec4 localVolume;/g).length,1)
-  assert.match(code,/#ifdef USE_CLEARCOAT[\s\S]*getDirectionalLightInfo[\s\S]*getShadow\([\s\S]*RE_Direct\(/)
-  for(const line of original.split('\n').filter(l=>l.includes('directLight.color *=')))assert.ok(code.includes(line))
+  assert.match(code,/#ifdef USE_CLEARCOAT[\s\S]*getDirectionalLightInfo[\s\S]*sunShadow\([\s\S]*RE_Direct\(/)
+  assert.equal(shader.uniforms.sunDepth,sunDepth)
+  const lines=original.split('\n').filter(l=>l.includes('directLight.color *='))
+  const sun=lines.filter(l=>l.includes('directionalShadowMap'))
+  assert.equal(sun.length,1)
+  for(const line of lines)assert.equal(code.includes(line),line!==sun[0])
+  // Only the lookup changes. The visibility test around it stays.
+  const [before,after]=sun[0].split(/getShadow\(.*vDirectionalShadowCoord\[ i \] \)/)
+  assert.ok(code.split('\n').some(l=>l.startsWith(before+'sunShadow(')&&l.endsWith(after)))
+})
+
+// Both filters over the same depths, written out as the shaders do them.
+test('four hardware comparisons return the same soft shadow as Three’s sixteen',()=>{
+  const n=16,depth=Array.from({length:n*n},(_,i)=>(i*7919%97)/97)
+  const lit=(x,y,z)=>Number(z<=depth[Math.min(n-1,Math.max(0,y))*n+Math.min(n-1,Math.max(0,x))])
+  const mix=(a,b,f)=>a+(b-a)*f
+  // Linear filtering blends the four comparisons around a sample point.
+  function hardware(u,v,z){
+    const x=u*n-.5,y=v*n-.5,i=Math.floor(x),j=Math.floor(y)
+    return mix(mix(lit(i,j,z),lit(i+1,j,z),x-i),mix(lit(i,j+1,z),lit(i+1,j+1,z),x-i),y-j)
+  }
+  for(let k=0;k<4000;k++){
+    const u=(k*.61803398875)%1,v=(k*.7548776662)%1,z=(k*.5698402910)%1
+    const fx=(u*n+.5)%1,fy=(v*n+.5)%1,i=Math.round(u*n-fx-.5),j=Math.round(v*n-fy-.5)
+    let expected=0
+    ;[1-fy,1,1,fy].forEach((wy,b)=>[1-fx,1,1,fx].forEach((wx,a)=>{expected+=wx*wy*lit(i-1+a,j-1+b,z)}))
+    const ax=2-fx,bx=1+fx,ay=2-fy,by=1+fy,x=u-fx/n,y=v-fy/n
+    const x0=x+(1/ax-1)/n,x1=x+(fx/bx+1)/n,y0=y+(1/ay-1)/n,y1=y+(fy/by+1)/n
+    const actual=ax*ay*hardware(x0,y0,z)+bx*ay*hardware(x1,y0,z)+ax*by*hardware(x0,y1,z)+bx*by*hardware(x1,y1,z)
+    assert.ok(Math.abs(actual-expected)<1e-9,k+': '+actual+' '+expected)
+  }
+})
+
+test('the sun moves in whole shadow texels while Nyx walks and the camera turns',()=>{
+  const scene=new T.Scene(),lights=lighting(scene),sun=scene.children.find(o=>o.castShadow)
+  const eye=new T.PerspectiveCamera(56,16/9,.075,418),p=new T.Vector3(8,1.2,6),mark=new T.Vector3()
+  const places=new Set()
+  let first
+  for(let i=0;i<720;i++){
+    const a=i*Math.PI/360
+    p.x+=.031;p.z-=.017;p.y=1.2+.4*Math.sin(i*.1)
+    eye.position.set(p.x-5*Math.sin(a),p.y+2,p.z-5*Math.cos(a));eye.lookAt(p.x,p.y+1,p.z);eye.updateMatrixWorld()
+    lights.prepareSun(p,false,true,eye)
+    // One fixed point in the world always lands on the same part of a texel.
+    mark.set(3,.5,-7).applyMatrix4(sun.shadow.matrix).multiplyScalar(2048)
+    first??=mark.clone()
+    for(const k of ['x','y'])assert.ok(Math.abs(mark[k]-first[k]-Math.round(mark[k]-first[k]))<1e-4,k+' '+i)
+    places.add(Math.round(mark.x)+','+Math.round(mark.y))
+  }
+  assert.ok(places.size>100)
+})
+
+test('sliding the shadow map never fades or uncovers a shadow in view',()=>{
+  const eye=new T.PerspectiveCamera(),p=new T.Vector3(),clip=new T.Matrix4(),view=new T.Frustum()
+  const solid=19*solidShadow-.05
+  let gained=0,before=0,after=0
+  for(let i=0;i<900;i++){
+    const spin=i*2.399963,axis=new T.Vector3(Math.cos(i*.37),0,Math.sin(i*.37))
+    const zoom=[.35,1.4,2.9,5.4,9,16][i%6],tilt=-.3+1.25*((i*.618)%1)
+    p.set(i%13-6,i%5,i%17-8)
+    eye.fov=[50,56,72][i%3];eye.aspect=[.56,1.78,2.39][Math.floor(i/3)%3];eye.near=.075;eye.far=418
+    eye.updateProjectionMatrix()
+    eye.position.set(p.x-zoom*Math.sin(spin)*Math.cos(tilt),p.y+1.2+zoom*Math.sin(tilt),p.z-zoom*Math.cos(spin)*Math.cos(tilt))
+    eye.lookAt(p.x,p.y+1.2,p.z);eye.updateMatrixWorld()
+    view.setFromProjectionMatrix(clip.multiplyMatrices(eye.projectionMatrix,eye.matrixWorldInverse))
+    const slide=viewSlide(eye,p,axis,solid),q=new T.Vector3()
+    for(let j=0;j<240;j++){
+      const r=60*Math.sqrt((j+.5)/240),a=j*2.399963
+      q.set(p.x+r*Math.cos(a),p.y+[0,4,10,20][j%4],p.z+r*Math.sin(a))
+      if(!view.containsPoint(q)||q.distanceTo(eye.position)>55)continue
+      const t=q.sub(p).dot(axis),was=Math.abs(t)<=solid,is=Math.abs(t-slide)<=solid+1e-9
+      assert.ok(!was||is,'lost at '+t.toFixed(2)+' after sliding '+slide.toFixed(2))
+      before+=was;after+=is;gained+=is&&!was
+    }
+  }
+  assert.ok(gained>.1*before,gained+' of '+before+' '+after)
 })
 
 test('finite local light volume includes every contributing point in camera space',()=>{

@@ -1,10 +1,27 @@
 import * as T from 'three'
 import {enableShadowLayer,fixed} from './rendering.js'
 import {createBloom} from './bloom.js'
-import {boundLights,lampPool} from './lamplight.js'
+import {boundLights,lampPool,solidShadow,sunDepth} from './lamplight.js'
 import {roomCast} from './resident-framing.js'
 import {SunView} from './sun-view.js'
 import {FullScreenQuad} from 'three/addons/postprocessing/Pass.js'
+
+// How far the shadow map can slide along one level axis, across the light,
+// without uncovering anything in view. The trailing edge of the span never
+// passes the edge of the picture, so this only ever trades ground behind
+// the camera for ground ahead of it.
+const edge=new T.Vector3()
+export function viewSlide(camera,p,axis,span,depth=60){
+  const h=Math.tan(T.MathUtils.degToRad(camera.fov/2))/camera.zoom*depth,w=h*camera.aspect
+  let lo=edge.setFromMatrixPosition(camera.matrixWorld).sub(p).dot(axis),hi=lo
+  for(const sx of [-1,1])for(const sy of [-1,1]){
+    const t=edge.set(sx*w,sy*h,-depth).applyMatrix4(camera.matrixWorld).sub(p).dot(axis)
+    lo=Math.min(lo,t);hi=Math.max(hi,t)
+  }
+  if(lo>-span&&hi>span)return Math.min(lo+span,hi-span)
+  if(hi<span&&lo<-span)return Math.max(hi-span,lo+span)
+  return 0
+}
 
 export function lighting(scene){
   const hemi=new T.HemisphereLight(0xbad3ff,0x825097,.63)
@@ -63,6 +80,19 @@ export function lighting(scene){
   const quad=new FullScreenQuad(material)
   for(const light of [sun,hemi,rim])light.layers.enable(2)
   const size=new T.Vector2()
+  // A depth texture that compares while it filters. The colour output stays
+  // for any material that keeps Three's own shadow lookup.
+  function shadowTarget(){
+    const {x,y}=sun.shadow.mapSize,depth=new T.DepthTexture(x,y,T.UnsignedIntType)
+    depth.compareFunction=T.LessEqualCompare
+    depth.minFilter=depth.magFilter=T.LinearFilter
+    sunDepth.value=depth
+    return new T.WebGLRenderTarget(x,y,{minFilter:T.NearestFilter,magFilter:T.NearestFilter,depthTexture:depth})
+  }
+  function freeShadow(){
+    sun.shadow.map?.dispose()
+    sun.shadow.map=sunDepth.value=null
+  }
   function resize(renderer,high,dither){
     material.uniforms.dither.value=dither
     renderer.shadowMap.enabled=high
@@ -73,27 +103,39 @@ export function lighting(scene){
     bloom.setSize(Math.max(1,Math.floor(target.width*.67)),Math.max(1,Math.floor(target.height*.67)))
     sun.castShadow=high
     // Disabling shadows alone keeps the 2048² colour and depth targets.
-    // Three allocates a new map on the next High shadow pass.
-    if(!high&&sun.shadow.map){
-      sun.shadow.map.dispose()
-      sun.shadow.map=null
+    if(!high)freeShadow()
+    else if(!sun.shadow.map){
+      sun.shadow.map=shadowTarget()
+      // The lake can read the map before the first shadow pass draws it.
+      renderer.initRenderTarget?.(sun.shadow.map)
+      drawn=false
     }
   }
   const amber=new T.Color(0xffac71),lagoon=new T.Color(0x83ecff),peach=new T.Color(0xffb4af)
+  const away=new T.Vector3(),ax=new T.Vector3(),ay=new T.Vector3(),az=new T.Vector3()
   let lastRoom=false
   // Pass the actual directional-light frustum to the scenery before
   // packing the depth instances. The mirror pass never casts shadows.
   function prepareSun(p,inside,high,camera){
+    const span=inside?9.3:19
     if(lastRoom!==inside){
-      const span=inside?9.3:19
       Object.assign(sun.shadow.camera,{left:-span,right:span,top:span,bottom:-span})
       sun.shadow.camera.updateProjectionMatrix()
       lastRoom=inside
     }
     const west=inside?0:T.MathUtils.smoothstep(-p.x,5,29)
-    sun.target.position.copy(p).multiplyScalar(32).round().multiplyScalar(1/32)
-    sun.position.copy(sun.target.position);sun.position.x-=14+13*west;sun.position.y+=18-9*west;sun.position.z-=18-12*west
-    if(inside){sun.position.x+=9;sun.position.y-=4}
+    away.set(-14-13*west+(inside?9:0),18-9*west-(inside?4:0),-18+12*west)
+    // Move in whole texels along the map's own axes, so shadow edges hold
+    // still however Nyx walks. That also makes it safe to slide the map
+    // toward the view as the camera turns. A room already fits inside it.
+    az.copy(away).normalize();ax.crossVectors(T.Object3D.DEFAULT_UP,az).normalize();ay.crossVectors(az,ax)
+    const texel=2*span/sun.shadow.mapSize.x
+    // Slide within the solid part alone, or the fade at the rim could reach
+    // Nyx's own shadow when a wall pushes the camera in close.
+    const slide=inside||!camera?0:viewSlide(camera,p,ax,span*solidShadow-.05)
+    const snap=(axis,extra=0)=>Math.round((p.dot(axis)+extra)/texel)*texel
+    sun.target.position.set(0,0,0).addScaledVector(ax,snap(ax,slide)).addScaledVector(ay,snap(ay)).addScaledVector(az,snap(az))
+    sun.position.copy(sun.target.position).add(away)
     // The western shallows have a second, reflected view which can see
     // past the main camera. Keep its full shadow map on both approaches.
     const mirror=!inside&&p.x<4&&p.z<5&&p.z> -59
@@ -111,6 +153,18 @@ export function lighting(scene){
       renderer.setRenderTarget(high?target:null)
       return renderer.compileAsync(root,camera,scene)
     }finally{renderer.setRenderTarget(previous)}
+  }
+  // The lake is drawn before this frame's shadow pass and reads the last map.
+  // Give it the matrix that map was drawn with, or the reflected houses
+  // would slip against their own shadows whenever the light box moves.
+  const held=new T.Matrix4(),latest=new T.Matrix4()
+  let drawn=false
+  function reflect(renderer,camera,p,high){
+    const {matrix}=sun.shadow
+    latest.copy(matrix)
+    if(drawn)matrix.copy(held)
+    try{scene.userData.reflect?.(renderer,camera,p,high)}
+    finally{matrix.copy(latest)}
   }
   const subject=new T.Vector3(),side=new T.Vector3()
   function render(renderer,camera,player,high){
@@ -167,10 +221,11 @@ export function lighting(scene){
     scene.updateMatrixWorld()
     scene.matrixWorldAutoUpdate=false
     try{
-      scene.userData.reflect?.(renderer,camera,p,high)
+      reflect(renderer,camera,p,high)
       boundLights(locals,p,camera.matrixWorldInverse)
       if(high)renderer.setRenderTarget(target)
       renderer.render(scene,camera)
+      held.copy(sun.shadow.matrix);drawn=high
     }finally{scene.matrixWorldAutoUpdate=automatic}
     if(!high)return
     bloom.render(renderer,target.texture)
@@ -179,7 +234,7 @@ export function lighting(scene){
   }
   function dispose(){
     target.dispose();bloom.dispose();material.dispose();quad.dispose()
-    sun.shadow.dispose();sun.shadow.map=null
+    freeShadow();sun.shadow.dispose()
   }
   return {resize,prepareSun,render,compile,dispose}
 }
