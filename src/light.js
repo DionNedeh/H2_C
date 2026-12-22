@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {enableShadowLayer,fixed} from './rendering.js'
+import {enableShadowLayer,fixed,pointScale,sceneScale} from './rendering.js'
 import {createBloom} from './bloom.js'
 import {boundLights,lampPool,solidShadow,sunDepth} from './lamplight.js'
 import {roomCast} from './resident-framing.js'
@@ -58,12 +58,30 @@ export function lighting(scene){
   const bloom=createBloom()
   const material=new T.ShaderMaterial({
     depthTest:false,depthWrite:false,
-    uniforms:{dither:{value:false},image:{value:target.texture},bloom:{value:bloom.texture}},
+    uniforms:{dither:{value:false},image:{value:target.texture},bloom:{value:bloom.texture},
+      stretch:{value:false},imageSize:{value:new T.Vector2(1,1)}},
     vertexShader:'varying vec2 coord;void main(){coord=uv;gl_Position=vec4(position.xy,0.,1.);}',
-    fragmentShader:`varying vec2 coord;uniform sampler2D image,bloom;uniform bool dither;
+    fragmentShader:`varying vec2 coord;uniform sampler2D image,bloom;uniform bool dither,stretch;uniform vec2 imageSize;
+    // A Catmull-Rom enlargement. Linear filtering folds its sixteen reads
+    // into nine. It keeps more of the fine detail than the browser would.
+    vec3 sharp(vec2 uv){
+      vec2 p=uv*imageSize,c=floor(p-.5)+.5,f=p-c;
+      vec2 w0=f*(-.5+f*(1.-.5*f)),w1=1.+f*f*(-2.5+1.5*f);
+      vec2 w2=f*(.5+f*(2.-1.5*f)),w3=f*f*(-.5+.5*f),w=w1+w2;
+      vec2 a=(c-1.)/imageSize,b=(c+w2/w)/imageSize,d=(c+2.)/imageSize;
+      vec3 sum=
+        (texture2D(image,a).rgb*w0.x+texture2D(image,vec2(b.x,a.y)).rgb*w.x+texture2D(image,vec2(d.x,a.y)).rgb*w3.x)*w0.y+
+        (texture2D(image,vec2(a.x,b.y)).rgb*w0.x+texture2D(image,b).rgb*w.x+texture2D(image,vec2(d.x,b.y)).rgb*w3.x)*w.y+
+        (texture2D(image,vec2(a.x,d.y)).rgb*w0.x+texture2D(image,vec2(b.x,d.y)).rgb*w.x+texture2D(image,d).rgb*w3.x)*w3.y;
+      // Stay within the four nearest pixels, so bright lamps gain no dark rings.
+      ivec2 last=ivec2(imageSize)-1,q=clamp(ivec2(c-.5),ivec2(0),last),r=min(q+1,last);
+      vec3 s=texelFetch(image,q,0).rgb,t=texelFetch(image,ivec2(r.x,q.y),0).rgb;
+      vec3 u=texelFetch(image,ivec2(q.x,r.y),0).rgb,v=texelFetch(image,r,0).rgb;
+      return clamp(sum,min(min(s,t),min(u,v)),max(max(s,t),max(u,v)));
+    }
     void main(){
       vec4 glow=texture2D(bloom,coord);
-      vec3 c=texture2D(image,coord).rgb+glow.rgb*glow.a;
+      vec3 c=(stretch?sharp(coord):texture2D(image,coord).rgb)+glow.rgb*glow.a;
       float v=length(coord-.5);
       c*=1.09-smoothstep(.24,.77,v)*.55;
       c=pow(max(c,vec3(0.)),vec3(1.13,1.08,1.06));
@@ -93,13 +111,20 @@ export function lighting(scene){
     sun.shadow.map?.dispose()
     sun.shadow.map=sunDepth.value=null
   }
-  function resize(renderer,high,dither){
-    material.uniforms.dither.value=dither
+  // High draws the scene at a share of the canvas and enlarges it in the
+  // grade. Light draws straight to the canvas.
+  function resize(renderer,high,dither,scale=1){
+    const {uniforms}=material
+    uniforms.dither.value=dither
     renderer.shadowMap.enabled=high
     renderer.shadowMap.type=T.PCFSoftShadowMap
     renderer.getDrawingBufferSize(size)
     // Only High uses the HDR buffers. Release their storage on Light.
-    target.setSize(high?size.x:1,high?size.y:1)
+    target.setSize(high?Math.max(1,Math.floor(size.x*scale)):1,high?Math.max(1,Math.floor(size.y*scale)):1)
+    uniforms.imageSize.value.set(target.width,target.height)
+    uniforms.stretch.value=high&&(target.width!==size.x||target.height!==size.y)
+    pointScale.value=(high?target.height:size.y)/1080
+    sceneScale.value=high?target.height/size.y:1
     bloom.setSize(Math.max(1,Math.floor(target.width*.67)),Math.max(1,Math.floor(target.height*.67)))
     sun.castShadow=high
     // Disabling shadows alone keeps the 2048² colour and depth targets.

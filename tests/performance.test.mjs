@@ -5,7 +5,7 @@ import {batcher,geo} from '../src/art.js'
 import {createBloom,pairedTaps} from '../src/bloom.js'
 import {prepareScenery,prepareFixtures} from '../src/distance.js'
 import {boundLights,localLights,lampPool,solidShadow,sunDepth} from '../src/lamplight.js'
-import {checkFixed,fixed,prepareDraws,showBranch,enableShadowLayer,shadowLayer} from '../src/rendering.js'
+import {checkFixed,fixed,prepareDraws,showBranch,enableShadowLayer,shadowLayer,pointScale,sceneScale} from '../src/rendering.js'
 import {waters} from '../src/water.js'
 import {lighting,viewSlide} from '../src/light.js'
 import {SunView} from '../src/sun-view.js'
@@ -470,6 +470,38 @@ test('switching to Light frees the High shadow target until the next shadow pass
     assert.equal(freed,1)
     assert.equal(sun.shadow.map,null)
     assert.equal(sun.castShadow,false)
+  }
+})
+
+test('High draws a share of the canvas while points keep their size on screen',async()=>{
+  const renderer={shadowMap:{},getRenderTarget:()=>null,setRenderTarget(t){this.target=t??this.target},compileAsync:async()=>{}}
+  const lights=lighting(new T.Scene())
+  async function drawn(w,h,high,scale){
+    renderer.getDrawingBufferSize=v=>v.set(w,h)
+    lights.resize(renderer,high,true,scale)
+    renderer.target=null
+    await lights.compile(renderer,new T.Group(),new T.PerspectiveCamera(),high)
+    return renderer.target&&[renderer.target.width,renderer.target.height]
+  }
+  assert.deepEqual(await drawn(1920,1080,true,1),[1920,1080])
+  assert.equal(pointScale.value,1);assert.equal(sceneScale.value,1)
+  // Points follow the rows of the scene, not those of the canvas.
+  assert.deepEqual(await drawn(3840,2160,true,.62),[2380,1339])
+  assert.equal(pointScale.value,1339/1080);assert.equal(sceneScale.value,1339/2160)
+  await drawn(1366,768,false)
+  assert.equal(pointScale.value,768/1080);assert.equal(sceneScale.value,1)
+  lights.dispose()
+  pointScale.value=sceneScale.value=1
+})
+
+test('nine linear reads equal the sixteen of a Catmull-Rom enlargement',()=>{
+  for(let i=0;i<=64;i++){
+    const f=i/64,w=[f*(-.5+f*(1-.5*f)),1+f*f*(-2.5+1.5*f),f*(.5+f*(2-1.5*f)),f*f*(-.5+.5*f)]
+    const spline=[-.5*f+f*f-.5*f**3,1-2.5*f*f+1.5*f**3,.5*f+2*f*f-1.5*f**3,-.5*f*f+.5*f**3]
+    // The two middle texels share one read, offset by their relative weight.
+    const middle=w[1]+w[2],offset=w[2]/middle,read=[w[0],middle*(1-offset),middle*offset,w[3]]
+    read.forEach((x,j)=>assert.ok(Math.abs(x-spline[j])<1e-12&&offset>=0&&offset<=1))
+    assert.ok(Math.abs(read.reduce((a,b)=>a+b)-1)<1e-12)
   }
 })
 

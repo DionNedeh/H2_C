@@ -1,4 +1,4 @@
-import {mergeFixed,fixed} from './rendering.js'
+import {mergeFixed,fixed,pointScale} from './rendering.js'
 import * as T from 'three'
 import {canopyLight,aimThroughBranches} from './canopy.js'
 import {barkDetail} from './bark.js'
@@ -455,8 +455,8 @@ function highTide(scene){
   foam.boundingSphere=new T.Sphere(v(31,12.5,-12.5),17.5)
   const dew=new T.Points(foam,new T.ShaderMaterial({
     transparent:true,depthWrite:false,blending:T.AdditiveBlending,
-    uniforms:{time:clock,rise:crest},vertexShader:`
-      uniform float time,rise;
+    uniforms:{time:clock,rise:crest,pointScale},vertexShader:`
+      uniform float time,rise,pointScale;
       varying float opacity;
       void main(){
         float h=fract(position.y+time*(.13+.11*position.x));
@@ -466,7 +466,7 @@ function highTide(scene){
         drop+=vec3(r*sin(angle),23.*h,r*cos(angle));
         vec4 view=modelViewMatrix*vec4(drop,1.);
         gl_Position=projectionMatrix*view;
-        gl_PointSize=clamp(72.*(.36+position.x)/-view.z,1.,21.);
+        gl_PointSize=pointScale*clamp(72.*(.36+position.x)/-view.z,1.,21.);
         opacity=(.443+.331*rise)*(.727+.26*sin(7.*time+angle))*smoothstep(.0,.061,h)*(1.-smoothstep(.91,1.,h));
       }`,
     fragmentShader:`

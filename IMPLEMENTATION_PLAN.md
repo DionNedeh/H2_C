@@ -60,16 +60,16 @@ They are done in this order. Each one ends with `npm test`, and with `npm run ch
 
 ### 2. Final image: `light.js`, `bloom.js`, `water.js`, `main.js`, `wayfinding.css`
 
-- [ ] **F1** Draw at full resolution when the limit is within 9% of it (*visual*).
-- [ ] **F2** High keeps its canvas at the screen's resolution, and the colour pass stretches the scene with a sharper
+- [x] **F1** Draw at full resolution when the limit is within 9% of it (*visual*).
+- [x] **F2** High keeps its canvas at the screen's resolution, and the colour pass stretches the scene with a sharper
       filter when needed (*visual*).
-- [ ] **I2** Match the canvas to the browser's exact pixel count, with today's behaviour as the fallback.
-- [ ] **B5** One `pointScale` for all custom point sprites, and the koi strand follows the scene scale (*visual*).
-- [ ] **F3 + G2** Redraw behind the pause menu after a settings change, and prepare shaders and textures there after a
+- [x] **I2** Match the canvas to the browser's exact pixel count, with today's behaviour as the fallback.
+- [x] **B5** One `pointScale` for all custom point sprites, and the koi strand follows the scene scale (*visual*).
+- [x] **F3 + G2** Redraw behind the pause menu after a settings change, and prepare shaders and textures there after a
       Detail switch.
-- [ ] **B2** Four-sample bright pass (*visual*).
-- [ ] **B3** Correct blending of the lake reflection, with an antialiased target (*visual*).
-- [ ] **A5, A6** Drop the invisible HUD blur, and move the goal marker without layout.
+- [x] **B2** Four-sample bright pass (*visual*).
+- [x] **B3** Correct blending of the lake reflection, with an antialiased target (*visual*).
+- [x] **A5, A6** Drop the invisible HUD blur, and move the goal marker without layout.
 
 ### 3. Draw order and transforms: `grove.js`, `terrain.js`, `quays.js`, `outerlands.js`, `garden.js`, `main.js`
 

@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {luminousMap} from './lamplight.js'
-import {prepareDraws,showBranch} from './rendering.js'
+import {prepareDraws,showBranch,pointScale,sceneScale} from './rendering.js'
 import {ranks} from './progress.js'
 import {batchRig} from './groom.js'
 import {v,up,tau,natural,surface,clamp} from './motion.js'
@@ -110,14 +110,14 @@ function ribbon(scene,curve,first){
   geo.setAttribute('position',new T.Float32BufferAttribute(strands,3))
   geo.setAttribute('phase',new T.Float32BufferAttribute(attrs,3))
   g.add(new T.Points(geo,new T.ShaderMaterial({
-    uniforms:{t:clock,fire:{value:rgb(first?0xffaa36:0x77dcff)}},depthWrite:false,blending:T.AdditiveBlending,transparent:true,
-    vertexShader:`attribute vec3 phase; uniform float t; varying float bloom;
+    uniforms:{t:clock,pointScale,fire:{value:rgb(first?0xffaa36:0x77dcff)}},depthWrite:false,blending:T.AdditiveBlending,transparent:true,
+    vertexShader:`attribute vec3 phase; uniform float t,pointScale; varying float bloom;
       void main(){
         float a=t*2.+phase.x*41.+phase.y;
         vec3 p=position+vec3(sin(a),cos(a),cos(a*2.))*phase.z;
         vec4 q=modelViewMatrix*vec4(p,1.);
         bloom=.57+.43*cos(phase.x*32.-t*8.+phase.y);
-        gl_Position=projectionMatrix*q;gl_PointSize=clamp(49.*bloom/-q.z,1.,18.);
+        gl_Position=projectionMatrix*q;gl_PointSize=pointScale*clamp(49.*bloom/-q.z,1.,18.);
       }`,
     fragmentShader:`varying float bloom; uniform vec3 fire;
       void main(){float d=length(gl_PointCoord-.5);gl_FragColor=vec4(fire*2.,bloom*(1.-smoothstep(.06,.5,d)));}`
@@ -164,6 +164,7 @@ function echoes(scene){
     }
     points.setDrawRange(start,count-start)
     strand.visible=guiding||q.stage==='shoal'
+    strand.material.size=.101*sceneScale.value
     if(!group.visible)return
     const follow=guiding||q.stage==='shoal'
     if(!follow)swim+=dt*5.3
@@ -190,13 +191,13 @@ function motes(scene){
   points.setAttribute('color',new T.BufferAttribute(colors,3))
   const clock={value:0}
   const m=new T.ShaderMaterial({
-    uniforms:{clock},vertexColors:true,transparent:true,depthWrite:false,blending:T.AdditiveBlending,
-    vertexShader:`uniform float clock;varying vec3 tint;
+    uniforms:{clock,pointScale},vertexColors:true,transparent:true,depthWrite:false,blending:T.AdditiveBlending,
+    vertexShader:`uniform float clock,pointScale;varying vec3 tint;
     void main(){
       tint=color;vec3 p=position;
       p.x+=sin(position.y*4.+clock*.72);p.y+=.63*cos(clock+position.x);
       vec4 mv=modelViewMatrix*vec4(p,1.);
-      gl_PointSize=clamp(98./-mv.z,2.,28.)*(.69+.31*sin(position.z*4.+clock*2.));
+      gl_PointSize=pointScale*clamp(98./-mv.z,2.,28.)*(.69+.31*sin(position.z*4.+clock*2.));
       gl_Position=projectionMatrix*mv;
     }`,
     fragmentShader:`varying vec3 tint;void main(){

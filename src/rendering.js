@@ -3,6 +3,12 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {packRig} from './rig-batches.js'
 import {localLights} from './lamplight.js'
 
+// Shaders size their points in pixels. This follows the height the scene is
+// drawn at, so stars and fireflies look the same at every resolution. One
+// means 1080 rows. sceneScale is the scene's share of the canvas in High,
+// for Three's own points material, which measures the canvas instead.
+export const pointScale={value:1},sceneScale={value:1}
+
 export function fixed(object){
   object.updateMatrix()
   object.matrixAutoUpdate=false

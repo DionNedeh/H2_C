@@ -126,12 +126,31 @@ if(player.journal.restored&&(player.journal.earned.size>1||player.p.distanceToSq
   intro=framing=0;viewYaw=player.yaw
   el('region').textContent=player.floor.name
 }else player.yaw=.477
-let tagWidth=0
+let tagWidth=0,tagX,tagY
+// Setting the size of a canvas clears it. Nothing draws while paused, so
+// remember that the picture behind the menu needs one more frame.
+let stale=false
+// The browser's own count of the pixels under the canvas. At 125% or 150%
+// display scaling it can be one more than the rounded product, and a
+// picture stretched by a single row is soft halfway down the screen.
+let exact=null,dense=false
+const pixels=window.ResizeObserver&&new ResizeObserver(([entry])=>{
+  exact=entry.devicePixelContentBoxSize?.[0]??null
+  const {width,height}=renderer.domElement
+  if(exact&&dense&&(width!==exact.inlineSize||height!==exact.blockSize))resize()
+})
+function watchPixels(){
+  pixels?.disconnect()
+  try{pixels?.observe(renderer.domElement,{box:'device-pixel-content-box'})}
+  catch{exact=null}
+}
+watchPixels()
 function resize(){
-  tagWidth=0
+  tagWidth=0;tagX=tagY=undefined
   const w=innerWidth,h=innerHeight
   if(compiling){resizePending=true;return}
   resizePending=false
+  let swapped=false
   if(detail!==view.high||!detail&&opaqueEdges!==view.opaque){
     let next
     try{next=createRenderer(view)}
@@ -150,13 +169,36 @@ function resize(){
     lights.dispose()
     outside.userData.releaseReflection()
     old.dispose();old.forceContextLoss()
+    watchPixels()
+    swapped=true
   }
   const {high}=view
   const map=paving(),filter=view.sharp?renderer.capabilities.getMaxAnisotropy():8
   if(map.anisotropy!==filter){map.anisotropy=filter;map.needsUpdate=true}
-  renderer.setPixelRatio(Math.min(devicePixelRatio,high?1.65:1,Math.sqrt((high?3200000:1050000)/(w*h))))
-  renderer.setSize(w,h);lights.resize(renderer,high,view.dither)
+  // Limit the pixels drawn. Stretching from almost full size costs half of
+  // the finest detail and saves little, so go all the way when it is close.
+  const native=Math.min(devicePixelRatio,high?1.65:1)
+  let ratio=Math.min(native,Math.sqrt((high?3200000:1050000)/(w*h)))
+  if(high&&ratio>native*.91)ratio=native
+  // High enlarges the scene itself in its last pass, so its canvas always
+  // matches the screen. Light draws on the canvas and leaves that to the browser.
+  const density=high?devicePixelRatio:ratio
+  dense=density===devicePixelRatio
+  // Use the exact count only if it belongs to this window size.
+  if(dense&&exact&&Math.abs(exact.inlineSize-w*density)<=1&&Math.abs(exact.blockSize-h*density)<=1){
+    renderer.setPixelRatio(1)
+    renderer.setSize(exact.inlineSize,exact.blockSize,false)
+    Object.assign(renderer.domElement.style,{width:w+'px',height:h+'px'})
+  }else{
+    renderer.setPixelRatio(density)
+    renderer.setSize(w,h)
+  }
+  lights.resize(renderer,high,view.dither,high?ratio/density:1)
   camera.aspect=w/h;camera.updateProjectionMatrix()
+  stale=true
+  // A new context has no shaders or textures. Prepare them behind the menu.
+  // Indoors the town is detached and needs its own pass.
+  if(swapped)warm(scene,...(outside.parent?[]:[outside]))
 }
 resize()
 window.addEventListener('resize',resize)
@@ -592,7 +634,7 @@ function follow(dt,player){
   camera.fov=56+boost*8+previewLift*18-5*framing+9.5*vista+11*tight;camera.updateProjectionMatrix();camera.updateMatrixWorld()
 
 }
-let hintsUntil=0,lastRoom,tagX,tagY
+let hintsUntil=0,lastRoom
 const hud=el('hud'),hudFlags={}
 function hudClass(name,on){
   if(hudFlags[name]===on)return
@@ -695,8 +737,13 @@ function ui(){
     const edge=T.MathUtils.smoothstep(Math.abs(across-.5),.115,.25)
     const y=back?46:50-dest.y*50
     const top=clamp(y,17+edge*(s.luna.voice||!el('award').hidden?19:8),28+40*edge)
-    if(across!==tagX){tagX=across;tag.style.left=100*across+'%'}
-    if(top!==tagY){tagY=top;tag.style.top=top+'%'}
+    // Moving it with left and top would lay out the page again on every turn
+    // of the camera. Whole screen pixels keep the lettering sharp.
+    if(across!==tagX||top!==tagY){
+      tagX=across;tagY=top
+      const px=n=>Math.round(n*devicePixelRatio)/devicePixelRatio+'px'
+      tag.style.translate=px(across*innerWidth)+' '+px(top*innerHeight/100)
+    }
   }
 }
 let last=performance.now(),debt=0
@@ -704,10 +751,18 @@ const previous=player.p.clone(),renderPose=Object.create(player)
 renderPose.p=v()
 renderPose.deckUp=v(0,1,0)
 let priorYaw=player.yaw
+// Fit the scenery to this view. A redraw behind the menu needs it as well,
+// because a change of detail leaves the old selection in the batches.
+function dress(time){
+  outside.userData.reduced=!detail
+  const sun=lights.prepareSun(renderPose.p,!!player.room,detail,camera)
+  if(outside.visible)garden(time,camera,renderPose,sun)
+}
 function frame(now){
   const dt=Math.max(.001,Math.min((now-last)*.001,.085));last=now
   pollPad(now,dt)
   if(!pause){
+    stale=false
     debt+=dt
     while(debt>=1/120){
       const step=1/120
@@ -734,7 +789,6 @@ function frame(now){
     const time=t+debt
     const high=detail
     outside.visible=!player.room
-    outside.userData.reduced=!high
     if(player.room&&outside.parent)scene.remove(outside)
     if(!player.room&&!outside.parent)scene.add(outside)
     renderPose.portrait=['host','guest'].includes(player.visits.dialog?.target)
@@ -747,10 +801,8 @@ function frame(now){
     const lamps=rooms(time,dt,renderPose,camera)
     scene.userData.lanterns=player.room?lamps:outside.userData.lanterns
     scene.userData.reflect=player.room?null:outside.userData.reflect
-    const sun=lights.prepareSun(renderPose.p,!!player.room,high,camera)
-    if(outside.visible){
-      garden(time,camera,renderPose,sun);fx.update(time,dt,renderPose);pod(time,renderPose)
-    }
+    dress(time)
+    if(outside.visible){fx.update(time,dt,renderPose);pod(time,renderPose)}
     companion(time,dt,renderPose,camera,player.luna.guide?visitGoal(player).p:null)
     if(__QA__)checkFixed(scene)
     ui();lights.render(renderer,camera,renderPose,high)
@@ -760,6 +812,10 @@ function frame(now){
       if(matchMedia('(prefers-reduced-motion: reduce)').matches)cover.hidden=true
       else cover.animate([{opacity:1},{opacity:0}],{duration:640,easing:'ease-in-out'}).onfinish=()=>{cover.hidden=true}
     }
+  }else if(stale&&!compiling&&t>0){
+    stale=false
+    dress(t+debt)
+    lights.render(renderer,camera,renderPose,detail)
   }
   requestAnimationFrame(frame)
 }
@@ -768,10 +824,27 @@ if(__QA__)window.debugNyx={
   warp:(x,y,z,a)=>{player.p.set(x,y,z);player.vel.set(0,0,0);cutView(a,viewPitch)},
   orbit:(a,b,d)=>{cutView(a,b);distance=zoom=d;intro=framing=0;turnTime=t}
 }
-async function warm(root){
+// Three uploads a texture when it is first drawn. Do that ahead of time too.
+function uploadTextures(root){
+  const images=new Set()
+  root.traverse(o=>{
+    for(const m of [o.material??[]].flat()){
+      const values=[...Object.values(m),...Object.values(m.uniforms??{}).map(u=>u.value)]
+      for(const value of values)if(value?.isTexture&&!value.isRenderTargetTexture)images.add(value)
+    }
+  })
+  for(const image of images)renderer.initTexture(image)
+}
+// Take the roots in turn as one job. Two jobs would clear each other's flag
+// and let a resize replace the renderer halfway through.
+async function warm(...roots){
   compiling=true
-  try{await lights.compile(renderer,root,camera,detail)}
-  catch(error){
+  try{
+    for(const root of roots){
+      await lights.compile(renderer,root,camera,detail)
+      uploadTextures(root)
+    }
+  }catch(error){
     // A driver without working precompilation can still compile on draw.
     if(__QA__)throw error
     console.warn('Could not warm shaders',error)

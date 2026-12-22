@@ -45,6 +45,23 @@ export function createBloom(){
   const {renderTargetBright:bright,renderTargetsHorizontal:x,renderTargetsVertical:y,
     materialHighPassFilter:extract,separableBlurMaterials:blur,compositeMaterial:combine}=pass
   const paired=blur.map(pairedBlur)
+  // This step shrinks the picture about three times. Average four samples
+  // across each output pixel, each with its own threshold, so a lamp one
+  // pixel wide neither vanishes nor counts several times as the view moves.
+  const spread=extract.uniforms.spread={value:new T.Vector2()}
+  extract.fragmentShader=`
+    uniform sampler2D tDiffuse;
+    uniform float luminosityThreshold,smoothWidth;
+    uniform vec2 spread;
+    varying vec2 vUv;
+    vec4 bright(vec2 uv){
+      vec4 c=texture2D(tDiffuse,uv);
+      return c*smoothstep(luminosityThreshold,luminosityThreshold+smoothWidth,luminance(c.rgb));
+    }
+    void main(){
+      vec2 other=vec2(spread.x,-spread.y);
+      gl_FragColor=.25*(bright(vUv+spread)+bright(vUv-spread)+bright(vUv+other)+bright(vUv-other));
+    }`
   combine.uniforms.bloomRadius.value=pass.radius
   for(const target of [bright,...x,...y])target.depthBuffer=false
   for(const m of [extract,combine,...blur,...paired])m.depthTest=m.depthWrite=false
@@ -78,5 +95,9 @@ export function createBloom(){
     pass.dispose()
     for(const material of paired)material.dispose()
   }
-  return {render,dispose,texture:x[0].texture,setSize:(w,h)=>pass.setSize(w,h)}
+  function setSize(w,h){
+    pass.setSize(w,h)
+    spread.value.set(.25/bright.width,.25/bright.height)
+  }
+  return {render,dispose,texture:x[0].texture,setSize}
 }
