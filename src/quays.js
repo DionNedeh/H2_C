@@ -77,7 +77,7 @@ export function quays(ctx){
   // shaded roots and sunlit tips.
   const lawn=warm
     ?[rgb(0x3f5c4c),rgb(0x7aa85a),new T.Vector3(.7,1,1.36),new T.Vector3(1.12,1.1,.86)]
-    :[rgb(0x1d4254),rgb(0x44906f),new T.Vector3(.82,.86,1.08),new T.Vector3(1.08,1.1,.93)]
+    :[rgb(0x2a5250),rgb(0x43866c),new T.Vector3(.82,.86,1.08),new T.Vector3(1.08,1.1,.93)]
   floor.onBeforeCompile=shader=>{
     localLights(shader)
     inlaidStone(shader)
