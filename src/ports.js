@@ -470,7 +470,7 @@ export function ports(context){
       ctx.cullPavement(t,camera)
       showHarbor(camera,sun)
       showBranch(main,close,d<(cutoff+(close.visible?2:0))**2)
-      showLawn(t,camera,close.visible&&d<52**2)
+      showLawn(t,camera,close.visible&&d<52**2,scene.userData.reduced)
       distant.visible=!close.visible
       close.userData.reduced=scene.userData.reduced
       if(d<156**2)for(const update of detail)update(t,camera,s,sun)

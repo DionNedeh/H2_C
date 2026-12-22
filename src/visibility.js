@@ -4,8 +4,9 @@ import {fixed} from './rendering.js'
 // Static, indexed surfaces in world space. Share all vertex attributes,
 // including smoothed normals at the seams. Sort just the triangles into
 // neighbouring patches once, then submit contiguous visible runs without
-// changing a GPU buffer as the camera moves.
-export function tileSurface(mesh,size,wind=0,cover=null){
+// changing a GPU buffer as the camera moves. A surface with a reach leaves
+// out the patches that lie wholly beyond it.
+export function tileSurface(mesh,size,wind=0,cover=null,reach=null){
   const {geometry:g,parent}=mesh,position=g.attributes.position
   const groups=new Map(),index=g.index.array
   for(let i=0;i<index.length;i+=3){
@@ -65,7 +66,7 @@ export function tileSurface(mesh,size,wind=0,cover=null){
     let n=0,run
     for(const cell of cells){
       if(cover&&cell.covered&&camera.position.y>cover.height)break
-      if(!frustum.intersectsBox(cell.box)){run=null;continue}
+      if(!frustum.intersectsBox(cell.box)||reach&&cell.box.distanceToPoint(camera.position)>reach.value){run=null;continue}
       if(!run){
         const draw=draws[n++]??addDraw()
         draw.visible=true

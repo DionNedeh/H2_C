@@ -9,16 +9,24 @@ import {dusk} from './lanterns.js'
 
 const clock={value:0}
 // Field blades share a wind field. Anchor the root and bend only the upper
-// half of each blade. The band nearest a path stays short and thin.
-const blades=new T.MeshBasicMaterial({side:T.DoubleSide,vertexColors:true})
-blades.onBeforeCompile=shader=>{
-  shader.uniforms.wind=clock
-  shader.vertexShader='attribute float bend;uniform float wind;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
-    #include <begin_vertex>
-    float phase=wind*1.82+position.x*1.41+position.z*.85;
-    transformed.x+=bend*(.148*sin(phase)+.115*sin(phase*.53));
-    transformed.z+=bend*.103*cos(phase*.758);
-  `)
+// half of each blade. The band nearest a path stays short and thin. Blades
+// with a reach sink into their turf over the last part of it, so that the
+// patches beyond can be left out without one being seen to go.
+function blades(reach){
+  const m=new T.MeshBasicMaterial({side:T.DoubleSide,vertexColors:true})
+  m.customProgramCacheKey=()=>reach?'lawn':'meadow'
+  m.onBeforeCompile=shader=>{
+    shader.uniforms.wind=clock
+    if(reach)shader.uniforms.reach=reach
+    shader.vertexShader=`attribute float bend;uniform float wind${reach?',reach':''};\n`+shader.vertexShader.replace('#include <begin_vertex>',`
+      #include <begin_vertex>
+      float phase=wind*1.82+position.x*1.41+position.z*.85;
+      transformed.x+=bend*(.148*sin(phase)+.115*sin(phase*.53));
+      transformed.z+=bend*.103*cos(phase*.758);
+      ${reach?'transformed.y-=.45*smoothstep(.72*reach,reach,distance(transformed,cameraPosition));':''}
+    `)
+  }
+  return m
 }
 // The blades are unlit, so each tuft takes the tint of the ground pools it
 // stands in: the shade below a tree and the glow at the foot of a lamp.
@@ -69,13 +77,13 @@ function sward(){
       indices.push(at,at+1,at+2,at+2,at+1,at+3,at+2,at+3,at+4)
     }
   }
-  function grow(parent,size){
+  function grow(parent,size,reach){
     const field=new T.BufferGeometry()
     field.setAttribute('position',new T.Float32BufferAttribute(pos,3))
     field.setAttribute('color',paint=new T.Float32BufferAttribute(tint,3))
     field.setAttribute('bend',new T.Float32BufferAttribute(bend,1))
     field.setIndex(indices)
-    return tileSurface(mesh(parent,field,blades),size,.24)
+    return tileSurface(mesh(parent,field,blades(reach)),size,.24,null,reach)
   }
   // The lantern field hands out its pools once they are laid, each with the
   // axes it is measured along. Given the lamplight of the ground and its
@@ -193,6 +201,9 @@ export function meadow(scene,roadAt,lamps){
   }
 }
 
+// The blades of a kept lawn reach as far as one is still wider than a pixel,
+// which is not as far on the smaller canvas of the light preset.
+const reach={value:44}
 // A kept lawn for an isle: shorter tufts that grow up to the trunks and bed
 // stones, in a group of their own that sleeps before the streets around it.
 export function lawn({city,close,street,free,lamps,lampAt,accent}){
@@ -205,10 +216,11 @@ export function lawn({city,close,street,free,lamps,lampAt,accent}){
     if(sow()<.12)tip.set(seed)
     turf.tuft(sow,x,z,height,low,tip,d<1.5?8:6)
   }
-  const patch=joint(close),cull=turf.grow(patch,14)
+  const patch=joint(close),cull=turf.grow(patch,7,reach)
   turf.settle(lamps.pools,{lampAt,lampTint:accent})
-  return (t,camera,near)=>{
+  return (t,camera,near,reduced)=>{
     patch.visible=near
+    reach.value=reduced?28:44
     if(near)cull(t,camera)
   }
 }
