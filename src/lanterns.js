@@ -2,12 +2,12 @@ import * as T from 'three'
 import {rgb,radial} from './art.js'
 import {elevation} from './land.js'
 
+// The colour of shade lying on the ground.
+export const dusk=0x110c29
 // One batch of camera-facing light and one of pools on the ground. Keep
 // moving or individually occluded lights (train, lighthouse, etc.) separate.
 // The glows can sit in a parent of their own, to shine from farther away
 // than the pools below them.
-// The colour of shade lying on the ground.
-export const dusk=0x110c29
 export function lanternField(scene,afar=scene){
   const time={value:0},blooms=[],pools=[]
   function light(x,y,z,size,col,opacity=.6){
