@@ -2,7 +2,7 @@ import test,{after} from 'node:test'
 import assert from 'node:assert/strict'
 import {registerHooks} from 'node:module'
 import * as T from 'three'
-import {createPlayer,v} from '../src/motion.js'
+import {createPlayer,v,obstacles} from '../src/motion.js'
 import {installVisits} from '../src/visits.js'
 import {newJournal} from '../src/progress.js'
 import {prepareDraws} from '../src/rendering.js'
@@ -198,6 +198,18 @@ test('a city keeps its lantern glows when its street detail sleeps',()=>{
     const before=shader.uniforms.lamplight.value
     look(v(-20,0,-27))
     assert.ok(shader.uniforms.lamplight.value>before,'the glows still flicker')
+  }
+})
+
+test('the orchard and the coral trees stand where each city first put them',()=>{
+  // One stream places a city's trees, flower beds and lamps in turn, so
+  // a draw added anywhere before them would move all three. Only the trunks
+  // are this slender for their height.
+  const first=[[104.893,-29.076],[-11.063,-155.179]],last=[[119.86,-10.858],[-1.428,-154.138]]
+  for(const [i,city] of cities.entries()){
+    const trunks=obstacles.filter(o=>Math.hypot(o.x-city.x,o.z-city.z)<city.r&&Math.abs(o.h-.63-(i?4.66:4.01)*o.r/.366)<1e-9)
+    assert.equal(trunks.length,14)
+    for(const [o,[x,z]] of [[trunks[0],first[i]],[trunks[13],last[i]]])assert.ok(Math.hypot(o.x-x,o.z-z)<.001,city.name)
   }
 })
 
