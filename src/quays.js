@@ -10,6 +10,7 @@ import {tileSurface} from './visibility.js'
 import {paving,pavingRelief} from './grove.js'
 import {inlaidStone} from './inlay.js'
 import {weather} from './noise.js'
+import {lawns} from './meadow.js'
 import {mesh,rgb} from './art.js'
 
 // Stamp the districts into a single continuous, walkable stone surface.
@@ -43,6 +44,8 @@ export function quays(ctx){
     stamp(door,2.04)
   }
   for(const p of [...keepers,...prisms,...wildlife,...doors,chapter[8]])if(Math.abs(p.p.x-c.x)<36&&Math.abs(p.p.z-c.z)<36)stamp(p.p,1.34)
+  // The shader gives the lawn its own colour, so this ink and moss show
+  // only as a faint band where the grass thins along each kerb.
   const ink=rgb(warm?0x563e5e:0x203b60),moss=rgb(warm?0x74844f:0x427a85),stone=rgb(warm?0xe7bcad:0xaebce1)
   for(let i=0;i<position.count;i++){
     const x=position.getX(i),z=position.getZ(i),d=Math.hypot(x-c.x,z-c.z)
@@ -74,10 +77,9 @@ export function quays(ctx){
   const time={value:0}
   ctx.updates.push(t=>time.value=t)
   // Deep and pale turf for the drifts of the lawn, then the casts of its
-  // shaded roots and sunlit tips.
-  const lawn=warm
-    ?[rgb(0x3f5c4c),rgb(0x7aa85a),new T.Vector3(.7,1,1.36),new T.Vector3(1.12,1.1,.86)]
-    :[rgb(0x2a5250),rgb(0x43866c),new T.Vector3(.82,.86,1.08),new T.Vector3(1.08,1.1,.93)]
+  // shaded roots and sunlit tips, from the record its blades are sown by.
+  const {deep,pale,shaded,sunlit}=lawns[c.id-1]
+  const sward=[rgb(deep),rgb(pale),new T.Vector3(...shaded),new T.Vector3(...sunlit)]
   floor.onBeforeCompile=shader=>{
     localLights(shader)
     inlaidStone(shader)
@@ -88,7 +90,7 @@ export function quays(ctx){
     shader.uniforms.threadColor={value:rgb(accent)}
     shader.uniforms.court={value:new T.Vector3(yard.x,yard.z,warm?1:0)}
     shader.uniforms.courtHour=time
-    shader.uniforms.sward={value:lawn}
+    shader.uniforms.sward={value:sward}
     shader.vertexShader='attribute float street,lamp; varying float margin,drift,lampGlow; varying vec2 lane;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
       margin=street;

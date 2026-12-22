@@ -31,11 +31,16 @@ const spread=q=>{
   const [a,u]=stops[i],[b,w]=stops[i+1]
   return u+(w-u)*(q-a)/(b-a)
 }
-// Root, both ends of the tip range and a rarer seed head for each isle. The
-// tips stay within half as much again as the sunlit lawn they grow from.
+// The lawn of each isle, its ground and its blades in one place. The ground
+// lies in drifts of deep and pale turf, with one cast for its shaded roots
+// and another for its sunlit tips. The blades have a root, both ends of the
+// tip range and a rarer seed head. The tips stay within half as much again
+// as the sunlit lawn they grow from.
 export const lawns=[
-  {root:0x22372a,shy:0x446a41,bold:0x64884d,seed:0xb9783f},
-  {root:0x10303c,shy:0x236e70,bold:0x3c8c87,seed:0x8672c4}
+  {deep:0x3f5c4c,pale:0x7aa85a,shaded:[.7,1,1.36],sunlit:[1.12,1.1,.86],
+    root:0x22372a,shy:0x446a41,bold:0x64884d,seed:0xb9783f},
+  {deep:0x2a5250,pale:0x43866c,shaded:[.82,.86,1.08],sunlit:[1.08,1.1,.93],
+    root:0x10303c,shy:0x236e70,bold:0x3c8c87,seed:0x8672c4}
 ]
 
 function sward(){
