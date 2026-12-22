@@ -362,10 +362,10 @@ export function town(context){
     g.position.set(x,y-.12,z);g.rotation.y=angle;g.scale.set(.97,.971+rnd()*.276,.97);g.updateMatrix()
     townhouse(g,[0x88506b,0xb05951,0x547285,0xb08268][Math.floor(rnd()*4)],rnd()>.46?teal:0x453864,false,{put:facades.inFrame(g.matrix),flush:()=>{}})
     street.hang(shop,g,facades.inFrame(g.matrix))
-    // Warm trades plant foxgloves beside the door, and cool ones hydrangeas.
+    // Both boxes beside the door are planted to suit the trade.
     for(const side of [-1,1]){
       const p=v(side*1.077,.62,1.706).applyMatrix4(g.matrix)
-      foliage.box(p.x,p.y,p.z,angle,shop.tint>0xc00000)
+      foliage.box(p.x,p.y,p.z,angle,shop.tint)
     }
     solid(x,y-.54,z,2,7.34*g.scale.y+.46,{x,y:y-.12,z,angle,scale:.97,stretch:g.scale.y})
     // Anchor trailing flowers at the eave, not in the air past the awning.
