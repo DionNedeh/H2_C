@@ -223,6 +223,9 @@ function gardens(ctx){
   const timber=[]
   // Branches and roots wear one bark, so a root matches the bole it leaves.
   const stain=(k,f,a)=>rgb(warm?0x45253a:0x3a3864).lerp(rgb(warm?0xab6247:0xef98ce),k+.085*Math.sin(6*a+f*8))
+  // From its middle a cushion reaches this far out and this far down on a
+  // tree of unit scale. Leaves and fruit keep to a ring of one size.
+  const wide=.78,deep=.423,ring=.34
   // The orchard grows pendulous fruit. On the north shore, coral branches
   // open into fans of translucent leaves and suspended strings of pearls.
   for(let i=0,n=0;i<190&&n<14;i++){
@@ -230,8 +233,10 @@ function gardens(ctx){
     const {x,y,z}=spot(c,r*Math.cos(a),r*Math.sin(a))
     if(street(x,z)<1.18||!free(x,z,1.62)||ctx.gateway.distanceToPoint(new T.Vector2(x,z))<5)continue
     const scale=.71+rnd()*.64,h=(warm?4.01:4.66)*scale
-    // Fruit hangs from the underside of a cushion, which thickens with the tree.
-    const belly=.423*Math.sqrt(scale*scale-.19)
+    // Fruit hangs from the underside of a cushion, which thickens with the
+    // tree. The .19 is ring over wide, squared and rounded, and has to
+    // follow them by hand.
+    const belly=deep*Math.sqrt(scale*scale-.19)
     solid(x,y-.41,z,.366*scale,h+.63);n++
     lamps.pool(x,y,z,3.81,3.74)
     const branch=(pts,radii)=>timber.push(sweep(pts,radii,1,9,13,(f,a)=>stain(.06+.69*f,f,a)))
@@ -260,23 +265,23 @@ function gardens(ctx){
       branch([fork,v(x+.49*reach*dx,y+.71*h,z+.39*reach*dz),v(u,top-.53,w),v(u+.15*dx,top,w+.26*dz)],[.161,.113,.079,.015])
       foliage.bough(u,top,w,scale*(warm?1.41:1.07),warm?1.44:1.96)
       for(let k=0;k<9;k++){
-        const b=k*2.39,xx=u+.34*Math.cos(b),zz=w+.34*Math.sin(b)
+        const b=k*2.39,xx=u+ring*Math.cos(b),zz=w+ring*Math.sin(b)
         // Each leaf is rooted in the cushion and leans out along its own
         // radius: a ruff around the orchard's rims, an open fan of coral.
         // The ruff is slim and tips down a little. A fuller leaf that
         // points at the eye shows as a stud on the face of its cushion.
         const hue=warm?(k%2?0x958741:0xb74f45):flower(),lean=warm?1.5+.45*rnd():.659+rnd()
-        const len=(warm?.52:.8)*scale,out=.34+.5*len*Math.sin(lean)
+        const len=(warm?.52:.8)*scale,out=ring+.5*len*Math.sin(lean)
         put('leaf',hue,u+out*Math.cos(b),top+.5*len*Math.cos(lean),w+out*Math.sin(b),warm?.21:.243,len,warm?.05:.096,lean,half-b)
         if(k%3===0)put('bud',warm?0xf58138:0x73dbea,xx,top-.09-belly,zz,.142,.164,.139)
       }
-      glow('bud',accent,u,top-.1-.423*scale,w,.07,.126,.07)
-      lamps.light(u,top-.07-.423*scale,w,1.29,accent,.42)
+      glow('bud',accent,u,top-.1-deep*scale,w,.07,.126,.07)
+      lamps.light(u,top-.07-deep*scale,w,1.29,accent,.42)
       if(!warm){
         put('pole',0xead1e2,u,top-.583,w,.012,1.169,.012)
         for(let k=0;k<8;k++)put('bud',k%2?0xf7d7ec:0xc37de3,u+.024*Math.sin(k),top-.091-k*.149,w,.05)
       }
-      far('crown',(warm?[0x9e4646,0x8a3a4c,0xb05c3e]:[0x69469e,0x51489c,0x7c4a94])[j%3],u,top-.02,w,.78*scale,.423*scale,.766*scale,0,turn)
+      far('crown',(warm?[0x9e4646,0x8a3a4c,0xb05c3e]:[0x69469e,0x51489c,0x7c4a94])[j%3],u,top-.02,w,wide*scale,deep*scale,.766*scale,0,turn)
     }
   }
   if(timber.length){
