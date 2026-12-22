@@ -63,3 +63,25 @@ test('the attic wall stays under the slates and one sheet of limewash crosses it
   assert.ok(ends.every(([x,u])=>Math.abs(u-widest*x)<1e-6))
   assert.ok(widest>.5&&widest*wall.w*.41<1)
 })
+
+test('the back of a house has an attic light and the brass verges of the front',()=>{
+  const attic=parts.filter(p=>p.kind==='pane'&&p.lit&&p.y>wall.y)
+  assert.deepEqual(attic.map(p=>Math.sign(p.z)),[1,-1])
+  assert.equal(parts.filter(p=>p.kind==='pane'&&p.lit).length,14)
+  // The attic light at the back is the one window without a round head.
+  assert.equal(parts.filter(p=>p.kind==='orb'&&p.lit).length,13)
+  const back=attic[1],frame=parts.find(p=>p.kind==='walnut'&&p.z<-wall.d/2&&p.y===back.y&&p.w>back.w)
+  const sill=parts.find(p=>p.kind==='lime'&&p.z<-wall.d/2&&p.y>wall.y)
+  // The casement stands proud of the wall, clear of the slates and above the belt course.
+  assert.ok(frame.z+frame.d/2>-wall.d/2&&back.z-back.d/2<frame.z-frame.d/2)
+  for(const s of [-1,1])for(const y of [sill.y-sill.h/2,frame.y+frame.h/2]){
+    assert.ok(under(s*sill.w/2,y)<-.2,'casement meets the roof at '+y)
+  }
+  const belt=Math.max(...parts.filter(p=>p.kind==='gilt'&&p.w>3&&p.d>3).map(p=>p.y+p.h/2))
+  assert.ok(sill.y-sill.h/2>belt+.1&&frame.y+frame.h/2<wall.y+wall.h*.6)
+  const verges=parts.filter(p=>p.kind==='gilt'&&p.y>wall.y&&Math.abs(p.z)>slabs[0].d/2)
+  assert.equal(verges.length,12)
+  for(const front of verges.filter(p=>p.z>0)){
+    assert.ok(verges.some(p=>p.z===-front.z&&p.x===front.x&&p.y===front.y&&p.w===front.w&&p.h===front.h&&p.d===front.d&&p.rz===front.rz))
+  }
+})
