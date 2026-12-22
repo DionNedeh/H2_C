@@ -169,13 +169,15 @@ export function quays(ctx){
   pavement.renderOrder=8
   const cullPavement=tileSurface(pavement,8)
   const street=(x,z)=>field[Math.round((z-c.z)*scale+n/2)*(n+1)+Math.round((x-c.x)*scale+n/2)]??-1
-  // A tall lamp spreads a wider, thinner pool than a low one. The pale
-  // lagoon glass is held to the strength of the amber.
-  const tint=rgb(accent),level=1.2*Math.min(1,.5/(.2126*tint.r+.7152*tint.g+.0722*tint.b))
+  // A tall lamp spreads a wider, thinner pool than a low one, and a light
+  // hung above the lamp posts is lost in the air. The pale lagoon glass is
+  // held back until its pools on the grass are no brighter than the amber.
+  const tint=rgb(accent),level=1.03*Math.min(1,.72/(.2126*tint.r+.7152*tint.g+.0722*tint.b))
   function lamplight(lanterns){
     for(const p of lanterns){
       if(Math.hypot(p.x-c.x,p.z-c.z)>c.r)continue
       const h=Math.max(1,p.y-terrace(c,p.x,p.z)),r=1.6+.7*h
+      if(h>4)continue
       const vx=(p.x-c.x)*scale+n/2,vz=(p.z-c.z)*scale+n/2,reach=r*scale
       for(let i=Math.max(0,Math.ceil(vz-reach));i<=Math.min(n,vz+reach);i++){
         for(let j=Math.max(0,Math.ceil(vx-reach));j<=Math.min(n,vx+reach);j++){
