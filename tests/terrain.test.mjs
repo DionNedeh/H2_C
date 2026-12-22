@@ -1,0 +1,102 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {registerHooks} from 'node:module'
+import * as T from 'three'
+import {obstacles} from '../src/motion.js'
+
+// The terrain alone. Its planting is recorded instead of being drawn.
+const pictures=registerHooks({load(url,context,next){
+  return url.endsWith('.png')?{format:'module',source:'export default ""',shortCircuit:true}:next(url,context)
+}})
+T.TextureLoader.prototype.load=()=>new T.Texture()
+const {terrain}=await import('../src/terrain.js')
+pictures.deregister()
+const scene=new T.Scene(),puts=[],bushes=[]
+const put=(type,col,x,y,z,a,b=a,c=a,rx=0,ry=0,rz=0)=>puts.push({type,col,x,y,z,a,b,c,rx,ry,rz})
+// Each shrub notes how much had been planted before it.
+const roadAt=terrain({scene,put,glow(){},lamp(){},plants(){},tree(){},
+  foliage:{bush:(...at)=>bushes.push([...at,puts.length])},updates:[]})
+const near=(a,b)=>Math.abs(a-b)<1e-6
+
+test('the scatter draws from the terrain stream in the same order as before',()=>{
+  // Everything placed after the boulders moves if one draw is added or lost.
+  assert.equal(bushes.length,398)
+  assert.ok(near(bushes.at(-1)[3],.984833))
+  const stems=puts.filter(p=>p.type==='pole'&&p.col===0x385e41)
+  assert.equal(stems.length,331)
+  assert.ok(near(stems[0].x,-38.23014)&&near(stems[0].z,-5.833703))
+  assert.ok(near(stems.at(-1).x,-13.768736)&&near(stems.at(-1).z,-4.574906))
+  const stones=puts.filter(p=>p.type==='ford')
+  assert.ok(near(stones[0].ry,5.801373)&&near(stones[1].ry,5.138639))
+})
+
+// How far a point lies from the middle of a stone, in the stone's own
+// turned and stretched frame. Its foot meets the turf at about .86.
+function within(rock,x,z){
+  const dx=x-rock.x,dz=z-rock.z,c=Math.cos(rock.ry),s=Math.sin(rock.ry)
+  return Math.hypot((dx*c-dz*s)/rock.a,(dx*s+dz*c)/rock.c)
+}
+
+test('grass and shrubs stand at the foot of a stone, never inside it or on a path',()=>{
+  const stones=puts.filter(p=>p.type==='rock'&&(p.rz===.157||p.rz===.11))
+  const boulders=stones.filter(p=>p.rz===.157),tufts=puts.filter(p=>p.type==='leaf'&&p.a===.058)
+  assert.equal(boulders.length,157)
+  assert.equal(stones.length,311)
+  // A few blades find no room between crowded stones and are left out.
+  assert.ok(tufts.length>4130&&tufts.length<=4175,tufts.length)
+  let seated=0
+  for(const leaf of tufts){
+    const d=Math.min(...stones.map(rock=>within(rock,leaf.x,leaf.z)))
+    assert.ok(d>.86)
+    if(d<1.05)seated++
+  }
+  // Every boulder keeps its own five blades, and gathers its neighbours'.
+  assert.ok(seated>785,seated)
+  // The few blades that touch a verge are ones the open lawn put there.
+  assert.ok(tufts.filter(leaf=>roadAt(leaf.x,leaf.z)<.1).length<=10)
+  // Verge shrubs keep their slabs. Those of the open lawn come after its boulders.
+  const shrubs=bushes.filter(b=>b[4]>puts.indexOf(boulders.at(-1)))
+  assert.ok(shrubs.length>100)
+  assert.ok(shrubs.filter(([x,,z])=>stones.some(rock=>within(rock,x,z)<=.86)).length<3)
+})
+
+test('each poppy has two leaves at its foot',()=>{
+  for(const [i,stem] of puts.entries()){
+    if(stem.type!=='pole'||stem.col!==0x385e41)continue
+    const foot=stem.y-stem.b/2
+    for(const leaf of puts.slice(i+1,i+3)){
+      assert.equal(leaf.type,'leaf')
+      assert.ok(Math.hypot(leaf.x-stem.x,leaf.z-stem.z)<.08)
+      // The low end is in the soil and the blade stays under the flower.
+      const rise=leaf.b*Math.cos(leaf.rx)
+      assert.ok(leaf.y-rise<foot&&leaf.y+rise<foot+stem.b*.4)
+    }
+  }
+})
+
+test('stepping stones lie apart, with open water between neighbours',()=>{
+  const stones=puts.filter(p=>p.type==='ford')
+  assert.equal(stones.length,16)
+  for(const [i,a] of stones.entries())for(const b of stones.slice(i+1)){
+    // The dry top of a slab stays within .96 of its longer radius.
+    assert.ok(Math.hypot(a.x-b.x,a.z-b.z)>.96*(a.a+b.a)+.1)
+  }
+  // Brass marks every fourth stone of a crossing.
+  assert.equal(puts.filter(p=>p.type==='enamel').length,4)
+})
+
+test('a loose stone shades its turf and leaves the paving alone',t=>{
+  const kept=obstacles.splice(0)
+  t.after(()=>obstacles.push(...kept))
+  const {color,edge}=scene.children.find(o=>o.geometry?.attributes.edge).geometry.attributes
+  const before=color.array.slice()
+  roadAt.groundContacts()
+  let shaded=0
+  for(let i=0;i<edge.count;i++){
+    const k=color.getX(i)/before[3*i]
+    assert.ok(k<=1&&k>.25)
+    if(edge.getX(i)<0)assert.equal(k,1)
+    else if(k<1)shaded++
+  }
+  assert.ok(shaded>4000&&shaded<12000,shaded)
+})
