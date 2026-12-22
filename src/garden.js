@@ -462,8 +462,9 @@ function highTide(scene){
         float v=cos(148.*coord.y-14.*time+sin(coord.x*18.85)*5.);
         float stripe=pow(max(0.,trace*.766+stream.g*.58),3.);
         float thread=.047+.062*s+.036*v+.147*stripe+.106*stream.r;
-        // Churned foam where the column leaves the pool.
-        thread+=.2*(1.-smoothstep(0.,.05,coord.y))*(.6+.8*stream.g);
+        // Churned foam where the column leaves the pool. It hugs the waterline:
+        // both walls add their light to a pool that is already bright.
+        thread+=.16*(1.-smoothstep(0.,.016,coord.y))*(.6+.8*stream.g);
         float opacity=(1.-smoothstep(.923,1.,coord.y))*(.68+.32*rise);
         // From across the island the column keeps its bright fluted outline.
         float close=1.-smoothstep(16.,44.,1./gl_FragCoord.w);
