@@ -284,10 +284,10 @@ export function creatures({scene,updates}){
     const hover=kind==='hare'||kind==='mouse'?0:1.23
     let attention=0
     return (t,cam,s,dt)=>{
-      const d=s.p.distanceTo(p)
-      showBranch(scene,pet.root,d<29)
-      ground.visible=d<29
-      if(d>=29)return
+      const d=s.p.distanceTo(p),near=d<(pet.root.parent?51:48)
+      showBranch(scene,pet.root,near)
+      ground.visible=near
+      if(!near)return
       attention=T.MathUtils.damp(attention,1-T.MathUtils.smoothstep(d,2.4,5.3),5,dt)
       const time=t+i*4.11,l=1-attention
       const x=p.x+l*Math.sin(.91*time)*.56,z=p.z+l*.37*Math.cos(.81*time)

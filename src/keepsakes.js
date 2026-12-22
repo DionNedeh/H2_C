@@ -72,7 +72,7 @@ function smallDoors({scene,solid,foliage,updates}){
   })
   updates.push((t,camera,s)=>{
     frames.forEach(({door,g,badge,light,key},i)=>{
-      showBranch(scene,g,s.p.distanceToSquared(door.p)<27**2)
+      showBranch(scene,g,s.p.distanceToSquared(door.p)<(g.parent?51:48)**2)
       if(!g.visible)return
       const solved=s.voyage.marks.has(door.id)
       light.material.color.set(solved?moon:gold)

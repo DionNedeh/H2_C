@@ -4,7 +4,9 @@ import {elevation} from './land.js'
 
 // One batch of camera-facing light and one of pools on the ground. Keep
 // moving or individually occluded lights (train, lighthouse, etc.) separate.
-export function lanternField(scene){
+// The glows can sit in a parent of their own, to shine from farther away
+// than the pools below them.
+export function lanternField(scene,afar=scene){
   const time={value:0},blooms=[],pools=[]
   function light(x,y,z,size,col,opacity=.6){
     blooms.push({x,y,z,w:size,h:size,col,opacity})
@@ -53,7 +55,7 @@ export function lanternField(scene){
       obj.setColorAt(i,rgb(col))
     })
     obj.renderOrder=sprite?2:-1
-    scene.add(obj)
+    ;(sprite?afar:scene).add(obj)
   }
   function finish(){
     build(blooms,true);build(pools,false)

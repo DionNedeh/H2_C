@@ -91,9 +91,9 @@ They are done in this order. Each one ends with `npm test`, and with `npm run ch
 
 ### 5. Cities, residents and wildlife: `ports.js`, `lanterns.js`, `keepsakes.js`, `nightlife.js`, `citizens.js`
 
-- [ ] **H1, H2, H3** Lantern glows stay lit from afar, and street detail follows Nyx with the line at 88 m (*visual*).
-- [ ] **H4** Pocket doors, wildlife and city residents appear from farther away (*visual*).
-- [ ] **F5** Characters swap to their simple stand-in at 30 m (*visual*).
+- [x] **H1, H2, H3** Lantern glows stay lit from afar, and street detail follows Nyx with the line at 88 m (*visual*).
+- [x] **H4** Pocket doors, wildlife and city residents appear from farther away (*visual*).
+- [x] **F5** Characters swap to their simple stand-in at 30 m (*visual*).
 
 ### 6. Freezes and loading: `main.js`, `citizens.js`, `art.js`, `postbird.js`, `images.js`, `magic.js`
 

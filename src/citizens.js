@@ -1437,7 +1437,7 @@ export function resident(parent,kind,x,y,z,size=1,{trade='',variant=0,detail=tru
     const d2=p?.p?at.distanceToSquared(p.p):0
     const time=t+phase,breath=Math.sin(time*3.4)
     if(far){
-      const distant=!talking&&!p?.room&&d2>(far.visible?300:365)
+      const distant=!talking&&!p?.room&&d2>(far.visible?800:900)
       // A setup pose has no player yet. Leave the hidden model attached
       // until its surface variants have been prepared with the near rig.
       if(p||far.visible)showBranch(root,far,distant)
