@@ -36,12 +36,16 @@ test('crowns on every island extend the same shader and keep the sightline',()=>
   const warm=leafMass(0xe9a24f,0xffbc63),cool=leafMass(0x86e6e0,0x91ffee),a=compiled(warm),b=compiled(cool)
   // Each addition has to find its place in Three's own source.
   for(const shader of [a,b]){
-    assert.match(shader.fragmentShader,/texture2D\(leafPage/)
+    // One layer of leaves for the sides and one for the cap, and no more.
+    assert.equal(shader.fragmentShader.match(/texture2D\(leafPage/g).length,2)
     // A crown's height rides in the last slot of its leaf position, and the
     // page spreads over the other two.
-    assert.match(shader.vertexShader,/leafAt=vec3\(position\.xz\*[^;]+,position\.y\);/)
-    assert.match(shader.fragmentShader,/leafAt\.xy\*pow\([\d.]+-leafAt\.z,/)
+    assert.match(shader.vertexShader,/leafAt=vec3\([^;]+,position\.y\);/)
+    assert.match(shader.fragmentShader,/leafAt\.xy\b/)
+    assert.match(shader.fragmentShader,/leafAt\.z\b/)
     assert.doesNotMatch(shader.fragmentShader,/leafAt\.(xz|y)\b/)
+    // Only an instanced crown has a matrix of its own to read.
+    assert.doesNotMatch(shader.vertexShader.replace(/#ifdef USE_INSTANCING[^]*?#endif/g,''),/instanceMatrix/)
     assert.match(shader.fragmentShader,/branchView\.w/)
     assert.equal(shader.uniforms.leafPage.value,leafPage())
   }

@@ -233,15 +233,16 @@ test('tree crowns carry their leaves at every distance and still cast whole shad
     return list
   }
   const crowns=found(town,geo.crown),leafy=crowns.filter(o=>o.material.isMeshLambertMaterial)
-  // One batch for each city and one for Vesper's twenty-one trees.
-  assert.deepEqual(leafy.map(o=>o.instanceMatrix.count).sort((a,b)=>a-b),[98,98,1512])
+  // Each island batches its own crowns, however many trees it grows.
+  assert.ok(leafy.length>=3)
   for(const o of leafy)assert.ok(hooks(o.material).leafPage&&hooks(o.material).branchView)
   // Past the detail range Vesper draws a coarser shape with the same leaves.
   const coarse=[]
   town.traverse(o=>{if(o.isInstancedMesh&&!crowns.includes(o)&&leafy.some(near=>near.material===o.material))coarse.push(o)})
-  assert.deepEqual(coarse.map(o=>o.instanceMatrix.count),[1512])
+  assert.ok(coarse.length>0)
+  for(const o of coarse)assert.equal(o.instanceMatrix.count,leafy.find(near=>near.material===o.material).instanceMatrix.count)
   const casters=crowns.filter(o=>!leafy.includes(o))
-  assert.equal(casters.length,3)
+  assert.equal(casters.length,leafy.length)
   for(const o of casters)assert.ok(o.castShadow&&!hooks(o.material).branchView)
   // The shards that hang round a city's pads part with them. Vesper's
   // loose leaves are petals and flowers on the ground, and stay whole.

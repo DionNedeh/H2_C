@@ -55,7 +55,7 @@ export function leafPage(){
   }
   // The average leaf leaves a crown's colour as it was.
   const mean=tone.reduce((a,b)=>a+b)/tone.length
-  page=new DataTexture(Uint8Array.from(tone,v=>102*v/mean),size,size,RedFormat)
+  page=new DataTexture(Uint8Array.from(tone,v=>Math.min(255,102*v/mean)),size,size,RedFormat)
   page.magFilter=LinearFilter;page.minFilter=LinearMipMapLinearFilter
   page.wrapS=page.wrapT=RepeatWrapping
   page.generateMipmaps=page.needsUpdate=true
@@ -63,11 +63,12 @@ export function leafPage(){
 }
 
 // A crown is a plain ellipsoid. Spread the page over it from the belly, so
-// the side seen from the paths keeps whole leaves and they only crowd
-// together under the sprays on top. Edge-on the leaves would smear into
-// streaks, so they fade where the mass turns away from the eye. Shade the
-// mass from its lit top to its underside, and let a lamp hung beneath warm
-// the leaves above it.
+// the side seen from the paths keeps whole leaves. That spread would pinch
+// them into pleats round the top, so the cap takes a second layer laid
+// flat from above, and the two dissolve into each other on the shoulder.
+// Edge-on the leaves would smear into streaks, so they fade where the mass
+// turns away from the eye. Shade the mass from its lit top to its
+// underside, and let a lamp hung beneath warm the leaves above it.
 export function leafMass(tip,lamp=0){
   const material=new MeshLambertMaterial(),tint={value:new Color(tip)},glow={value:new Color(lamp)}
   material.onBeforeCompile=shader=>{
@@ -75,14 +76,19 @@ export function leafMass(tip,lamp=0){
     Object.assign(shader.uniforms,{leafPage:{value:leafPage()},leafTip:tint,leafLamp:glow})
     shader.vertexShader='varying vec3 leafAt; varying vec2 leafBed;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
-      leafAt=vec3(position.xz*(.85*length(instanceMatrix[0].xyz)),position.y);
-      leafBed=fract(instanceMatrix[3].xz*.37);
+      mat4 leafFrame=mat4(1.);
+      #ifdef USE_INSTANCING
+        leafFrame=instanceMatrix;
+      #endif
+      leafAt=vec3(position.xz*(.85*length(leafFrame[0].xyz)),position.y);
+      leafBed=fract(leafFrame[3].xz*.37);
     `)
     shader.fragmentShader='uniform sampler2D leafPage; uniform vec3 leafTip,leafLamp; varying vec3 leafAt; varying vec2 leafBed;\n'+
       shader.fragmentShader.replace('#include <normal_fragment_maps>',`
       #include <normal_fragment_maps>
       float sky=dot(normal,viewMatrix[1].xyz),lit=smoothstep(-.4,.7,sky);
-      float leaf=2.5*texture2D(leafPage,leafAt.xy*pow(1.01-leafAt.z,-.75)+leafBed).r;
+      float leaf=2.5*mix(texture2D(leafPage,leafAt.xy*pow(1.01-leafAt.z,-.75)+leafBed).r,
+                         texture2D(leafPage,leafAt.xy*1.3+leafBed+.5).r,smoothstep(.3,.55,leafAt.z));
       float face=.55*smoothstep(.15,.5,dot(normal,normalize(vViewPosition)));
       diffuseColor.rgb*=mix(.7,1.1,lit)*mix(1.,leaf,face);
       totalEmissiveRadiance+=leafTip*(.07*face*(.5+.5*lit)*smoothstep(1.,1.6,leaf))+leafLamp*diffuseColor.rgb*(.5*sky*min(sky,0.));
