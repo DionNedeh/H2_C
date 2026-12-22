@@ -25,6 +25,10 @@ blades.onBeforeCompile=shader=>{
 // Lamplight is greyed a little, as grass returns less of it than stone, and
 // it catches the root far less than the blade above.
 const gloom=rgb(dusk),lampLift=1.6,lampGrey=.3,lampShare=[.15,.62]
+// The ground of an isle keeps lamplight of its own, which reaches well beyond
+// the pool drawn at a lamp's foot. A tuft there takes this much of it
+// instead, up to what the pool gave at the foot.
+const lampGain=.9,lampMost=.41
 // A pool thins towards its rim as the disc it is drawn with.
 const spread=q=>{
   let i=0
@@ -74,16 +78,18 @@ function sward(){
     return tileSurface(mesh(parent,field,blades),size,.24)
   }
   // The lantern field hands out its pools once they are laid, each with the
-  // axes it is measured along. Vesper also shades its ground around
-  // foundations, and the tufts beside them lose as much light as that
-  // ground does.
-  function settle(pools,solids=[]){
-    const a=paint.array
+  // axes it is measured along. Given the lamplight of the ground and its
+  // colour, a tuft takes its glow from that and only shade from the pools,
+  // which lies over the glow as it does on the ground. Vesper also shades
+  // its ground around foundations, and the tufts beside them lose as much
+  // light as that ground does.
+  function settle(pools,{lampAt,lampTint,solids=[]}){
+    const a=paint.array,greyed=c=>c.lerp(new T.Color().setScalar(.2126*c.r+.7152*c.g+.0722*c.b),lampGrey)
     const cast=pools.map(({tint,strength})=>{
-      const lit=tint.r+tint.g+tint.b>.3,c=tint.clone()
-      if(lit)c.lerp(new T.Color().setScalar(.2126*c.r+.7152*c.g+.0722*c.b),lampGrey)
-      return {c,lit,strength:lit?Math.min(1,strength*lampLift):strength}
+      const lit=tint.r+tint.g+tint.b>.3
+      return {c:lit?greyed(tint.clone()):tint,lit,strength:lit?Math.min(1,strength*lampLift):strength}
     })
+    const ember=lampAt&&greyed(rgb(lampTint))
     const feet=solids.filter(founded).map(({x,z,r})=>({x,z,r,reach:contactReach(r)**2}))
     function wash(first,count,{r,g,b},alpha,lit){
       for(let i=first;i<first+count;i++){
@@ -97,10 +103,13 @@ function sward(){
         const foot=feet[j],dx=x-foot.x,dz=z-foot.z,d=dx*dx+dz*dz
         if(d<foot.reach)wash(first,count,gloom,1-contactShade(Math.sqrt(d),foot.r))
       }
+      const lamp=lampAt?.(x,z)
+      if(lamp)wash(first,count,ember,Math.min(lampMost,lampGain*lamp),true)
       for(let j=0;j<pools.length;j++){
         const pool=pools[j],dx=x-pool.x,dz=z-pool.z
         if(dx*dx+dz*dz>pool.reach)continue
         const {across,along}=pool,{c,lit,strength}=cast[j]
+        if(lit&&lampAt)continue
         const q=(dx*across[0]+dz*across[1])**2+(dx*along[0]+dz*along[1])**2
         if(q<1)wash(first,count,c,strength*spread(Math.sqrt(q)),lit)
       }
@@ -174,16 +183,19 @@ export function meadow(scene,roadAt,lamps){
   petals.boundingSphere.radius+=5.74
   scene.add(petals)
   // The lantern pools are laid after the last tree and lamp are placed.
+  // These tufts take their lamplight from the pools alone. The ground keeps
+  // a fainter light farther out, in which Vesper's cool blades would only
+  // turn grey.
   let settled
   return (t,camera)=>{
-    settled||=(turf.settle(lamps.pools,obstacles),true)
+    settled||=(turf.settle(lamps.pools,{solids:obstacles}),true)
     clock.value=t;cull(t,camera)
   }
 }
 
 // A kept lawn for an isle: shorter tufts that grow up to the trunks and bed
 // stones, in a group of their own that sleeps before the streets around it.
-export function lawn({city,close,street,free,lamps}){
+export function lawn({city,close,street,free,lamps,lampAt,accent}){
   const sow=random(5171+city.id),turf=sward(),{root,shy,bold,seed}=lawns[city.id-1],low=rgb(root)
   for(let i=0;i<4200;i++){
     const a=tau*sow(),r=Math.sqrt(sow())*33.2,x=city.x+r*Math.sin(a),z=city.z+r*Math.cos(a),d=street(x,z)
@@ -194,7 +206,7 @@ export function lawn({city,close,street,free,lamps}){
     turf.tuft(sow,x,z,height,low,tip,d<1.5?8:6)
   }
   const patch=joint(close),cull=turf.grow(patch,14)
-  turf.settle(lamps.pools)
+  turf.settle(lamps.pools,{lampAt,lampTint:accent})
   return (t,camera,near)=>{
     patch.visible=near
     if(near)cull(t,camera)

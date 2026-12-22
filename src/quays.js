@@ -173,7 +173,10 @@ export function quays(ctx){
   // As with the ground, after everything that stands on it.
   pavement.renderOrder=8
   const cullPavement=tileSurface(pavement,8)
-  const street=(x,z)=>field[Math.round((z-c.z)*scale+n/2)*(n+1)+Math.round((x-c.x)*scale+n/2)]??-1
+  const nearest=(x,z)=>Math.round((z-c.z)*scale+n/2)*(n+1)+Math.round((x-c.x)*scale+n/2)
+  const street=(x,z)=>field[nearest(x,z)]??-1
+  // The lamplight in the surface, from none to full, for what grows on it.
+  const lampAt=(x,z)=>(shine[nearest(x,z)]??0)/255
   // A tall lamp spreads a wider, thinner pool than a low one, and a light
   // hung above the lamp posts is lost in the air. The pale lagoon glass is
   // held back until its pools on the grass are no brighter than the amber.
@@ -218,5 +221,5 @@ export function quays(ctx){
       foliage.vine(u+dx*reach,y-.61,w+dz*reach,a,1+rnd())
     }
   }
-  return {street,routes,cullPavement,lamplight}
+  return {street,lampAt,routes,cullPavement,lamplight}
 }
