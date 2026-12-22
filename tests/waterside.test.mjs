@@ -53,6 +53,23 @@ test('foam laps every rim stone of both ponds between the water and the lowest l
   }
 })
 
+test('the lake keeps the still garden pond out of its bank shade',()=>{
+  const code=find(o=>o.material?.uniforms?.ports).material.fragmentShader
+  const [,x,z]=code.match(/vec2 pond=p-vec2\((-?[\d.]+),(-?[\d.]+)\);/).map(Number)
+  const reach=Math.sqrt(+code.match(/dot\(pond,pond\)>([\d.]+)/)[1])
+  // The disc is centred on the pond's ring of rim stones and clears them.
+  const rim=foam().filter(o=>Math.abs(o.p.y-tide)<.01&&Math.hypot(o.p.x-x,o.p.z-z)<reach)
+  assert.equal(rim.length,43)
+  const span=rim.map(o=>Math.hypot(o.p.x-x,o.p.z-z)),r=Math.max(...span)
+  assert.ok(r-Math.min(...span)<.01&&reach>r+1)
+  // Beyond the pond's own bank the disc holds dry ground only, so the lake
+  // and the sea keep their shade.
+  for(let d=r+.25;d<=reach;d+=.25)for(let i=0;i<72;i++){
+    const a=i*Math.PI/36
+    assert.ok(elevation(x+d*Math.sin(a),z+d*Math.cos(a))>tide)
+  }
+})
+
 test('the tide plume, its ring of foam and its light in the pool share one foot',()=>{
   const plume=find(o=>o.material?.vertexShader?.includes('p.x-=11.*pow(1.-h,2.)'))
   const water=find(o=>o.material?.uniforms?.ports)
