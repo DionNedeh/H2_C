@@ -76,6 +76,8 @@ export function tidepools({scene,put,glow}){
     rings.push([x,z,w,d,angle,level])
   }
   function build(){
+    // The batch is sized here. A ring laid any later would never be drawn.
+    Object.freeze(rings)
     const g=new T.PlaneGeometry(3.22,3.22)
     const m=new T.ShaderMaterial({
       uniforms:{clock,eddy:{value:weather()}},depthWrite:false,transparent:true,blending:T.AdditiveBlending,

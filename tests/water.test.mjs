@@ -192,3 +192,12 @@ test('a pond ring lies level at the height it is given, turned with its stone',(
   p.set(0,1,0).applyMatrix4(m)
   assert.ok(Math.hypot(p.x-27+.4*Math.sin(.6),p.z+11+.4*Math.cos(.6))<1e-6)
 })
+
+test('the foam batch refuses a ring laid after it is built',()=>{
+  const scene=new T.Scene(),fringe=tidepools({scene,put(){},glow(){}})
+  fringe.build()
+  const {count}=scene.children[0]
+  assert.throws(()=>fringe.ring(27,-11,.3,.4,.6,.924),TypeError)
+  assert.throws(()=>fringe.ford(-15,-13,0,1),TypeError)
+  assert.equal(scene.children[0].count,count)
+})
