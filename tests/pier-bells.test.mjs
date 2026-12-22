@@ -52,9 +52,10 @@ test('each Tideglass bell is one casting that wears its note, hides its glow and
     assert.ok(bell.isMesh&&!bell.castShadow&&light.isSprite)
     assert.ok(pos.count<=3*1900)
     assert.equal(light.material.color.getHex(),notes[i])
-    // The band and the twelve studs, at four fifths of the glow's colour.
-    const note=tint.set(notes[i]).multiplyScalar(.8).getHex()
-    assert.equal(colours(bell.geometry)[note],3*(2*24+12*8))
+    // The band and the twelve studs, at four fifths of the enamel's colour.
+    // Amber at the glow's own strength would match the gold beside it.
+    const enamel=tint.set(i===1?0xff8128:notes[i]).multiplyScalar(.8).getHex()
+    assert.equal(colours(bell.geometry)[enamel],3*(2*24+12*8))
     let lip=0,tip=0
     for(let j=0;j<pos.count;j++){
       p.fromBufferAttribute(pos,j)
@@ -65,8 +66,9 @@ test('each Tideglass bell is one casting that wears its note, hides its glow and
     assert.ok(Math.abs(lip+1.585)<1e-6)
     assert.ok(3.72+tip>1.85)
     // Seen from either side, the bronze stands in front of the glow's core.
+    // Aim a little off the centre line, where two facets of the shell meet.
     for(const side of [-1,1]){
-      ray.set(p.set(joint.position.x,joint.position.y+light.position.y,joint.position.z+side*2),new T.Vector3(0,0,-side))
+      ray.set(p.set(joint.position.x+.01,joint.position.y+light.position.y,joint.position.z+side*2),new T.Vector3(0,0,-side))
       const [hit]=ray.intersectObject(bell,false)
       assert.ok(hit&&side*(hit.point.z-joint.position.z)>light.position.z+.05)
     }

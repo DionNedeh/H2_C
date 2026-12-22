@@ -1569,12 +1569,12 @@ export function carillon({scene,put,glow}){
   put('walnut',0x733b43,x,y+3.77,z,4.75,.253,.286)
   // Each bell is the belfry casting on a collared rod. Its enamel band
   // and lip studs take the note colour, so it can be told apart at rest.
-  const rod=turned([[-.44,0,0xd08644],[-.44,.03,0xd08644],[-.41,.052,0xffd788],[-.37,.026,0xb26742],
-    [-.09,.026,0xd08644],[-.05,.052,0xffd788],[0,.03]],8)
+  // Amber is deepened, or it would be lost among the gold fillets.
+  const rod=turned([[-.44,0,0xd08644],[-.44,.03,0xd08644],[-.41,.052,0xffd788],[-.37,.026,0xb26742],[0,.026]],8)
   const clapper=bellClapper(12).translate(0,-.83,0)
   for(let i=0;i<3;i++){
-    const g=joint(scene,x+(i-1)*1.34,y+3.72,z),note=[0x80eeff,0xffac5d,0xef91ff][i]
-    const cast=mergeGeometries([rod,bellCasting(note,note,24).translate(0,-.557,0),clapper])
+    const g=joint(scene,x+(i-1)*1.34,y+3.72,z),note=[0x80eeff,0xffac5d,0xef91ff][i],enamel=i===1?0xff8128:note
+    const cast=mergeGeometries([rod,bellCasting(enamel,enamel,24).translate(0,-.557,0),clapper])
     // Opal lights its own colours. Three bells at eye level beside the
     // harbour lanterns need a little less of that than one high in the belfry.
     cast.attributes.color.array.forEach((c,j,tint)=>tint[j]=.8*c)
