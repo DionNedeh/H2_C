@@ -18,12 +18,27 @@ const put=(type,col,x,y,z,a,b=a,c=a,rx=0,ry=0,rz=0)=>puts.push({type,col,x,y,z,a
 const roadAt=terrain({scene,put,glow(){},lamp(){},plants(){},tree(){},
   foliage:{bush(...at){bushes.push([...at,puts.length]);sprays.bush(...at)}},updates:[]})
 const near=(a,b)=>Math.abs(a-b)<1e-6
+// The terrain tells its plantings apart by look alone, so each kind is found
+// here by a literal src/terrain.js gives it: the colour of a poppy's stem,
+// the roll of a boulder or of a verge slab, the width of a blade of grass.
+// A look that finds nothing says so, before a count or a loop passes empty.
+const looks={
+  stem:p=>p.type==='pole'&&p.col===0x385e41,
+  boulder:p=>p.type==='rock'&&p.rz===.157,
+  slab:p=>p.type==='rock'&&p.rz===.11,
+  blade:p=>p.type==='leaf'&&p.a===.058
+}
+function all(kind){
+  const found=puts.filter(looks[kind])
+  assert.ok(found.length,'no '+kind+' has the look src/terrain.js gives it')
+  return found
+}
 
 test('the scatter draws from the terrain stream in the same order as before',()=>{
   // Everything placed after the boulders moves if one draw is added or lost.
   assert.equal(bushes.length,398)
   assert.ok(near(bushes.at(-1)[3],.984833))
-  const stems=puts.filter(p=>p.type==='pole'&&p.col===0x385e41)
+  const stems=all('stem')
   assert.equal(stems.length,331)
   assert.ok(near(stems[0].x,-38.23014)&&near(stems[0].z,-5.833703))
   assert.ok(near(stems.at(-1).x,-13.768736)&&near(stems.at(-1).z,-4.574906))
@@ -39,8 +54,7 @@ function within(rock,x,z){
 }
 
 test('grass, poppies and shrubs stand at the foot of a stone, never inside it',()=>{
-  const stones=puts.filter(p=>p.type==='rock'&&(p.rz===.157||p.rz===.11))
-  const boulders=stones.filter(p=>p.rz===.157),tufts=puts.filter(p=>p.type==='leaf'&&p.a===.058)
+  const boulders=all('boulder'),stones=[...boulders,...all('slab')],tufts=all('blade')
   assert.equal(boulders.length,157)
   assert.equal(stones.length,311)
   // A few blades find no room between crowded stones and are left out.
@@ -55,7 +69,7 @@ test('grass, poppies and shrubs stand at the foot of a stone, never inside it',(
   assert.ok(seated>785,seated)
   // The few blades that touch a verge are ones the open lawn put there.
   assert.ok(tufts.filter(leaf=>roadAt(leaf.x,leaf.z)<.1).length<16)
-  for(const stem of puts.filter(p=>p.type==='pole'&&p.col===0x385e41)){
+  for(const stem of all('stem')){
     assert.ok(stones.every(rock=>within(rock,stem.x,stem.z)>.859))
   }
   // Verge shrubs keep their slabs. Those of the open lawn come after its boulders.
@@ -67,7 +81,7 @@ test('grass, poppies and shrubs stand at the foot of a stone, never inside it',(
 })
 
 test('a shrub with no room is left out, and every spray after it stays as it was',()=>{
-  const stones=puts.filter(p=>p.type==='rock'),lawn=puts.findLastIndex(p=>p.rz===.157)
+  const boulders=all('boulder'),stones=[...boulders,...all('slab')],lawn=puts.indexOf(boulders.at(-1))
   // A shrub that left a stone stands a twentieth of a metre past its foot.
   const stepped=bushes.findIndex(([x,,z,,at],i)=>at>lawn&&bushes[i-1][4]>lawn&&
     stones.some(rock=>near(Math.hypot(x-rock.x,z-rock.z)*(1-.86/within(rock,x,z)),.05)))
@@ -114,9 +128,8 @@ test('a shrub with no room is left out, and every spray after it stays as it was
 })
 
 test('each poppy has two leaves at its foot',()=>{
-  for(const [i,stem] of puts.entries()){
-    if(stem.type!=='pole'||stem.col!==0x385e41)continue
-    const foot=stem.y-stem.b/2
+  for(const stem of all('stem')){
+    const i=puts.indexOf(stem),foot=stem.y-stem.b/2
     for(const leaf of puts.slice(i+1,i+3)){
       assert.equal(leaf.type,'leaf')
       assert.ok(Math.hypot(leaf.x-stem.x,leaf.z-stem.z)<.08)
@@ -142,7 +155,7 @@ test('a loose stone shades its turf and leaves the paving alone',t=>{
   // One foundation stands in for the town, on a boulder far from any paving.
   const kept=obstacles.splice(0)
   t.after(()=>obstacles.splice(0,obstacles.length,...kept))
-  const post=puts.find(p=>p.rz===.157&&roadAt(p.x,p.z)>3)
+  const post=all('boulder').find(p=>roadAt(p.x,p.z)>3)
   obstacles.push({x:post.x,y:post.y,z:post.z,r:.5,h:1})
   const {color,edge,position}=scene.children.find(o=>o.geometry?.attributes.edge).geometry.attributes
   const before=color.array.slice()
