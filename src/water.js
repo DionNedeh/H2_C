@@ -113,7 +113,8 @@ void main(){
       bank=graze*(.6*landAt(p+sight*span*.4)+.4*landAt(p+sight*span))*(1.-.65*sunlight(ray));
       // A lantern on the bank hangs a broken thread of light below itself,
       // drawn out toward the eye past the point where a still lake would
-      // mirror it. Only the lake within reach of those lanterns looks.
+      // mirror it. Only the lake within reach of those lanterns looks. Each
+      // thread breaks to a rhythm of its own, unlike its neighbour's.
       vec2 lit=p-lakeside.xy;
       if(dot(lit,lit)<lakeside.z){
         for(int j=0;j<8;j++){
@@ -126,7 +127,8 @@ void main(){
           float thread=1.-smoothstep(.04,.06+.012*distanceToEye,abs(across));
           if(thread<=0.)continue;
           float u=along*horizon/lampAt.y;
-          float dash=.3+.7*smoothstep(-.2,.5,sin(21.*u+9.*r2.y+14.*r1.x-1.6*clock));
+          float rung=(17.+8.*fract(.37*lampAt.x))*u+1.7*lampAt.z+9.*r2.y+14.*r1.x;
+          float dash=.3+.7*smoothstep(-.2,.5,.62*sin(rung-1.6*clock)+.38*sin(2.3*rung-2.9*clock));
           lamplit+=thread*dash*smoothstep(.08,.5,u)*(1.-smoothstep(1.,1.9,u));
         }
         lamplit=min(lamplit,1.)*graze;

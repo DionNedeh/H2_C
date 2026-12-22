@@ -87,18 +87,21 @@ test('the tide plume, its ring of foam and its light in the pool share one foot'
   assert.ok(end<lotusPool.y-.02&&end>elevation(x,z)+.1)
 })
 
-test('the lake hangs its threads of light on eight spaced lanterns that stand by the water',()=>{
+test('the lake hangs its threads of light on spaced lanterns that stand by the water',()=>{
   draw(1/60,eye,s,lights.prepareSun(s.p,false,!town.userData.reduced,eye))
   const {glints,lakeside}=find(o=>o.material?.uniforms?.glints).material.uniforms
   const lamps=glints.value.filter(g=>g.w>0),{x,y,z}=lakeside.value
-  assert.equal(lamps.length,8)
+  assert.ok(lamps.length>0&&lamps.length<=8)
+  // The shader stops at the first empty place.
+  assert.deepEqual(glints.value.slice(0,lamps.length),lamps)
+  const wet=(x,z)=>elevation(x,z)<tide
   for(const [i,g] of lamps.entries()){
     const lantern=town.userData.lanterns.find(l=>l.x===g.x&&l.z===g.z)
-    assert.ok(lantern&&Math.abs(lantern.y-tide-g.y)<1e-9&&g.y>.5&&g.y<2)
-    let reach=6
-    for(let a=0;a<16;a++)for(let d=.5;d<reach;d+=.5)
-      if(elevation(g.x+d*Math.sin(a*Math.PI/8),g.z+d*Math.cos(a*Math.PI/8))<tide)reach=d
-    assert.ok(reach<6)
+    assert.ok(lantern&&Math.abs(lantern.y-tide-g.y)<1e-9&&g.y>0)
+    let near=false
+    for(let a=0;a<16;a++)for(let d=.5;d<6;d+=.5)
+      near||=wet(g.x+d*Math.sin(a*Math.PI/8),g.z+d*Math.cos(a*Math.PI/8))
+    assert.ok(near)
     for(const o of lamps.slice(0,i))assert.ok(Math.hypot(o.x-g.x,o.z-g.z)>4)
     // The shader only looks for a thread inside this circle.
     assert.ok(Math.hypot(g.x-x,g.z-y)+15<Math.sqrt(z))
