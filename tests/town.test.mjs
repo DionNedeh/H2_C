@@ -124,11 +124,13 @@ test('both island lawns are shaded by one ground program that keeps every hook',
   assert.notDeepEqual(a.uniforms.sward.value,b.uniforms.sward.value)
   // No WebGL here, so a hook that missed its place would only show in a
   // browser, as slate joints and a polished sheen coming back to the grass.
+  // Each is there once. A number tuned by eye is free to change.
   const text=a.fragmentShader,at=line=>{
-    assert.equal(text.split(line).length,2,line)
-    return text.indexOf(line)
+    const parts=text.split(line)
+    assert.equal(parts.length,2,String(line))
+    return parts[0].length
   }
-  const turf=at('float nap='),matte=at('roughnessFactor=mix(roughnessFactor,.95,herb);')
+  const turf=at('float nap='),matte=at(/roughnessFactor=mix\(roughnessFactor,[.\d]+,herb\);/)
   const dull=at('metalnessFactor*=1.-herb;'),relief=at('slope=mix(slope,')
   const lit=at('totalEmissiveRadiance+=diffuseColor.rgb*threadColor*lampGlow;')
   // The painted ground is divided out of the lawn and multiplied back in.
@@ -140,7 +142,7 @@ test('both island lawns are shaded by one ground program that keeps every hook',
   assert.ok(turf<paint&&paint<lit&&matte<dull&&dull<relief)
   // The tufts stand in for the slate alone. The polish of the inlay and
   // its bevel come after them.
-  const polish=at('slope*=1.-.86*max(foil,seat);')
+  const polish=at(/slope\*=1\.-[.\d]+\*max\(foil,seat\);/)
   assert.ok(at('vec2 slope=')<relief&&relief<polish&&polish<at('slope+=vec2(dFdx(relief)'))
 })
 

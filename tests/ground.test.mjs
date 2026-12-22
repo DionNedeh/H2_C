@@ -26,7 +26,12 @@ createGarden(town)
 const patches=[]
 town.traverse(o=>{if(o.isMesh&&o.geometry.attributes.edge)patches.push(o)})
 const {position,lamp}=patches[0].geometry.attributes
-const near=(x,z)=>Math.round((z+94)*2.5)*341+Math.round((x+70)*2.5)
+// The ground is a grid of even rows, read here as it was laid.
+const x0=position.getX(0),z0=position.getZ(0),last=position.count-1
+let row=1
+while(position.getZ(row)===z0)row++
+const dx=(position.getX(last)-x0)/(row-1),dz=(position.getZ(last)-z0)/(position.count/row-1)
+const near=(x,z)=>Math.round((z-z0)/dz)*row+Math.round((x-x0)/dx)
 const lightAt=(x,z)=>lamp.getX(near(x,z))
 // The cities add their own lamps to the same list, each with its colour.
 const lanterns=town.userData.lanterns.filter(l=>l.color===undefined)
@@ -94,13 +99,14 @@ test('the ground shader finds every seam it is stitched into',()=>{
   // Turf, shoreline and inlay are declared before the chunks that read them,
   // and the grass flattens the inlay's bevel along with the slate's joints.
   const order=['float turf=','float matte=','dirt*=lawn/vColor;','vec2 lean=','vec2 cuts=','float foil=','#include <color_fragment>',
-    'roughnessFactor=mix(roughnessFactor,.33,wet*turf)','metalnessFactor*=1.-matte;','slope+=vec2(dFdx(relief)','slope*=1.-turf;',
+    /roughnessFactor=mix\(roughnessFactor,[.\d]+,wet\*turf\)/,'metalnessFactor*=1.-matte;','slope+=vec2(dFdx(relief)','slope*=1.-turf;',
     'normal=perturbNormalArb(','normal=normalize(normal+mat3(viewMatrix)*','totalEmissiveRadiance+=diffuseColor.rgb*','float glint=']
+  // A number tuned by eye is free to change, so its seam is a pattern.
   let at=fs.indexOf('void main()')
   for(const part of order){
-    const next=fs.indexOf(part,at)
-    assert.ok(next>at,part)
-    at=next
+    const [before,...after]=fs.slice(at).split(part)
+    assert.ok(before&&after.length,String(part))
+    at+=before.length
   }
   assert.equal(fs.match(/normal=perturbNormalArb\(/g).length,1)
   // One more read of the shared field than the two the ground always made.
