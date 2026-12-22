@@ -166,11 +166,18 @@ test('every street lamp and lit doorway leaves its light on the ground beneath',
     }
     assert.ok(lit>near.length*60&&lit<lamp.count*.2,city.name+' '+lit)
     assert.equal(at(city.x,city.z),0)
-    return peak
+    // No pool is so bright that it runs out of range.
+    assert.ok(peak<1,city.name)
+    // The ground gives a pool back in the colour of the city's lamps.
+    const shader={uniforms:{},vertexShader:T.ShaderLib.standard.vertexShader,fragmentShader:T.ShaderLib.standard.fragmentShader}
+    floors[k].material.onBeforeCompile(shader)
+    const {r,g,b}=shader.uniforms.threadColor.value
+    return peak*(.2126*r+.7152*g+.0722*b)
   })
-  // Pale lagoon glass is no brighter on the ground than amber, and no pool
-  // is so bright that it runs out of range.
-  assert.ok(peaks[1]<=peaks[0]&&peaks[0]<1)
+  // The pale lagoon glass is held back. Weighed by the brightness of its
+  // colour, its strongest pool stands a fifth above the amber's, which is
+  // where the two were balanced by eye on the grass. This keeps it there.
+  assert.ok(peaks[1]<1.25*peaks[0],peaks.join())
 })
 
 test('the rocks of all three islands share one weathered stone',()=>{
