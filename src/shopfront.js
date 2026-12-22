@@ -62,7 +62,7 @@ export function highStreet(scene,updates,street=shops){
   const seals=tradeSigns(scene)
   const signs=fascia(street),sheet=signSheet(street)
   const positions=[],uv=[],indices=[],rewards=[]
-  function hang(shop,g,put){
+  function hang(shop,g,put,foliage){
     doorway(put,shop.tint)
     seals.add(shop.trade,g.matrix)
     // Street level is independent of storey height. Keep the lowest
@@ -113,8 +113,10 @@ export function highStreet(scene,updates,street=shops){
       // Sill, brackets and raised edging all sit on the same box.
       put('gilt',gold,sign*1.077,.593,1.706,.973,.044,.602)
       for(const dx of [-.29,.29])put('walnut',wood,sign*1.077+dx,.207,1.637,.073,.448,.081,.665)
-      // The flowers are painted sprays, planted with the street's other
-      // beds. These low mounds cover their roots.
+      // The flowers are painted sprays to suit the trade, planted with the
+      // street's other beds. These low mounds cover their roots.
+      const p=v(sign*1.077,.62,1.706).applyMatrix4(g.matrix)
+      foliage.box(p.x,p.y,p.z,g.rotation.y,shop.tint)
       for(let j=-2;j<=2;j++)put('bud',j%2?0x1f4540:0x285744,sign*1.077+j*.14,.612,1.78,.17,.065,.16)
     }
     for(const [u,w] of [[0,0],[1,0],[1,1],[0,1]]){

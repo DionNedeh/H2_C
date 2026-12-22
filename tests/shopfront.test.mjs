@@ -34,7 +34,7 @@ test('shop inlays fit the stone treads and the reward stars clear the gilt corni
       g.scale.y=shop.city?1+.089*shop.variant:.971
       g.position.set(shop.x,shop.door.y,shop.z)
       g.rotation.y=shop.angle;g.updateMatrix()
-      signs.hang(shop,g,(kind,col,x,y,z,w,h,d)=>parts.push({kind,x,y,z,w,h,d}))
+      signs.hang(shop,g,(kind,col,x,y,z,w,h,d)=>parts.push({kind,x,y,z,w,h,d}),{box(){}})
       const step=parts.find(p=>p.kind==='lime'&&p.z>2)
       const inlays=parts.filter(p=>p.kind==='enamel'&&p.z>2&&p.y<.3)
       assert.ok(inlays.length>0)

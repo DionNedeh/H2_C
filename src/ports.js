@@ -97,12 +97,7 @@ function highRoad(ctx){
     if(c===brass)far.turn(0,ridge-.076,0,[[.122,0],[.53,.45],[.04,1.23]],8,0,metal)
     else far.turn(0,6.06,0,[[1.17,0],[1.19,1.17],[.07,2.63]],12,tile.dome,0x8e80c1)
     townhouse(g,color,top,false,{put,flush(){},stripe:c===brass?0xac3437:0x4a3c85})
-    signs.hang(r,g,put)
-    // Both boxes beside the door are planted to suit the trade.
-    for(const side of [-1,1]){
-      const p=v(side*1.077,.62,1.706).applyMatrix4(g.matrix)
-      foliage.box(p.x,p.y,p.z,angle,r.tint)
-    }
+    signs.hang(r,g,put,foliage)
     solid(x,y-.43,z,2.01,8.41*g.scale.y,{x,y:y-.09,z,angle,scale:1,stretch:g.scale.y})
     // A hanging brass conservatory or a pearly observatory above the attic.
     if(c===brass){
