@@ -18,9 +18,9 @@ import {lit,joint,mesh,batcher,random,texture,sweep,rgb} from './art.js'
 import {masonry} from './harbor-mesh.js'
 import {harborMaterial,tile} from './harbor-atlas.js'
 import {lanternField} from './lanterns.js'
-import {lawn} from './meadow.js'
 import {prepareFixtures,prepareScenery} from './distance.js'
 import {tileSurface} from './visibility.js'
+import {lawn} from './meadow.js'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 
 const honey=0xffdb8b,half=Math.PI/2

@@ -23,10 +23,17 @@ blades.onBeforeCompile=shader=>{
 // Lamplight is greyed a little, as grass returns less of it than stone, and
 // it catches the root far less than the blade above.
 const dusk=rgb(0x110c29),lampLift=1.6,lampGrey=.3,lampShare=[.15,.62]
-const spread=q=>q<.34?1-.382*q:q<.68?.87-1.824*(q-.34):.781*(1-q)
+// A pool thins towards its rim by the stops of radial(true) in art.js.
+const stops=[[0,1],[.34,.87],[.68,.25],[1,0]]
+const spread=q=>{
+  let i=0
+  while(q>stops[i+1][0])i++
+  const [a,u]=stops[i],[b,w]=stops[i+1]
+  return u+(w-u)*(q-a)/(b-a)
+}
 // Root, both ends of the tip range and a rarer seed head for each isle. The
 // tips stay within half as much again as the sunlit lawn they grow from.
-const lawns=[
+export const lawns=[
   {root:0x22372a,shy:0x446a41,bold:0x64884d,seed:0xb9783f},
   {root:0x10303c,shy:0x236e70,bold:0x3c8c87,seed:0x8672c4}
 ]
@@ -60,17 +67,20 @@ function sward(){
     field.setIndex(indices)
     return tileSurface(mesh(parent,field,blades),size,.24)
   }
-  // Read the pools from the lantern field's own batch, once it is built.
-  // Vesper also bakes a contact shade around foundations into its ground.
+  // Read the pools from the lantern field's own batch, once it is built. A
+  // pool leans with its slope, so measure each tuft along the pool's own axes.
+  // Vesper also shades its ground around foundations, in groundContacts() in
+  // terrain.js, and the tufts beside them repeat that shade.
   function settle(parent,solids=[]){
     const batch=parent.children.find(o=>o.isInstancedMesh&&o.geometry.attributes.density&&o.material.blending===T.NormalBlending)
-    const pools=[],m=new T.Matrix4(),size=new T.Vector3(),a=paint.array
+    const pools=[],m=new T.Matrix4(),a=paint.array
     for(let i=0;i<(batch?.count??0);i++){
       const c=new T.Color(),strength=Math.max(0,batch.geometry.attributes.density.getX(i))
-      batch.getMatrixAt(i,m);batch.getColorAt(i,c);size.setFromMatrixScale(m)
-      const lit=c.r+c.g+c.b>.3
+      batch.getMatrixAt(i,m);batch.getColorAt(i,c)
+      const [ax,,az,,bx,,bz]=m.elements,k=2/(ax*bz-bx*az),lit=c.r+c.g+c.b>.3
       if(lit)c.lerp(new T.Color().setScalar(.2126*c.r+.7152*c.g+.0722*c.b),lampGrey)
-      pools.push({x:m.elements[12],z:m.elements[14],u:2/size.x,w:2/size.y,c,lit,strength:lit?Math.min(1,strength*lampLift):strength})
+      pools.push({x:m.elements[12],z:m.elements[14],across:[bz*k,-bx*k],along:[-az*k,ax*k],c,lit,
+        strength:lit?Math.min(1,strength*lampLift):strength})
     }
     const feet=solids.filter(o=>!o.koiOnly&&o.h>=.54&&o.y<=elevation(o.x,o.z)+.44)
     function wash(first,count,{r,g,b},alpha,lit){
@@ -84,12 +94,14 @@ function sward(){
         const d=(x-u)**2+(z-w)**2,range=r+Math.min(1.17,.34+r*.56)
         if(d<range*range)wash(first,count,dusk,.588*(1-fade(Math.sqrt(d),r*.62,range)))
       }
-      for(const pool of pools){
-        const q=((x-pool.x)*pool.u)**2+((z-pool.z)*pool.w)**2
-        if(q<1)wash(first,count,pool.c,pool.strength*spread(Math.sqrt(q)),pool.lit)
+      for(const {x:u,z:w,across,along,c,lit,strength} of pools){
+        const q=((x-u)*across[0]+(z-w)*across[1])**2+((x-u)*along[0]+(z-w)*along[1])**2
+        if(q<1)wash(first,count,c,strength*spread(Math.sqrt(q)),lit)
       }
     }
     paint.needsUpdate=true
+    // The buffers keep their own copies of the lists the tufts were sown into.
+    pos.length=tint.length=bend.length=indices.length=sites.length=0
   }
   return {tuft,grow,settle}
 }
