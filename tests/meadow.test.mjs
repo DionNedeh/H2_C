@@ -2,14 +2,16 @@ import test,{after} from 'node:test'
 import assert from 'node:assert/strict'
 import {registerHooks} from 'node:module'
 import * as T from 'three'
-import {createPlayer} from '../src/motion.js'
+import {createPlayer,tau} from '../src/motion.js'
 import {installVisits} from '../src/visits.js'
 import {newJournal} from '../src/progress.js'
 import {prepareDraws} from '../src/rendering.js'
 import {lighting} from '../src/light.js'
-import {shore} from '../src/land.js'
+import {elevation,shore} from '../src/land.js'
 import {cities,spot} from '../src/isles.js'
 import {parkTrees,moorings} from '../src/vesper.js'
+import {random,rgb} from '../src/art.js'
+import {lawns} from '../src/meadow.js'
 
 // One full outdoor world, built as in the game but without its pictures.
 const pictures=registerHooks({load(url,context,next){
@@ -38,27 +40,63 @@ function look(p,yaw=0){
 // root, two halfway up and the tip.
 const sward=parent=>parent.children.find(o=>o.isMesh&&o.geometry.attributes.bend&&o.geometry.index.count>9000).geometry
 const field=sward(town),sown=Float32Array.from(field.attributes.color.array)
-const first=125900
-const sum=(array,from=0,to=array.length)=>{let n=0;for(let i=from;i<to;i++)n+=array[i];return n}
+const light=(a,i)=>a[i*3]+a[i*3+1]+a[i*3+2]
+// The street detail of an isle, and the lawn that grows inside it.
+const isle=city=>{
+  const close=town.userData.streets[cities.indexOf(city)]
+  return [close,close.children.find(o=>o.isGroup&&o.children.some(m=>m.geometry?.attributes.bend))]
+}
+
+// The meadow as it was first sown, drawn again from its own stream on the
+// land as it lies today, and the petals that continue the same stream.
+const original=(()=>{
+  const rnd=random(8701),pos=[],tint=[],petals=[]
+  for(let i=0;i<8840;i++){
+    const x=rnd()*82-34,z=rnd()*87-70,d=draw.roadAt(x,z),base=elevation(x,z)
+    if(base<-.08||shore(x,z)>.923||d<.06||d>3&&rnd()<.52)continue
+    const height=(.109+rnd()*.315)*Math.min(1,d+.32)
+    const tip=rgb(0x245769).lerp(rgb(0x90ab7e),.47+.42*Math.sin(x*2.714+z*1.23))
+    if(rnd()<.16)tip.set(0x9471b6)
+    const low=rgb(0x102939),shade=low.clone().lerp(tip,.32),sun=low.clone().lerp(tip,.62)
+    for(let j=0;j<(d<1.6?10:6);j++){
+      const a=j*2.4+rnd()*.35,c=Math.cos(a),s=Math.sin(a),h=height*(.51+.867*rnd())
+      const r=.021+.176*rnd(),aX=x+r*c,aZ=z+r*s,y=elevation(aX,aZ)-.035,w=.011+rnd()*.023
+      const curl=(.19+.86*rnd())*h,lift=h*(.87+.26*rnd())
+      pos.push(aX+w*s,y,aZ-w*c,aX-w*s,y,aZ+w*c,aX+.79*w*s+curl*.26*c,y+h*.681,aZ-.79*w*c+curl*.26*s,
+        aX-.79*w*s+curl*.26*c,y+h*.67,aZ+.79*w*c+curl*.26*s,aX+curl*c,y+lift,aZ+curl*s)
+      for(const col of [low,low,s>c?sun:shade,s>c?shade:sun,tip])tint.push(col.r,col.g,col.b)
+    }
+  }
+  for(let i=0;i<315;i++)petals.push([10*rnd()-5,21*rnd()-11,rnd()*tau,.023+rnd()*.022])
+  return {pos:Float32Array.from(pos),tint:Float32Array.from(tint),petals}
+})()
+const first=original.pos.length/3
 
 test('the first meadow and the petals sown after it stay exactly where they were',()=>{
   const {position}=field.attributes,corners=field.index.array
-  assert.ok(position.count>first)
-  assert.equal(sum(position.array,0,first*3).toFixed(3),'-2231328.906')
+  assert.ok(first>100000&&position.count>first)
+  // The first number that differs, or none.
+  const strays=(now,then)=>then.findIndex((n,i)=>n!==now[i])
+  assert.equal(strays(position.array,original.pos),-1)
+  assert.equal(strays(sown,original.tint),-1)
   let triangles=0
   for(let i=0;i<corners.length;i+=3)if(corners[i]<first)triangles++
-  assert.equal(triangles,75540)
-  // The petals continue the stream that placed those blades.
+  assert.equal(triangles,first*3/5)
   const petals=town.children.find(o=>o.isInstancedMesh&&o.count===315&&o.material.vertexColors)
-  assert.equal(sum(petals.instanceMatrix.array).toFixed(4),'190.6980')
+  const m=new T.Matrix4(),near=(a,b)=>assert.ok(Math.abs(a-b)<1e-6,a+' '+b)
+  for(const [i,[x,z,turn,size]] of original.petals.entries()){
+    petals.getMatrixAt(i,m)
+    near(m.elements[12],x);near(m.elements[14],z)
+    near(m.elements[0],size*Math.cos(turn));near(m.elements[2],-size*Math.sin(turn))
+  }
 })
 
 test('grass reaches the banks, the hills and the strip above the tide',()=>{
   const {position}=field.attributes,parts={west:0,north:0,east:0,shore:0}
   for(let i=first;i<position.count;i+=5){
-    const x=position.getX(i),z=position.getZ(i),tide=shore(x,z)
+    const x=position.getX(i),z=position.getZ(i),coast=shore(x,z)
     // A blade stands within a hand of the tuft that was tested.
-    assert.ok(tide<1&&(tide>.92||x<-33.8||x>47.8||z<-69.8||z>16.8),[x,z].join())
+    assert.ok(coast<1&&(coast>.92||x<-33.8||x>47.8||z<-69.8||z>16.8),[x,z].join())
     // The dial inlaid at each berth stays clear.
     for(const [u,w] of moorings)assert.ok(Math.hypot(x-u,z-w)>2.7,[x,z].join())
     parts[x<-34?'west':z<-70?'north':x>48?'east':'shore']++
@@ -69,7 +107,6 @@ test('grass reaches the banks, the hills and the strip above the tide',()=>{
 test('blades take the shade under a wisteria and the glow of a lamp from the ground',()=>{
   look(new T.Vector3(0,0,10))
   const {position,color}=field.attributes
-  const light=(a,i)=>a[i*3]+a[i*3+1]+a[i*3+2]
   let shaded=0
   for(const [x,z,size] of parkTrees){
     let before=0,after=0
@@ -97,10 +134,8 @@ test('blades take the shade under a wisteria and the glow of a lamp from the gro
 
 test('each isle lawn is a group of its own that sleeps before the streets around it',()=>{
   for(const city of cities){
-    const main=town.getObjectByName(city.name),center=spot(city,0,0)
+    const center=spot(city,0,0),[close,lawn]=isle(city)
     look(center)
-    const close=main.children.find(o=>o.children.some(m=>m.geometry?.attributes.density))
-    const lawn=close.children.find(o=>o.isGroup&&o.children.some(m=>m.geometry?.attributes.bend))
     const {position}=sward(lawn).attributes
     assert.ok(position.count>50000&&position.count<70000,city.name+' '+position.count)
     for(let i=0;i<position.count;i+=5){
@@ -113,5 +148,22 @@ test('each isle lawn is a group of its own that sleeps before the streets around
     assert.ok(close.parent&&close.visible&&!lawn.visible)
     look(center.clone().add(new T.Vector3(0,0,50)),Math.PI)
     assert.ok(drawn())
+  }
+})
+
+test('the tufts of an isle lawn dim under its trees and warm at the foot of its lamps',()=>{
+  for(const city of cities){
+    const {position,color}=sward(isle(city)[1]).attributes
+    // Every root is sown in one colour. Only shade lowers it and only a
+    // lamp raises it.
+    const root=rgb(lawns[city.id-1].root),sown=root.r+root.g+root.b
+    let dim=0,lit=0
+    for(let i=0;i<position.count;i+=5){
+      const now=light(color.array,i)
+      if(now<.8*sown)dim++
+      if(now>1.2*sown)lit++
+    }
+    assert.ok(dim>800,city.name+' dim '+dim)
+    assert.ok(lit>100,city.name+' lit '+lit)
   }
 })
