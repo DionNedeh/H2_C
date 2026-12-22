@@ -69,6 +69,11 @@ export function quays(ctx){
   const floor=new T.MeshStandardMaterial({map,bumpMap:map,bumpScale:.055,vertexColors:true,roughness:.57,metalness:.14})
   const time={value:0}
   ctx.updates.push(t=>time.value=t)
+  // Deep and pale turf for the drifts of the lawn, then the casts of its
+  // shaded roots and sunlit tips.
+  const lawn=warm
+    ?[rgb(0x3f5c4c),rgb(0x7aa85a),new T.Vector3(.7,1,1.36),new T.Vector3(1.12,1.1,.86)]
+    :[rgb(0x1d4254),rgb(0x44906f),new T.Vector3(.82,.86,1.08),new T.Vector3(1.08,1.1,.93)]
   floor.onBeforeCompile=shader=>{
     localLights(shader)
     inlaidStone(shader)
@@ -77,21 +82,29 @@ export function quays(ctx){
     shader.uniforms.threadColor={value:rgb(accent)}
     shader.uniforms.court={value:new T.Vector3(yard.x,yard.z,warm?1:0)}
     shader.uniforms.courtHour=time
-    shader.vertexShader='attribute float street; varying float margin; varying vec2 lane;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+    shader.uniforms.sward={value:lawn}
+    shader.vertexShader='attribute float street; varying float margin,drift; varying vec2 lane;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
       margin=street;
       lane=position.xz;
+      drift=.49+.27*sin(position.x*.73+sin(position.z))+.21*cos(position.z*1.42+.441*position.x);
     `)
-    shader.fragmentShader='uniform sampler2D quayInk;uniform vec3 threadColor,court;uniform float courtHour; varying float margin; varying vec2 lane;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
-      vec3 groundTint=diffuseColor.rgb;
+    shader.fragmentShader='uniform sampler2D quayInk;uniform vec3 threadColor,court,sward[4];uniform float courtHour; varying float margin,drift; varying vec2 lane;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
       #include <map_fragment>
       vec4 grain=texture2D(quayInk,lane*.21);
       vec4 fleck=texture2D(quayInk,lane*.56+.054*grain.rg);
       float herb=smoothstep(-.08,.22,margin+.24*(grain.g-.5));
-      float thatch=texture2D(quayInk,lane*2.91+.23*fleck.rb).r;
-      float root=.2+.59*grain.r+.32*fleck.b+.46*thatch;
-      diffuseColor.rgb=mix(diffuseColor.rgb,groundTint*root*vec3(.65,.73,.79),herb);
-      diffuseColor.rgb+=threadColor*.053*herb*pow(fleck.r,6.);
+      // The finest grain is drawn out one way, like the nap of a mown lawn.
+      float thatch=texture2D(quayInk,mat2(3.83,-.95,2.09,1.74)*lane+.23*fleck.rb).r;
+      float clarity=1.-smoothstep(6.,22.,length(vViewPosition));
+      float tuft=smoothstep(.25,.75,.45*fleck.g+.35*fleck.b+.1*grain.b+.1*grain.r+.5*(thatch-.5));
+      float sod=.5*tuft+.5*thatch;
+      float verge=1.-smoothstep(.02,.34,margin+.1*(fleck.b-.5));
+      float root=(.75+.18*tuft+.14*(grain.r-.5)+.36*(thatch-.5)*(.3+.7*clarity))*(1.-.3*verge);
+      vec3 turf=mix(sward[0],sward[1],drift)*root*mix(sward[2],sward[3],.15+.7*tuft);
+      // The vertex colours carry pale stone a whole cell into the grass.
+      // Divide them out here, and the lawn keeps its own colour to the kerb.
+      diffuseColor.rgb=mix(diffuseColor.rgb,turf/max(vColor,vec3(.004)),herb);
       vec2 cuts=roadInlay(margin);
       vec3 alloy=threadColor*(.82+.32*fleck.g);
       float gleam=.36;
@@ -130,6 +143,19 @@ export function quays(ctx){
         gleam=(.45+.108*cos(a*4.+r*3.-courtHour*1.42))*(1.-.33*smoothstep(.0,.038,line));
       }
     `)
+    // Grass is matte, and its relief comes from the tufts instead of the
+    // joints of the slate beneath.
+    shader.fragmentShader=shader.fragmentShader
+      .replace('#include <roughnessmap_fragment>',`
+        #include <roughnessmap_fragment>
+        roughnessFactor=mix(roughnessFactor,.95,herb);
+      `)
+      .replace('#include <metalnessmap_fragment>',`
+        #include <metalnessmap_fragment>
+        metalnessFactor*=1.-herb;
+      `)
+      .replace('normal=perturbNormalArb(',`slope=mix(slope,clarity*vec2(dFdx(sod),dFdy(sod)),herb);
+        normal=perturbNormalArb(`)
   }
   const pavement=mesh(main,g,floor)
   pavement.receiveShadow=true
