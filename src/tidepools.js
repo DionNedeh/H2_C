@@ -71,6 +71,10 @@ export function tidepools({scene,put,glow}){
       }
     }
   }
+  // Rim stones of a pond stand in still water at its own level.
+  function ring(x,z,w,d,angle,level){
+    rings.push([x,z,w,d,angle,level])
+  }
   function build(){
     const g=new T.PlaneGeometry(3.22,3.22)
     const m=new T.ShaderMaterial({
@@ -104,8 +108,8 @@ export function tidepools({scene,put,glow}){
     })
     const obj=new T.InstancedMesh(g,m,rings.length),tmp=new T.Object3D()
     const up=new T.Vector3(0,1,0),normal=new T.Vector3(),tilt=new T.Quaternion()
-    rings.forEach(([x,z,w,h,angle],i)=>{
-      tmp.position.set(x,seaLevel(x,z)+.014,z)
+    rings.forEach(([x,z,w,h,angle,level],i)=>{
+      tmp.position.set(x,(level??seaLevel(x,z))+.014,z)
       tmp.rotation.set(-Math.PI/2,angle,0,'YXZ')
       // Follow the tangent of the curved sea so the landward arc of a
       // large skerry's wake never disappears beneath the surface.
@@ -121,5 +125,5 @@ export function tidepools({scene,put,glow}){
     scene.add(obj)
     return t=>clock.value=t
   }
-  return {ford,build}
+  return {ford,ring,build}
 }

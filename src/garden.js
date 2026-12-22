@@ -173,7 +173,12 @@ export function createGarden(scene){
   function pond(x,y,z,r){
     for(let i=0;i<43;i++){
       const a=tau*i/43,xx=x+Math.cos(a)*r,zz=z+Math.sin(a)*r
-      put('rock',pick([0x393557,0x3a485a,0x4b5160]),xx,y+.056,zz,.23+rnd()*.18,rnd()*.26+.07,.41,.2,-a)
+      const tone=pick([0x4d4875,0x4e617a,0x656d82]),sx=.23+rnd()*.18,sy=rnd()*.26+.07
+      put('rock',tone,xx,y+.056,zz,sx,sy,.41,.2,-a)
+      // A stone that stands high is narrower at the waterline than at its
+      // girth. The foam laps just clear of it and below the lily pads.
+      const girth=Math.sqrt(Math.max(.25,1-(.056/sy)**2))
+      roadAt.foam.ring(xx,zz,1.04*sx*girth+.03,.426*girth+.03,-a,y-.01)
       if(i%4===0)plants(xx,y,zz,.59)
     }
     for(let i=0;i<9;i++){
@@ -182,6 +187,7 @@ export function createGarden(scene){
     }
   }
   pond(-4.5,tide,2,3.37);pond(lotusPool.x,lotusPool.y,lotusPool.z,3.81)
+  updates.push(roadAt.foam.build())
   for(const [x,z] of pathLights)lamp(x,elevation(x,z),z,.99)
   for(let i=0;i<46;i++){
     const a=i*tau/46,x=-4.5+3.82*Math.cos(a),z=2+3.82*Math.sin(a)

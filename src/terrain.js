@@ -217,7 +217,7 @@ export function terrain({scene,foliage,put,lamp,plants,glow,tree,updates}){
       if(y<-.115)fringe.ford(x,z,rnd()*tau,j/8)
     }
   }
-  updates.push(fringe.build())
+  roadAt.foam=fringe
   for(const [x,z,a,r] of moorings){
     const y=elevation(x,z)
     for(const s of [-1,1]){

@@ -175,3 +175,20 @@ test('near-shore light wraps the actual foot of both playable seawalls',()=>{
     }
   }
 })
+
+test('a pond ring lies level at the height it is given, turned with its stone',()=>{
+  const scene=new T.Scene(),fringe=tidepools({scene,put(){},glow(){}})
+  fringe.ring(27,-11,.3,.4,.6,.924)
+  fringe.build()
+  const [rings]=scene.children,m=new T.Matrix4(),p=new T.Vector3()
+  rings.getMatrixAt(rings.count-1,m)
+  for(let j=0;j<24;j++){
+    const a=j*Math.PI/12
+    p.set(1.52*Math.cos(a),1.52*Math.sin(a),0).applyMatrix4(m)
+    assert.ok(Math.abs(p.y-.938)<1e-6)
+  }
+  p.set(1,0,0).applyMatrix4(m)
+  assert.ok(Math.hypot(p.x-27-.3*Math.cos(.6),p.z+11+.3*Math.sin(.6))<1e-6)
+  p.set(0,1,0).applyMatrix4(m)
+  assert.ok(Math.hypot(p.x-27+.4*Math.sin(.6),p.z+11+.4*Math.cos(.6))<1e-6)
+})
