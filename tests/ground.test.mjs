@@ -132,8 +132,9 @@ test('the lawn keeps its own colour where a road has greyed the ground',()=>{
     plain+=even
     if(even&&f===0)paved++
   }
-  // The rest is in the shade of a wall, a planter or a lantern's foot.
-  assert.ok(plain>.75*dry,plain+' of '+dry)
+  // The rest is in the shade of a wall, a planter, a loose stone or a
+  // lantern's foot.
+  assert.ok(plain>.7*dry,plain+' of '+dry)
   assert.ok(paved>4000,paved)
 })
 
