@@ -40,7 +40,9 @@ function mountains(scene){
         const u=x*.043+offset,w=z*.043
         const big=hill(u,w),grain=hill(u*2.93,w*2.93)
         const vein=hill(u*7.97,w*7.97)
-        const peak=.68*crest+.5*gap+.41*big+.244*grain+.116*vein-.6
+        // Knolls and saddles keep the nearest skyline from running level.
+        const knoll=i===2?.5*(grain-.5)+.4*(hill(u*1.71+9.3,w*1.71+4.1)-.5):0
+        const peak=.68*crest+.5*gap+.41*big+.244*grain+.116*vein-.6+knoll
         const height=base+amplitude*(peak-.56*sun)
         const stratum=Math.pow(Math.sin(f*Math.PI*.8),1.37)
         const bottom=seaLevel(x,z)-2.1
@@ -51,7 +53,13 @@ function mountains(scene){
         const top=fade(y,2,base+.84*amplitude)
         const tint=shade.clone().lerp(high,top*(.08+.48*facing))
           .multiplyScalar(.74+.16*big+.3*facing+.075*vein)
-          .lerp(low,air*(i===2?.68:.882))
+        if(i===2){
+          // The foothills are close enough to show their folds, and the
+          // sun behind the giant still finds the crest beside its gap.
+          const lit=Math.exp(-(((f-.625)/.07)**2))*fade(y-bottom,2.6,4.6)
+          tint.multiplyScalar(lerp(.58,1.25,fade(.7*grain+.3*vein,.28,.72))).lerp(low,air*.68)
+            .lerp(high,lit*.58*west*(.45+.55*fade(-dx-.24*dz,.5,.95)))
+        }else tint.lerp(low,air*.882)
         col.push(tint.r,tint.g,tint.b)
         if(k){
           const u=span+n*(rows+1)+k,w=span+((n+1)%resolution)*(rows+1)+k
