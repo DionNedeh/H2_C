@@ -126,7 +126,10 @@ function quarter(parent,material,lights,harbor,seed,updates,botanical,next){
       }else{
         m.turn(x,y+h,z,[[r*1.11,0],[r*.511,r*.98],[0,r*(1.87+u)]],6,tile.shingles,domeColor,1.32,2)
       }
-      return y+h+r*(chapel?1.67:1.87+u)
+      // A lamp at the tip of each lesser tower shows over the sea walls
+      // of the two cities, where the doors below do not.
+      if(!spire)glow(x,y+h+r*(chapel?1.67:1.87+u),z,1.7,0xffb04e,.8)
+      return
     }
     const n=10
     m.drum(x,y,z,r,h*.669,n,tile.gallery,0xffecfe,1.11,2)
@@ -237,9 +240,7 @@ function quarter(parent,material,lights,harbor,seed,updates,botanical,next){
   if(far){
     for(let i=0;i<6;i++){
       const [x,,z]=polar(cx,level,cz,r*.39,i*tau/6)
-      // A lamp at the tip of each lesser tower shows over the sea walls
-      // of the two cities, where the doors below do not.
-      glow(x,tower(x,level,z,1.04+rnd()*.63,2.93+6.08*rnd()),z,1.7,0xffb04e,.8)
+      tower(x,level,z,1.04+rnd()*.63,2.93+6.08*rnd())
     }
     const h=6.439+rnd()*8.25
     if(seed%3===1){

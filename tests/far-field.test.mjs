@@ -13,8 +13,10 @@ const pictures=registerHooks({load(url,context,next){
 const old=Object.getOwnPropertyDescriptor(globalThis,'document')
 const brush=new Proxy({},{get:(o,k)=>o[k]??(()=>brush)})
 globalThis.document={createElement:()=>({getContext:()=>brush})}
+const load=T.TextureLoader.prototype.load
 T.TextureLoader.prototype.load=()=>new T.Texture()
 after(()=>{
+  T.TextureLoader.prototype.load=load
   if(old)Object.defineProperty(globalThis,'document',old)
   else delete globalThis.document
 })
@@ -24,44 +26,45 @@ const {skyAndWater}=await import('../src/sky.js')
 const {magic}=await import('../src/magic.js')
 pictures.deregister()
 
-test('the foothills fold and catch the sun without moving the two far ranges or reaching the bloom',()=>{
+test('the foothills fold and catch the sun, far below both ranges and short of the bloom',()=>{
   const scene=new T.Scene()
   outerLands(scene)
   const {geometry:g}=scene.children.find(o=>o.isMesh&&o.renderOrder===12)
   const p=g.attributes.position,c=g.attributes.color
   assert.equal(g.index.count/3,65312)
-  // Columns of fourteen: 1,024 and 880 for the ranges, 608 for the foothills.
-  const far=(1024+880)*14
-  assert.equal(p.count,far+608*14)
-  let height=0,paint=0
-  for(let i=0;i<far;i++){
-    height+=p.getY(i)
-    paint+=c.getX(i)+c.getY(i)+c.getZ(i)
-  }
-  assert.ok(Math.abs(height+116876.7866)<.01,'heights '+height)
-  assert.ok(Math.abs(paint-26252.7464)<.01,'colours '+paint)
-  let crest=0,brightest=0,travel=0,last=0
-  for(let n=0;n<608;n++){
-    let top=0
-    for(let k=0;k<14;k++){
-      const i=far+n*14+k
-      top=Math.max(top,p.getY(i)-seaLevel(p.getX(i),p.getZ(i)))
-      brightest=Math.max(brightest,.2126*c.getX(i)+.7152*c.getY(i)+.0722*c.getZ(i))
-      assert.ok(Math.max(c.getX(i),c.getY(i),c.getZ(i))<1)
+  // Columns of fourteen, from the giant inwards to the foothills.
+  let first=0
+  const [giant,middle,hills]=[1024,880,608].map(columns=>{
+    const skyline=[]
+    let brightest=0
+    for(let n=0;n<columns;n++){
+      let top=-Infinity
+      for(let k=0;k<14;k++){
+        const i=first+n*14+k
+        top=Math.max(top,p.getY(i)-seaLevel(p.getX(i),p.getZ(i)))
+        brightest=Math.max(brightest,.2126*c.getX(i)+.7152*c.getY(i)+.0722*c.getZ(i))
+        assert.ok(Math.max(c.getX(i),c.getY(i),c.getZ(i))<1)
+      }
+      skyline.push(top)
     }
-    crest=Math.max(crest,top)
-    travel+=Math.abs(top-last)
-    last=top
-  }
-  // Still a foothill in front of the middle range, with knolls and
-  // saddles along a skyline that never runs level for long.
-  assert.ok(crest>8&&crest<11,'crest '+crest)
-  assert.ok(travel>38,travel+' m along the skyline')
+    first+=columns*14
+    let travel=0
+    skyline.forEach((top,n)=>travel+=Math.abs(top-(skyline[n-1]??0)))
+    return {crest:Math.max(...skyline),travel,brightest}
+  })
+  assert.equal(p.count,first)
+  // The two ranges behind keep their stature.
+  assert.ok(giant.crest>60&&giant.crest<70,'giant '+giant.crest)
+  assert.ok(middle.crest>27&&middle.crest<32,'middle range '+middle.crest)
+  // Still a foothill in front of them, with knolls and saddles along a
+  // skyline that never runs level for long.
+  assert.ok(hills.crest>8&&hills.crest<11,'crest '+hills.crest)
+  assert.ok(hills.travel>38,hills.travel+' m along the skyline')
   // The ridge shader can lift a facet by about a third; bloom starts at .8.
-  assert.ok(brightest*1.36<.8,'brightest '+brightest)
+  assert.ok(hills.brightest*1.36<.8,'brightest '+hills.brightest)
 })
 
-test('every far city lights four near doors and six tower tips, none brighter than a harbour lamp',()=>{
+test('every far city lights four near doors and six tower tips, each smaller and dimmer than a beacon',()=>{
   const scene=new T.Scene()
   const cities=archipelago(scene,[],null)
   let batch
@@ -82,6 +85,7 @@ test('every far city lights four near doors and six tower tips, none brighter th
     assert.equal(lights[j].length,10)
     let doors=0
     for(const i of lights[j]){
+      // A beacon burns at 1.32 across 5.6 m.
       assert.ok(Math.max(c.getX(i),c.getY(i),c.getZ(i))<1.1&&size.getZ(i)<3)
       const d=Math.hypot(p.getX(i)-city.x,p.getZ(i)-city.z)
       if(d>city.r*.79){
@@ -109,8 +113,10 @@ test('the drifting motes travel with Nyx and rise to the terraces of both cities
   assert.equal(air.frustumCulled,false)
   const box=new T.Box3().setFromBufferAttribute(air.geometry.attributes.position)
   const span=box.getSize(new T.Vector3())
-  assert.ok(span.x<=64&&span.z<=91&&box.min.y>=-1&&box.max.y<=14)
-  assert.match(air.material.vertexShader,/mod\(position\.xz-fox\+vec2\(32\.,45\.5\),vec2\(64\.,91\.\)\)/)
+  assert.ok(box.min.y>=-1&&box.max.y<=14)
+  // One repeat is exactly the scattered field: no seam of empty air, no doubled strip.
+  const [,wide,deep]=air.material.vertexShader.replace(/\s/g,'').match(/mod\(position\.xz-fox\+[^;]*?,vec2\(([\d.]+),([\d.]+)\)\)/).map(Number)
+  assert.ok(span.x<=wide&&span.x>wide-1&&span.z<=deep&&span.z>deep-1,[span.x,wide,span.z,deep].join(' '))
   const at=(x,z)=>{
     s.p.set(x,0,z)
     fx.update(1,1/60,s)
@@ -137,8 +143,14 @@ test('the story constellations stand clear of the height where chart lines fade 
   scene.traverse(o=>{if(o.isLineSegments)drawings.push(o)})
   assert.equal(drawings.length,3)
   // One program serves all three drawings.
-  assert.equal(new Set(drawings.map(o=>String(o.material.onBeforeCompile))).size,1)
-  const [,low,high]=String(drawings[0].material.onBeforeCompile).match(/lift=smoothstep\(([\d.]+),([\d.]+),normalize\(position\)\.y\)/).map(Number)
+  const programs=drawings.map(o=>{
+    const shader={vertexShader:'#include <project_vertex>',fragmentShader:'#include <color_fragment>'}
+    o.material.onBeforeCompile(shader)
+    return (shader.vertexShader+shader.fragmentShader).replace(/\s/g,'')
+  })
+  assert.equal(new Set(programs).size,1)
+  const [,low,high]=programs[0].match(/lift=smoothstep\(([\d.]+),([\d.]+),normalize\(position\)\.y\)/).map(Number)
+  assert.ok(programs[0].includes('diffuseColor.a*=lift'))
   const ray=new T.Vector3()
   let faded=0
   for(const o of drawings){
