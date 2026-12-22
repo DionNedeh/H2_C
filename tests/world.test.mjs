@@ -243,6 +243,24 @@ test('the trees and the flower beds stand where each city first put them',()=>{
   }
 })
 
+test('the three islands keep the sprays and the rosette leaves they were dealt, sheet by sheet',()=>{
+  // A shrub is dealt two flower sprays or three and a bough flowers or not,
+  // each by chance. So a sheet holds as many cards as it does only while the
+  // shared stream is drawn in the same order. A planting that takes from it
+  // what a stream of its own should give deals a new hand to all that
+  // follow, and a door left without its boxes is short of theirs.
+  // The camera is shown a part of each batch at a time. What a batch holds
+  // in all is the room it keeps.
+  const sheets=new Map()
+  for(const o of town.children)if(o.isInstancedMesh&&o.geometry.attributes.bend)sheets.set(o.material,o.instanceMatrix.count)
+  assert.deepEqual([...sheets.values()],[2492,10526,2835,3948])
+  // Vesper scatters its rosettes last and where there is room, from the
+  // stream that every rosette before them drew on unless it brought its own.
+  const leaves=town.children.filter(o=>o.isInstancedMesh&&o.material.customProgramCacheKey()==='leaves')
+  assert.ok(leaves.length>0)
+  for(const o of leaves)assert.equal(o.instanceMatrix.count,8010)
+})
+
 test('tree crowns carry their leaves at every distance and still cast whole shadows',async()=>{
   const {geo}=await import('../src/art.js')
   const hooks=material=>{
