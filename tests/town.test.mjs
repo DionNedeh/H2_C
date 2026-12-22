@@ -167,6 +167,20 @@ test('every street lamp and lit doorway leaves its light on the ground beneath',
   assert.ok(peaks[1]<=peaks[0]&&peaks[0]<1)
 })
 
+test('the rocks of all three islands share one weathered stone',()=>{
+  const worn=new Set(),beds=new Set()
+  for(const p of [v(0,0,10),...cities.map(c=>spot(c,0,0))]){
+    look(p)
+    // A keepsake on its own joint stays matte, as do the shadow casters.
+    town.traverse(o=>{
+      if(!o.isInstancedMesh||o.geometry.type!=='DodecahedronGeometry'||!o.material.isMeshStandardMaterial)return
+      worn.add(o.material);beds.add(o)
+    })
+  }
+  assert.equal(worn.size,1)
+  assert.equal(beds.size,3)
+})
+
 test('a city keeps its lantern glows when its street detail sleeps',()=>{
   for(const city of cities){
     const main=town.getObjectByName(city.name)

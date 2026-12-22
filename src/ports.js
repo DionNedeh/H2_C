@@ -18,6 +18,7 @@ import {lit,joint,mesh,batcher,random,texture,sweep,rgb} from './art.js'
 import {masonry} from './harbor-mesh.js'
 import {harborMaterial,tile} from './harbor-atlas.js'
 import {lanternField} from './lanterns.js'
+import {weatherStone} from './herbarium.js'
 import {prepareFixtures,prepareScenery} from './distance.js'
 import {tileSurface} from './visibility.js'
 import {lawn} from './meadow.js'
@@ -403,6 +404,7 @@ export function ports(context){
     ctx.lamplight(scene.userData.lanterns)
     ctx.garden.flushFlowers(close)
     fine.flush();frame.flush()
+    weatherStone(close)
     const showHarbor=prepareFixtures(main,{roomy:true})
     // Lit windows and lamps belong to the skyline, not to the street detail.
     const flicker=lamps.finish()
