@@ -140,6 +140,20 @@ test('only wet ground contacts and landings disturb the raised lotus pool',()=>{
   assert.ok(paws.every(p=>p.w<0))
 })
 
+test('the lake leaves every thread it has no lantern for empty',()=>{
+  const scene=new T.Scene()
+  scene.userData.contour=new T.Texture()
+  const update=waters(scene,{clock:{value:0}})
+  const {glints}=scene.children[0].material.uniforms
+  // The shader stops at the first place whose last number is not above zero.
+  assert.equal(glints.value.length,8)
+  assert.ok(glints.value.every(g=>g.w===0))
+  // Two lanterns on the east bank of the lake, and a third too far inland.
+  scene.userData.lanterns=[here(-13,-30),here(-13,-36),here(-8,-45)].map(p=>p.setY(p.y+1.2))
+  update(new T.Vector3())
+  assert.deepEqual(glints.value.map(g=>g.w),[1,1,0,0,0,0,0,0])
+})
+
 test('foam follows the curved sea around the entire arc of each reef and stepping stone',()=>{
   const scene=new T.Scene(),fringe=tidepools({scene,put(){},glow(){}})
   fringe.ford(-21,-20,.71,0)
@@ -174,4 +188,30 @@ test('near-shore light wraps the actual foot of both playable seawalls',()=>{
       assert.ok(Math.abs(radius-port.z)<.5,city.name)
     }
   }
+})
+
+test('a pond ring lies level at the height it is given, turned with its stone',()=>{
+  const scene=new T.Scene(),fringe=tidepools({scene,put(){},glow(){}})
+  fringe.ring(27,-11,.3,.4,.6,.924)
+  fringe.build()
+  const [rings]=scene.children,m=new T.Matrix4(),p=new T.Vector3()
+  rings.getMatrixAt(rings.count-1,m)
+  for(let j=0;j<24;j++){
+    const a=j*Math.PI/12
+    p.set(1.52*Math.cos(a),1.52*Math.sin(a),0).applyMatrix4(m)
+    assert.ok(Math.abs(p.y-.938)<1e-6)
+  }
+  p.set(1,0,0).applyMatrix4(m)
+  assert.ok(Math.hypot(p.x-27-.3*Math.cos(.6),p.z+11+.3*Math.sin(.6))<1e-6)
+  p.set(0,1,0).applyMatrix4(m)
+  assert.ok(Math.hypot(p.x-27+.4*Math.sin(.6),p.z+11+.4*Math.cos(.6))<1e-6)
+})
+
+test('the foam batch refuses a ring laid after it is built',()=>{
+  const scene=new T.Scene(),fringe=tidepools({scene,put(){},glow(){}})
+  fringe.build()
+  const {count}=scene.children[0]
+  assert.throws(()=>fringe.ring(27,-11,.3,.4,.6,.924),TypeError)
+  assert.throws(()=>fringe.ford(-15,-13,0,1),TypeError)
+  assert.equal(scene.children[0].count,count)
 })

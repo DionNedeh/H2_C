@@ -1,25 +1,70 @@
-import {tau} from './motion.js'
+import {tau,obstacles} from './motion.js'
 import * as T from 'three'
-import {random,mesh,rgb} from './art.js'
+import {random,mesh,rgb,joint,sharpStops} from './art.js'
 import {elevation,shore} from './land.js'
 import {tileSurface} from './visibility.js'
+import {moorings} from './vesper.js'
+import {founded,contactReach,contactShade} from './terrain.js'
+import {dusk} from './lanterns.js'
 
+const clock={value:0}
 // Field blades share a wind field. Anchor the root and bend only the upper
-// half of each blade. The band nearest a path stays short and thin.
-export function meadow(scene,roadAt){
-  const rnd=random(8701),pos=[],tint=[],bend=[],indices=[]
-  const clock={value:0}
+// half of each blade. The band nearest a path stays short and thin. Blades
+// with a reach sink into their turf over the last part of it, so that the
+// patches beyond can be left out without one being seen to go.
+function blades(reach){
+  const m=new T.MeshBasicMaterial({side:T.DoubleSide,vertexColors:true})
+  m.customProgramCacheKey=()=>reach?'lawn':'meadow'
+  m.onBeforeCompile=shader=>{
+    shader.uniforms.wind=clock
+    if(reach)shader.uniforms.reach=reach
+    shader.vertexShader=`attribute float bend;uniform float wind${reach?',reach':''};\n`+shader.vertexShader.replace('#include <begin_vertex>',`
+      #include <begin_vertex>
+      float phase=wind*1.82+position.x*1.41+position.z*.85;
+      transformed.x+=bend*(.148*sin(phase)+.115*sin(phase*.53));
+      transformed.z+=bend*.103*cos(phase*.758);
+      ${reach?'transformed.y-=.45*smoothstep(.72*reach,reach,distance(transformed,cameraPosition));':''}
+    `)
+  }
+  return m
+}
+// The blades are unlit, so each tuft takes the tint of the ground pools it
+// stands in: the shade below a tree and the glow at the foot of a lamp.
+// Lamplight is greyed a little, as grass returns less of it than stone, and
+// it catches the root far less than the blade above.
+const gloom=rgb(dusk),lampLift=1.6,lampGrey=.3,lampShare=[.15,.62]
+// The ground of an isle keeps lamplight of its own, which reaches well beyond
+// the pool drawn at a lamp's foot. A tuft there takes this much of it
+// instead, up to what the pool gave at the foot.
+const lampGain=.9,lampMost=.41
+// A pool thins towards its rim as the disc it is drawn with.
+const spread=q=>{
+  let i=0
+  while(q>sharpStops[i+1][0])i++
+  const [a,u]=sharpStops[i],[b,w]=sharpStops[i+1]
+  return u+(w-u)*(q-a)/(b-a)
+}
+// The lawn of each isle, its ground and its blades in one place. The ground
+// lies in drifts of deep and pale turf, with one cast for its shaded roots
+// and another for its sunlit tips. The blades have a root, both ends of the
+// tip range and a rarer seed head. The tips stay within half as much again
+// as the sunlit lawn they grow from.
+export const lawns=[
+  {deep:0x3f5c4c,pale:0x7aa85a,shaded:[.7,1,1.36],sunlit:[1.12,1.1,.86],
+    root:0x22372a,shy:0x446a41,bold:0x64884d,seed:0xb9783f},
+  {deep:0x2a5250,pale:0x43866c,shaded:[.82,.86,1.08],sunlit:[1.08,1.1,.93],
+    root:0x10303c,shy:0x236e70,bold:0x3c8c87,seed:0x8672c4}
+]
+
+function sward(){
+  const pos=[],tint=[],bend=[],indices=[],sites=[]
+  let paint
   function vertex(x,y,z,col,f){
     pos.push(x,y,z);tint.push(col.r,col.g,col.b);bend.push(f)
   }
-  for(let i=0;i<8840;i++){
-    const x=rnd()*82-34,z=rnd()*87-70,d=roadAt(x,z),base=elevation(x,z)
-    if(base<-.08||shore(x,z)>.923||d<.06||d>3&&rnd()<.52)continue
-    const height=(.109+rnd()*.315)*Math.min(1,d+.32)
-    const tip=rgb(0x245769).lerp(rgb(0x90ab7e),.47+.42*Math.sin(x*2.714+z*1.23))
-    if(rnd()<.16)tip.set(0x9471b6)
-    const low=rgb(0x102939),shade=low.clone().lerp(tip,.32),sun=low.clone().lerp(tip,.62)
-    const count=d<1.6?10:6
+  function tuft(rnd,x,z,height,low,tip,count){
+    const shade=low.clone().lerp(tip,.32),sun=low.clone().lerp(tip,.62)
+    sites.push([x,z,bend.length,count*5])
     for(let j=0;j<count;j++){
       const a=j*2.4+rnd()*.35,c=Math.cos(a),s=Math.sin(a),h=height*(.51+.867*rnd())
       const r=.021+.176*rnd(),aX=x+r*c,aZ=z+r*s,y=elevation(aX,aZ)-.035,w=.011+rnd()*.023
@@ -32,22 +77,83 @@ export function meadow(scene,roadAt){
       indices.push(at,at+1,at+2,at+2,at+1,at+3,at+2,at+3,at+4)
     }
   }
-  const field=new T.BufferGeometry()
-  field.setAttribute('position',new T.Float32BufferAttribute(pos,3))
-  field.setAttribute('color',new T.Float32BufferAttribute(tint,3))
-  field.setAttribute('bend',new T.Float32BufferAttribute(bend,1))
-  field.setIndex(indices)
-  const blades=new T.MeshBasicMaterial({side:T.DoubleSide,vertexColors:true})
-  blades.onBeforeCompile=shader=>{
-    shader.uniforms.wind=clock
-    shader.vertexShader='attribute float bend;uniform float wind;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
-      #include <begin_vertex>
-      float phase=wind*1.82+position.x*1.41+position.z*.85;
-      transformed.x+=bend*(.148*sin(phase)+.115*sin(phase*.53));
-      transformed.z+=bend*.103*cos(phase*.758);
-    `)
+  function grow(parent,size,reach){
+    const field=new T.BufferGeometry()
+    field.setAttribute('position',new T.Float32BufferAttribute(pos,3))
+    field.setAttribute('color',paint=new T.Float32BufferAttribute(tint,3))
+    field.setAttribute('bend',new T.Float32BufferAttribute(bend,1))
+    field.setIndex(indices)
+    return tileSurface(mesh(parent,field,blades(reach)),size,.24,null,reach)
   }
-  const cull=tileSurface(mesh(scene,field,blades),7,.24)
+  // The lantern field hands out its pools once they are laid, each with the
+  // axes it is measured along. Given the lamplight of the ground and its
+  // colour, a tuft takes its glow from that and only shade from the pools,
+  // which lies over the glow as it does on the ground. Vesper also shades
+  // its ground around foundations, and the tufts beside them lose as much
+  // light as that ground does.
+  function settle(pools,{lampAt,lampTint,solids=[]}){
+    const a=paint.array,greyed=c=>c.lerp(new T.Color().setScalar(.2126*c.r+.7152*c.g+.0722*c.b),lampGrey)
+    const cast=pools.map(({tint,strength})=>{
+      const lit=tint.r+tint.g+tint.b>.3
+      return {c:lit?greyed(tint.clone()):tint,lit,strength:lit?Math.min(1,strength*lampLift):strength}
+    })
+    const ember=lampAt&&greyed(rgb(lampTint))
+    const feet=solids.filter(founded).map(({x,z,r})=>({x,z,r,reach:contactReach(r)**2}))
+    function wash(first,count,{r,g,b},alpha,lit){
+      for(let i=first;i<first+count;i++){
+        const k=lit?lampShare[+(i%5>1)]:1,at=i*3
+        a[at]+=(r*k-a[at])*alpha;a[at+1]+=(g*k-a[at+1])*alpha;a[at+2]+=(b*k-a[at+2])*alpha
+      }
+    }
+    for(let i=0;i<sites.length;i++){
+      const [x,z,first,count]=sites[i]
+      for(let j=0;j<feet.length;j++){
+        const foot=feet[j],dx=x-foot.x,dz=z-foot.z,d=dx*dx+dz*dz
+        if(d<foot.reach)wash(first,count,gloom,1-contactShade(Math.sqrt(d),foot.r))
+      }
+      const lamp=lampAt?.(x,z)
+      if(lamp)wash(first,count,ember,Math.min(lampMost,lampGain*lamp),true)
+      for(let j=0;j<pools.length;j++){
+        const pool=pools[j],dx=x-pool.x,dz=z-pool.z
+        if(dx*dx+dz*dz>pool.reach)continue
+        const {across,along}=pool,{c,lit,strength}=cast[j]
+        if(lit&&lampAt)continue
+        const q=(dx*across[0]+dz*across[1])**2+(dx*along[0]+dz*along[1])**2
+        if(q<1)wash(first,count,c,strength*spread(Math.sqrt(q)),lit)
+      }
+    }
+    paint.needsUpdate=true
+    // The buffers keep their own copies of the lists the tufts were sown into.
+    pos.length=tint.length=bend.length=indices.length=sites.length=0
+  }
+  return {tuft,grow,settle}
+}
+
+export function meadow(scene,roadAt,lamps){
+  const rnd=random(8701),turf=sward(),low=rgb(0x102939)
+  function tuft(rnd,x,z,d){
+    const height=(.109+rnd()*.315)*Math.min(1,d+.32)
+    const tip=rgb(0x245769).lerp(rgb(0x90ab7e),.47+.42*Math.sin(x*2.714+z*1.23))
+    if(rnd()<.16)tip.set(0x9471b6)
+    turf.tuft(rnd,x,z,height,low,tip,d<1.6?10:6)
+  }
+  for(let i=0;i<8840;i++){
+    const x=rnd()*82-34,z=rnd()*87-70,d=roadAt(x,z),base=elevation(x,z)
+    if(base<-.08||shore(x,z)>.923||d<.06||d>3&&rnd()<.52)continue
+    tuft(rnd,x,z,d)
+  }
+  // The banks, the hills and the last strip above the tide lie outside that
+  // field. Sow them from another stream, so that no earlier tuft moves, and
+  // keep the inlaid dial of each berth clear.
+  const shoreRnd=random(8702)
+  for(let i=0;i<7300;i++){
+    const x=shoreRnd()*118-61,z=shoreRnd()*110-84,s=shore(x,z)
+    if(s>.985||s<=.923&&x>-34&&x<48&&z>-70&&z<17)continue
+    const d=roadAt(x,z),base=elevation(x,z)
+    if(base<-.08||d<.06||moorings.some(([u,w])=>Math.hypot(x-u,z-w)<2.9)||d>3&&shoreRnd()<.52)continue
+    tuft(shoreRnd,x,z,d)
+  }
+  const cull=turf.grow(scene,7)
   // Flutter individual blossom petals below the wisteria.
   const g=new T.PlaneGeometry(1,1,3,3),p=g.attributes.position,colors=[]
   for(let i=0;i<p.count;i++){
@@ -84,5 +190,46 @@ export function meadow(scene,roadAt){
   petals.computeBoundingSphere()
   petals.boundingSphere.radius+=5.74
   scene.add(petals)
-  return (t,camera)=>{clock.value=t;cull(t,camera)}
+  // The lantern pools are laid after the last tree and lamp are placed.
+  // These tufts take their lamplight from the pools alone. The ground keeps
+  // a fainter light farther out, in which Vesper's cool blades would only
+  // turn grey.
+  let settled
+  return (t,camera)=>{
+    settled||=(turf.settle(lamps.pools,{solids:obstacles}),true)
+    clock.value=t;cull(t,camera)
+  }
+}
+
+// The blades of a kept lawn reach as far as one is still wider than a pixel,
+// which is not as far on the smaller canvas of the light preset.
+const reach={value:44}
+// A kept lawn for an isle: shorter tufts that grow up to the trunks and bed
+// stones, in a group of their own that sleeps before the streets around it.
+export function lawn({city,close,street,free,lamps,lampAt,accent,roots}){
+  const lawnRnd=random(5171+city.id),turf=sward(),{root,shy,bold,seed}=lawns[city.id-1],low=rgb(root)
+  // No tuft stands in the bole of a tree or in a root, which thins from the
+  // bole to its toe. One sown there is dealt its hand all the same, to a
+  // sward that never grows, so that every tuft after it keeps its own.
+  const spare=sward()
+  const rooted=(x,z)=>roots.some(([ax,az,bx,bz])=>{
+    const ux=bx-ax,uz=bz-az,f=Math.min(1,Math.max(0,((x-ax)*ux+(z-az)*uz)/(ux*ux+uz*uz)))
+    return Math.hypot(x-ax-f*ux,z-az-f*uz)<.46-.3*f
+  })
+  for(let i=0;i<4200;i++){
+    const a=tau*lawnRnd(),r=Math.sqrt(lawnRnd())*33.2,x=city.x+r*Math.sin(a),z=city.z+r*Math.cos(a),d=street(x,z)
+    if(d<.2||!free(x,z,-.55)||d>=1.5&&lawnRnd()<.35)continue
+    const height=(.07+lawnRnd()*.17)*Math.min(1,d+.35)
+    const tip=rgb(shy).lerp(rgb(bold),.47+.42*Math.sin(x*2.714+z*1.23))
+    if(lawnRnd()<.12)tip.set(seed)
+    const bed=rooted(x,z)?spare:turf
+    bed.tuft(lawnRnd,x,z,height,low,tip,d<1.5?8:6)
+  }
+  const patch=joint(close),cull=turf.grow(patch,7,reach)
+  turf.settle(lamps.pools,{lampAt,lampTint:accent})
+  return (t,camera,near,reduced)=>{
+    patch.visible=near
+    reach.value=reduced?28:44
+    if(near)cull(t,camera)
+  }
 }

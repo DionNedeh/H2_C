@@ -1,14 +1,17 @@
 import * as T from 'three'
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {queueRig} from './rig-batches.js'
 import {showBranch} from './rendering.js'
 import {v,tau,damp,angleDiff,up} from './motion.js'
-import {mesh,joint,lit,halo,staticHalo,haloBatch,geo,mat,shadow,taper,random,sweep,rgb,texture} from './art.js'
+import {mesh,joint,lit,halo,staticHalo,haloBatch,geo,mat,shadow,random,sweep,rgb,texture} from './art.js'
 import {elevation} from './land.js'
 import {pip,chimes,nursery,conductor,berths} from './journey.js'
 import {batchRig,comb,latitudes,profile} from './groom.js'
 import {goggles} from './resident-optics.js'
 import {wingLobes} from './resident-silk.js'
 import {localLights,pavingRelief} from './lamplight.js'
+import {turned,opal} from './turnery.js'
+import {bellCasting,bellClapper} from './orrery.js'
 
 const gold=0xe4a65a,silk=0xffddae,night=0x28192e,ivory=0xffecd1
 const smooth=T.MathUtils.smoothstep
@@ -1556,23 +1559,27 @@ export function resident(parent,kind,x,y,z,size=1,{trade='',variant=0,detail=tru
   }
   return Object.assign(animate,{root})
 }
-function carillon({scene,put,glow}){
+export function carillon({scene,put,glow}){
   const {x,y,z}=chimes,hang=[]
   for(const s of [-1,1]){
     put('post',0x774354,x+s*2.29,y+1.95,z,.144,3.9,.148)
-    for(const h of [.22,3.74,3.94])put('post',gold,x+s*2.29,y+h,z,.208,.149,.212)
+    for(const h of [.22,3.74,3.94])put('giltPost',gold,x+s*2.29,y+h,z,.208,.149,.212)
     glow('orb',silk,x+s*2.29,y+4.24,z,.235)
   }
-  put('cube',0x733b43,x,y+3.77,z,4.75,.253,.286)
+  put('walnut',0x733b43,x,y+3.77,z,4.75,.253,.286)
+  // Each bell is the belfry casting on a collared rod. Its enamel band
+  // and lip studs take the note colour, so it can be told apart at rest.
+  // Amber is deepened, or it would be lost among the gold fillets.
+  const rod=turned([[-.44,0,0xd08644],[-.44,.03,0xd08644],[-.41,.052,0xffd788],[-.37,.026,0xb26742],[0,.026]],8)
+  const clapper=bellClapper(12).translate(0,-.83,0)
   for(let i=0;i<3;i++){
-    const g=joint(scene,x+(i-1)*1.34,y+3.72,z)
-    mesh(g,'post',gold,0,-.43,0,.046,.86,.046)
-    mesh(g,'orb',gold,0,-.92,0,.336,.281,.336)
-    taper(g,0xb87337,0,-1.21,0,.338,.482,.604)
-    taper(g,gold,0,-1.526,0,.497,.547,.118)
-    mesh(g,'orb',night,0,-1.63,0,.133)
-    const light=halo(g,0,-1.261,.341,2.55,[0x80eeff,0xffac5d,0xef91ff][i],.41)
-    batchRig(g)
+    const g=joint(scene,x+(i-1)*1.34,y+3.72,z),note=[0x80eeff,0xffac5d,0xef91ff][i],enamel=i===1?0xff8128:note
+    const cast=mergeGeometries([rod,bellCasting(enamel,enamel,24).translate(0,-.557,0),clapper])
+    // Opal lights its own colours. Three bells at eye level beside the
+    // harbour lanterns need a little less of that than one high in the belfry.
+    cast.attributes.color.array.forEach((c,j,tint)=>tint[j]=.8*c)
+    mesh(g,cast,opal)
+    const light=halo(g,0,-1.261,.27,2.55,note,.41)
     hang.push({g,light})
   }
   return (t,camera,s)=>{

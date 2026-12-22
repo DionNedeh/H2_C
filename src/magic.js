@@ -206,15 +206,18 @@ function motes(scene){
   }
   points.setAttribute('position',new T.BufferAttribute(data,3))
   points.setAttribute('color',new T.BufferAttribute(colors,3))
-  const clock={value:0}
+  const clock={value:0},fox={value:new T.Vector2()},lift={value:0}
   const m=new T.ShaderMaterial({
-    uniforms:{clock,pointScale},vertexColors:true,transparent:true,depthWrite:false,blending:T.AdditiveBlending,
-    vertexShader:`uniform float clock,pointScale;varying vec3 tint;
+    uniforms:{clock,fox,lift,pointScale},vertexColors:true,transparent:true,depthWrite:false,blending:T.AdditiveBlending,
+    vertexShader:`uniform float clock,lift,pointScale;uniform vec2 fox;varying vec3 tint;
     void main(){
-      tint=color;vec3 p=position;
+      vec2 d=mod(position.xz-fox+vec2(32.,45.5),vec2(64.,91.))-vec2(32.,45.5);
+      vec2 edge=1.-smoothstep(vec2(24.,36.),vec2(32.,45.5),abs(d));
+      tint=color*edge.x*edge.y;vec3 p=vec3(fox.x+d.x,position.y+lift,fox.y+d.y);
       p.x+=sin(position.y*4.+clock*.72);p.y+=.63*cos(clock+position.x);
       vec4 mv=modelViewMatrix*vec4(p,1.);
       gl_PointSize=pointScale*clamp(98./-mv.z,2.,28.)*(.69+.31*sin(position.z*4.+clock*2.));
+      tint*=.15+.85*smoothstep(1.,4.,gl_PointSize);
       gl_Position=projectionMatrix*mv;
     }`,
     fragmentShader:`varying vec3 tint;void main(){
@@ -223,8 +226,17 @@ function motes(scene){
       #include <colorspace_fragment>
     }`
   })
-  scene.add(new T.Points(points,m))
-  return t=>clock.value=t
+  // The field repeats around Nyx and rises to the terraces of the two
+  // cities. Each mote keeps its place in the world, and dims to nothing
+  // before it steps across to the far side. One drawn too small to show
+  // its rays would be a lone bright pixel over open water, so it dims too.
+  const air=new T.Points(points,m)
+  air.frustumCulled=false
+  scene.add(air)
+  return (t,p)=>{
+    clock.value=t;fox.value.set(p.x,p.z)
+    lift.value=3.2*Math.max(T.MathUtils.smoothstep(p.x,58,87),T.MathUtils.smoothstep(-p.z,92,117))
+  }
 }
 export function magic(scene){
   const lines=new Map(),school=echoes(scene),dust=motes(scene)
@@ -272,7 +284,7 @@ export function magic(scene){
     }
   }
   function update(t,dt,s){
-    dust(t)
+    dust(t,s.p)
     const active=s.ride?.cast?[...s.links,s.ride.line]:s.links
     const arc=s.aim||s.ride?.line
     hoop.visible=!!arc?.hoop&&!arc.blocked&&!s.ride?.bonus

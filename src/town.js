@@ -30,32 +30,32 @@ export function townhouse(g,color,roof,detailed,block=batcher(g)){
     for(let i=0;i<3;i++){
       const a=[.815,1.121,.63][i]
       put('slate',roof,s*[1.68,1.229,.578][i],[5.317,6.18,6.945][i],0,[1.31,1.071,1.54][i],.237,3.52,0,0,-s*a)
-      put('gilt',brass,s*[1.68,1.229,.578][i],[5.317,6.18,6.945][i],1.769,[1.31,1.071,1.54][i],.109,.076,0,0,-s*a)
+      for(const z of [1.769,-1.769])put('gilt',brass,s*[1.68,1.229,.578][i],[5.317,6.18,6.945][i],z,[1.31,1.071,1.54][i],.109,.076,0,0,-s*a)
     }
     put('giltPost',brass,s*1.26,6.34,-.74,.183,2.41,.183)
     for(const y of [7.14,7.55])put('post',lead,s*1.26,y,-.74,.237,.137,.237)
   }
-  put('facing',color,0,4.94,0,1.98,2.47,1.46)
+  put('facing',color,0,4.94,0,3.96,2.47,2.92)
   put('walnut',lead,0,7.368,0,.184,.148,3.566)
   put('bud',brass,0,7.49,0,.143,.21,.143)
-  const window=(x,y,z,turn,w,h)=>{
+  const window=(x,y,z,turn,w,h,arch=1)=>{
     const f=Math.cos(turn),r=Math.sin(turn)
     const pane=(type,col,dx,dy,dz,a,b,c,on=false)=>put(type,col,x+dx*f+dz*r,y+dy,z-dx*r+dz*f,a,b,c,0,turn,0,on)
     pane('walnut',lead,0,0,0,w+.158,h+.148,.144)
-    pane('bud',lead,0,h*.5,0,w*.54,w*.54,.086)
+    if(arch)pane('bud',lead,0,h*.5,0,w*.54,w*.54,.086)
     pane('pane',honey,0,0,.066,w,h,.057,true)
-    pane('orb',honey,0,h*.5,.066,w*.476,w*.468,.047,true)
+    if(arch)pane('orb',honey,0,h*.5,.066,w*.476,w*.468,.047,true)
     if(detailed){
       // Warm panes are broken up by transoms, interior shades and side drapes.
       for(const s of [-1,1]){
         pane('cube',0x733341,s*w*.445,0,.117,.114,h,.039)
-        pane('cube',0x835148,s*w*.264,.084,.135,.027,h,.029)
+        pane('cube',0x835148,s*w*.264,.084*arch,.135,.027,h,.029)
         pane('cube',0x714343,0,s*h*.256,.134,w,.036,.039)
         pane('bud',0xffdda6,s*w*.155,h*.156,.109,.057,.077,.029,true)
       }
     }
-    pane('walnut',lead,0,.129,.117,.051,h+w*.41,.069)
-    pane('walnut',lead,0,h*.4,.121,w+.06,.067,.077)
+    pane('walnut',lead,0,.129*arch,.117,.051,h+w*.41*arch,.069)
+    pane('walnut',lead,0,h*(.2+.2*arch),.121,w+.06,.067,.077)
     pane('lime',ivory,0,-h*.55,.092,w+.226,.115,.211)
     if(detailed&&y>3&&y<5){
       pane('cube',0x765244,0,-h*.61,.21,w+.041,.24,.341)
@@ -73,6 +73,8 @@ export function townhouse(g,color,roof,detailed,block=batcher(g)){
     }
   }
   window(0,5.767,1.476,0,.926,.967)
+  // A square casement lights the attic from the back.
+  window(0,5.734,-1.476,Math.PI,.78,.88,0)
   for(let i=-5;i<=5;i++){
     const c=i%2?(block.stripe??0xb43442):ivory
     put('printed',c,i*.331,2.313,1.84,.331,.093,1.125,.365)
@@ -338,11 +340,18 @@ function railway(context){
     })
   })
 }
+// The attic wall follows the kinks of the mansard and stays inside its
+// slates. One sheet of limewash crosses it without folding back.
+function atticWall(){
+  const face=new T.Shape([[-.5,0],[-.3535,.2915],[-.2555,.683],[0,1],[.2555,.683],[.3535,.2915],[.5,0]].map(p=>new T.Vector2(...p)))
+  const wall=new T.ExtrudeGeometry(face,{depth:1,bevelEnabled:false}).translate(0,0,-.5)
+  const {position,normal,uv}=wall.attributes
+  for(let i=0;i<uv.count;i++)uv.setXY(i,.615*(.5+(Math.abs(normal.getZ(i))>.5?position.getX(i):position.getZ(i))),position.getY(i))
+  return wall
+}
+geo.gable=atticWall()
 export function town(context){
   const {scene,updates,solid,foliage,put,glow,lamp}=context
-  const face=new T.Shape()
-  face.moveTo(-1,0);face.lineTo(-.47,.74);face.lineTo(0,1);face.lineTo(.47,.74);face.lineTo(1,0);face.closePath()
-  geo.gable=new T.ExtrudeGeometry(face,{depth:2,bevelEnabled:false}).translate(0,0,-1)
   updates.push(walker(context,0xaf3544,1,0,true),walker(context,0x72456c,.69,1,false),walker(context,0x218079,.65,2,false))
   const rnd=random(947)
   // Fixed houses share draw calls. Keep each walking house in its own frame.
@@ -352,7 +361,7 @@ export function town(context){
     const y=elevation(x,z),g=new T.Object3D()
     g.position.set(x,y-.12,z);g.rotation.y=angle;g.scale.set(.97,.971+rnd()*.276,.97);g.updateMatrix()
     townhouse(g,[0x88506b,0xb05951,0x547285,0xb08268][Math.floor(rnd()*4)],rnd()>.46?teal:0x453864,false,{put:facades.inFrame(g.matrix),flush:()=>{}})
-    street.hang(shop,g,facades.inFrame(g.matrix))
+    street.hang(shop,g,facades.inFrame(g.matrix),foliage)
     solid(x,y-.54,z,2,7.34*g.scale.y+.46,{x,y:y-.12,z,angle,scale:.97,stretch:g.scale.y})
     // Anchor trailing flowers at the eave, not in the air past the awning.
     const corner=v(-1.63,4.92,1.57).applyMatrix4(g.matrix)

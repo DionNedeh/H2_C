@@ -117,32 +117,38 @@ export function orrery({scene,updates},x,y,z){
   })
 }
 
-// Viewed from below, the belfry bell needs a throat behind the clapper.
+const bronze=0xb26742,patina=0x225260
+// Viewed from below, a hanging bell needs a throat behind the clapper.
 // Return the bronze through the lip and back up to the suspension pin.
-export function belfryBell({scene,updates}){
-  const bronze=0xb26742,patina=0x225260
+// The pier carillon recasts this pattern with a band and studs in each note.
+export function bellCasting(band=patina,stud=gold,sides=32){
   const shell=turned([[-1.028,.459,gold],[-1.028,.508,brass],[-.986,.552,gold],
     [-.958,.555,bronze],[-.929,.544,ink],[-.915,.538,gold],[-.9,.535,bronze],
     [-.863,.479,brass],[-.812,.397,gold],[-.784,.391,bronze],[-.702,.349,brass],
-    [-.423,.285,gold],[-.398,.283,patina],[-.337,.272,gold],[-.317,.279,bronze],
+    [-.423,.285,gold],[-.398,.283,band],[-.337,.272,gold],[-.317,.279,bronze],
     [-.254,.248,brass],[-.183,.174,gold],[-.163,.13,bronze],[-.163,0,ink],
     [-.257,0,ink],[-.257,.145,0x542e32],[-.378,.209,0x663c33],[-.709,.281,0x8e4838],
-    [-.836,.332,brass],[-.957,.434,bronze],[-1.028,.459]],32)
+    [-.836,.332,brass],[-.957,.434,bronze],[-1.028,.459]],sides)
   const loop=turned([[-.027,.127,bronze],[-.033,.163,gold],[.033,.163,bronze],
     [.027,.127,ink],[-.027,.127]],20).rotateX(Math.PI/2).translate(0,-.036,0)
   const crown=turned([[-.196,0,ink],[-.191,.111,brass],[-.138,.132,gold],
     [-.109,.107,bronze],[-.109,0]],14)
   const parts=[shell,loop,crown]
   for(let j=0;j<12;j++){
-    const jewel=turned([[-.119,0,bronze],[-.013,.049,gold],[.004,.043,brass],[.099,0]],4)
+    const jewel=turned([[-.119,0,bronze],[-.013,.049,stud],[.004,.043,brass],[.099,0]],4)
     parts.push(jewel.rotateX(-.223).translate(0,-.555,.311).rotateY(j*tau/12))
   }
-  const bell=mesh(scene,mergeGeometries(parts),opal,17,10.919,-65)
-  bell.name='Belfry · bronze bell'
-  const clapper=mesh(bell,turned([[-.995,0,brass],[-.958,.099,bronze],[-.898,.15,brass],
+  return mergeGeometries(parts)
+}
+export function bellClapper(sides=16){
+  return turned([[-.995,0,brass],[-.958,.099,bronze],[-.898,.15,brass],
     [-.833,.164,gold],[-.809,.163,bronze],[-.746,.14,brass],[-.689,.074,ink],
-    [-.632,.046,brass],[-.607,.062,ink],[-.115,.042,gold],[-.079,.075,brass],[.038,.05,ink],[.038,0]],16),
-    opal,0,-.273,0)
+    [-.632,.046,brass],[-.607,.062,ink],[-.115,.042,gold],[-.079,.075,brass],[.038,.05,ink],[.038,0]],sides)
+}
+export function belfryBell({scene,updates}){
+  const bell=mesh(scene,bellCasting(),opal,17,10.919,-65)
+  bell.name='Belfry · bronze bell'
+  const clapper=mesh(bell,bellClapper(),opal,0,-.273,0)
   updates.push(t=>{
     bell.rotation.z=.26*Math.sin(t*2.34)
     clapper.rotation.z=-.241*Math.sin(t*2.34-.8)

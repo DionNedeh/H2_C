@@ -43,11 +43,14 @@ export function shareVertices(g){
   return g
 }
 
+// A twig is a cube and a shard a leaf. Overhead foliage has shapes of its
+// own, so that its batches stay apart and can open a sightline to Nyx.
 export const geo={
   orb:new T.SphereGeometry(1,24,16),bud:new T.SphereGeometry(1,9,6),
   cube:new T.BoxGeometry(),twig:new T.BoxGeometry(),
   post:shareVertices(new T.CylinderGeometry(1,1,1,16)),pole:shareVertices(new T.CylinderGeometry(1,1,1,8)),
-  leaf:new T.SphereGeometry(1,6,4),rock:shareVertices(new T.DodecahedronGeometry(1,0)),
+  leaf:new T.SphereGeometry(1,6,4),shard:new T.SphereGeometry(1,6,4),
+  rock:shareVertices(new T.DodecahedronGeometry(1,0)),
   crown:shareVertices(new T.IcosahedronGeometry(1,1)),spike:shareVertices(new T.ConeGeometry(1,1,9)),
   ring:new T.TorusGeometry(1,.018,6,64),
   hoop:new T.TorusGeometry(1,.05,8,48),gem:new T.OctahedronGeometry(1)
@@ -83,9 +86,6 @@ export function mesh(g,shape,color,x=0,y=0,z=0,a=1,b=a,c=a){
   const m=attach(g,new T.Mesh(geo[shape]||shape,mat(color)),x,y,z)
   m.scale.set(a,b,c);return m
 }
-export function taper(g,col,x,y,z,top,bottom,h,n=32){
-  return mesh(g,new T.CylinderGeometry(top,bottom,h,n),col,x,y,z)
-}
 export function tube(g,points,r,col,n=20,rad=8){
   return mesh(g,new T.TubeGeometry(new T.CatmullRomCurve3(points),n,r,rad),col)
 }
@@ -99,9 +99,12 @@ let glowMap,shadeMap
 const glows=new Map(),shades=new Map()
 const matte=new T.MeshLambertMaterial()
 matte.onBeforeCompile=localLights
+// A sharp disc holds its weight most of the way to its rim. Whatever a pool
+// on the ground tints thins by the same stops.
+export const sharpStops=[[0,1],[.34,.87],[.68,.25],[1,0]]
 export const radial=sharp=>texture(128,c=>{
   const grad=c.createRadialGradient(64,64,0,64,64,64)
-  for(const [x,k] of (sharp?[[0,1],[.34,.87],[.68,.25],[1,0]]:[[0,1],[.1,.78],[.25,.37],[.54,.09],[1,0]]))grad.addColorStop(x,'rgba(255,255,255,'+k+')')
+  for(const [x,k] of (sharp?sharpStops:[[0,1],[.1,.78],[.25,.37],[.54,.09],[1,0]]))grad.addColorStop(x,'rgba(255,255,255,'+k+')')
   c.fillStyle=grad;c.fillRect(0,0,128,128)
 })
 export function halo(g,x,y,z,size,color,opacity=.6,shared=false){
@@ -194,7 +197,7 @@ export function batcher(g){
       m.userData.architecture=surface||shape===geo.cube||shape===geo.twig||shape===geo.post||shape===geo.pole||shape===geo.spike
       entries.forEach(([matrix,c],i)=>{m.setMatrixAt(i,matrix);m.setColorAt(i,c)})
       m.castShadow=!light&&[geo.post,geo.pole,geo.rock,geo.ford,geo.crown,geo.spike,geo.cube,geo.twig].includes(shape)
-      m.receiveShadow=!light&&(surface||[geo.rock,geo.crown,geo.bud,geo.leaf,geo.post].includes(shape))
+      m.receiveShadow=!light&&(surface||[geo.rock,geo.crown,geo.bud,geo.leaf,geo.shard,geo.post].includes(shape))
       g.add(fixed(m))
     }
     batches.clear()

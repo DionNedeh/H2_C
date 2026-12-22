@@ -5,6 +5,16 @@ import {shops,guestHouses} from '../src/places.js'
 import {cities} from '../src/isles.js'
 import {highStreet} from '../src/shopfront.js'
 
+// A shop's frame, where its street stands it. The shortest Vesper storey
+// gives the least overhead clearance.
+function stand(shop){
+  const g=new T.Object3D()
+  g.scale.y=shop.city?1+.089*shop.variant:.971
+  g.position.set(shop.x,shop.door.y,shop.z)
+  g.rotation.y=shop.angle;g.updateMatrix()
+  return g
+}
+
 test('shop inlays fit the stone treads and the reward stars clear the gilt cornices',t=>{
   const old=Object.getOwnPropertyDescriptor(globalThis,'document')
   const brush=new Proxy({},{get:(o,k)=>o[k]??(()=>brush)})
@@ -29,12 +39,8 @@ test('shop inlays fit the stone treads and the reward stars clear the gilt corni
     sheets=[]
     const root=new T.Group(),updates=[],signs=highStreet(root,updates,street),tops=[]
     for(const shop of street){
-      const g=new T.Object3D(),parts=[]
-      // The shortest Vesper storey gives the least overhead clearance.
-      g.scale.y=shop.city?1+.089*shop.variant:.971
-      g.position.set(shop.x,shop.door.y,shop.z)
-      g.rotation.y=shop.angle;g.updateMatrix()
-      signs.hang(shop,g,(kind,col,x,y,z,w,h,d)=>parts.push({kind,x,y,z,w,h,d}))
+      const g=stand(shop),parts=[]
+      signs.hang(shop,g,(kind,col,x,y,z,w,h,d)=>parts.push({kind,x,y,z,w,h,d}),{box(){}})
       const step=parts.find(p=>p.kind==='lime'&&p.z>2)
       const inlays=parts.filter(p=>p.kind==='enamel'&&p.z>2&&p.y<.3)
       assert.ok(inlays.length>0)
@@ -72,6 +78,35 @@ test('shop inlays fit the stone treads and the reward stars clear the gilt corni
         const bound=stars.geometry.boundingSphere.clone().applyMatrix4(matrix)
         assert.ok(bound.center.y-bound.radius>tops[j],street[j].name)
       }
+    }
+  }
+})
+
+test('a shop front plants a box of flowers on the sill at each side of its door',t=>{
+  const old=Object.getOwnPropertyDescriptor(globalThis,'document')
+  const brush=new Proxy({},{get:(o,k)=>o[k]??(()=>brush)})
+  globalThis.document={createElement:()=>({getContext:()=>brush})}
+  t.after(()=>{
+    if(old)Object.defineProperty(globalThis,'document',old)
+    else delete globalThis.document
+  })
+  for(const street of [shops,...cities.map(city=>guestHouses.filter(r=>r.city===city))]){
+    const signs=highStreet(new T.Group(),[],street)
+    for(const shop of street){
+      const g=stand(shop),gilt=[],boxes=[]
+      signs.hang(shop,g,(kind,col,x,y,z,w,h,d)=>{if(kind==='gilt')gilt.push({x,y,z,w,h,d})},{box:(...at)=>boxes.push(at)})
+      assert.equal(boxes.length,2,shop.name)
+      const frame=g.matrix.clone().invert()
+      const sides=boxes.map(([x,y,z,yaw,tint])=>{
+        // The grove plants in the world. Back in the shop's own frame the
+        // box stands on the middle of a gilt sill, turned and tinted as the shop.
+        const at=new T.Vector3(x,y,z).applyMatrix4(frame)
+        const sill=gilt.find(p=>Math.abs(p.x-at.x)<.001&&Math.abs(p.z-at.z)<.001)
+        assert.ok(sill&&at.y>sill.y+sill.h/2&&at.y<sill.y+sill.h/2+.02,shop.name+' '+at.toArray())
+        assert.ok(yaw===g.rotation.y&&tint===shop.tint,shop.name)
+        return Math.sign(at.x)
+      })
+      assert.deepEqual(sides,[-1,1],shop.name)
     }
   }
 })

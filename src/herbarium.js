@@ -151,13 +151,15 @@ export function botany(scene){
     dummy.scale.set(w,h,d);dummy.updateMatrix()
     list.push([dummy.matrix.clone(),rgb(tint)])
   }
-  function rosette(x,y,z,s){
-    const a=rnd()*tau,palette=[0x9cc1b9,0x82a2c5,0x99bb9f,0x9994dc,0xacbfba]
-    const tint=palette[Math.floor(rnd()*palette.length)]
+  // The scattered rosettes below take their places from the shared stream.
+  // A planting added elsewhere brings its own, so that none of them move.
+  function rosette(x,y,z,s,chance=rnd){
+    const a=chance()*tau,palette=[0x9cc1b9,0x82a2c5,0x99bb9f,0x9994dc,0xacbfba]
+    const tint=palette[Math.floor(chance()*palette.length)]
     for(let i=0;i<9;i++){
-      const f=i/9,d=(.69-.216*f+rnd()*.186)*s
-      add(blades,x,y-.019,z,a+2.4*i,-.067-.82*f,.173*(rnd()-.5),
-        d*(.703+rnd()*.526),d,d,i%4?tint:0xdfdafb)
+      const f=i/9,d=(.69-.216*f+chance()*.186)*s
+      add(blades,x,y-.019,z,a+2.4*i,-.067-.82*f,.173*(chance()-.5),
+        d*(.703+chance()*.526),d,d,i%4?tint:0xdfdafb)
     }
   }
   function blossom(put,x,z,h,r,depth,turn,stem,hue,pollen){
@@ -227,40 +229,45 @@ export function botany(scene){
   return {rosette,lotus,blossom,flushFlowers,build}
 }
 
-// Granite stepping stones, moss in crevices, and small mica inclusions
-// beneath the spray. The field is in world space, so neighboring stones
-// don't repeat their veins and the tops light differently from wet edges.
+// Granite stepping stones and rocks, with moss in their crevices. The
+// field is in world space, so neighboring stones don't repeat their
+// veins and the tops light differently from wet edges.
+// All three islands share the one surface and its compiled program.
+const stone=new T.MeshStandardMaterial({roughness:.734})
+stone.onBeforeCompile=s=>{
+  localLights(s)
+  s.uniforms.field={value:weather()}
+  s.vertexShader='varying vec3 granite; varying float upward;\n'+s.vertexShader.replace('#include <begin_vertex>',`
+    #include <begin_vertex>
+    granite=(modelMatrix*instanceMatrix*vec4(position,1.)).xyz;
+    upward=(modelMatrix*instanceMatrix*vec4(normal,0.)).y/max(.0001,length(instanceMatrix[1].xyz));
+  `)
+  s.fragmentShader='uniform sampler2D field; varying vec3 granite; varying float upward;\n'+s.fragmentShader.replace('#include <map_fragment>',`
+    vec2 tile=granite.xz+granite.y*vec2(.641,.47);
+    vec4 fleck=texture2D(field,tile*.33);
+    vec4 crag=texture2D(field,tile*.095+.027*fleck.r);
+    float trace=sin(43.*crag.x+fleck.g*3.26+tile.x*7.);
+    float seam=.5+.5*trace;
+    float clarity=1.-smoothstep(7.,22.,length(vViewPosition));
+    // Moss keeps to faces that look up, clear of the splash at the waterline.
+    float moss=smoothstep(.534,.693,crag.r+.21*fleck.g)*smoothstep(.09,.92,upward)*smoothstep(-.04,.14,granite.y);
+    float dry=smoothstep(-.116,.078,granite.y+.045*fleck.b+.05*clamp(upward,0.,1.));
+    // Faces turned to the sky are paler than the flanks, even without the sun.
+    diffuseColor.rgb*=(.4+.694*fleck.r+.36*crag.b+.3*mix(.5,seam,clarity))*(.8+.34*smoothstep(-.3,.9,upward));
+    diffuseColor.rgb*=.64+.36*dry;
+  `).replace('#include <color_fragment>',`
+    #include <color_fragment>
+    // Painted after the stone's own tint, so every rock grows the same green.
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.04,.1,.07)*(.48+fleck.g),moss*.714);
+  `).replace('#include <roughnessmap_fragment>',`
+    #include <roughnessmap_fragment>
+    roughnessFactor*=.336+.531*dry+.136*crag.r;
+  `)
+}
 export function weatherStone(scene){
-  const material=new T.MeshStandardMaterial({roughness:.734})
-  material.onBeforeCompile=s=>{
-    localLights(s)
-    s.uniforms.field={value:weather()}
-    s.vertexShader='varying vec3 granite; varying float upward;\n'+s.vertexShader.replace('#include <begin_vertex>',`
-      #include <begin_vertex>
-      granite=(modelMatrix*instanceMatrix*vec4(position,1.)).xyz;
-      upward=(modelMatrix*instanceMatrix*vec4(normal,0.)).y/max(.0001,length(instanceMatrix[1].xyz));
-    `)
-    s.fragmentShader='uniform sampler2D field; varying vec3 granite; varying float upward;\n'+s.fragmentShader.replace('#include <map_fragment>',`
-      vec2 tile=granite.xz+granite.y*vec2(.641,.47);
-      vec4 fleck=texture2D(field,tile*.33);
-      vec4 crag=texture2D(field,tile*.095+.027*fleck.r);
-      float trace=sin(43.*crag.x+fleck.g*3.26+tile.x*7.);
-      float seam=.5+.5*trace;
-      float clarity=1.-smoothstep(7.,22.,length(vViewPosition));
-      float moss=smoothstep(.534,.693,crag.r+.21*fleck.g)*smoothstep(.09,.92,upward);
-      float dry=smoothstep(-.116,.078,granite.y+.045*fleck.b);
-      diffuseColor.rgb*=.46+.694*fleck.r+.36*crag.b+.168*seam*clarity;
-      diffuseColor.rgb+=vec3(.036,.054,.071)*(1.-smoothstep(.0,.08,seam))*clarity;
-      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.071,.179,.129)*(.48+fleck.g),moss*.714*dry);
-      diffuseColor.rgb*=.81+.19*dry;
-    `).replace('#include <roughnessmap_fragment>',`
-      #include <roughnessmap_fragment>
-      roughnessFactor*=.336+.531*dry+.136*crag.r;
-    `)
-  }
   for(const obj of scene.children){
     if(obj.isInstancedMesh&&(obj.geometry===geo.rock||obj.geometry===geo.ford)){
-      obj.material=material;obj.receiveShadow=true
+      obj.material=stone;obj.receiveShadow=true
     }
   }
 }

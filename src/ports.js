@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {showBranch,prepareDraws} from './rendering.js'
 import {localLights} from './lamplight.js'
+import {dressCanopy} from './canopy.js'
 import {medallion} from './inlay.js'
 import {v,tau,obstacles} from './motion.js'
 import {here,elevation} from './land.js'
@@ -18,8 +19,10 @@ import {lit,joint,mesh,batcher,random,texture,sweep,rgb} from './art.js'
 import {masonry} from './harbor-mesh.js'
 import {harborMaterial,tile} from './harbor-atlas.js'
 import {lanternField} from './lanterns.js'
+import {weatherStone} from './herbarium.js'
 import {prepareFixtures,prepareScenery} from './distance.js'
 import {tileSurface} from './visibility.js'
+import {lawn} from './meadow.js'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 
 const honey=0xffdb8b,half=Math.PI/2
@@ -30,7 +33,7 @@ const themes=[
 // Tall residential crescents are a single textured mesh. Keep an open sea
 // view between groups, particularly on the approaches to the two stations.
 function crescent({city:c,main,material,metal,roof,rnd,solid,lamps,foliage,free,street}){
-  const m=masonry(main,material),warm=c===brass
+  const m=masonry(main,material),warm=c===brass,sprigRnd=random(6151+c.id)
   for(let j=0;j<38;j++){
     const a=j*tau/38,dx=Math.sin(a),dz=Math.cos(a)
     if(j%7===0||j%7===1||warm&&dx<-.72&&dz>-.12||!warm&&dz>.81)continue
@@ -60,6 +63,16 @@ function crescent({city:c,main,material,metal,roof,rnd,solid,lamps,foliage,free,
     m.turn(x,tip,z,[[.16,0],[.05,1.22],[.19,1.35],[0,1.58]],7,0,metal,2)
     lamps.light(x,tip+1.34,z,1.95,warm?0xffab55:0xff92d9)
     foliage.vine(x-dx*1.71,y+h+.16,z-dz*1.71,angle,1.33)
+    // A wall needs shade at its foot to sit on the plot. Two small pools
+    // follow the slope where one would lift off it, and neither is laid
+    // where the ground bends along the wall. Plant what turf is there, from
+    // a stream apart, so that every other spray keeps the hand it was dealt.
+    for(const side of [-1,1]){
+      const u=x-dx*1.7-dz*.95*side,q=z-dz*1.7+dx*.95*side,floor=elevation(u,q)
+      if(Math.abs(elevation(u-dz*.7,q+dx*.7)+elevation(u+dz*.7,q-dx*.7)-2*floor)<.03)lamps.pool(u,floor,q,2.8,2.8)
+      const p=here(x-dx*1.95-dz*.9*side,z-dz*1.95+dx*.9*side)
+      if(street(p.x,p.z)>.2&&free(p.x,p.z,.1))foliage.bush(p.x,p.y,p.z,.8,sprigRnd)
+    }
     solid(x,y-.74,z,2.19,tip-y+2.51)
   }
   m.flush(c.name+' · Sea wall residences')
@@ -84,7 +97,7 @@ function highRoad(ctx){
     if(c===brass)far.turn(0,ridge-.076,0,[[.122,0],[.53,.45],[.04,1.23]],8,0,metal)
     else far.turn(0,6.06,0,[[1.17,0],[1.19,1.17],[.07,2.63]],12,tile.dome,0x8e80c1)
     townhouse(g,color,top,false,{put,flush(){},stripe:c===brass?0xac3437:0x4a3c85})
-    signs.hang(r,g,put)
+    signs.hang(r,g,put,foliage)
     solid(x,y-.43,z,2.01,8.41*g.scale.y,{x,y:y-.09,z,angle,scale:1,stretch:g.scale.y})
     // A hanging brass conservatory or a pearly observatory above the attic.
     if(c===brass){
@@ -203,7 +216,18 @@ function gardens(ctx){
   const {city:c,rnd,street,free,foliage,far,put,glow,solid,main,lamps,flowers,accent,routes}=ctx
   const warm=c===brass
   const flower=()=>flowers[Math.floor(rnd()*flowers.length)]
-  const timber=[]
+  // The city's own stream decides where each tree, bed and lamp stands.
+  // Roots and broad leaves draw from a second and the sprays at a tree's
+  // foot from a third, so that nothing planted before them is dealt anew.
+  const rootRnd=random(4409+c.id),sprigRnd=random(5333+c.id)
+  // The lawn is sown around the roots, each kept in plan from the middle of
+  // its bole to its toe.
+  const timber=[],roots=ctx.roots=[]
+  // Branches and roots wear one bark, so a root matches the bole it leaves.
+  const stain=(k,f,a)=>rgb(warm?0x45253a:0x3a3864).lerp(rgb(warm?0xab6247:0xef98ce),k+.085*Math.sin(6*a+f*8))
+  // From its middle a cushion reaches this far out and this far down on a
+  // tree of unit scale. Leaves and fruit keep to a ring of one size.
+  const wide=.78,deep=.423,ring=.34
   // The orchard grows pendulous fruit. On the north shore, coral branches
   // open into fans of translucent leaves and suspended strings of pearls.
   for(let i=0,n=0;i<190&&n<14;i++){
@@ -211,29 +235,56 @@ function gardens(ctx){
     const {x,y,z}=spot(c,r*Math.cos(a),r*Math.sin(a))
     if(street(x,z)<1.18||!free(x,z,1.62)||ctx.gateway.distanceToPoint(new T.Vector2(x,z))<5)continue
     const scale=.71+rnd()*.64,h=(warm?4.01:4.66)*scale
+    // Fruit hangs from the underside of a cushion, which thickens with the
+    // tree. The .19 is ring over wide, squared and rounded, and has to
+    // follow them by hand.
+    const belly=deep*Math.sqrt(scale*scale-.19)
     solid(x,y-.41,z,.366*scale,h+.63);n++
     lamps.pool(x,y,z,3.81,3.74)
-    const branch=(pts,radii)=>timber.push(sweep(pts,radii,1,9,13,
-      (f,a)=>rgb(warm?0x45253a:0x3a3864).lerp(rgb(warm?0xab6247:0xef98ce),.06+.69*f+.085*Math.sin(6*a+f*8))))
+    const branch=(pts,radii)=>timber.push(sweep(pts,radii,1,9,13,(f,a)=>stain(.06+.69*f,f,a)))
     const base=v(x,y-.36,z),fork=v(x-.24*scale,y+.52*h,z)
     branch([base,v(x+.19,y+.214*h,z+.077),fork,v(x,y+h,z)],[.441,.29,.21,.042])
+    for(let k=0;k<4;k++){
+      // Four roots leave the bole, sink at the knee and end short of paving.
+      const b=a+.6+k*half+.5*rootRnd(),dx=Math.cos(b),dz=Math.sin(b)
+      const reach=Math.min((.4+.62*scale)*(.85+.3*rootRnd()),street(x,z)-.15)
+      const knee=here(x+.45*dx,z+.45*dz),toe=here(x+reach*dx,z+reach*dz)
+      knee.y+=.11;toe.y-=.07
+      roots.push([x,z,toe.x,toe.z])
+      const root=sweep([v(x+.06*dx,y+.3+.3*scale,z+.06*dz),knee,toe],[.2,.16,.05],1,6,4,(f,t)=>stain(.13-.08*f,f,t))
+      // A sweep wraps its bark once around. Fold it over the thinner root,
+      // where the ridges then keep their width and meet without a seam.
+      const {uv}=root.attributes
+      for(let m=0;m<uv.count;m++)uv.setX(m,.2*Math.abs(1-2*uv.getX(m)))
+      timber.push(root)
+      // Flowers and broad leaves settle in the crooks between them.
+      const g=a+1.64+k*half,p=here(x+.64*Math.cos(g),z+.64*Math.sin(g))
+      if(k%2===0)foliage.bush(p.x,p.y,p.z,.5,sprigRnd)
+      else if(k===1)ctx.garden.rosette(p.x,p.y,p.z,.55,rootRnd)
+    }
     for(let j=0;j<7;j++){
       const turn=j*2.4+a,dx=Math.sin(turn),dz=Math.cos(turn),reach=(1.03+rnd()*1.46)*scale
       const u=x+dx*reach,w=z+dz*reach,top=y+h*(.741+rnd()*.37)
       branch([fork,v(x+.49*reach*dx,y+.71*h,z+.39*reach*dz),v(u,top-.53,w),v(u+.15*dx,top,w+.26*dz)],[.161,.113,.079,.015])
       foliage.bough(u,top,w,scale*(warm?1.41:1.07),warm?1.44:1.96)
       for(let k=0;k<9;k++){
-        const b=k*2.39,xx=u+.34*Math.cos(b),zz=w+.34*Math.sin(b)
-        put('leaf',warm?(k%2?0x958741:0xb74f45):flower(),xx,top,zz,.243,(warm?.73:1.14)*scale,.096,.659+rnd(),b)
-        if(k%3===0)put('bud',warm?0xf58138:0x73dbea,xx,top-.36,zz,.142,.164,.139)
+        const b=k*2.39,xx=u+ring*Math.cos(b),zz=w+ring*Math.sin(b)
+        // Each leaf is rooted in the cushion and leans out along its own
+        // radius: a ruff around the orchard's rims, an open fan of coral.
+        // The ruff is slim and tips down a little. A fuller leaf that
+        // points at the eye shows as a stud on the face of its cushion.
+        const hue=warm?(k%2?0x958741:0xb74f45):flower(),lean=warm?1.5+.45*rnd():.659+rnd()
+        const len=(warm?.52:.8)*scale,out=ring+.5*len*Math.sin(lean)
+        put('shard',hue,u+out*Math.cos(b),top+.5*len*Math.cos(lean),w+out*Math.sin(b),warm?.21:.243,len,warm?.05:.096,lean,half-b)
+        if(k%3===0)put('bud',warm?0xf58138:0x73dbea,xx,top-.09-belly,zz,.142,.164,.139)
       }
-      glow('bud',accent,u,top-.52,w,.07,.126,.07)
-      lamps.light(u,top-.49,w,1.29,accent,.42)
+      glow('bud',accent,u,top-.1-deep*scale,w,.07,.126,.07)
+      lamps.light(u,top-.07-deep*scale,w,1.29,accent,.42)
       if(!warm){
         put('pole',0xead1e2,u,top-.583,w,.012,1.169,.012)
         for(let k=0;k<8;k++)put('bud',k%2?0xf7d7ec:0xc37de3,u+.024*Math.sin(k),top-.091-k*.149,w,.05)
       }
-      far('crown',warm?0x9e4646:0x69469e,u,top-.02,w,.78*scale,.423*scale,.766*scale,0,turn)
+      far('crown',(warm?[0x9e4646,0x8a3a4c,0xb05c3e]:[0x69469e,0x51489c,0x7c4a94])[j%3],u,top-.02,w,wide*scale,deep*scale,.766*scale,0,turn)
     }
   }
   if(timber.length){
@@ -261,7 +312,7 @@ function gardens(ctx){
     foliage.bush(x,y,z,s)
     const hue=flower()
     lamps.pool(x,y,z,1.92*s,1.84*s,.59)
-    put('rock',warm?0x67454a:0x314565,x,y-.093,z,s*.59,s*.31,s*.64,.18,a)
+    put('rock',warm?0x46332f:0x1f3148,x,y-.15*s,z,s*.66,s*.25,s*.7,.06,a)
     for(let k=0;k<7;k++){
       const b=a+k*2.399,r=(.32+.097*Math.cos(b*3))*s
       const u=x+r*Math.sin(b),w=z+r*Math.cos(b),h=s*(.141+.276*rnd())
@@ -269,6 +320,7 @@ function gardens(ctx){
         warm?0x6f845a:0x228687,hue,k===3?accent:null)
     }
     if(i%9===0)lamps.light(x,y+s*.36,z,1.6,hue,.34)
+    if(i%4===0&&s>.6)ctx.garden.rosette(x,y,z,.3+.42*s,rootRnd)
   }
   const used=[]
   routes.forEach((path,index)=>{
@@ -399,11 +451,16 @@ export function ports(context){
     if(city===brass)clocktower(ctx)
     else nacreCourt(ctx)
     crescent(ctx);teaTables(ctx);gardens(ctx);borders(ctx);neighbours(ctx);paperFlights(ctx)
+    ctx.lamplight(scene.userData.lanterns)
     ctx.garden.flushFlowers(close)
     fine.flush();frame.flush()
+    weatherStone(close)
+    // The pads and shards over the lawns part for Nyx as Vesper's boughs do.
+    dressCanopy([...main.children,...close.children],city===brass?0xe9a24f:0x86e6e0,ctx.accent,'shard')
     const showHarbor=prepareFixtures(main,{roomy:true})
     // Lit windows and lamps belong to the skyline, not to the street detail.
     const flicker=lamps.finish()
+    const showLawn=lawn(ctx)
     const showDetails=prepareScenery(close,{roomy:true})
     const center=spot(city,0,0),distant=ctx.distantShops
     updates.push((t,camera,s,sun)=>{
@@ -416,6 +473,7 @@ export function ports(context){
       ctx.cullPavement(t,camera)
       showHarbor(camera,sun)
       showBranch(main,close,d<(cutoff+(close.visible?2:0))**2)
+      showLawn(t,camera,close.visible&&d<52**2,scene.userData.reduced)
       distant.visible=!close.visible
       close.userData.reduced=scene.userData.reduced
       if(d<156**2)for(const update of detail)update(t,camera,s,sun)

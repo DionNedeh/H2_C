@@ -9,8 +9,9 @@ const shadowOnly=new T.MeshBasicMaterial()
 // The garden uses world-space instances. Retain their transforms (including
 // their wind phase) in both levels of detail. Shadow casters stay in
 // independent cells so they can cast into the view from outside it.
+const leaves=[()=>new T.OctahedronGeometry(1),24,102]
 const lowPlans=new Map([
-  [geo.leaf,[()=>new T.OctahedronGeometry(1),24,102]],
+  [geo.leaf,leaves],[geo.shard,leaves],
   [geo.bud,[()=>new T.SphereGeometry(1,5,3),27,Infinity]],
   [geo.crown,[()=>new T.IcosahedronGeometry(1),72,Infinity]],
   [geo.ring,[()=>new T.TorusGeometry(1,.018,4,26),30,Infinity]],

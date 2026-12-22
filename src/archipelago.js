@@ -47,7 +47,14 @@ function quarter(parent,material,lights,harbor,seed,updates,botanical,next){
     const style=far?0:(finish+seed)%3
     m.block(x,y,z,w,h,d,yaw,tile.rose+finish,0xffffff,night,1.24)
     const ridge=m.roof(x,y+h,z,w*1.11,lift,d*1.2,yaw,roofHue,style)
-    if(far)return
+    if(far){
+      // A lamp at each door on the near side carries the town through the haze.
+      if(Math.cos(yaw)>.5){
+        const [gx,,gz]=polar(x,y,z,d*.56,yaw)
+        glow(gx,y+h*.42,gz,2.2,0xffb066,1.05)
+      }
+      return
+    }
     function at(u,v,s){
       return [x+Math.cos(yaw)*u+Math.sin(yaw)*s,y+v,z-Math.sin(yaw)*u+Math.cos(yaw)*s]
     }
@@ -119,6 +126,9 @@ function quarter(parent,material,lights,harbor,seed,updates,botanical,next){
       }else{
         m.turn(x,y+h,z,[[r*1.11,0],[r*.511,r*.98],[0,r*(1.87+u)]],6,tile.shingles,domeColor,1.32,2)
       }
+      // A lamp at the tip of each lesser tower shows over the sea walls
+      // of the two cities, where the doors below do not.
+      if(!spire)glow(x,y+h+r*(chapel?1.67:1.87+u),z,1.7,0xffb04e,.8)
       return
     }
     const n=10
@@ -477,14 +487,14 @@ function liner(parent,material,updates,polarAngle,radius,altitude,hue,speed){
     for(const z of [-1.989,1.989])hull.drum(side*.638,-2.51,z,.052,1.352,5,0,brass)
     for(const z of [-1.121,0,1.121])hull.drum(side*.705,-3.39,z,.051,.942,5,0,brass)
     hull.block(0,-3.146,side*2.487,.226,.128,.349,0,0,red,brass)
-    hull.turn(0,-3.104,side*2.599,[[.093,0],[.163,.174],[0,.261]],6,0,cream,2.31)
+    hull.turn(0,-3.104,side*2.72,[[.15,0],[.26,.28],[0,.42]],6,0,cream,3)
   }
-  hull.block(0,-3.42,0,1.39,1.01,4.92,0,tile.lantern,0xffe1ae,brass,1.37)
+  hull.block(0,-3.42,0,1.39,1.01,4.92,0,tile.lantern,0xffe1ae,brass,2)
   hull.block(0,-3.484,0,1.56,.147,5.11,0,0,brass,night)
   hull.block(0,-2.54,0,1.62,.212,5.173,0,0,brass,brass)
   hull.block(0,-3.921,0,.977,.092,3.27,0,0,brass,night)
-  hull.turn(0,-4.236,0,[[.14,0],[.27,.309],[0,.412]],6,0,cream,1.94)
-  hull.turn(0,-.186,5,[[.09,0],[.197,.184],[0,.381]],6,0,cream,1.85)
+  hull.turn(0,-4.236,0,[[.14,0],[.27,.309],[0,.412]],6,0,cream,2.4)
+  hull.turn(0,-.186,5,[[.09,0],[.197,.184],[0,.381]],6,0,cream,2.4)
   hull.flush('Silk packet')
   const rotor=joint(g,0,0,-6.66),prop=masonry(rotor,material)
   prop.block(0,-.108,.56,.214,.216,1.293,0,0,brass,gold)

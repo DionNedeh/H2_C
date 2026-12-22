@@ -1,9 +1,9 @@
 import {mergeFixed,fixed,pointScale} from './rendering.js'
 import * as T from 'three'
-import {canopyLight,aimThroughBranches} from './canopy.js'
+import {dressCanopy,canopyLight,aimThroughBranches} from './canopy.js'
 import {barkDetail} from './bark.js'
 import {v,tau,obstacles,natural} from './motion.js'
-import {geo,mesh,lit,staticHalo,haloBatch,random,batcher,joint,sweep,rgb} from './art.js'
+import {mesh,lit,staticHalo,haloBatch,random,batcher,joint,sweep,rgb} from './art.js'
 import {elevation,tide,lotusPool} from './land.js'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {botany,weatherStone} from './herbarium.js'
@@ -64,8 +64,8 @@ export function createGarden(scene){
   function plants(x,y,z,s=1,n=10,tray=false){
     foliage.bush(x,y,z,s)
     if(y>-.08)garden.rosette(x,y,z,s*1.03)
-    const base=pick([0x194d60,0x18444f,0x184049,0x223e58,0x393363])
-    put('rock',base,x,y-.08*s,z,s*.617,.265*s,.62*s,.1,rnd()*3)
+    const base=pick([0x3f6657,0x3a5c50,0x44625a,0x435a72,0x574f7e])
+    put('rock',base,x,y-(tray?.08:.1)*s,z,s*(tray?.617:.68),(tray?.265:.2)*s,(tray?.62:.68)*s,.1,rnd()*3)
     for(let j=0;j<7;j++){
       const a=rnd()*tau,d=rnd()*.78*s
       put('spike',pick([0x19555c,0x34747b,0x487467,0x386076]),x+Math.sin(a)*d,y+.117*s,z+Math.cos(a)*d,.043*s,(.23+rnd()*.57)*s,.032*s,.24+rnd()*.67,a)
@@ -168,12 +168,17 @@ export function createGarden(scene){
   }
   const context={scene,put,glow,solid,lamp,plants,rnd,pick,updates,foliage,tree,garden,lamps}
   const roadAt=terrain(context)
-  updates.push(meadow(scene,roadAt))
+  updates.push(meadow(scene,roadAt,lamps))
   for(const [x,z,s,sign] of parkTrees)tree(x,elevation(x,z),z,s,sign)
   function pond(x,y,z,r){
     for(let i=0;i<43;i++){
       const a=tau*i/43,xx=x+Math.cos(a)*r,zz=z+Math.sin(a)*r
-      put('rock',pick([0x393557,0x3a485a,0x4b5160]),xx,y+.056,zz,.23+rnd()*.18,rnd()*.26+.07,.41,.2,-a)
+      const tone=pick([0x4d4875,0x4e617a,0x656d82]),sx=.23+rnd()*.18,sy=rnd()*.26+.07
+      put('rock',tone,xx,y+.056,zz,sx,sy,.41,.2,-a)
+      // A stone that stands high is narrower at the waterline than at its
+      // girth. The foam laps just clear of it and below the lily pads.
+      const girth=Math.sqrt(Math.max(.25,1-(.056/sy)**2))
+      roadAt.foam.ring(xx,zz,1.04*sx*girth+.03,.426*girth+.03,-a,y-.01)
       if(i%4===0)plants(xx,y,zz,.59)
     }
     for(let i=0;i<9;i++){
@@ -182,6 +187,9 @@ export function createGarden(scene){
     }
   }
   pond(-4.5,tide,2,3.37);pond(lotusPool.x,lotusPool.y,lotusPool.z,3.81)
+  // The foot of the tide plume stands a metre west of the lotus pool's centre.
+  roadAt.foam.ring(lotusPool.x-1,lotusPool.z,.83,.83,0,lotusPool.y-.01)
+  updates.push(roadAt.foam.build())
   for(const [x,z] of pathLights)lamp(x,elevation(x,z),z,.99)
   for(let i=0;i<46;i++){
     const a=i*tau/46,x=-4.5+3.82*Math.cos(a),z=2+3.82*Math.sin(a)
@@ -206,15 +214,11 @@ export function createGarden(scene){
   teaTables(context)
   updates.push(highTide(scene),wood.update,flowers.bloom(),foliage.build(),garden.build(roadAt))
   flush()
-  // Only overhead branches open a sightline. Other batches share the
-  // standard matte surface, including flowers and shop merchandise.
-  const branchMaterial=new T.MeshLambertMaterial()
-  branchMaterial.onBeforeCompile=canopyLight
-  for(const branch of scene.children)if(branch.geometry===geo.crown||branch.geometry===geo.twig)
-    branch.material=branchMaterial
+  dressCanopy(scene.children,0x5f9c8c)
   updates.push(aimThroughBranches)
   weatherStone(scene)
   roadAt.groundContacts()
+  roadAt.lamplight(lanterns)
   updates.push(lamps.finish(),prepareScenery(scene,{roomy:true}))
   const update=(t,camera,s,sun)=>updates.forEach(draw=>draw(t,camera,s,sun))
   return Object.assign(update,{roadAt})
@@ -339,6 +343,7 @@ function architecture(context){
       put('copper',trim,u,(floor+y+2.32)*.5,z,.061,y+2.32-floor,.061)
       put('giltPost',trim,u,y+.092,z,.117,.279,.117)
       put('walnut',0x673444,u,y+2.241,z,.109,.124,2.203,.13)
+      put('gilt',trim,x+s*1.437,y+2.35,z,.03,.18,2.31,.13)
       put('gilt',trim,x,y+2.244-s*.132,z+s*1.016,2.76,.089,.094,.13)
       for(const side of [-1,1])beam(put,'gilt',trim,v(u,y+1.641,z),v(u,y+2.241-side*.083,z+side*.64),.064)
     }
@@ -419,7 +424,7 @@ function highTide(scene){
   const ocean=mesh(scene,geometry,sheet,37,24,-14)
   const spray=new T.ShaderMaterial({
     uniforms:{time:clock,rise:crest,currents:{value:weather()}},transparent:true,depthWrite:false,side:T.DoubleSide,blending:T.AdditiveBlending,forceSinglePass:true,
-    vertexShader:`varying vec2 coord;uniform float time;
+    vertexShader:`varying vec2 coord;varying float facing;uniform float time;
       void main(){
         coord=uv;
         vec3 p=position;
@@ -428,12 +433,23 @@ function highTide(scene){
         width+=.209*sin(uv.x*18.84956+time+h*7.)+.071*cos(uv.x*50.26548+h*19.-time*3.);
         p.x+=.121*sin(h*14.-time*1.42);
         p.z+=.165*cos(h*11.-time*1.16);
+        // The flutes turn the wall away from the radius.
+        float turn=.627*cos(uv.x*18.84956+time+h*7.)-.568*sin(uv.x*50.26548+h*19.-time*3.);
+        vec2 wall=normalize(width*position.xz-turn*vec2(p.z,-p.x));
         p.xz*=width;
         p.x-=11.*pow(1.-h,2.);
         p.z+=3.*pow(1.-h,2.);
-        gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
+        // Seat the open foot just under the surface of the pool.
+        p.y-=.1*pow(1.-h,60.);
+        // The column leans along its curved centre line. Seen from close
+        // by, its walls thin out to nothing where they turn edge-on.
+        float lean=(1.-h)/23.;
+        vec3 n=normalize(vec3(wall.x,-lean*(22.*wall.x-6.*wall.y),wall.y));
+        vec4 mv=modelViewMatrix*vec4(p,1.);
+        facing=dot(normalize(normalMatrix*n),normalize(mv.xyz));
+        gl_Position=projectionMatrix*mv;
       }`,
-    fragmentShader:`varying vec2 coord;uniform float time,rise;uniform sampler2D currents;
+    fragmentShader:`varying vec2 coord;varying float facing;uniform float time,rise;uniform sampler2D currents;
       void main(){
         vec2 uv=vec2(coord.x+sin(13.*coord.y-time)*.014,coord.y*1.19-.273*time);
         vec3 stream=texture2D(currents,uv).rgb;
@@ -442,9 +458,15 @@ function highTide(scene){
         float v=cos(148.*coord.y-14.*time+sin(coord.x*18.85)*5.);
         float stripe=pow(max(0.,trace*.766+stream.g*.58),3.);
         float thread=.047+.062*s+.036*v+.147*stripe+.106*stream.r;
+        // Churned foam where the column leaves the pool. It hugs the waterline:
+        // both walls add their light to a pool that is already bright.
+        thread+=.16*(1.-smoothstep(0.,.016,coord.y))*(.6+.8*stream.g);
         float opacity=(1.-smoothstep(.923,1.,coord.y))*(.68+.32*rise);
+        // From across the island the column keeps its bright fluted outline.
+        float close=1.-smoothstep(16.,44.,1./gl_FragCoord.w);
+        float body=mix(1.,1.2*smoothstep(.02,.6,abs(facing)),close);
         vec3 shade=mix(vec3(.282,.34,.913),vec3(.153,.813,1.),stream.g);
-        gl_FragColor=vec4(shade,max(.0,thread)*opacity);
+        gl_FragColor=vec4(shade,max(.0,thread)*opacity*body);
         #include <colorspace_fragment>
       }`
   })

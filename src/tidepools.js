@@ -29,7 +29,7 @@ export function tidepools({scene,put,glow}){
   geo.ford??=slab()
   const rnd=random(31411),rings=[],clock={value:0}
   function ford(x,z,angle,i){
-    const w=.716+.131*rnd(),d=.594+.073*rnd()
+    const w=.62+.1*rnd(),d=.53+.06*rnd()
     const color=[0x8c7893,0x746781,0x6a677f,0x867694][i%4]
     put('ford',color,x,tide+.061,z,w,.223,d,0,angle)
     rings.push([x,z,w,d,angle])
@@ -71,7 +71,13 @@ export function tidepools({scene,put,glow}){
       }
     }
   }
+  // Rim stones of a pond stand in still water at its own level.
+  function ring(x,z,w,d,angle,level){
+    rings.push([x,z,w,d,angle,level])
+  }
   function build(){
+    // The batch is sized here. A ring laid any later would never be drawn.
+    Object.freeze(rings)
     const g=new T.PlaneGeometry(3.22,3.22)
     const m=new T.ShaderMaterial({
       uniforms:{clock,eddy:{value:weather()}},depthWrite:false,transparent:true,blending:T.AdditiveBlending,
@@ -104,8 +110,8 @@ export function tidepools({scene,put,glow}){
     })
     const obj=new T.InstancedMesh(g,m,rings.length),tmp=new T.Object3D()
     const up=new T.Vector3(0,1,0),normal=new T.Vector3(),tilt=new T.Quaternion()
-    rings.forEach(([x,z,w,h,angle],i)=>{
-      tmp.position.set(x,seaLevel(x,z)+.014,z)
+    rings.forEach(([x,z,w,h,angle,level],i)=>{
+      tmp.position.set(x,(level??seaLevel(x,z))+.014,z)
       tmp.rotation.set(-Math.PI/2,angle,0,'YXZ')
       // Follow the tangent of the curved sea so the landward arc of a
       // large skerry's wake never disappears beneath the surface.
@@ -121,5 +127,5 @@ export function tidepools({scene,put,glow}){
     scene.add(obj)
     return t=>clock.value=t
   }
-  return {ford,build}
+  return {ford,ring,build}
 }
