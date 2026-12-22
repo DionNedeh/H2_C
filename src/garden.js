@@ -339,6 +339,7 @@ function architecture(context){
       put('copper',trim,u,(floor+y+2.32)*.5,z,.061,y+2.32-floor,.061)
       put('giltPost',trim,u,y+.092,z,.117,.279,.117)
       put('walnut',0x673444,u,y+2.241,z,.109,.124,2.203,.13)
+      put('gilt',trim,x+s*1.437,y+2.35,z,.03,.2,2.31,.13)
       put('gilt',trim,x,y+2.244-s*.132,z+s*1.016,2.76,.089,.094,.13)
       for(const side of [-1,1])beam(put,'gilt',trim,v(u,y+1.641,z),v(u,y+2.241-side*.083,z+side*.64),.064)
     }
