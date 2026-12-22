@@ -18,6 +18,7 @@ import {lit,joint,mesh,batcher,random,texture,sweep,rgb} from './art.js'
 import {masonry} from './harbor-mesh.js'
 import {harborMaterial,tile} from './harbor-atlas.js'
 import {lanternField} from './lanterns.js'
+import {lawn} from './meadow.js'
 import {prepareFixtures,prepareScenery} from './distance.js'
 import {tileSurface} from './visibility.js'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
@@ -405,6 +406,7 @@ export function ports(context){
     const showHarbor=prepareFixtures(main,{roomy:true})
     // Lit windows and lamps belong to the skyline, not to the street detail.
     const flicker=lamps.finish()
+    const showLawn=lawn(ctx)
     const showDetails=prepareScenery(close,{roomy:true})
     const center=spot(city,0,0),distant=ctx.distantShops
     updates.push((t,camera,s,sun)=>{
@@ -417,6 +419,7 @@ export function ports(context){
       ctx.cullPavement(t,camera)
       showHarbor(camera,sun)
       showBranch(main,close,d<(cutoff+(close.visible?2:0))**2)
+      showLawn(t,camera,close.visible&&d<52**2)
       distant.visible=!close.visible
       close.userData.reduced=scene.userData.reduced
       if(d<156**2)for(const update of detail)update(t,camera,s,sun)
