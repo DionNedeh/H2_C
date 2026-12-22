@@ -221,6 +221,8 @@ function gardens(ctx){
   // foot from a third, so that nothing planted before them is dealt anew.
   const plant=random(4409+c.id),sprig=random(5333+c.id)
   const timber=[]
+  // Branches and roots wear one bark, so a root matches the bole it leaves.
+  const stain=(k,f,a)=>rgb(warm?0x45253a:0x3a3864).lerp(rgb(warm?0xab6247:0xef98ce),k+.085*Math.sin(6*a+f*8))
   // The orchard grows pendulous fruit. On the north shore, coral branches
   // open into fans of translucent leaves and suspended strings of pearls.
   for(let i=0,n=0;i<190&&n<14;i++){
@@ -232,8 +234,7 @@ function gardens(ctx){
     const belly=.423*Math.sqrt(scale*scale-.19)
     solid(x,y-.41,z,.366*scale,h+.63);n++
     lamps.pool(x,y,z,3.81,3.74)
-    const branch=(pts,radii)=>timber.push(sweep(pts,radii,1,9,13,
-      (f,a)=>rgb(warm?0x45253a:0x3a3864).lerp(rgb(warm?0xab6247:0xef98ce),.06+.69*f+.085*Math.sin(6*a+f*8))))
+    const branch=(pts,radii)=>timber.push(sweep(pts,radii,1,9,13,(f,a)=>stain(.06+.69*f,f,a)))
     const base=v(x,y-.36,z),fork=v(x-.24*scale,y+.52*h,z)
     branch([base,v(x+.19,y+.214*h,z+.077),fork,v(x,y+h,z)],[.441,.29,.21,.042])
     for(let k=0;k<4;k++){
@@ -242,8 +243,7 @@ function gardens(ctx){
       const reach=Math.min((.4+.62*scale)*(.85+.3*plant()),street(x,z)-.15)
       const knee=here(x+.45*dx,z+.45*dz),toe=here(x+reach*dx,z+reach*dz)
       knee.y+=.11;toe.y-=.07
-      const root=sweep([v(x+.06*dx,y+.3+.3*scale,z+.06*dz),knee,toe],[.2,.16,.05],1,6,4,
-        (f,t)=>rgb(warm?0x45253a:0x3a3864).lerp(rgb(warm?0xab6247:0xef98ce),.13-.08*f+.085*Math.sin(6*t+f*8)))
+      const root=sweep([v(x+.06*dx,y+.3+.3*scale,z+.06*dz),knee,toe],[.2,.16,.05],1,6,4,(f,t)=>stain(.13-.08*f,f,t))
       // A sweep wraps its bark once around. Fold it over the thinner root,
       // where the ridges then keep their width and meet without a seam.
       const {uv}=root.attributes
