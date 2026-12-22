@@ -132,8 +132,11 @@ export function terrain({scene,foliage,put,lamp,plants,glow,tree,updates}){
       dirt+=vec3(.1,.17,.11)*dab+vec3(.047,.075,.054)*pollen;
       dirt=dirt*mix(vec3(1.),vec3(.62,.68,.78),wet)+vec3(.38,.34,.3)*strand*(.55+.9*motes.r);
       // The vertex colour is applied to all of this afterwards. Trade the
-      // slate in it for the lawn.
-      dirt*=lawn/vColor;
+      // slate in it for the lawn. A sample off the edge of a triangle can
+      // read that colour at zero or below, so it is held above it here and
+      // where it is applied.
+      vec3 paint=max(vColor,vec3(.004));
+      dirt*=lawn/paint;
       // Blades lean every way, and each catches the light on one side.
       vec2 lean=(blades.gb-.5)*(.35*nearby*turf);
       float worn=1.-.135*loamMap.g+.104*motes.b;
@@ -144,6 +147,7 @@ export function terrain({scene,foliage,put,lamp,plants,glow,tree,updates}){
       float gleam=.62;
     `)
     shader.fragmentShader=shader.fragmentShader
+      .replace('#include <color_fragment>','diffuseColor.rgb*=paint;')
       .replace('#include <roughnessmap_fragment>',`
         float roughnessFactor=roughness*sampledDiffuseColor.g;
         roughnessFactor=mix(clamp(roughnessFactor+.068*loamMap.g,.27,.65),.852,matte);

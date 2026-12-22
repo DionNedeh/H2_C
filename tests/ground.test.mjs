@@ -98,7 +98,11 @@ test('the ground shader finds every seam it is stitched into',()=>{
   for(const name of ['loam','waterline','localVolume','sunDepth'])assert.ok(shader.uniforms[name],name)
   // Turf, shoreline and inlay are declared before the chunks that read them,
   // and the grass flattens the inlay's bevel along with the slate's joints.
-  const order=['float turf=','float matte=','dirt*=lawn/vColor;','vec2 lean=','vec2 cuts=','float foil=','#include <color_fragment>',
+  // The painted ground is divided out of the lawn and multiplied back in by
+  // one value held above zero, in place of Three's own multiply. A sample
+  // off a triangle's edge that read it at zero would otherwise be no number.
+  const order=['float turf=','float matte=',/vec3 paint=max\(vColor,vec3\([.\d]+\)\);\s+dirt\*=lawn\/paint;/,'vec2 lean=','vec2 cuts=',
+    'float foil=','diffuseColor.rgb*=paint;',
     /roughnessFactor=mix\(roughnessFactor,[.\d]+,wet\*turf\)/,'metalnessFactor*=1.-matte;','slope+=vec2(dFdx(relief)','slope*=1.-turf;',
     'normal=perturbNormalArb(','normal=normalize(normal+mat3(viewMatrix)*','totalEmissiveRadiance+=diffuseColor.rgb*','float glint=']
   // A number tuned by eye is free to change, so its seam is a pattern.
@@ -111,7 +115,7 @@ test('the ground shader finds every seam it is stitched into',()=>{
   assert.equal(fs.match(/normal=perturbNormalArb\(/g).length,1)
   // One more read of the shared field than the two the ground always made.
   assert.equal(fs.match(/texture2D\(loam,/g).length,3)
-  assert.doesNotMatch(fs,/#include <(roughnessmap_fragment|normal_fragment_maps|lights_fragment_begin)>/)
+  assert.doesNotMatch(fs,/#include <(color_fragment|roughnessmap_fragment|normal_fragment_maps|lights_fragment_begin)>/)
 })
 
 test('a ground tells the paving what to do with its relief, under the inlay or over it',()=>{
