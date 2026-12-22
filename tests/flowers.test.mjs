@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
-import {batcher,geo} from '../src/art.js'
+import {batcher,geo,random} from '../src/art.js'
 import {botany} from '../src/herbarium.js'
 import {meadow} from '../src/meadow.js'
 import {prepareScenery} from '../src/distance.js'
@@ -67,4 +67,23 @@ test('distant flowers retain their rim and foot and share transforms with close 
     const {position,normal}=g.attributes
     for(let i=0;i<position.count;i++)assert.ok(Math.abs(new T.Vector3().fromBufferAttribute(normal,i).length()-1)<.0001)
   }
+})
+
+test('a planting with its own stream leaves every scattered rosette where it was',()=>{
+  const leaves=dress=>{
+    const scene=new T.Group(),garden=botany(scene)
+    dress(garden)
+    garden.build(()=>1)
+    return scene.children.find(o=>o.userData.rosettes)
+  }
+  const own=random(4410)
+  const wild=leaves(()=>{}),dressed=leaves(garden=>{for(let i=0;i<5;i++)garden.rosette(i,0,-i,.6,own)})
+  assert.ok(wild.count>900)
+  assert.equal(dressed.count,wild.count+45)
+  // The new leaves come first. Compare the rest value by value.
+  const kept=(after,before)=>before.every((value,i)=>value===after[after.length-before.length+i])
+  for(const key of ['instanceMatrix','instanceColor'])assert.ok(kept(dressed[key].array,wild[key].array),key)
+  // A rosette that borrows the shared stream moves all of those after it.
+  const moved=leaves(garden=>garden.rosette(0,0,0,.6))
+  assert.ok(!kept(moved.instanceMatrix.array,wild.instanceMatrix.array))
 })

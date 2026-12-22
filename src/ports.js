@@ -210,6 +210,9 @@ function gardens(ctx){
   const {city:c,rnd,street,free,foliage,far,put,glow,solid,main,lamps,flowers,accent,routes}=ctx
   const warm=c===brass
   const flower=()=>flowers[Math.floor(rnd()*flowers.length)]
+  // The city's own stream decides where each tree, bed and lamp stands.
+  // Roots, the planting at their feet and leaf collars draw from another.
+  const plant=random(4409+c.id)
   const timber=[]
   // The orchard grows pendulous fruit. On the north shore, coral branches
   // open into fans of translucent leaves and suspended strings of pearls.
@@ -226,6 +229,24 @@ function gardens(ctx){
       (f,a)=>rgb(warm?0x45253a:0x3a3864).lerp(rgb(warm?0xab6247:0xef98ce),.06+.69*f+.085*Math.sin(6*a+f*8))))
     const base=v(x,y-.36,z),fork=v(x-.24*scale,y+.52*h,z)
     branch([base,v(x+.19,y+.214*h,z+.077),fork,v(x,y+h,z)],[.441,.29,.21,.042])
+    for(let k=0;k<4;k++){
+      // Four roots leave the bole, sink at the knee and end short of paving.
+      const b=a+.6+k*half+.5*plant(),dx=Math.cos(b),dz=Math.sin(b)
+      const reach=Math.min((.4+.62*scale)*(.85+.3*plant()),street(x,z)-.15)
+      const knee=here(x+.45*dx,z+.45*dz),toe=here(x+reach*dx,z+reach*dz)
+      knee.y+=.11;toe.y-=.07
+      const root=sweep([v(x+.06*dx,y+.3+.3*scale,z+.06*dz),knee,toe],[.2,.16,.05],1,8,6,
+        (f,t)=>rgb(warm?0x45253a:0x3a3864).lerp(rgb(warm?0xab6247:0xef98ce),.13-.08*f+.085*Math.sin(6*t+f*8)))
+      // A sweep wraps its bark once around. Fold it over the thinner root,
+      // where the ridges then keep their width and meet without a seam.
+      const {uv}=root.attributes
+      for(let m=0;m<uv.count;m++)uv.setX(m,.2*Math.abs(1-2*uv.getX(m)))
+      timber.push(root)
+      // Flowers and broad leaves settle in the crooks between them.
+      const g=a+1.64+k*half,p=here(x+.64*Math.cos(g),z+.64*Math.sin(g))
+      if(k%2===0)foliage.bush(p.x,p.y,p.z,.5)
+      else if(k===1)ctx.garden.rosette(p.x,p.y,p.z,.55,plant)
+    }
     for(let j=0;j<7;j++){
       const turn=j*2.4+a,dx=Math.sin(turn),dz=Math.cos(turn),reach=(1.03+rnd()*1.46)*scale
       const u=x+dx*reach,w=z+dz*reach,top=y+h*(.741+rnd()*.37)
@@ -282,6 +303,7 @@ function gardens(ctx){
         warm?0x6f845a:0x228687,hue,k===3?accent:null)
     }
     if(i%9===0)lamps.light(x,y+s*.36,z,1.6,hue,.34)
+    if(i%4===0&&s>.6)ctx.garden.rosette(x,y,z,.3+.42*s,plant)
   }
   const used=[]
   routes.forEach((path,index)=>{
