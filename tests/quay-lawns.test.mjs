@@ -42,7 +42,30 @@ test('both island lawns are shaded by one ground program that keeps every hook',
   }
   const turf=at('float sod='),matte=at('roughnessFactor=mix(roughnessFactor,.95,herb);')
   const dull=at('metalnessFactor*=1.-herb;'),relief=at('slope=mix(slope,')
+  const lit=at('totalEmissiveRadiance+=diffuseColor.rgb*threadColor*lamplit;')
   assert.ok(turf<at('#include <color_fragment>'))
-  assert.ok(at('#include <color_fragment>')<matte&&matte<dull&&dull<relief)
+  assert.ok(at('#include <color_fragment>')<lit&&matte<dull&&dull<relief)
   assert.ok(at('vec2 slope=')<relief&&relief<at('normal=perturbNormalArb('))
+})
+
+test('every street lamp and lit doorway leaves its light on the ground beneath',()=>{
+  const peaks=cities.map((city,k)=>{
+    const {lamp}=floors[k].geometry.attributes
+    const near=town.userData.lanterns.filter(p=>Math.hypot(p.x-city.x,p.z-city.z)<city.r)
+    assert.ok(near.length>15,city.name)
+    const at=(x,z)=>lamp.getX(Math.round((z-city.z)*2.5+90)*181+Math.round((x-city.x)*2.5+90))
+    for(const p of near)assert.ok(at(p.x,p.z)>.3,city.name+' at '+p.x.toFixed(1)+', '+p.z.toFixed(1))
+    // The rest of the island keeps its dusk.
+    let lit=0,peak=0
+    for(let i=0;i<lamp.count;i++){
+      const v=lamp.getX(i)
+      if(v>0)lit++
+      peak=Math.max(peak,v)
+    }
+    assert.ok(lit>near.length*60&&lit<lamp.count*.2,city.name+' '+lit)
+    assert.equal(at(city.x,city.z),0)
+    return peak
+  })
+  // Pale lagoon glass is no brighter on the ground than amber.
+  assert.ok(peaks[1]<=peaks[0]&&peaks[0]<=1)
 })

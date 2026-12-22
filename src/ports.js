@@ -399,6 +399,7 @@ export function ports(context){
     if(city===brass)clocktower(ctx)
     else nacreCourt(ctx)
     crescent(ctx);teaTables(ctx);gardens(ctx);borders(ctx);neighbours(ctx);paperFlights(ctx)
+    ctx.lamplight(scene.userData.lanterns)
     ctx.garden.flushFlowers(close)
     fine.flush();frame.flush()
     const showHarbor=prepareFixtures(main,{roomy:true})

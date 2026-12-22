@@ -64,6 +64,10 @@ export function quays(ctx){
   g.setIndex(indices)
   g.setAttribute('color',new T.Float32BufferAttribute(colors,3))
   g.setAttribute('street',new T.BufferAttribute(field,1))
+  // Lamplight is kept in the surface as well, so it follows every terrace
+  // and reaches Vesper's view of the island. It is filled in below.
+  const shine=new Uint8Array(position.count)
+  g.setAttribute('lamp',new T.BufferAttribute(shine,1,true))
   g.computeVertexNormals()
   const map=paving()
   const floor=new T.MeshStandardMaterial({map,bumpMap:map,bumpScale:.055,vertexColors:true,roughness:.57,metalness:.14})
@@ -83,13 +87,14 @@ export function quays(ctx){
     shader.uniforms.court={value:new T.Vector3(yard.x,yard.z,warm?1:0)}
     shader.uniforms.courtHour=time
     shader.uniforms.sward={value:lawn}
-    shader.vertexShader='attribute float street; varying float margin,drift; varying vec2 lane;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+    shader.vertexShader='attribute float street,lamp; varying float margin,drift,lamplit; varying vec2 lane;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
       margin=street;
       lane=position.xz;
       drift=.49+.27*sin(position.x*.73+sin(position.z))+.21*cos(position.z*1.42+.441*position.x);
+      lamplit=lamp;
     `)
-    shader.fragmentShader='uniform sampler2D quayInk;uniform vec3 threadColor,court,sward[4];uniform float courtHour; varying float margin,drift; varying vec2 lane;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+    shader.fragmentShader='uniform sampler2D quayInk;uniform vec3 threadColor,court,sward[4];uniform float courtHour; varying float margin,drift,lamplit; varying vec2 lane;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
       #include <map_fragment>
       vec4 grain=texture2D(quayInk,lane*.21);
       vec4 fleck=texture2D(quayInk,lane*.56+.054*grain.rg);
@@ -144,11 +149,12 @@ export function quays(ctx){
       }
     `)
     // Grass is matte, and its relief comes from the tufts instead of the
-    // joints of the slate beneath.
+    // joints of the slate beneath. Lamps warm whatever the surface has become.
     shader.fragmentShader=shader.fragmentShader
       .replace('#include <roughnessmap_fragment>',`
         #include <roughnessmap_fragment>
         roughnessFactor=mix(roughnessFactor,.95,herb);
+        totalEmissiveRadiance+=diffuseColor.rgb*threadColor*lamplit;
       `)
       .replace('#include <metalnessmap_fragment>',`
         #include <metalnessmap_fragment>
@@ -163,6 +169,25 @@ export function quays(ctx){
   pavement.renderOrder=8
   const cullPavement=tileSurface(pavement,8)
   const street=(x,z)=>field[Math.round((z-c.z)*scale+n/2)*(n+1)+Math.round((x-c.x)*scale+n/2)]??-1
+  // A tall lamp spreads a wider, thinner pool than a low one. The pale
+  // lagoon glass is held to the strength of the amber.
+  const tint=rgb(accent),level=1.2*Math.min(1,.5/(.2126*tint.r+.7152*tint.g+.0722*tint.b))
+  function lamplight(lanterns){
+    for(const p of lanterns){
+      if(Math.hypot(p.x-c.x,p.z-c.z)>c.r)continue
+      const h=Math.max(1,p.y-terrace(c,p.x,p.z)),r=1.6+.7*h
+      const vx=(p.x-c.x)*scale+n/2,vz=(p.z-c.z)*scale+n/2,reach=r*scale
+      for(let i=Math.max(0,Math.ceil(vz-reach));i<=Math.min(n,vz+reach);i++){
+        for(let j=Math.max(0,Math.ceil(vx-reach));j<=Math.min(n,vx+reach);j++){
+          const d=((i-vz)**2+(j-vx)**2)/scale**2
+          if(d>=r*r)continue
+          const id=i*(n+1)+j
+          shine[id]=Math.min(255,shine[id]+255*level/Math.sqrt(h)*(h*h/(h*h+d))**1.5*(1-d/(r*r))**2)
+        }
+      }
+    }
+    g.attributes.lamp.needsUpdate=true
+  }
   // One closed survey for the coping, fence, lanterns and masonry below.
   // Radius increases outwards, so the right-hand normal points inland.
   const rim=quaySurvey(c)
@@ -186,5 +211,5 @@ export function quays(ctx){
       foliage.vine(u+dx*reach,y-.61,w+dz*reach,a,1+rnd())
     }
   }
-  return {street,routes,cullPavement}
+  return {street,routes,cullPavement,lamplight}
 }
