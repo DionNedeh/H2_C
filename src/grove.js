@@ -87,6 +87,23 @@ export function grove(scene){
       if(i!==1)queue[1].at(-1)[0].multiply(new T.Matrix4().makeRotationZ(Math.PI))
     }
   }
+  // A window box fans its sprays along the sill and leans them over the
+  // street, clear of the glass behind. Its own stream leaves the beds alone.
+  const sill=random(9127)
+  function box(x,y,z,yaw,warm){
+    const dx=Math.cos(yaw),dz=-Math.sin(yaw)
+    for(let i=-1;i<=1;i++){
+      const h=(i?.4:.46)+sill()*.16,u=i*.2,o=i?.19:.12
+      put(warm?3:2,x+dx*u-dz*o,y-.084*h-.016,z+dz*u+dx*o,h*(1+.15*sill()),h,yaw+i*.6+sill()*.2-.1,.16+.18*sill(),sill()*.3-.15,
+        i?0xffcbea:0xe5ddff,.8+sill()*.6)
+    }
+    // Leaves fill in behind the flowers, and one sprig trails over the lip.
+    const k=sill()*.1-.05,h=.44+.14*sill()
+    put(1,x+dx*k-dz*.06,y-.084*h-.016,z+dz*k+dx*.06,h*1.2,h,yaw+k*3,.05+.15*sill(),sill()*.3-.15,0xe5ddff,.8+sill()*.3)
+    const t=sill()*.3-.15
+    put(1,x+dx*t-dz*.22,y+.1,z+dz*t+dx*.22,.46+.12*sill(),.28+.05*sill(),yaw+sill()*.3-.15,-.55-.2*sill(),sill()*.2-.1,0x7eaa8c,1)
+    queue[1].at(-1)[0].multiply(new T.Matrix4().makeRotationZ(Math.PI))
+  }
   function build(){
     queue.forEach((entries,id)=>{
       const g=new T.PlaneGeometry(1,1,5,6)
@@ -129,5 +146,5 @@ export function grove(scene){
     })
     return t=>time.value=t
   }
-  return {build,bush,bough,vine,map}
+  return {build,bush,box,bough,vine,map}
 }

@@ -104,10 +104,7 @@ export function highStreet(scene,updates,street=shops){
       put('casing',shop.tint,sign*1.586,3.554,1.571,.225,1.38,.082,0,sign*.38)
       for(let j=0;j<8;j++)put('walnut',wood,sign*1.586,3.013+.154*j,1.635,.203,.041,.061,.26,sign*.38)
       put('gilt',gold,sign*1.077,.428,1.985,.861,.032,.023)
-      for(let j=-2;j<=2;j++){
-        put('gem',shop.tint,sign*1.077+.157*j,.436,2.006,.046,.092,.024)
-        put('leaf',0x42876c,sign*1.067+.143*j,.707,1.969,.062,.213,.069,.692,0,j*.34)
-      }
+      for(let j=-2;j<=2;j++)put('gem',shop.tint,sign*1.077+.157*j,.436,2.006,.046,.092,.024)
       put('bud',gold,sign*1.518,2.45,2.38,.088,.107,.105)
       put('walnut',ink,sign*1.364,2.576,1.91,.091,.103,.975)
       put('gilt',gold,sign*1.364,2.646,1.954,.054,.051,.949,.192)
@@ -116,10 +113,9 @@ export function highStreet(scene,updates,street=shops){
       // Sill, brackets and raised edging all sit on the same box.
       put('gilt',gold,sign*1.077,.593,1.706,.973,.044,.602)
       for(const dx of [-.29,.29])put('walnut',wood,sign*1.077+dx,.207,1.637,.073,.448,.081,.665)
-      for(let j=-2;j<=2;j++){
-        put('bud',j%2?0x337670:0x488a61,sign*1.077+j*.155,.653,1.839,.186,.132,.163)
-        put('bud',j%2?0xffb490:0xe490bc,sign*1.077+j*.165,.727+.043*Math.sin(j*4),1.976,.098,.084,.081)
-      }
+      // The flowers are painted sprays, planted with the street's other
+      // beds. These low mounds cover their roots.
+      for(let j=-2;j<=2;j++)put('bud',j%2?0x1f4540:0x285744,sign*1.077+j*.14,.612,1.78,.17,.065,.16)
     }
     for(const [u,w] of [[0,0],[1,0],[1,1],[0,1]]){
       const p=v((u-.5)*2.936,2.447+(w-.5)*.626,2.427).applyMatrix4(g.matrix)

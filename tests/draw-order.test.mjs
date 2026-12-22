@@ -54,3 +54,35 @@ test('foliage keeps its place in the draw order through both kinds of batch',()=
   assert.ok(scene.children.length>8)
   for(const o of scene.children)assert.equal(o.renderOrder,4)
 })
+
+test('window boxes roll for themselves and keep their sprays off the shop glass',()=>{
+  // Sixty boxes, as on the three islands. Each faces down the z axis.
+  const plant=boxes=>{
+    const scene=new T.Group(),plants=grove(scene)
+    for(let i=0;i<boxes;i++)plants.box(i*10,.62,1.706,0,i%2)
+    for(let i=0;i<60;i++)plants.bush(i%9*3,0,i,1)
+    plants.build()
+    return scene.children
+  }
+  const beds=plant(0),planted=plant(60)
+  assert.equal(planted.length,4)
+  const m=new T.Matrix4(),p=new T.Vector3()
+  planted.forEach((cards,id)=>{
+    // The beds planted afterwards are the ones a street without boxes has.
+    const own=cards.count-beds[id].count
+    assert.deepEqual([...cards.instanceMatrix.array.slice(own*16)],[...beds[id].instanceMatrix.array])
+    const {position}=cards.geometry.attributes,drawn=new Set(cards.geometry.index.array)
+    for(let k=0;k<own;k++){
+      cards.getMatrixAt(k,m)
+      const centre=Math.round(m.elements[12]/10)*10
+      for(const i of drawn){
+        p.fromBufferAttribute(position,i).applyMatrix4(m)
+        // Between the door post and the corner of the house, under the lamp.
+        assert.ok(Math.abs(p.x-centre)<.6&&p.y<1.2,id+'/'+k+': '+p.toArray())
+        // The mullions stand 1.61 from the middle of the shop.
+        if(p.y>.62)assert.ok(p.z>1.61,id+'/'+k+': '+p.toArray())
+      }
+    }
+  })
+  assert.equal(planted.reduce((n,cards)=>n+cards.count,0)-beds.reduce((n,cards)=>n+cards.count,0),300)
+})
