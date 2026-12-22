@@ -30,6 +30,10 @@ const {createGarden}=await import('../src/garden.js')
 pictures.deregister()
 const scene=new T.Scene(),town=new T.Group();scene.add(town)
 const lights=lighting(scene),draw=createGarden(town),s=createPlayer(),eye=new T.PerspectiveCamera(56,16/9,.075,418)
+// The solid surfaces and their place in the draw order, before any view
+// attaches the parts it needs.
+const opening=[]
+town.traverse(o=>{if(o.isMesh&&![o.material].flat().some(m=>m.transparent))opening.push([o,o.renderOrder])})
 installVisits(s);s.journal=newJournal();prepareDraws(scene)
 let time=0
 function look(p,yaw=0){
@@ -41,6 +45,67 @@ const drawn=o=>{for(;o;o=o.parent){if(!o.visible)return false;if(o===town)return
 const glows=main=>main.children.filter(o=>o.isInstancedMesh&&o.material.blending===T.AdditiveBlending&&o.geometry.attributes.density)
 // The pools of light on the ground mark the part that comes and goes.
 const street=main=>main.children.find(o=>o.children.some(m=>m.geometry?.attributes.density&&m.material.blending===T.NormalBlending))
+
+// This one comes first. Any visit to a city would dress its residents and hide
+// a character that is missing from the wardrobe.
+test('no shop or city has to sculpt a character once the cover lifts',async()=>{
+  const {resident,dressCast}=await import('../src/citizens.js')
+  dressCast()
+  // Shapes are numbered as they are made. A copy needs a few dozen for its
+  // pin and dyes, and a new character takes hundreds.
+  const made=build=>{const from=new T.BufferGeometry().id;build();return new T.BufferGeometry().id-from}
+  const room=new T.Group(),seen=new Set()
+  const people=[...allAddresses.flatMap(r=>[[r.kind,{trade:r.trade,variant:r.variant}],[roomCast.guests[r.trade],{variant:1}]]),
+    ...[...keepers,...ramblers].map(k=>[k.kind,{variant:1}])]
+  for(const [kind,options] of people){
+    const count=made(()=>resident(room,kind,0,0,0,1,options)(0,true,0))
+    assert.ok(count<90,kind+' '+options.trade+': '+count)
+    seen.add(kind+options.trade)
+  }
+  assert.ok(seen.size>10)
+  // The measure itself: a character nobody asked for is built from scratch.
+  const scratch=made(()=>resident(room,'mouse',0,0,0,1,{trade:'clockworks'}))
+  assert.ok(scratch>200,'only '+scratch)
+})
+
+test('a city dresses its residents one frame at a time',()=>{
+  const people=[...keepers,...ramblers]
+  for(const city of cities){
+    const local=people.filter(r=>r.city===city),there=()=>local.filter(r=>town.getObjectByName(r.name)).length
+    const {p}=keepers.find(k=>k.city===city)
+    assert.ok(local.length>4)
+    let before=there()
+    assert.equal(before,0)
+    for(let i=0;i<local.length;i++){
+      look(p)
+      const now=there()
+      assert.ok(now-before<=1,city.name+' '+before+' to '+now)
+      before=now
+    }
+    assert.equal(before,local.length)
+  }
+})
+
+test('the ground and the far ridges wait for whatever stands in front of them',()=>{
+  const at=k=>opening.filter(([,order])=>order===k).map(([o])=>o)
+  const wide=o=>{o.geometry.computeBoundingSphere();return o.geometry.boundingSphere.radius}
+  assert.ok(at(0).length>100)
+  // The foliage, then Vesper's ground and the paving of both cities.
+  assert.equal(at(4).length,8)
+  assert.equal(at(8).length,3)
+  for(const o of at(8))assert.ok(wide(o)>20)
+  assert.equal(at(12).length,1)
+  assert.ok(wide(at(12)[0])>60)
+  assert.equal(at(16).length,1)
+  // The camera is shown patches of each surface, which keep its place.
+  for(const p of [v(0,0,10),...cities.map(c=>spot(c,0,0))])look(p)
+  for(const o of at(8)){
+    const patches=[]
+    town.traverse(m=>{if(m!==o&&m.isMesh&&m.geometry.attributes.position===o.geometry.attributes.position)patches.push(m)})
+    assert.ok(patches.length>0)
+    for(const m of patches)assert.equal(m.renderOrder,8)
+  }
+})
 
 test('a city keeps its lantern glows when its street detail sleeps',()=>{
   for(const city of cities){
@@ -116,26 +181,6 @@ test('doors, wildlife and residents appear from farther away without flickering'
     look(beyond(k.p,k.city===cities[0]?-40:40))
     assert.ok(drawn(root),k.name+' from 40 m')
   }
-})
-
-test('no shop or city has to sculpt a character once the cover lifts',async()=>{
-  const {resident,dressCast}=await import('../src/citizens.js')
-  dressCast()
-  // Shapes are numbered as they are made. A copy needs a few dozen for its
-  // pin and dyes, and a new character takes hundreds.
-  const made=build=>{const from=new T.BufferGeometry().id;build();return new T.BufferGeometry().id-from}
-  const room=new T.Group(),seen=new Set()
-  const people=[...allAddresses.flatMap(r=>[[r.kind,{trade:r.trade,variant:r.variant}],[roomCast.guests[r.trade],{variant:1}]]),
-    ...[...keepers,...ramblers].map(k=>[k.kind,{variant:1}])]
-  for(const [kind,options] of people){
-    const count=made(()=>resident(room,kind,0,0,0,1,options)(0,true,0))
-    assert.ok(count<90,kind+' '+options.trade+': '+count)
-    seen.add(kind+options.trade)
-  }
-  assert.ok(seen.size>10)
-  // The measure itself: a character nobody asked for is built from scratch.
-  const scratch=made(()=>resident(room,'mouse',0,0,0,1,{trade:'clockworks'}))
-  assert.ok(scratch>200,'only '+scratch)
 })
 
 test('the Night Post swallow and chimes are ready before the first letter',()=>{

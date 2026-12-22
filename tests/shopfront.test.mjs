@@ -9,7 +9,18 @@ test('shop inlays fit the stone treads and the reward stars clear the gilt corni
   const old=Object.getOwnPropertyDescriptor(globalThis,'document')
   const brush=new Proxy({},{get:(o,k)=>o[k]??(()=>brush)})
   let sheets=[]
-  globalThis.document={createElement:()=>{const c={getContext:()=>brush};sheets.push(c);return c}}
+  // Follow the scale and place of each painted board.
+  function painter(boards){
+    let at={k:1,x:0,y:0}
+    const kept=[],own={save(){kept.push(at)},restore(){at=kept.pop()},scale(k){at={...at,k:at.k*k}},
+      translate(x,y){at={...at,x:at.x+x*at.k,y:at.y+y*at.k}},
+      fillRect(x,y,w,h){if(w===512&&h===112)boards.push([at.x+x*at.k,at.y+y*at.k,w*at.k,h*at.k])}}
+    return new Proxy({},{get:(o,k)=>own[k]??o[k]??(()=>brush)})
+  }
+  globalThis.document={createElement:()=>{
+    const boards=[],c={boards,getContext:()=>painter(boards)}
+    sheets.push(c);return c
+  }}
   t.after(()=>{
     if(old)Object.defineProperty(globalThis,'document',old)
     else delete globalThis.document
@@ -43,6 +54,7 @@ test('shop inlays fit the stone treads and the reward stars clear the gilt corni
     const {uv}=board.geometry.attributes,sheet=sheets.find(c=>c.width===2048)
     assert.equal(board.material.map.image,sheet)
     assert.equal(sheet.height,Math.ceil(street.length/2)*224)
+    assert.deepEqual(sheet.boards,street.map((_,i)=>[i%2*1024,Math.floor(i/2)*224,1024,224]))
     street.forEach((shop,i)=>{
       const at=[0,1,2,3].map(k=>[uv.getX(4*i+k)*1024-i%2*512,(1-uv.getY(4*i+k))*sheet.height/2-Math.floor(i/2)*112])
       for(const [k,[x,y]] of [[2.048,108.544],[509.952,108.544],[509.952,2.048],[2.048,2.048]].entries()){

@@ -11,6 +11,25 @@ import {lighting,viewSlide} from '../src/light.js'
 import {SunView} from '../src/sun-view.js'
 import {splitBuildings,tileSurface} from '../src/visibility.js'
 
+// Run a few plain lines of a shader for one axis at a time, so that the tests
+// check the formulas the game draws with and not a second copy of them.
+const mix=(a,b,f)=>a+(b-a)*f
+const shaderMaths={mix,min:Math.min,max:Math.max,abs:Math.abs,fract:x=>x-Math.floor(x),
+  smoothstep:(a,b,x)=>T.MathUtils.smoothstep(x,a,b)}
+function shaderLines(code,start,end,inputs,outputs){
+  const from=code.indexOf(start),to=code.indexOf(end,from)
+  assert.ok(from>=0&&to>from,start)
+  const body=code.slice(from,to).replace(/\bvec2 (?=\w+=)/g,'let ').replace(/\bp\.xy\b/g,'p')
+  const run=new Function(...Object.keys(shaderMaths),...inputs,body+';return {'+outputs+'}')
+  return (...values)=>run(...Object.values(shaderMaths),...values)
+}
+// The material of the last pass, taken from a renderer that only looks on.
+function onlooker(){
+  const seen={},renderer={shadowMap:{render(){}},autoClear:true,getDrawingBufferSize:v=>v.set(...seen.size),
+    setRenderTarget(){},render(o){if(o.material?.uniforms?.stretch)seen.grade=o.material}}
+  return {seen,renderer}
+}
+
 function aim(camera,z){
   camera.lookAt(0,0,z)
   camera.updateMatrixWorld()
@@ -227,7 +246,7 @@ test('paired bloom taps reconstruct every original Gaussian weight',()=>{
 
 test('bloom retains all five scales without intermediate depth or a full-size blend',()=>{
   const bloom=createBloom(),image=new T.Texture(),sizes=[]
-  let target
+  let target,spreads=0
   const renderer={
     autoClear:true,
     setRenderTarget(t){target=t},
@@ -236,6 +255,10 @@ test('bloom retains all five scales without intermediate depth or a full-size bl
       assert.equal(target.depthBuffer,false)
       assert.equal(quad.material.depthTest,false)
       assert.equal(quad.material.depthWrite,false)
+      // Four samples, each a quarter of an output pixel from its centre.
+      const {spread}=quad.material.uniforms
+      if(spread)assert.deepEqual(spread.value.toArray(),[.25/target.width,.25/target.height])
+      spreads+=!!spread
       sizes.push(target.width)
     }
   }
@@ -243,6 +266,7 @@ test('bloom retains all five scales without intermediate depth or a full-size bl
   bloom.render(renderer,image)
   assert.deepEqual(sizes,[256,256,256,128,128,64,64,32,32,16,16,256])
   assert.equal(bloom.texture,target.texture)
+  assert.equal(spreads,1)
   assert.equal(renderer.autoClear,true)
 })
 
@@ -270,11 +294,16 @@ test('light rejection keeps the soft sun shadow, Three’s other filters, spotli
   assert.ok(code.split('\n').some(l=>l.startsWith(before+'sunShadow(')&&l.endsWith(after)))
 })
 
-// Both filters over the same depths, written out as the shaders do them.
+// Both filters over the same depths. The first is written out as Three does it
+// and the second is read from the shader.
 test('four hardware comparisons return the same soft shadow as Three’s sixteen',()=>{
   const n=16,depth=Array.from({length:n*n},(_,i)=>(i*7919%97)/97)
   const lit=(x,y,z)=>Number(z<=depth[Math.min(n-1,Math.max(0,y))*n+Math.min(n-1,Math.max(0,x))])
-  const mix=(a,b,f)=>a+(b-a)*f
+  const shader={fragmentShader:'#include <lights_fragment_begin>',uniforms:{}}
+  localLights(shader)
+  const code=shader.fragmentShader.slice(shader.fragmentShader.indexOf('float sunShadow('))
+  const taps=shaderLines(code,'vec2 texel=','float lit=',['p','size'],'wa,wb,a,b')
+  const lit9=new Function('wa','wb','a','b','p','vec3','textureLod','sunDepth','return '+code.match(/float lit=([^;]+);/)[1])
   // Linear filtering blends the four comparisons around a sample point.
   function hardware(u,v,z){
     const x=u*n-.5,y=v*n-.5,i=Math.floor(x),j=Math.floor(y)
@@ -285,11 +314,84 @@ test('four hardware comparisons return the same soft shadow as Three’s sixteen
     const fx=(u*n+.5)%1,fy=(v*n+.5)%1,i=Math.round(u*n-fx-.5),j=Math.round(v*n-fy-.5)
     let expected=0
     ;[1-fy,1,1,fy].forEach((wy,b)=>[1-fx,1,1,fx].forEach((wx,a)=>{expected+=wx*wy*lit(i-1+a,j-1+b,z)}))
-    const ax=2-fx,bx=1+fx,ay=2-fy,by=1+fy,x=u-fx/n,y=v-fy/n
-    const x0=x+(1/ax-1)/n,x1=x+(fx/bx+1)/n,y0=y+(1/ay-1)/n,y1=y+(fy/by+1)/n
-    const actual=ax*ay*hardware(x0,y0,z)+bx*ay*hardware(x1,y0,z)+ax*by*hardware(x0,y1,z)+bx*by*hardware(x1,y1,z)
+    const x=taps(u,n),y=taps(v,n),both=k=>({x:x[k],y:y[k]})
+    const actual=lit9(both('wa'),both('wb'),both('a'),both('b'),{z},(...at)=>at,(_,at)=>hardware(...at))
     assert.ok(Math.abs(actual-expected)<1e-9,k+': '+actual+' '+expected)
   }
+})
+
+test('a sun shadow is solid through most of the map and eases out at the rim',()=>{
+  const shader={fragmentShader:'#include <lights_fragment_begin>',uniforms:{}}
+  localLights(shader)
+  const code=shader.fragmentShader.slice(shader.fragmentShader.indexOf('float sunShadow('))
+  const rim=shaderLines(code,'vec2 rim=','float open=',['p'],'rim')
+  const result=new Function('mix','lit','open','strength','return '+code.match(/return (mix\([^;]+);/)[1])
+  assert.match(code,/float open=max\(rim\.x,rim\.y\);/)
+  // Zero comparisons lit is full shadow, and nine is none.
+  const shade=t=>result(mix,0,rim(.5+t/2).rim,1)
+  for(const side of [-1,1]){
+    let last=0
+    for(let t=0;t<=1;t+=1/64){
+      const open=shade(side*t)
+      assert.ok(open>=last&&(t>solidShadow||open===0),'at '+t)
+      last=open
+    }
+    assert.ok(shade(side*.92)>.3&&shade(side*.92)<.7)
+    assert.equal(shade(side),1)
+  }
+  assert.equal(result(mix,9,0,1),1)
+  assert.equal(result(mix,0,0,.6),.4)
+})
+
+test('the shadow map compares depths as it filters, and the lake reads it with its own matrix',()=>{
+  const scene=new T.Scene(),lights=lighting(scene),{sun}=lights,{seen,renderer}=onlooker()
+  const eye=new T.PerspectiveCamera(56,16/9,.075,418),p=new T.Vector3(8,1.2,6),mirrored=[],drawn=[]
+  seen.size=[960,540];scene.userData.lanterns=[]
+  scene.userData.reflect=()=>mirrored.push(sun.shadow.matrix.clone())
+  lights.resize(renderer,true,true)
+  const {depthTexture}=sun.shadow.map
+  assert.equal(depthTexture.compareFunction,T.LessEqualCompare)
+  assert.equal(depthTexture.minFilter,T.LinearFilter);assert.equal(depthTexture.magFilter,T.LinearFilter)
+  assert.equal(sunDepth.value,depthTexture)
+  for(let i=0;i<5;i++){
+    p.x+=1.7;eye.position.set(p.x-4,4,p.z-3);eye.lookAt(p);eye.updateMatrixWorld()
+    lights.prepareSun(p,false,true,eye)
+    drawn.push(sun.shadow.matrix.clone())
+    lights.render(renderer,eye,{p},true)
+    // The new matrix is back in place for the scene itself.
+    assert.deepEqual(sun.shadow.matrix,drawn[i])
+  }
+  assert.deepEqual(mirrored[0],drawn[0],'a new map has no earlier matrix')
+  for(let i=1;i<5;i++){
+    assert.deepEqual(mirrored[i],drawn[i-1])
+    assert.notDeepEqual(drawn[i],drawn[i-1])
+  }
+  // A map that was given back and made again starts over.
+  lights.resize(renderer,false,true);lights.resize(renderer,true,true)
+  mirrored.length=0;p.x+=3
+  lights.prepareSun(p,false,true,eye);lights.render(renderer,eye,{p},true)
+  assert.deepEqual(mirrored[0],sun.shadow.matrix)
+  lights.dispose()
+})
+
+test('the sun looks ahead of the camera and keeps Nyx’s own shadow solid',()=>{
+  const scene=new T.Scene(),lights=lighting(scene),{sun}=lights
+  const eye=new T.PerspectiveCamera(56,16/9,.075,418),p=new T.Vector3(8,1.2,6)
+  const m=new T.Vector3(),ax=new T.Vector3(),ahead=new T.Vector3()
+  let along=0
+  for(const zoom of [.35,1.4,5.4])for(let i=0;i<72;i++){
+    const a=i*Math.PI/36
+    eye.position.set(p.x-zoom*Math.sin(a),p.y+1.2,p.z-zoom*Math.cos(a));eye.lookAt(p.x,p.y+1.2,p.z);eye.updateMatrixWorld()
+    lights.prepareSun(p,false,true,eye)
+    m.copy(p).applyMatrix4(sun.shadow.matrix)
+    assert.ok(Math.max(Math.abs(2*m.x-1),Math.abs(2*m.y-1))<=solidShadow,'faded at '+zoom+' m, turn '+i)
+    ax.setFromMatrixColumn(sun.shadow.camera.matrixWorld,0)
+    const facing=eye.getWorldDirection(ahead).dot(ax)
+    if(Math.abs(facing)<.95)continue
+    along++
+    assert.ok((.5-m.x)*Math.sign(facing)>.1,'no ground gained at '+zoom+' m, turn '+i)
+  }
+  assert.ok(along>12)
 })
 
 test('the sun moves in whole shadow texels while Nyx walks and the camera turns',()=>{
@@ -495,8 +597,24 @@ test('High draws a share of the canvas while points keep their size on screen',a
 })
 
 test('nine linear reads equal the sixteen of a Catmull-Rom enlargement',()=>{
+  const scene=new T.Scene(),lights=lighting(scene),{seen,renderer}=onlooker(),eye=new T.PerspectiveCamera()
+  scene.userData.lanterns=[];seen.size=[3840,2160]
+  const stretch=scale=>{
+    lights.resize(renderer,true,true,scale)
+    lights.render(renderer,eye,{p:new T.Vector3()},true)
+    return seen.grade.uniforms.stretch.value
+  }
+  assert.equal(stretch(1),false);assert.equal(stretch(.62),true)
+  assert.deepEqual(seen.grade.uniforms.imageSize.value.toArray(),[2380,1339])
+  const code=seen.grade.fragmentShader,size=100
+  assert.match(code,/stretch\?sharp\(coord\):/)
+  const weights=shaderLines(code,'vec2 w0=','vec2 a=(c-1.)',['f'],'w0,w1,w2,w3,w')
+  const places=shaderLines(code,'vec2 a=(c-1.)','vec3 sum=',['c','w','w2','imageSize'],'a,b,d')
+  lights.dispose();pointScale.value=sceneScale.value=1
   for(let i=0;i<=64;i++){
-    const f=i/64,w=[f*(-.5+f*(1-.5*f)),1+f*f*(-2.5+1.5*f),f*(.5+f*(2-1.5*f)),f*f*(-.5+.5*f)]
+    const f=i/64,at=weights(f),w=[at.w0,at.w1,at.w2,at.w3],{a,b,d}=places(40.5,at.w,at.w2,size)
+    assert.ok(Math.abs(at.w-w[1]-w[2])<1e-12)
+    ;[[a,39.5],[b,40.5+w[2]/at.w],[d,42.5]].forEach(([x,y])=>assert.ok(Math.abs(x*size-y)<1e-9))
     const spline=[-.5*f+f*f-.5*f**3,1-2.5*f*f+1.5*f**3,.5*f+2*f*f-1.5*f**3,-.5*f*f+.5*f**3]
     // The two middle texels share one read, offset by their relative weight.
     const middle=w[1]+w[2],offset=w[2]/middle,read=[w[0],middle*(1-offset),middle*offset,w[3]]

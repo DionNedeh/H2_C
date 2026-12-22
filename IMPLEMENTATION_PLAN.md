@@ -1,6 +1,6 @@
 # Implementation plan: visual and performance pass
 
-This plan merges four rounds of review findings, 38 items in all, into one ordered list of work. Several
+This plan merges four rounds of review findings, 40 items in all, into one ordered list of work. Several
 findings edit the same function or even the same line. Here each piece of code has exactly one owner, so nothing is
 written twice or undone by a later step.
 
@@ -52,6 +52,8 @@ These come from reading the fixes against each other and against the code, and a
     frame.
 11. **A change of Detail prepares only what is attached.** The streets of a sleeping city are handed over separately,
     or their images would still be uploaded on arrival.
+12. **The exact pixel count arrives after a frame is drawn and before it is shown.** Resizing the canvas right then
+    showed an empty one. The count is now noted, and used at the start of the next frame.
 
 ## Work packages
 
@@ -122,7 +124,7 @@ They are done in this order. Each one ends with `npm test`, and with `npm run ch
 ### 9. Finish
 
 - [ ] Review the whole diff independently and fix what is confirmed.
-- [ ] Short browser check of High and Light, pausing, resizing and switching Detail.
+- [x] Short browser check of High and Light, pausing, resizing and switching Detail.
 - [ ] Update `README.md`, rebuild `docs/index.html`, and confirm the build is reproducible.
 
 ## Coverage

@@ -18,6 +18,7 @@ import {lunaUI} from './luna-ui.js'
 import {notes,phrases,berths,landing} from './journey.js'
 import {seatPassenger} from './express.js'
 import {sceneBlend} from './blend.js'
+import {resolution} from './resolution.js'
 import {guideways} from './railway.js'
 import {elevation as terrainY} from './land.js'
 import {atlas} from './atlas.js'
@@ -131,27 +132,48 @@ if(player.journal.restored&&(player.journal.earned.size>1||player.p.distanceToSq
   intro=framing=0;viewYaw=player.yaw
   el('region').textContent=player.floor.name
 }else player.yaw=.477
-let tagWidth=0,tagX,tagY
+let tagWidth=0,tagHeight=0,tagX,tagY,measured=false
+function measureTag(){
+  const tag=el('tag')
+  tagWidth=tag.offsetWidth;tagHeight=tag.offsetHeight
+  // It has no size while a scene hides it. Measure again once it shows.
+  measured=tagWidth>0
+}
+// Moving the marker with left and top would lay out the page again on every
+// turn of the camera. Whole screen pixels keep its lettering sharp, so round
+// the corner of the box instead of its centre.
+function placeTag(){
+  if(!measured)measureTag()
+  const px=n=>Math.round(n*devicePixelRatio)/devicePixelRatio+'px'
+  el('tag').style.translate=px(tagX*innerWidth-tagWidth/2)+' '+px(tagY*innerHeight/100-tagHeight/2)
+}
 // Setting the size of a canvas clears it. Nothing draws while paused, so
 // remember that the picture behind the menu needs one more frame.
 let stale=false
 // The browser's own count of the pixels under the canvas. At 125% or 150%
-// display scaling it can be one more than the rounded product, and a
+// display scaling it can differ by one from the rounded product, and a
 // picture stretched by a single row is soft halfway down the screen.
-let exact=null,dense=false
+// It arrives between drawing a frame and showing it. Setting the size there
+// would show an empty canvas, so leave that to the start of the next frame.
+let exact=null,dense=false,recount=false
 const pixels=window.ResizeObserver&&new ResizeObserver(([entry])=>{
-  exact=entry.devicePixelContentBoxSize?.[0]??null
-  const {width,height}=renderer.domElement
-  if(exact&&dense&&(width!==exact.inlineSize||height!==exact.blockSize))resize()
+  const size=entry.devicePixelContentBoxSize?.[0],{width,height,style}=renderer.domElement
+  // Emulated screens report plain CSS pixels here. Believe only a near miss.
+  const near=(count,length)=>Math.abs(count-parseFloat(length)*devicePixelRatio)<=1
+  exact=size&&near(size.inlineSize,style.width)&&near(size.blockSize,style.height)?
+    // The canvas keeps its old size while shaders compile, so note its own.
+    {shape:style.width+style.height+devicePixelRatio,width:size.inlineSize,height:size.blockSize}:null
+  recount=dense&&!!exact&&(width!==exact.width||height!==exact.height)
 })
 function watchPixels(){
   pixels?.disconnect()
   try{pixels?.observe(renderer.domElement,{box:'device-pixel-content-box'})}
-  catch{exact=null}
+  catch{} // Safari has no such count. The rounded product has to do.
 }
 watchPixels()
 function resize(){
-  tagWidth=0;tagX=tagY=undefined
+  recount=measured=false
+  if(tagX!==undefined)placeTag()
   const w=innerWidth,h=innerHeight
   if(compiling){resizePending=true;return}
   resizePending=false
@@ -180,25 +202,15 @@ function resize(){
   const {high}=view
   const map=paving(),filter=view.sharp?renderer.capabilities.getMaxAnisotropy():8
   if(map.anisotropy!==filter){map.anisotropy=filter;map.needsUpdate=true}
-  // Limit the pixels drawn. Stretching from almost full size costs half of
-  // the finest detail and saves little, so go all the way when it is close.
-  const native=Math.min(devicePixelRatio,high?1.65:1)
-  let ratio=Math.min(native,Math.sqrt((high?3200000:1050000)/(w*h)))
-  if(high&&ratio>native*.91)ratio=native
-  // High enlarges the scene itself in its last pass, so its canvas always
-  // matches the screen. Light draws on the canvas and leaves that to the browser.
-  const density=high?devicePixelRatio:ratio
-  dense=density===devicePixelRatio
-  // Use the exact count only if it belongs to this window size.
-  if(dense&&exact&&Math.abs(exact.inlineSize-w*density)<=1&&Math.abs(exact.blockSize-h*density)<=1){
-    renderer.setPixelRatio(1)
-    renderer.setSize(exact.inlineSize,exact.blockSize,false)
-    Object.assign(renderer.domElement.style,{width:w+'px',height:h+'px'})
-  }else{
-    renderer.setPixelRatio(density)
-    renderer.setSize(w,h)
-  }
-  lights.resize(renderer,high,view.dither,high?ratio/density:1)
+  const picture=resolution(w,h,devicePixelRatio,high)
+  dense=picture.dense
+  // Use the exact count only if it belongs to this window.
+  const style={width:w+'px',height:h+'px'}
+  const known=dense&&exact?.shape===style.width+style.height+devicePixelRatio
+  const {width,height}=known?exact:picture
+  renderer.setSize(width,height,false)
+  Object.assign(renderer.domElement.style,style)
+  lights.resize(renderer,high,view.dither,picture.scale)
   camera.aspect=w/h;camera.updateProjectionMatrix()
   stale=true
   // A new context has no shaders or textures. Prepare them behind the menu.
@@ -735,7 +747,8 @@ function ui(){
     const back=dest.z>1
     const x=clamp(back?(dest.x>0?-1:1):dest.x,-.81,.81)
     const text=(x<=-.81?'‹  ':'')+label+'  ·  '+Math.round(goal.distanceTo(s.p))+' m'+(x>=.81?'  ›':'')
-    if(tag.textContent!==text||!tagWidth){tag.textContent=text;tagWidth=tag.offsetWidth}
+    const changed=!measured||tag.textContent!==text
+    if(changed){tag.textContent=text;measureTag()}
     // Keep long place names on screen. When looking along the route,
     // lift the marker above Nyx's ears and clear both corner panels.
     const pad=Math.min(.41,(tagWidth*.5+14)/innerWidth)
@@ -743,12 +756,9 @@ function ui(){
     const edge=T.MathUtils.smoothstep(Math.abs(across-.5),.115,.25)
     const y=back?46:50-dest.y*50
     const top=clamp(y,17+edge*(s.luna.voice||!el('award').hidden?19:8),28+40*edge)
-    // Moving it with left and top would lay out the page again on every turn
-    // of the camera. Whole screen pixels keep the lettering sharp.
-    if(across!==tagX||top!==tagY){
+    if(changed||across!==tagX||top!==tagY){
       tagX=across;tagY=top
-      const px=n=>Math.round(n*devicePixelRatio)/devicePixelRatio+'px'
-      tag.style.translate=px(across*innerWidth)+' '+px(top*innerHeight/100)
+      placeTag()
     }
   }
 }
@@ -770,6 +780,7 @@ function dress(time){
 function frame(now){
   const dt=Math.max(.001,Math.min((now-last)*.001,.085));last=now
   pollPad(now,dt)
+  if(recount)resize()
   if(!pause){
     stale=false
     debt+=dt
@@ -825,6 +836,8 @@ function frame(now){
     }
   }else if(stale&&!compiling&&t>0){
     stale=false
+    // A wider window shows shelves that the old view had left out.
+    if(player.room)rooms(t+debt,0,renderPose,camera)
     dress(t+debt)
     lights.render(renderer,camera,renderPose,detail)
   }
