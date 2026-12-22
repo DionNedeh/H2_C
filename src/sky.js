@@ -15,10 +15,16 @@ function skyLines(g,options){
   const material=new T.LineBasicMaterial({
     ...options,transparent:true,fog:false,depthWrite:false,blending:T.AdditiveBlending
   })
+  // A line that dips into the cloud tops and the horizon haze fades out
+  // there, as the stars it joins already do.
   material.onBeforeCompile=shader=>{
-    shader.vertexShader=shader.vertexShader.replace('#include <project_vertex>',`
+    shader.vertexShader='varying float lift;\n'+shader.vertexShader.replace('#include <project_vertex>',`
       #include <project_vertex>
-      gl_Position.z=gl_Position.w;`)
+      gl_Position.z=gl_Position.w;
+      lift=smoothstep(.2,.3,normalize(position).y);`)
+    shader.fragmentShader='varying float lift;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+      #include <color_fragment>
+      diffuseColor.a*=lift;`)
   }
   return new T.LineSegments(g,material)
 }

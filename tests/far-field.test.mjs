@@ -20,6 +20,7 @@ after(()=>{
 })
 const {outerLands}=await import('../src/outerlands.js')
 const {archipelago}=await import('../src/archipelago.js')
+const {skyAndWater}=await import('../src/sky.js')
 const {magic}=await import('../src/magic.js')
 pictures.deregister()
 
@@ -127,4 +128,29 @@ test('the drifting motes travel with Nyx and rise to the terraces of both cities
     assert.ok(now>=before&&now-before<.15)
     before=now
   }
+})
+
+test('the story constellations stand clear of the height where chart lines fade into the cloud tops',()=>{
+  const scene=new T.Scene()
+  skyAndWater(scene)
+  const drawings=[]
+  scene.traverse(o=>{if(o.isLineSegments)drawings.push(o)})
+  assert.equal(drawings.length,3)
+  // One program serves all three drawings.
+  assert.equal(new Set(drawings.map(o=>String(o.material.onBeforeCompile))).size,1)
+  const [,low,high]=String(drawings[0].material.onBeforeCompile).match(/lift=smoothstep\(([\d.]+),([\d.]+),normalize\(position\)\.y\)/).map(Number)
+  const ray=new T.Vector3()
+  let faded=0
+  for(const o of drawings){
+    const p=o.geometry.attributes.position,story=o.material.opacity>.5
+    for(let i=0;i<p.count;i++){
+      const y=ray.fromBufferAttribute(p,i).normalize().y
+      if(story)assert.ok(y>high)
+      else if(y<low)faded++
+    }
+  }
+  // The background chart does reach down into the banks.
+  assert.ok(faded>8,faded+' chart ends below the fade')
+  // Cloud banks top out near twelve degrees.
+  assert.ok(low>=Math.sin(11.5*Math.PI/180))
 })
