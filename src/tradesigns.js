@@ -38,8 +38,12 @@ function isleMark(c,x,port,tint){
   c.restore()
 }
 
+// Two signs a row, drawn at twice this size so that a name stays sharp from
+// three metres away. The sheet ends with the last row.
+export const signSheet=street=>Math.ceil(street.length/2)*112
 export function fascia(street){
-  const signs=texture(1024,c=>{
+  const signs=texture(2048,c=>{
+    c.scale(2,2)
     c.textAlign='center';c.textBaseline='middle'
     street.forEach((shop,i)=>{
       c.save();c.translate(i%2*512,Math.floor(i/2)*112)
@@ -57,7 +61,7 @@ export function fascia(street){
       // A dark lower edge keeps the lit lettering readable on bright enamel.
       c.font='italic 43px Georgia, serif'
       c.fillStyle='#1b0f29';c.fillText(shop.name,256,47,392)
-      c.shadowColor='#e98e52';c.shadowBlur=6
+      c.shadowColor='#e98e52';c.shadowBlur=12 // The scale does not reach shadows.
       c.fillStyle='#ffecc4';c.fillText(shop.name,256,44,392)
       c.shadowBlur=0;c.fillStyle='#f5cd9d';c.font='bold 17px Georgia, serif'
       c.fillText(shop.label.toUpperCase().split('').join('  '),256,81,262)
@@ -65,7 +69,7 @@ export function fascia(street){
       for(const x of [66,398])c.fillRect(x,80,48,2)
       c.restore()
     })
-  })
+  },2*signSheet(street))
   signs.anisotropy=4
   return signs
 }

@@ -1,6 +1,6 @@
 import {defaultLevels} from './sound.js'
 
-const defaults={high:true,steady:false,sensitivity:100,invert:false,opaque:false,dither:false,sharp:false}
+const defaults={high:true,steady:false,sensitivity:100,invert:false,opaque:false,dither:true,sharp:false}
 const key='nyx.borrowedSky.view.v1'
 export function viewSettings(storage){
   const view={...defaults}

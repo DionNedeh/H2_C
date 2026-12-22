@@ -115,9 +115,9 @@ They are done in this order. Each one ends with `npm test`, and with `npm run ch
 
 ### 8. Nyx's shadow, signs and defaults: `rig-batches.js`, `nyx.js`, `tradesigns.js`, `shopfront.js`, `settings.js`
 
-- [ ] **G1** A simpler model for Nyx's shadow pass only.
-- [ ] **D2** Shop signs at twice the detail, without the empty rows (*visual*).
-- [ ] **B4** Smooth gradients on by default for new players. Saved settings are kept (*visual*).
+- [x] **G1** A simpler model for Nyx's shadow pass only.
+- [x] **D2** Shop signs at twice the detail, without the empty rows (*visual*).
+- [x] **B4** Smooth gradients on by default for new players. Saved settings are kept (*visual*).
 
 ### 9. Finish
 
