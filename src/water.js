@@ -67,10 +67,14 @@ vec3 harborLight(vec3 base,vec2 p,vec2 sight,float distanceToEye,vec2 ripple){
   }
   return water;
 }
-// One where the ground stands clear of the water, from the same survey as
-// the waterline.
+// A texel of the survey aligns to a vertex of the terrain, including the
+// upper lotus pool.
+vec2 survey(vec2 q){
+  return ((q+vec2(70.,94.))*2.5+.5)/vec2(341.,326.);
+}
+// One where the ground stands clear of the water.
 float landAt(vec2 q){
-  return 1.-smoothstep(.03,.2,textureLod(contour,((q+vec2(70.,94.))*2.5+.5)/vec2(341.,326.),0.).r);
+  return 1.-smoothstep(.03,.2,textureLod(contour,survey(q),0.).r);
 }
 void main(){
   vec2 p=pos.xz;
@@ -95,9 +99,8 @@ void main(){
   vec3 deep=mix(vec3(.007,.023,.067),vec3(.137,.067,.127),west);
   vec2 bedX=dFdx(p)*.14,bedY=dFdy(p)*.14;
   if(radius<64.){
-    // A texel aligns to a vertex of the terrain, including the upper lotus
-    // pool. Interpolation yields a continuous waterline on sloping banks.
-    float depth=texture2D(contour,((p+vec2(70.,94.))*2.5+.5)/vec2(341.,326.)).r*.58-.09;
+    // Interpolation yields a continuous waterline on sloping banks.
+    float depth=texture2D(contour,survey(p)).r*.58-.09;
     edge=1.-smoothstep(-.011,.056,depth+.015*r1.x);
     float graze=1.-smoothstep(.1,.3,horizon);
     vec2 pond=p-vec2(-4.5,2.);
