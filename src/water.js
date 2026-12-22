@@ -44,15 +44,22 @@ vec3 harborLight(vec3 base,vec2 p,vec2 sight,float distanceToEye,vec2 ripple){
     float across=abs(crossTrack)/port.z;
     if(along<0.||along>62.||across>1.36)continue;
     float projected=fade*smoothstep(0.,5.,along)*(1.-smoothstep(56.,62.,along));
-    float waves=.64+.36*ripple.x;
+    // Wave faces turned away from the quay stay dark, which breaks each
+    // column of lamplight into dashes.
+    float waves=.25+.75*smoothstep(-.2,.25,ripple.x+.5*ripple.y);
     float mass=(1.-smoothstep(.2,1.22,across))*(1.-smoothstep(.4,34.,footprint));
     water=mix(water,vec3(.039,.042,.122),mass*.72*projected);
     float at=crossTrack*.71+2.3*ripple.x+.58*ripple.y;
-    float lengthMask=1.-smoothstep(0.,23.+sin(at)*5.,footprint);
+    float lengthMask=1.-smoothstep(2.,31.+sin(at)*3.,footprint);
     float slot=.54+.24*sin(at*3.11)+.22*sin(at*5.3);
-    float beam=pow(max(0.,slot),5.)*(1.-smoothstep(.56,1.12,across))*lengthMask;
+    float beam=1.3*pow(max(0.,slot),3.)*(1.-smoothstep(.56,1.12,across))*lengthMask;
+    float pool=(1.-smoothstep(.25,1.15,across))*exp(-.085*max(footprint,0.))*(1.-smoothstep(26.,34.,footprint));
     vec3 tint=mix(vec3(.31,.42,.85),vec3(1.,.453,.109),port.w);
-    water+=tint*(.048*mass+beam)*projected*waves*(1.-smoothstep(76.,158.,distanceToEye));
+    // A cool quay keeps a faint sheen. Warm lamplight takes the place of
+    // the sky on the faces it reaches, and its cores stop short of white
+    // where nothing grades the picture afterwards.
+    float glow=min(.6*pool+beam,1.1)*(.35+.65*port.w)*projected*waves*(1.-smoothstep(76.,158.,distanceToEye));
+    water=water*(1.-min(1.,1.5*port.w*glow))+tint*glow;
   }
   return water;
 }
@@ -289,7 +296,7 @@ export function waters(scene,common){
       near.slice(0,ports.length).forEach((o,i)=>{
         // The two playable quays flare out below their walkable rims.
         const radius=o===brass||o===pearl?o.r+1.65:o.r
-        const warmth=o===brass?.9:o===pearl?.12:i%4===1?.35:.9
+        const warmth=o===brass?.9:o===pearl?.12:i%4===1?.72:.9
         ports[i].set(o.x,o.z,radius,warmth)
       })
     }
