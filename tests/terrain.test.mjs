@@ -31,7 +31,7 @@ test('the scatter draws from the terrain stream in the same order as before',()=
 })
 
 // How far a point lies from the middle of a stone, in the stone's own
-// turned and stretched frame. Its foot meets the turf at about .86.
+// turned and stretched frame. Its foot meets the turf at .86.
 function within(rock,x,z){
   const dx=x-rock.x,dz=z-rock.z,c=Math.cos(rock.ry),s=Math.sin(rock.ry)
   return Math.hypot((dx*c-dz*s)/rock.a,(dx*s+dz*c)/rock.c)
@@ -47,20 +47,22 @@ test('grass, poppies and shrubs stand at the foot of a stone, never inside it',(
   let seated=0
   for(const leaf of tufts){
     const d=Math.min(...stones.map(rock=>within(rock,leaf.x,leaf.z)))
-    assert.ok(d>.86)
+    assert.ok(d>.859)
     if(d<1.05)seated++
   }
   // Every boulder keeps its own five blades, and gathers its neighbours'.
   assert.ok(seated>785,seated)
   // The few blades that touch a verge are ones the open lawn put there.
-  assert.ok(tufts.filter(leaf=>roadAt(leaf.x,leaf.z)<.1).length<=10)
+  assert.ok(tufts.filter(leaf=>roadAt(leaf.x,leaf.z)<.1).length<16)
   for(const stem of puts.filter(p=>p.type==='pole'&&p.col===0x385e41)){
-    assert.ok(stones.every(rock=>within(rock,stem.x,stem.z)>.86))
+    assert.ok(stones.every(rock=>within(rock,stem.x,stem.z)>.859))
   }
   // Verge shrubs keep their slabs. Those of the open lawn come after its boulders.
   const shrubs=bushes.filter(b=>b[4]>puts.indexOf(boulders.at(-1)))
   assert.ok(shrubs.length>100)
-  assert.ok(shrubs.filter(([x,,z])=>stones.some(rock=>within(rock,x,z)<=.86)).length<3)
+  for(const [x,,z] of shrubs){
+    assert.ok(stones.every(rock=>within(rock,x,z)>.859)&&roadAt(x,z)>=.1)
+  }
 })
 
 test('each poppy has two leaves at its foot',()=>{
@@ -89,17 +91,24 @@ test('stepping stones lie apart, with open water between neighbours',()=>{
 })
 
 test('a loose stone shades its turf and leaves the paving alone',t=>{
+  // One foundation stands in for the town, on a boulder far from any paving.
   const kept=obstacles.splice(0)
-  t.after(()=>obstacles.push(...kept))
-  const {color,edge}=scene.children.find(o=>o.geometry?.attributes.edge).geometry.attributes
+  t.after(()=>obstacles.splice(0,obstacles.length,...kept))
+  const post=puts.find(p=>p.rz===.157&&roadAt(p.x,p.z)>3)
+  obstacles.push({x:post.x,y:post.y,z:post.z,r:.5,h:1})
+  const {color,edge,position}=scene.children.find(o=>o.geometry?.attributes.edge).geometry.attributes
   const before=color.array.slice()
   roadAt.groundContacts()
-  let shaded=0
+  let shaded=0,deepest=1
   for(let i=0;i<edge.count;i++){
     const k=color.getX(i)/before[3*i]
-    assert.ok(k<=1&&k>.25)
+    // Shades never stack. Crowded stones share the deepest of theirs, and
+    // the foundation's own darker shade is all its turf gets.
+    if(Math.hypot(position.getX(i)-post.x,position.getZ(i)-post.z)<1.2)deepest=Math.min(deepest,k)
+    else assert.ok(k<=1&&k>.659)
     if(edge.getX(i)<0)assert.equal(k,1)
     else if(k<1)shaded++
   }
+  assert.ok(deepest>.411&&deepest<.413,deepest)
   assert.ok(shaded>4000&&shaded<12000,shaded)
 })

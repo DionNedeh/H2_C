@@ -138,22 +138,23 @@ export function terrain({scene,foliage,put,lamp,plants,glow,tree,updates}){
   // middle of the stone leaves its foot, or to the far side when that spot
   // is on a path. Stones overlap in places, so it can take a few moves.
   const clear=(u,w,a)=>{
-    let moved=false,busy=true
-    for(let pass=0;busy&&pass<4;pass++){
+    let moved=0,busy=true
+    for(let pass=0;busy;pass++){
       busy=false
-      for(const stone of stones){
-        const dx=u-stone[0],dz=w-stone[1]
+      for(const [x,z,l,d,turn] of stones){
+        const dx=u-x,dz=w-z
         if(dx*dx+dz*dz>2)continue
-        const [x,z,l,d,turn]=stone
         let t=Math.atan2(dx,dz)||a
-        const r=.86/Math.hypot(Math.sin(t-turn)/l,Math.cos(t-turn)/d)+.05
-        if(Math.hypot(dx,dz)>r-.01)continue
-        if(roadAt(x+r*Math.sin(t),z+r*Math.cos(t))<.1)t+=Math.PI
-        u=x+r*Math.sin(t);w=z+r*Math.cos(t);a=t;busy=moved=true
+        const r=.86/Math.hypot(Math.sin(t-turn)/l,Math.cos(t-turn)/d)
+        if(Math.hypot(dx,dz)>r)continue
+        // Still inside a stone after four rounds: crowded stones left no room.
+        if(pass>3)return [u,w,a,-1]
+        if(roadAt(x+(r+.05)*Math.sin(t),z+(r+.05)*Math.cos(t))<.1)t+=Math.PI
+        u=x+(r+.05)*Math.sin(t);w=z+(r+.05)*Math.cos(t);a=t;busy=true;moved=1
       }
     }
-    // Report a move, or that crowded stones and paths left no room at all.
-    return [u,w,a,!moved?0:busy||roadAt(u,w)<.1?-1:1]
+    // Report a move, or that the only free spot was on a path.
+    return [u,w,a,moved&&roadAt(u,w)<.1?-1:moved]
   }
   // Different districts share the road network, but the banks change palette.
   const tufts=[],shrubs=[]
@@ -171,10 +172,10 @@ export function terrain({scene,foliage,put,lamp,plants,glow,tree,updates}){
     }
   }
   // Shrubs and grass gather around the foot of a stone instead of growing
-  // through it.
+  // through it. A plant with no room there is left out.
   for(const [x,z,s] of shrubs){
-    const [u,w]=clear(x,z,s*tau)
-    foliage.bush(u,elevation(u,w),w,s)
+    const [u,w,,moved]=clear(x,z,s*tau)
+    if(moved>=0)foliage.bush(u,elevation(u,w),w,s)
   }
   for(const [x,z,h,a,sz,j] of tufts){
     const [u,w,lean,moved]=clear(x+.25*Math.sin(a),z+.25*Math.cos(a),a)
@@ -191,9 +192,11 @@ export function terrain({scene,foliage,put,lamp,plants,glow,tree,updates}){
     const u=i<177?-36+Math.sin(a)*(3.4+rnd()*2.3):-9-rnd()*6
     const w=i<177?-10+Math.cos(a)*(3.4+rnd()*2.3):-4-rnd()*39
     if(roadAt(u,w)<-.58||elevation(u,w)<-.24||Math.abs(w+29)<2.4)continue
-    // A poppy that came up under a stone flowers at its foot.
-    const [x,z]=clear(u,w,a),y=elevation(x,z)
+    // A poppy that came up under a stone flowers at its foot. One with no
+    // room still takes its size, so the plants after it keep theirs.
+    const [x,z,,moved]=clear(u,w,a),y=elevation(x,z)
     const size=.44+rnd()*.67,h=y+size*.49
+    if(moved<0)continue
     put('pole',0x385e41,x,(h+y)/2,z,.012,h-y,.012)
     for(let j=0;j<2;j++){
       const b=a+2.6*j+i
@@ -230,27 +233,33 @@ export function terrain({scene,foliage,put,lamp,plants,glow,tree,updates}){
   // Apply a small diffuse contact shadow around static foundations, even
   // outside the live shadow map and in the light graphics preset.
   roadAt.groundContacts=()=>{
-    const color=land.getAttribute('color')
-    const shade=(x,z,range,dim)=>{
+    const color=land.getAttribute('color'),lit=new Float32Array(color.count).fill(1),seat=lit.slice()
+    const dim=(v,k)=>color.setXYZ(v,color.getX(v)*k,color.getY(v)*k,color.getZ(v)*(.29+.71*k))
+    const around=(x,z,range,visit)=>{
       const a=(x+70)*2.5,b=(z+94)*2.5,w=range*2.5
       for(let i=Math.max(0,Math.floor(a-w));i<=Math.min(340,a+w);i++){
-        for(let j=Math.max(0,Math.floor(b-w));j<=Math.min(325,b+w);j++){
-          const v=j*341+i,k=dim(Math.hypot(i-a,j-b)*.4,v)
-          if(k<1)color.setXYZ(v,color.getX(v)*k,color.getY(v)*k,color.getZ(v)*(.29+.71*k))
-        }
+        for(let j=Math.max(0,Math.floor(b-w));j<=Math.min(325,b+w);j++)visit(j*341+i,Math.hypot(i-a,j-b)*.4)
       }
     }
     for(const {x,y,z,r,h,koiOnly} of obstacles){
       if(koiOnly||y>elevation(x,z)+.44||h<.54)continue
       const range=r+Math.min(1.17,.34+r*.56)
-      shade(x,z,range,d=>.412+.588*fade(d,r*.62,range))
+      around(x,z,range,(v,d)=>{
+        const k=.412+.588*fade(d,r*.62,range)
+        if(k<1){dim(v,k);lit[v]*=k}
+      })
     }
     // A lighter shade seats each loose stone in its turf. Where a stone
     // reaches the road, the slate and its inlay keep their own colour.
     for(const [x,z,w,l] of stones){
       const r=.8*Math.max(w,l)
-      shade(x,z,r+.55,(d,v)=>field[v]<0?1:.66+.34*fade(d,r*.7,r+.55))
+      around(x,z,r+.55,(v,d)=>{
+        if(field[v]>=0)seat[v]=Math.min(seat[v],.66+.34*fade(d,r*.7,r+.55))
+      })
     }
+    // Crowded stones share the deepest of their shades, and turf already
+    // darkened by a foundation gets none on top.
+    for(const [v,k] of seat.entries())if(k<lit[v])dim(v,k/lit[v])
     color.needsUpdate=true
   }
   return roadAt
