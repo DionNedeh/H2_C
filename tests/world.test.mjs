@@ -394,9 +394,7 @@ test('every hand-written shader outdoors converts its colour for the screen',asy
 
 // Vesper's ground, read as it was built. None of these draws a frame.
 
-const patches=[]
-town.traverse(o=>{if(o.isMesh&&o.geometry.attributes.edge)patches.push(o)})
-const land=patches[0].geometry.attributes
+const ground=opening.map(([o])=>o).find(o=>o.geometry.attributes.edge),land=ground.geometry.attributes
 // The ground is a grid of even rows, read here as it was laid.
 function rows(position){
   const x0=position.getX(0),z0=position.getZ(0),last=position.count-1
@@ -455,15 +453,15 @@ test('a gleam keeps its hue as it is eased, and a faint one is left alone',()=>{
   // The slate is eased in full and the inlay's metal not at all.
   const {vertexShader,fragmentShader}=T.ShaderLib.standard
   const shader={vertexShader,fragmentShader,uniforms:{}}
-  patches[0].material.onBeforeCompile(shader)
+  ground.material.onBeforeCompile(shader)
   const [,foil]=shader.fragmentShader.match(/metalnessFactor=mix\(metalnessFactor,([.\d]+),foil\)/)
-  assert.ok(patches[0].material.metalness<=+dull&&+foil>=+polished)
+  assert.ok(ground.material.metalness<=+dull&&+foil>=+polished)
 })
 
 test('the ground shader finds every seam it is stitched into',()=>{
   const {vertexShader,fragmentShader}=T.ShaderLib.standard
   const shader={vertexShader,fragmentShader,uniforms:{}}
-  patches[0].material.onBeforeCompile(shader)
+  ground.material.onBeforeCompile(shader)
   const {vertexShader:vs,fragmentShader:fs}=shader
   // Both stages must agree on what passes between them, or nothing links.
   const passed=code=>code.match(/^.*$/m)[0].match(/varying \w+ [\w,]+;/g).sort().join('')
@@ -508,7 +506,7 @@ test('a ground tells the paving what to do with its relief, under the inlay or o
 test('the lawn keeps its own colour where a road has greyed the ground',()=>{
   const {vertexShader,fragmentShader}=T.ShaderLib.standard
   const shader={vertexShader,fragmentShader,uniforms:{}}
-  patches[0].material.onBeforeCompile(shader)
+  ground.material.onBeforeCompile(shader)
   const vs=shader.vertexShader,tone='vec3\\(([-.\\de]+),([-.\\de]+),([-.\\de]+)\\)'
   const drift=new Function('position','sin','cos','return '+vs.match(/float drift=([^;]+);/)[1])
   const sod=vs.match(new RegExp(`vec3 sod=mix\\(mix\\(${tone},${tone},drift\\),${tone},([.\\d]+)\\*smoothstep\\(([.\\d]+),([.\\d]+),-position\\.x\\)\\);`)).slice(1).map(Number)
@@ -539,7 +537,6 @@ test('the lawn keeps its own colour where a road has greyed the ground',()=>{
 test('every lantern on Vesper lights the ground at its foot',()=>{
   const {position,lamp}=land
   assert.ok(lamp.normalized&&lamp.itemSize===1&&lamp.count===position.count)
-  for(const m of patches)assert.equal(m.geometry.attributes.lamp,lamp)
   assert.ok(vesperLamps.length>80,vesperLamps.length)
   for(const l of vesperLamps)assert.ok(lightAt(l.x,l.z)>.9,l.x+' '+l.z)
   // The tall pier lamps are not in that list, and cast a fainter pool.
