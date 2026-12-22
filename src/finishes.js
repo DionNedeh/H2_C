@@ -133,7 +133,10 @@ export function installFinishes(){
             vec2 repeatSize=max(vec2(.75),faceSize*vec2(.41,.47));
             apron=1.-abs(1.-mod(localUV*repeatSize,2.));
           }else if(surfaceKind<1.5){
-            apron=localUV;
+            // Three whole fish scales lap along a roof slope, mirrored on
+            // their centre lines. A course is as tall on every slope.
+            if(faceSize.y>.5&&faceSize.x>1.5*faceSize.y)
+              apron=vec2(.16+.685*(1.-abs(1.-mod(localUV.x*floor(faceSize.x/1.137+.5),2.))),localUV.y*min(1.,faceSize.y/1.66));
           }else{
             vec2 pitch=surfaceKind==2.?vec2(.52,.86):vec2(.973);
             apron=1.-abs(1.-mod(localUV*clamp(faceSize*pitch,.14,5.),2.));
