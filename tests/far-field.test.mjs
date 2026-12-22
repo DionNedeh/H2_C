@@ -2,6 +2,8 @@ import test,{after} from 'node:test'
 import assert from 'node:assert/strict'
 import {registerHooks} from 'node:module'
 import * as T from 'three'
+import {createPlayer} from '../src/motion.js'
+import {newJournal} from '../src/progress.js'
 import {globe,seaLevel} from '../src/world.js'
 
 // The horizon and the air, built as in the game but without their pictures.
@@ -18,6 +20,7 @@ after(()=>{
 })
 const {outerLands}=await import('../src/outerlands.js')
 const {archipelago}=await import('../src/archipelago.js')
+const {magic}=await import('../src/magic.js')
 pictures.deregister()
 
 test('the foothills fold and catch the sun without moving the two far ranges or reaching the bloom',()=>{
@@ -94,4 +97,34 @@ test('every far city lights four near doors and six tower tips, none brighter th
   const hulls=[]
   scene.traverse(o=>{if(o.name==='Silk packet')hulls.push(o.geometry.index.count/3)})
   assert.deepEqual(hulls,[576,576])
+})
+
+test('the drifting motes travel with Nyx and rise to the terraces of both cities',()=>{
+  const scene=new T.Group(),fx=magic(scene),s=createPlayer()
+  s.journal=newJournal()
+  const air=scene.children.find(o=>o.isPoints&&o.geometry.attributes.position.count===1350)
+  const {fox,lift}=air.material.uniforms
+  // The shader repeats the field around her, so its fixed bounds no longer say where it is.
+  assert.equal(air.frustumCulled,false)
+  const box=new T.Box3().setFromBufferAttribute(air.geometry.attributes.position)
+  const span=box.getSize(new T.Vector3())
+  assert.ok(span.x<=64&&span.z<=91&&box.min.y>=-1&&box.max.y<=14)
+  assert.match(air.material.vertexShader,/mod\(position\.xz-fox\+vec2\(32\.,45\.5\),vec2\(64\.,91\.\)\)/)
+  const at=(x,z)=>{
+    s.p.set(x,0,z)
+    fx.update(1,1/60,s)
+    assert.deepEqual(fox.value.toArray(),[x,z])
+    return lift.value
+  }
+  assert.equal(at(0,10),0)
+  assert.equal(at(-36,-10),0)
+  assert.ok(Math.abs(at(106,-12)-3.2)<1e-6)
+  assert.ok(Math.abs(at(5,-135)-3.2)<1e-6)
+  // Over the water the field climbs steadily, never in a step.
+  let before=0
+  for(let x=50;x<=90;x+=.5){
+    const now=at(x,-8)
+    assert.ok(now>=before&&now-before<.15)
+    before=now
+  }
 })
