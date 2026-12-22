@@ -118,3 +118,24 @@ test('a planting with its own stream leaves every other spray as it was',()=>{
   const moved=sprays(plants=>plants.bush(0,0,0,.8)).children
   assert.ok(wild.some((o,id)=>!kept(moved[id].instanceMatrix.array,o.instanceMatrix.array)))
 })
+
+test('a shrub passed over takes its hand of sprays and plants none of them',()=>{
+  // Three shrubs. The second is planted, passed over or was never there.
+  // Each card is told by its sheet, its place and its tint.
+  const deal=second=>{
+    const scene=new T.Group(),plants=grove(scene)
+    plants.bush(1,0,1,.8);second(plants);plants.bush(2,0,2,.8)
+    plants.build()
+    return scene.children.flatMap((o,id)=>Array.from({length:o.count},(_,i)=>
+      [id,...o.instanceMatrix.array.slice(16*i,16*i+16),...o.instanceColor.array.slice(3*i,3*i+3)].join()))
+  }
+  const planted=deal(plants=>plants.bush(0,0,0,1)),passed=deal(plants=>plants.pass())
+  assert.equal(planted.length,15)
+  // Passed over, it leaves no card of its own, and the other two shrubs are
+  // card for card what they are beside a planted one.
+  assert.equal(passed.length,10)
+  assert.deepEqual(passed,planted.filter(card=>passed.includes(card)))
+  // Had it never been there, the shrub after it would hold its hand instead.
+  const without=deal(()=>{})
+  assert.equal(passed.filter(card=>without.includes(card)).length,5)
+})
