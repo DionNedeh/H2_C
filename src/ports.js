@@ -62,6 +62,14 @@ function crescent({city:c,main,material,metal,roof,rnd,solid,lamps,foliage,free,
     m.turn(x,tip,z,[[.16,0],[.05,1.22],[.19,1.35],[0,1.58]],7,0,metal,2)
     lamps.light(x,tip+1.34,z,1.95,warm?0xffab55:0xff92d9)
     foliage.vine(x-dx*1.71,y+h+.16,z-dz*1.71,angle,1.33)
+    // A wall needs shade at its foot to sit on the plot. Two small pools
+    // follow the slope where one would lift off it. Plant what turf is there.
+    for(const side of [-1,1]){
+      const u=x-dx*1.7-dz*.95*side,w=z-dz*1.7+dx*.95*side
+      lamps.pool(u,elevation(u,w),w,2.8,2.8)
+      const p=here(x-dx*1.95-dz*.9*side,z-dz*1.95+dx*.9*side)
+      if(street(p.x,p.z)>.2&&free(p.x,p.z,.1))foliage.bush(p.x,p.y,p.z,.8)
+    }
     solid(x,y-.74,z,2.19,tip-y+2.51)
   }
   m.flush(c.name+' · Sea wall residences')
