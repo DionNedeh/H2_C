@@ -183,7 +183,7 @@ export function terrain({scene,foliage,put,lamp,plants,glow,tree,updates}){
         if(j%12===0){
           const w=.35+rnd()*.54
           put('rock',[0x4f4b63,0x464f62,0x594e60][j/12%3],b.x,b.y+.032,b.z,w,.08+rnd()*.28,.44,.2,j,.11)
-          stones.push([b.x,b.z,w,.44,j])
+          stones.push({x:b.x,z:b.z,w,d:.44,turn:j})
         }
       }
     }
@@ -195,16 +195,16 @@ export function terrain({scene,foliage,put,lamp,plants,glow,tree,updates}){
     let moved=0,busy=true
     for(let pass=0;busy;pass++){
       busy=false
-      for(const [x,z,l,d,turn] of stones){
-        const dx=u-x,dz=w-z
+      for(let n=0;n<stones.length;n++){
+        const o=stones[n],dx=u-o.x,dz=w-o.z
         if(dx*dx+dz*dz>2)continue
         let t=Math.atan2(dx,dz)||a
-        const r=.86/Math.hypot(Math.sin(t-turn)/l,Math.cos(t-turn)/d)
+        const r=.86/Math.hypot(Math.sin(t-o.turn)/o.w,Math.cos(t-o.turn)/o.d)
         if(Math.hypot(dx,dz)>r)continue
         // Still inside a stone after four rounds: crowded stones left no room.
         if(pass>3)return [u,w,a,-1]
-        if(roadAt(x+(r+.05)*Math.sin(t),z+(r+.05)*Math.cos(t))<.1)t+=Math.PI
-        u=x+(r+.05)*Math.sin(t);w=z+(r+.05)*Math.cos(t);a=t;busy=true;moved=1
+        if(roadAt(o.x+(r+.05)*Math.sin(t),o.z+(r+.05)*Math.cos(t))<.1)t+=Math.PI
+        u=o.x+(r+.05)*Math.sin(t);w=o.z+(r+.05)*Math.cos(t);a=t;busy=true;moved=1
       }
     }
     // Report a move, or that the only free spot was on a path.
@@ -222,7 +222,7 @@ export function terrain({scene,foliage,put,lamp,plants,glow,tree,updates}){
     if(i%5===0){
       const w=.43+rnd(),t=.21+rnd()*.56,d=.5+rnd(),turn=rnd()*tau
       put('rock',[0x4b4e63,0x534d66,0x44525f,0x595164][i/5%4],x,h-.084,z,w,t,d,.27,turn,.157)
-      stones.push([x,z,w,d,turn])
+      stones.push({x,z,w,d,turn})
     }
   }
   // Shrubs and grass gather around the foot of a stone instead of growing
@@ -305,9 +305,9 @@ export function terrain({scene,foliage,put,lamp,plants,glow,tree,updates}){
     }
     // A lighter shade seats each loose stone in its turf. Where a stone
     // reaches the road, the slate and its inlay keep their own colour.
-    for(const [x,z,w,l] of stones){
-      const r=.8*Math.max(w,l)
-      around(x,z,r+.55,(v,d)=>{
+    for(const o of stones){
+      const r=.8*Math.max(o.w,o.d)
+      around(o.x,o.z,r+.55,(v,d)=>{
         if(field[v]>=0)seat[v]=Math.min(seat[v],.66+.34*fade(d,r*.7,r+.55))
       })
     }
