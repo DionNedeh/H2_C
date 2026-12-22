@@ -168,9 +168,9 @@ export function terrain({scene,foliage,put,lamp,plants,glow,tree,updates}){
   const fringe=tidepools({scene,put,glow})
   for(const i of [2,4]){
     const route=paths[i].route
-    for(let j=0;j<route.length;j+=6){
+    for(let j=0;j<route.length;j+=8){
       const {x,z}=route[j],y=elevation(x,z)
-      if(y<-.115)fringe.ford(x,z,rnd()*tau,j/6)
+      if(y<-.115)fringe.ford(x,z,rnd()*tau,j/8)
     }
   }
   updates.push(fringe.build())

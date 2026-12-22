@@ -29,7 +29,7 @@ export function tidepools({scene,put,glow}){
   geo.ford??=slab()
   const rnd=random(31411),rings=[],clock={value:0}
   function ford(x,z,angle,i){
-    const w=.716+.131*rnd(),d=.594+.073*rnd()
+    const w=.62+.1*rnd(),d=.53+.06*rnd()
     const color=[0x8c7893,0x746781,0x6a677f,0x867694][i%4]
     put('ford',color,x,tide+.061,z,w,.223,d,0,angle)
     rings.push([x,z,w,d,angle])
