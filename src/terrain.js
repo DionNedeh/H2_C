@@ -78,9 +78,8 @@ export function terrain({scene,foliage,put,lamp,plants,glow,tree,updates}){
   ground.material.onBeforeCompile=shader=>{
     groundLights(shader)
     inlaidStone(shader)
-    pavingRelief(shader)
     // The slate's joints stop at the grass.
-    shader.fragmentShader=shader.fragmentShader.replace('normal=perturbNormalArb(','slope*=1.-turf;\n normal=perturbNormalArb(')
+    pavingRelief(shader,{over:'slope*=1.-turf;'})
     shader.uniforms.loam={value:weather()}
     shader.uniforms.waterline={value:tide}
     const tone=c=>`vec3(${c.toArray()})`

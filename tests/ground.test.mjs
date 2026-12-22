@@ -19,6 +19,7 @@ after(()=>{
   else delete globalThis.document
 })
 const {createGarden}=await import('../src/garden.js')
+const {pavingRelief}=await import('../src/grove.js')
 pictures.deregister()
 const town=new T.Group()
 createGarden(town)
@@ -90,10 +91,11 @@ test('the ground shader finds every seam it is stitched into',()=>{
   assert.equal(passed(vs.slice(vs.indexOf('attribute float edge'))),passed(fs.slice(fs.indexOf('uniform sampler2D loam'))))
   assert.match(vs,/verge=vec3\(edge,[^;]+;site=position\.xz;lampGlow=lamp;/)
   for(const name of ['loam','waterline','localVolume','sunDepth'])assert.ok(shader.uniforms[name],name)
-  // Turf, shoreline and inlay are declared before the chunks that read them.
+  // Turf, shoreline and inlay are declared before the chunks that read them,
+  // and the grass flattens the inlay's bevel along with the slate's joints.
   const order=['float turf=','float matte=','dirt*=lawn/vColor;','vec2 lean=','vec2 cuts=','float foil=','#include <color_fragment>',
-    'roughnessFactor=mix(roughnessFactor,.33,wet*turf)','metalnessFactor*=1.-matte;','slope*=1.-turf;','normal=perturbNormalArb(',
-    'normal=normalize(normal+mat3(viewMatrix)*','totalEmissiveRadiance+=diffuseColor.rgb*','float glint=']
+    'roughnessFactor=mix(roughnessFactor,.33,wet*turf)','metalnessFactor*=1.-matte;','slope+=vec2(dFdx(relief)','slope*=1.-turf;',
+    'normal=perturbNormalArb(','normal=normalize(normal+mat3(viewMatrix)*','totalEmissiveRadiance+=diffuseColor.rgb*','float glint=']
   let at=fs.indexOf('void main()')
   for(const part of order){
     const next=fs.indexOf(part,at)
@@ -104,6 +106,19 @@ test('the ground shader finds every seam it is stitched into',()=>{
   // One more read of the shared field than the two the ground always made.
   assert.equal(fs.match(/texture2D\(loam,/g).length,3)
   assert.doesNotMatch(fs,/#include <(roughnessmap_fragment|normal_fragment_maps|lights_fragment_begin)>/)
+})
+
+test('a ground tells the paving what to do with its relief, under the inlay or over it',()=>{
+  const relief=given=>{
+    const shader={fragmentShader:'#include <normal_fragment_maps>'}
+    pavingRelief(shader,given)
+    // One statement to a line, without the comments.
+    return shader.fragmentShader.split('\n').map(line=>line.trim()).filter(line=>line&&!line.startsWith('//'))
+  }
+  const plain=relief({}),inlay=plain.findIndex(line=>line.startsWith('slope*='))
+  assert.ok(plain[inlay-1].startsWith('vec2 slope=')&&plain.at(-1).startsWith('normal=perturbNormalArb('))
+  assert.deepEqual(relief({under:'slope*=.5;'}),plain.toSpliced(inlay,0,'slope*=.5;'))
+  assert.deepEqual(relief({over:'slope*=.5;'}),plain.toSpliced(-1,0,'slope*=.5;'))
 })
 
 test('the lawn keeps its own colour where a road has greyed the ground',()=>{

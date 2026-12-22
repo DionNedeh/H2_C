@@ -81,7 +81,9 @@ export function quays(ctx){
   floor.onBeforeCompile=shader=>{
     localLights(shader)
     inlaidStone(shader)
-    pavingRelief(shader)
+    // The relief of grass comes from its tufts instead of the joints of the
+    // slate beneath. The inlay is smoothed and bevelled over either.
+    pavingRelief(shader,{under:'slope=mix(slope,clarity*vec2(dFdx(nap),dFdy(nap)),herb);'})
     shader.uniforms.quayInk={value:weather()}
     shader.uniforms.threadColor={value:rgb(accent)}
     shader.uniforms.court={value:new T.Vector3(yard.x,yard.z,warm?1:0)}
@@ -151,9 +153,7 @@ export function quays(ctx){
         gleam=(.45+.108*cos(a*4.+r*3.-courtHour*1.42))*(1.-.33*smoothstep(.0,.038,line));
       }
     `)
-    // Grass is matte, and its relief comes from the tufts instead of the
-    // joints of the slate beneath. The inlay is smoothed and bevelled over
-    // either. Lamps warm whatever the surface has become.
+    // Grass is matte, and lamps warm whatever the surface has become.
     shader.fragmentShader=shader.fragmentShader
       .replace('#include <color_fragment>','diffuseColor.rgb*=paint;')
       .replace('#include <roughnessmap_fragment>',`
@@ -165,8 +165,6 @@ export function quays(ctx){
         #include <metalnessmap_fragment>
         metalnessFactor*=1.-herb;
       `)
-      .replace('slope*=1.-.86*max(foil,seat);',`slope=mix(slope,clarity*vec2(dFdx(nap),dFdy(nap)),herb);
-        slope*=1.-.86*max(foil,seat);`)
   }
   const pavement=mesh(main,g,floor)
   pavement.receiveShadow=true
