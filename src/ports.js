@@ -264,9 +264,11 @@ function gardens(ctx){
         const b=k*2.39,xx=u+.34*Math.cos(b),zz=w+.34*Math.sin(b)
         // Each leaf is rooted in the cushion and leans out along its own
         // radius: a ruff around the orchard's rims, an open fan of coral.
-        const hue=warm?(k%2?0x958741:0xb74f45):flower(),lean=warm?1.35+.5*rnd():.659+rnd()
+        // The ruff is slim and tips down a little. A fuller leaf that
+        // points at the eye shows as a stud on the face of its cushion.
+        const hue=warm?(k%2?0x958741:0xb74f45):flower(),lean=warm?1.5+.45*rnd():.659+rnd()
         const len=(warm?.52:.8)*scale,out=.34+.5*len*Math.sin(lean)
-        put('leaf',hue,u+out*Math.cos(b),top+.5*len*Math.cos(lean),w+out*Math.sin(b),.243,len,.096,lean,half-b)
+        put('leaf',hue,u+out*Math.cos(b),top+.5*len*Math.cos(lean),w+out*Math.sin(b),warm?.21:.243,len,warm?.05:.096,lean,half-b)
         if(k%3===0)put('bud',warm?0xf58138:0x73dbea,xx,top-.09-belly,zz,.142,.164,.139)
       }
       glow('bud',accent,u,top-.1-.423*scale,w,.07,.126,.07)
