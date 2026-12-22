@@ -44,6 +44,10 @@ These come from reading the fixes against each other and against the code, and a
    hold Light's detail and no shadow casters.
 6. **Two overlapping shader warm-ups would clear each other's busy flag.** They run as one sequence.
 7. **The sharper stretch costs 13 reads per pixel**, so it is skipped when the scene already matches the canvas.
+8. **Sliding the shadow map could carry Nyx into its new soft rim.** With the camera pushed close, Nyx's own shadow
+   would have faded away. The slide now stops at the part of the map that is not fading.
+9. **Rocks had no other entry in the distance table.** Removing theirs also stopped them being culled, so large groups
+   of rocks are now culled at full detail.
 
 ## Work packages
 
@@ -80,9 +84,9 @@ They are done in this order. Each one ends with `npm test`, and with `npm run ch
 
 ### 4. Scenery packing: `distance.js`, `sun-view.js`, `garden.js`, `ports.js`
 
-- [ ] **A3** Select with a margin and repack only when the view or the light leaves it. Off by default, on for Vesper
+- [x] **A3** Select with a margin and repack only when the view or the light leaves it. Off by default, on for Vesper
       and both cities (problems 1 and 2).
-- [ ] **A4** Pack foliage from near to far on each repack (problem 3).
+- [x] **A4** Pack foliage from near to far on each repack (problem 3).
 - [ ] **D3, F4** Keep small plants to about 100 m, and stop rocks and nearby treetops changing shape (*visual*).
 
 ### 5. Cities, residents and wildlife: `ports.js`, `lanterns.js`, `keepsakes.js`, `nightlife.js`, `citizens.js`

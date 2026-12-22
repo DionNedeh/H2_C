@@ -22,7 +22,7 @@ test('fixed shelving starts hidden when behind the lens and preserves stock orde
   batch.flush()
   const shelf=root.children[0]
   shelf.castShadow=false
-  const show=prepareFixtures(root,true)
+  const show=prepareFixtures(root,{indoors:true})
   const eye=new T.PerspectiveCamera(60,1,.06,20)
   show(eye)
   assert.equal(shelf.visible,false)
@@ -182,7 +182,7 @@ test('camera turns refresh foliage without motion or repeated stationary uploads
   assert.ok(check(21).instanceMatrix.version>version)
   scene.userData.reduced=true
   assert.notEqual(check(21).geometry,geo.leaf)
-  camera.position.z=-90
+  camera.position.z=-130
   aim(camera,0)
   update(1,camera)
   assert.equal(scene.children.filter(o=>o.visible).length,0)
@@ -553,7 +553,7 @@ test('short rows of elaborate shelf stock can cull the far wall without losing d
   const shelf=new T.Group(),batch=batcher(shelf)
   for(let i=0;i<20;i++)batch.put('orb',0xffaa33,0,i/20,i%2?5:-5,.13)
   batch.flush()
-  const update=prepareFixtures(shelf,true),eye=new T.PerspectiveCamera(55,1,.05,30)
+  const update=prepareFixtures(shelf,{indoors:true}),eye=new T.PerspectiveCamera(55,1,.05,30)
   for(const d of [1,-1,1]){
     aim(eye,d)
     update(eye)
@@ -764,7 +764,7 @@ test('packed cutouts keep their shadow side, alpha texture and built-in depth va
   batch.flush()
   const alphaMap=new T.Texture()
   root.children[0].material=new T.MeshStandardMaterial({alphaMap,alphaTest:.4,shadowSide:T.DoubleSide})
-  prepareFixtures(root,false,1)
+  prepareFixtures(root,{minimum:1})
   prepareDraws(root)
   const depth=root.children.find(o=>o.castShadow)
   assert.equal(depth.material.alphaMap,alphaMap)

@@ -261,5 +261,5 @@ export function lighting(scene){
     target.dispose();bloom.dispose();material.dispose();quad.dispose()
     freeShadow();sun.shadow.dispose()
   }
-  return {resize,prepareSun,render,compile,dispose}
+  return {resize,prepareSun,render,compile,dispose,sun}
 }

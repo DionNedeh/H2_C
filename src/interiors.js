@@ -137,7 +137,7 @@ export function interiors(scene,firmament){
     fire=furnish(root,batch,fabrics,lamps,firmament)
     batch.flush()
     finish(root)
-    showRoom=prepareFixtures(root,true)
+    showRoom=prepareFixtures(root,{indoors:true})
     guide=guidance(root,lamps)
     lamps.push(Object.assign(v(.463,3.731,-5.571),{color:0x87a2ff,power:8.39}))
     footprint=shadow(root,0,.009,0,1.43,1.22,.62)
@@ -154,7 +154,7 @@ export function interiors(scene,firmament){
       stock(g,room.trade)
       const stands=workshops(g,room.trade)
       if(roomCast.guests[room.trade]==='owl')staticShadow(g,roomCast.guest.x,.015,roomCast.guest.z,1.55,1.211,.51)
-      trades.set(room.trade,{g,stands,showStock:prepareFixtures(g,true),display:mobiles(g,room.trade)})
+      trades.set(room.trade,{g,stands,showStock:prepareFixtures(g,{indoors:true}),display:mobiles(g,room.trade)})
     }
     if(!hosts.has(room.id)){
       const g=new T.Group()

@@ -1,9 +1,11 @@
 import {Frustum,Matrix4,Vector3} from 'three'
 
+// Allow for the PCF footprint, bias and wind.
+const reach=.32
+
 // The sun is directional. An object outside the view can still throw a
 // shadow into it. Sweep its bounds along the rays, clipping the possible
 // travel interval to all six camera planes. Reject only an empty interval.
-// Keep a generous margin for the PCF footprint, bias and wind.
 export class SunView extends Frustum{
   constructor(shadow){
     // Share the six live light planes. Three updates these in place, once
@@ -14,12 +16,16 @@ export class SunView extends Frustum{
     this.dir=new Vector3()
     this.slopes=new Float64Array(6)
     this.enabled=false
+    this.slack=reach
   }
   aim(camera,sun,enabled){
     this.enabled=enabled
     if(!enabled)return
-    this.eye.setFromProjectionMatrix(this.clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
     this.dir.subVectors(sun.target.position,sun.position).normalize()
+    this.look(camera)
+  }
+  look(camera){
+    this.eye.setFromProjectionMatrix(this.clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
     for(let i=0;i<6;i++)this.slopes[i]=this.eye.planes[i].normal.dot(this.dir)
   }
   reaches(center,radius,box){
@@ -29,7 +35,7 @@ export class SunView extends Frustum{
       const edge=box?
         n.x*(n.x>0?box.max.x:box.min.x)+n.y*(n.y>0?box.max.y:box.min.y)+n.z*(n.z>0?box.max.z:box.min.z)+plane.constant:
         plane.distanceToPoint(center)+radius
-      const d=edge+.32
+      const d=edge+this.slack
       if(slope>0)enter=Math.max(enter,-d/slope)
       else if(slope<0)leave=Math.min(leave,-d/slope)
       else if(d<0)return false
@@ -42,5 +48,49 @@ export class SunView extends Frustum{
   }
   intersectsBox(b){
     return super.intersectsBox(b)&&(!this.enabled||this.reaches(null,0,b))
+  }
+  // Nothing inside this box needs its own test.
+  containsBox(b){
+    return encloses(this,b)&&(!this.enabled||encloses(this.eye,b))
+  }
+}
+
+export function encloses(frustum,{min,max}){
+  return frustum.planes.every(({normal:n,constant})=>
+    n.x*(n.x>0?min.x:max.x)+n.y*(n.y>0?min.y:max.y)+n.z*(n.z>0?min.z:max.z)+constant>=0)
+}
+
+// A copy of the light's view with room to spare. Whatever it selects stays
+// complete while the live one moves, turns or slides inside it.
+const swing=.008,depth=76
+export class RoomySun extends SunView{
+  constructor(){
+    super({getFrustum:()=>new Frustum()})
+    // Over the depth of the light box, a small change in its direction
+    // moves the far end of a shadow by this much.
+    this.slack=reach+swing*depth
+    this.corner=new Vector3()
+  }
+  fit(sun,camera,room){
+    for(let i=0;i<6;i++)this.planes[i].copy(sun.planes[i]).constant+=room
+    this.enabled=!!sun.enabled
+    if(!this.enabled)return
+    this.dir.copy(sun.dir)
+    this.look(camera)
+  }
+  covers(sun){
+    if(this.enabled!==!!sun.enabled||this.enabled&&this.dir.distanceToSquared(sun.dir)>swing*swing)return false
+    // Opposite faces of the light box are neighbours in the list. Its axes
+    // are square to each other, so three faces give a corner directly.
+    const {planes}=sun
+    for(let i=0;i<8;i++){
+      this.corner.set(0,0,0)
+      for(let k=0;k<3;k++){
+        const {normal,constant}=planes[2*k+(i>>k&1)]
+        this.corner.addScaledVector(normal,-constant)
+      }
+      if(!this.containsPoint(this.corner))return false
+    }
+    return true
   }
 }

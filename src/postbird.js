@@ -143,7 +143,7 @@ export function nightMail(context){
   const boxes=[box,...postRuns.map(r=>r.at(-1))].map(p=>postbox(context,p,fixtures))
   fixtures.flush()
   // Even a three-piece batch can span the whole archipelago.
-  const showBoxes=prepareFixtures(stands,false,1)
+  const showBoxes=prepareFixtures(stands,{minimum:1,roomy:true})
   const flock=joint(context.scene),target=joint(flock)
   let guide,ring,previous=0
   return (t,camera,s,sun)=>{

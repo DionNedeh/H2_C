@@ -390,9 +390,9 @@ export function ports(context){
     crescent(ctx);teaTables(ctx);gardens(ctx);borders(ctx);neighbours(ctx);paperFlights(ctx)
     ctx.garden.flushFlowers(close)
     fine.flush();frame.flush()
-    const showHarbor=prepareFixtures(main)
+    const showHarbor=prepareFixtures(main,{roomy:true})
     detail.push(lamps.finish())
-    const showDetails=prepareScenery(close)
+    const showDetails=prepareScenery(close,{roomy:true})
     const center=spot(city,0,0),distant=ctx.distantShops
     updates.push((t,camera,s,sun)=>{
       const d=center.distanceToSquared(camera.position)
