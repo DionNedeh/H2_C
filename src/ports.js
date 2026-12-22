@@ -305,6 +305,10 @@ function gardens(ctx){
   })
 }
 function neighbours({city:c,close,updates}){
+  // Everyone arrives together with the streets, far enough away that nobody
+  // is missed for a moment. Dress one of them a frame.
+  let dressing
+  const wait=t=>dressing===t||(dressing=t,false)
   for(const walk of ramblers.filter(r=>r.city===c)){
     let phase=walk.sketch,last=0,feet=0,animate,model,local
     updates.push((t,cam,s)=>{
@@ -317,6 +321,7 @@ function neighbours({city:c,close,updates}){
         return
       }
       if(!animate){
+        if(wait(t))return
         animate=resident(close,walk.kind,...p.toArray(),.87,{city:c.id,variant:walk.sketch%2,detail:false})
         prepareDraws(animate.root)
         model=animate(t,s);model.name=walk.name
@@ -348,6 +353,7 @@ function neighbours({city:c,close,updates}){
         continue
       }
       if(!actor.animate){
+        if(wait(t))continue
         actor.animate=resident(close,k.kind,...p.toArray(),i?1.03:1.16,{variant:i%2+1,detail:true,city:c.id})
         prepareDraws(actor.animate.root)
         actor.root=actor.animate(t,s,i*2.4)
@@ -366,6 +372,7 @@ function neighbours({city:c,close,updates}){
 export function ports(context){
   const {scene,updates,foliage,solid}=context
   scene.userData.harbors.push(...cities)
+  scene.userData.streets=[]
   const material=harborMaterial()
   const anchors=[clock,shell,...chase,...floats,...postRuns.flat(),...keepers.map(r=>r.p),
     ...doors.map(r=>r.p),...wildlife.map(r=>r.p),...prisms.map(r=>r.p),chapter[8].p,
@@ -386,6 +393,7 @@ export function ports(context){
     const ctx={main,close,city,frame,fine,far:frame.put,put:fine.put,glow,solid,free,updates:detail,foliage,lamps,material,
       ...themes[city.id-1],source,rnd,garden:context.garden}
     main.name=city.name
+    scene.userData.streets.push(close)
     Object.assign(ctx,quays(ctx))
     highRoad(ctx);terminal(ctx);wardSeals(ctx)
     if(city===brass)clocktower(ctx)

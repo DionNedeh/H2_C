@@ -9,6 +9,10 @@ import {prepareDraws} from '../src/rendering.js'
 import {lighting} from '../src/light.js'
 import {cities,spot} from '../src/isles.js'
 import {doors,keepers,wildlife} from '../src/almanac.js'
+import {ramblers} from '../src/places.js'
+import {allAddresses} from '../src/places.js'
+import {roomCast} from '../src/resident-framing.js'
+import {postalRun} from '../src/post.js'
 
 // One full outdoor world, built as in the game but without its pictures.
 const pictures=registerHooks({load(url,context,next){
@@ -105,10 +109,47 @@ test('doors, wildlife and residents appear from farther away without flickering'
     steps(()=>found[0],p,48,51)
   }
   for(const k of keepers){
-    look(k.p)
+    // They are dressed one a frame.
+    for(let i=0;i<8;i++)look(k.p)
     const root=town.getObjectByName(k.name)
     assert.ok(drawn(root),k.name)
     look(beyond(k.p,k.city===cities[0]?-40:40))
     assert.ok(drawn(root),k.name+' from 40 m')
   }
+})
+
+test('no shop or city has to sculpt a character once the cover lifts',async()=>{
+  const {resident,dressCast}=await import('../src/citizens.js')
+  dressCast()
+  // Shapes are numbered as they are made. A copy needs a few dozen for its
+  // pin and dyes, and a new character takes hundreds.
+  const made=build=>{const from=new T.BufferGeometry().id;build();return new T.BufferGeometry().id-from}
+  const room=new T.Group(),seen=new Set()
+  const people=[...allAddresses.flatMap(r=>[[r.kind,{trade:r.trade,variant:r.variant}],[roomCast.guests[r.trade],{variant:1}]]),
+    ...[...keepers,...ramblers].map(k=>[k.kind,{variant:1}])]
+  for(const [kind,options] of people){
+    const count=made(()=>resident(room,kind,0,0,0,1,options)(0,true,0))
+    assert.ok(count<90,kind+' '+options.trade+': '+count)
+    seen.add(kind+options.trade)
+  }
+  assert.ok(seen.size>10)
+  // The measure itself: a character nobody asked for is built from scratch.
+  const scratch=made(()=>resident(room,'mouse',0,0,0,1,{trade:'clockworks'}))
+  assert.ok(scratch>200,'only '+scratch)
+})
+
+test('the Night Post swallow and chimes are ready before the first letter',()=>{
+  const names=()=>{const found=[];town.traverse(o=>{if(o.name.startsWith('Night Post'))found.push(o.name)});return found}
+  s.visits.post=null
+  look(v(0,0,10))
+  assert.equal(names().length,0)
+  const from=new T.BufferGeometry().id
+  s.visits.post=postalRun(allAddresses.find(r=>!r.city&&r.trade==='bakery'))
+  look(v(0,0,10))
+  assert.equal(new T.BufferGeometry().id-from,1,'nothing is built when the run begins')
+  assert.equal(names().filter(n=>n.endsWith('chime')).length,3)
+  assert.equal(names().filter(n=>n.endsWith('boundary')).length,2)
+  s.visits.post=null
+  look(v(0,0,10))
+  assert.equal(names().length,0)
 })

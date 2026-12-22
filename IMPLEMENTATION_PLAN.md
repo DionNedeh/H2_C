@@ -48,6 +48,10 @@ These come from reading the fixes against each other and against the code, and a
    would have faded away. The slide now stops at the part of the map that is not fading.
 9. **Rocks had no other entry in the distance table.** Removing theirs also stopped them being culled, so large groups
    of rocks are now culled at full detail.
+10. **Residents who stay with the streets would all be dressed in one frame** on arrival. They are now dressed one a
+    frame.
+11. **A change of Detail prepares only what is attached.** The streets of a sleeping city are handed over separately,
+    or their images would still be uploaded on arrival.
 
 ## Work packages
 
@@ -97,11 +101,11 @@ They are done in this order. Each one ends with `npm test`, and with `npm run ch
 
 ### 6. Freezes and loading: `main.js`, `citizens.js`, `art.js`, `postbird.js`, `images.js`, `magic.js`
 
-- [ ] **C1, C2, J1** Build the remaining characters, the nearest shop and every outdoor texture behind the cover.
-- [ ] **C3** One koi model shared by every trail.
-- [ ] **C4** Remember converted colours.
-- [ ] **C5** Build the Night Post swallow at load.
-- [ ] **G3** Use the browser's own base64 decoder when it has one.
+- [x] **C1, C2, J1** Build the remaining characters, the nearest shop and every outdoor texture behind the cover.
+- [x] **C3** One koi model shared by every trail.
+- [x] **C4** Remember converted colours.
+- [x] **C5** Build the Night Post swallow at load.
+- [x] **G3** Use the browser's own base64 decoder when it has one.
 
 ### 7. Motion and particles: `main.js`, `magic.js`, `parlour.js`
 

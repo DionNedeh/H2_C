@@ -1242,6 +1242,13 @@ function model(kind,trade,detail){
   }
   return wardrobe.get(key).clone()
 }
+// Sculpting a character takes a quarter of a second, and copying one next to
+// nothing. The town holds most of them from the start. Make the last few,
+// who wait indoors or in the cities, while the cover is still up.
+export function dressCast(){
+  for(const [kind,trade] of [['owl','inn'],['rabbit','bakery'],['cat','clockworks'],['mouse',''],['rabbit','']])
+    model(kind,trade,true)
+}
 const dyes=new WeakMap()
 // Dye only the woven layer. Metallic thread, fur and glasses keep their
 // original values, including on the simplified street silhouettes.

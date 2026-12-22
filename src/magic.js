@@ -30,17 +30,19 @@ const scales=texture(512,(ctx,n)=>{
     ctx.fillStyle='#fffac8aa';ctx.beginPath();ctx.arc(x+5,y+8,1,0,tau);ctx.fill()
   }
 })
-function fish(scene,scale){
-  const root=joint(scene)
-  root.scale.setScalar(scale)
+// Every koi has the same shape. Sculpt it once and give each fish its own
+// joints, glow and beat.
+let koi
+function sculpt(){
+  const root=new T.Group()
   const silk=new T.MeshStandardMaterial({map:scales,emissiveMap:scales,emissive:0xffb952,emissiveIntensity:.79,roughness:.29})
   // Flex the spine behind the gills. Synchronized fin joints carry the
   // same traveling wave a little farther into the two-lobed veil tail.
-  const beat={value:0},gradient=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide})
+  const gradient=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide})
   const axis=joint(root)
   const body=mesh(axis,sweep([v(0,0,-.76),v(0,.036,-.23),v(0,0,.26),v(0,0,.54)],[.05,.18,.202,.037],1.2,28,28),silk)
   body.geometry.computeBoundingSphere()
-  silk.onBeforeCompile=shader=>{
+  const swimming=beat=>shader=>{
     luminousMap(shader)
     shader.uniforms.beat=beat
     shader.vertexShader='uniform float beat;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
@@ -54,12 +56,12 @@ function fish(scene,scale){
       #include <opaque_fragment>
     `)
   }
-  const flippers=[]
   const tail=joint(root,0,0,-.673)
+  tail.name='Koi tail'
   const fin=(g,path,widths,aspect)=>mesh(g,sweep(path,widths,aspect,12,14,(t,a)=>rgb(0xff851a).lerp(rgb(0xffefb9),Math.min(1,t+.2+.11*Math.cos(a*7)))),gradient)
   for(const s of [-1,1]){
     const flipper=joint(root,s*.16,-.061,.186)
-    flippers.push({flipper,s})
+    flipper.name='Koi fin'+s
     mesh(root,'orb',lit(0xf9d798),s*.128,.035,.383,.066)
     mesh(root,'orb',0x260d38,s*.135,.036,.389,.056)
     mesh(root,'bud',lit(0xffffea),s*.169,.061,.412,.017)
@@ -74,8 +76,19 @@ function fish(scene,scale){
     fin(root,[v(.065*s,-.084,.479),v(.129*s,-.116,.394),v(.185*s,-.13,.262)],[.009,.006,.001],1)
   }
   fin(root,[v(0,.137,.21),v(0,.25,-.055),v(0,.264,-.421),v(0,.179,-.641)],[.012,.072,.057,.002],.31)
-  halo(root,0,0,-.18,2.16,0xff862e,.42)
   batchRig(root)
+  root.traverse(m=>{if(m.isMesh)m.userData.shared=true})
+  return {root,silk,swimming}
+}
+function fish(scene,scale){
+  koi??=sculpt()
+  const root=koi.root.clone(),beat={value:0},silk=koi.silk.clone()
+  silk.onBeforeCompile=koi.swimming(beat)
+  root.traverse(m=>{if(m.material===koi.silk)m.material=silk})
+  scene.add(root);root.scale.setScalar(scale)
+  const tail=root.getObjectByName('Koi tail')
+  const flippers=[-1,1].map(s=>({s,flipper:root.getObjectByName('Koi fin'+s)}))
+  halo(root,0,0,-.18,2.16,0xff862e,.42)
   const face=new T.Object3D()
   let last=null
   return (point,dir,t)=>{
@@ -273,6 +286,8 @@ export function magic(scene){
     for(const [line,obj] of lines)if(!active.includes(line)){
       scene.remove(obj.g)
       obj.g.traverse(m=>{
+        // The other koi still wear this shape. Only the silk is its own.
+        if(m.userData.shared){if(m.material.map===scales)m.material.dispose();return}
         if(m.geometry?.type==='TubeGeometry'){m.geometry.dispose();m.material.dispose()}
         if(m.geometry&&m.geometry.type!=='TubeGeometry'&&!m.isSprite)m.geometry.dispose()
         if(m.isSprite||m.isPoints||m.material?.map===scales||m.material?.vertexColors)m.material.dispose()

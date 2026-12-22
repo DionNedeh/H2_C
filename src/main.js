@@ -24,6 +24,7 @@ import {allAddresses as addresses,inn} from './places.js'
 import {framePortrait} from './resident-framing.js'
 import {installVisits,visitGoal,outsidePrompt,roomTask} from './visits.js'
 import {interiors} from './interiors.js'
+import {dressCast} from './citizens.js'
 import {mapChoices,serviceUI} from './service-ui.js'
 import {installSave} from './save.js'
 import {journalUI} from './journal.js'
@@ -200,8 +201,9 @@ function resize(){
   camera.aspect=w/h;camera.updateProjectionMatrix()
   stale=true
   // A new context has no shaders or textures. Prepare them behind the menu.
-  // Indoors the town is detached and needs its own pass.
-  if(swapped)warm(scene,...(outside.parent?[]:[outside]))
+  // Indoors the town is detached and needs its own pass, and so do the
+  // streets of a city that is out of range.
+  if(swapped)warm(scene,...[outside,...outside.userData.streets].filter(o=>!o.parent))
 }
 resize()
 window.addEventListener('resize',resize)
@@ -858,18 +860,13 @@ async function warm(...roots){
 }
 T.DefaultLoadingManager.onLoad=async()=>{
   T.DefaultLoadingManager.onLoad=undefined
+  dressCast()
   prepareDraws(scene)
-  await warm(scene)
+  // Have one nearby shop ready too. Other addresses keep their lazy
+  // construction. All of this takes a moment, so do it under the cover.
+  const distance=r=>(r.door??player.quest.inn).distanceToSquared(player.p)
+  const shop=rooms.preload(addresses.reduce((a,b)=>distance(a)<=distance(b)?a:b))
+  await warm(scene,...(shop?[shop]:[]))
   last=performance.now()
   requestAnimationFrame(frame)
-  // Warm one nearby shop. Other addresses keep their lazy construction.
-  const preload=()=>{
-    if(player.room)return
-    const distance=r=>(r.door??player.quest.inn).distanceToSquared(player.p)
-    const room=addresses.reduce((a,b)=>distance(a)<=distance(b)?a:b)
-    const root=rooms.preload(room)
-    if(root)warm(root)
-  }
-  if(window.requestIdleCallback)requestIdleCallback(preload,{timeout:3500})
-  else setTimeout(preload,1500)
 }
