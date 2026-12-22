@@ -1,0 +1,56 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {readFile} from 'node:fs/promises'
+import {registerHooks} from 'node:module'
+import {PNG} from 'pngjs'
+import * as T from 'three'
+import {coarsePatch,prepareScenery} from '../src/distance.js'
+
+const pictures=registerHooks({load(url,context,next){
+  return url.endsWith('.png')?{format:'module',source:'export default ""',shortCircuit:true}:next(url,context)
+}})
+T.TextureLoader.prototype.load=()=>new T.Texture()
+const {grove,bareCells}=await import('../src/grove.js')
+pictures.deregister()
+
+function sprays(){
+  const scene=new T.Group(),plants=grove(scene)
+  for(let i=0;i<60;i++){plants.bush(i%9*3,0,i,1);plants.bough(i%7*4,4,i,1,1);plants.vine(i%5*6,3,i,i,1)}
+  plants.build()
+  return scene
+}
+
+test('trimmed leaf cells hold nothing visible, even with a margin for blurred mipmaps',async()=>{
+  const {data,width:w,height:h}=PNG.sync.read(await readFile(new URL('../assets/botanical.png',import.meta.url)))
+  const margin=16,cards=sprays().children
+  assert.equal(cards.length,4)
+  cards.forEach(({geometry:g,material},id)=>{
+    const full=new T.PlaneGeometry(1,1,5,6).index.array,kept=new Set()
+    for(let i=0;i<g.index.count;i+=3)kept.add([...g.index.array.slice(i,i+3)].join())
+    for(let cell=0;cell<30;cell++){
+      const corners=[...full.slice(cell*6,cell*6+6)],bare=bareCells[id].includes(cell)
+      for(const k of [0,3])assert.equal(kept.has(corners.slice(k,k+3).join()),!bare)
+      if(!bare)continue
+      const u=corners.map(i=>g.attributes.uv.getX(i)*w),v=corners.map(i=>(1-g.attributes.uv.getY(i))*h)
+      let alpha=0
+      for(let y=Math.max(0,Math.floor(Math.min(...v)-margin));y<=Math.min(h-1,Math.max(...v)+margin);y++)
+        for(let x=Math.max(0,Math.floor(Math.min(...u)-margin));x<=Math.min(w-1,Math.max(...u)+margin);x++)
+          alpha=Math.max(alpha,data[4*(y*w+x)+3]/255)
+      assert.ok(alpha<material.alphaTest*.2,id+'/'+cell+': '+alpha)
+    }
+    assert.equal(kept.size,60-2*bareCells[id].length)
+    // The distant version keeps its own simple grid across the whole picture.
+    assert.equal(coarsePatch(g,5,6,2,2).index.count,24)
+  })
+})
+
+test('foliage keeps its place in the draw order through both kinds of batch',()=>{
+  const scene=sprays(),marker=new T.InstancedMesh(new T.PlaneGeometry(1,1,5,6),new T.MeshLambertMaterial(),80)
+  // A tinted batch in one small area splits into plain near and far pairs.
+  marker.geometry.setAttribute('bend',new T.Float32BufferAttribute(new Float32Array(42),1))
+  for(let i=0;i<80;i++)marker.setMatrixAt(i,new T.Matrix4())
+  marker.renderOrder=4;scene.add(marker)
+  prepareScenery(scene)
+  assert.ok(scene.children.length>8)
+  for(const o of scene.children)assert.equal(o.renderOrder,4)
+})

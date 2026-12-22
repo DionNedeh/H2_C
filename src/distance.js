@@ -64,6 +64,7 @@ function partition(source,low,ids){
   near.castShadow=source.castShadow
   near.receiveShadow=far.receiveShadow=source.receiveShadow
   near.layers.mask=far.layers.mask=source.layers.mask
+  near.renderOrder=far.renderOrder=source.renderOrder
   near.computeBoundingSphere()
   // Allow for the small sway and slightly different silhouette of the
   // replacement geometry. The same conservative bounds work for either.

@@ -32,6 +32,13 @@ export function pavingRelief(shader){
   `)
 }
 
+// Each spray is a grid of five by six cells over its picture. These hold no
+// visible leaf within sixteen texels, counting along the rows from the top.
+export const bareCells=[[20,24,25,26,28,29],[29],[4],[]]
+function trim(g,bare){
+  g.setIndex(Array.from(g.index.array).filter((_,i)=>!bare.includes(Math.floor(i/6))))
+}
+
 // Bent, crossed sprays at fixed world orientations keep the canopy dimensional
 // as the camera moves. Only the free end responds to the wind field.
 export function grove(scene){
@@ -96,6 +103,7 @@ export function grove(scene){
       }
       g.setAttribute('bend',new T.Float32BufferAttribute(weights,1))
       g.computeVertexNormals()
+      trim(g,bareCells[id])
       const mat=new T.MeshLambertMaterial({map,alphaTest:.58,alphaToCoverage:true,side:T.DoubleSide})
       mat.onBeforeCompile=shader=>{
         canopyLight(shader)
@@ -113,6 +121,9 @@ export function grove(scene){
       }
       const m=new T.InstancedMesh(g,mat,entries.length)
       m.receiveShadow=true
+      // Leaves are costly to light. Draw them after the solid things that
+      // often stand in front, and ahead of the ground they cover.
+      m.renderOrder=4
       entries.forEach(([matrix,col],i)=>{m.setMatrixAt(i,matrix);m.setColorAt(i,col)})
       scene.add(m)
     })

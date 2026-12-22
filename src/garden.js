@@ -393,6 +393,9 @@ function highTide(scene){
         vec3 wave=texture2D(currents,coord*.135+.114*eddy.rg-vec2(.029,.011)*time).rgb-.5;
         float f=sin(coord.x*.73+cos(coord.y*.43-time*.38)*3.+.28*time);
         float g=cos(coord.y*.75+cos(coord.x*.216+time*.59)*5.);
+        // A third of the sheet has dissolved. Stop there before the rest.
+        float dissolve=1.-smoothstep(17.,34.,d+f+g+4.*eddy.r+2.*wave.g);
+        if(dissolve<=0.)discard;
         float r=sin(d*2.-time*2.+.7*f+.55*g+1.3*eddy.r);
         float crest=pow(.5+.5*r,7.);
         vec3 color=mix(vec3(.018,.057,.215),vec3(.026,.54,.7),.5+.26*f+.24*g);
@@ -407,7 +410,6 @@ function highTide(scene){
         color*=.864+.482*eddy.g+.31*wave.r;
         color+=vec3(.064,.29,.33)*(lace+pores)*(.366+.38*rise+.52*crest);
         color=mix(color,vec3(.251,.167,.55),smoothstep(9.,36.,d)*(.48+.25*eddy.r));
-        float dissolve=1.-smoothstep(17.,34.,d+f+g+4.*eddy.r+2.*wave.g);
         gl_FragColor=vec4(color,(.761+.136*eddy.b)*dissolve);
         #include <colorspace_fragment>
       }`

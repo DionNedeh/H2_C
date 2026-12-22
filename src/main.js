@@ -71,6 +71,9 @@ scene.fog=new T.FogExp2(0x67558d,.0073)
 const lights=lighting(scene)
 const outside=new T.Group()
 scene.add(outside)
+// Neither ever moves. Rebuilding their transforms would make every object
+// below recompute its place in the world on each frame.
+scene.matrixAutoUpdate=outside.matrixAutoUpdate=false
 const garden=createGarden(outside),fx=magic(outside),nyx=createNyx(scene)
 const preferences=soundSettings(()=>window.localStorage),{levels}=preferences
 const audio=soundscape(levels,garden.roadAt),{unlock,sound}=audio

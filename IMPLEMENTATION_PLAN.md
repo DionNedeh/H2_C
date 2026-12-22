@@ -73,10 +73,10 @@ They are done in this order. Each one ends with `npm test`, and with `npm run ch
 
 ### 3. Draw order and transforms: `grove.js`, `terrain.js`, `quays.js`, `outerlands.js`, `garden.js`, `main.js`
 
-- [ ] **A2** Draw foliage, ground, quays and distant ridges after what covers them.
-- [ ] **A7** Stop early where the high tide is fully transparent.
-- [ ] **A8** Drop leaf-card cells with no visible leaf, keeping a 16-texel margin.
-- [ ] **A9** The scene and the outdoor group never move, so stop recomputing them.
+- [x] **A2** Draw foliage, ground, quays and distant ridges after what covers them.
+- [x] **A7** Stop early where the high tide is fully transparent.
+- [x] **A8** Drop leaf-card cells with no visible leaf, keeping a 16-texel margin.
+- [x] **A9** The scene and the outdoor group never move, so stop recomputing them.
 
 ### 4. Scenery packing: `distance.js`, `sun-view.js`, `garden.js`, `ports.js`
 
