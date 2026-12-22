@@ -263,7 +263,7 @@ function gardens(ctx){
     foliage.bush(x,y,z,s)
     const hue=flower()
     lamps.pool(x,y,z,1.92*s,1.84*s,.59)
-    put('rock',warm?0x67454a:0x314565,x,y-.093,z,s*.59,s*.31,s*.64,.18,a)
+    put('rock',warm?0x46332f:0x1f3148,x,y-.15*s,z,s*.66,s*.25,s*.7,.06,a)
     for(let k=0;k<7;k++){
       const b=a+k*2.399,r=(.32+.097*Math.cos(b*3))*s
       const u=x+r*Math.sin(b),w=z+r*Math.cos(b),h=s*(.141+.276*rnd())

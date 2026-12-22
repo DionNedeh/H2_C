@@ -64,8 +64,8 @@ export function createGarden(scene){
   function plants(x,y,z,s=1,n=10,tray=false){
     foliage.bush(x,y,z,s)
     if(y>-.08)garden.rosette(x,y,z,s*1.03)
-    const base=pick([0x194d60,0x18444f,0x184049,0x223e58,0x393363])
-    put('rock',base,x,y-.08*s,z,s*.617,.265*s,.62*s,.1,rnd()*3)
+    const base=pick([0x3f6657,0x3a5c50,0x44625a,0x435a72,0x574f7e])
+    put('rock',base,x,y-(tray?.08:.1)*s,z,s*(tray?.617:.68),(tray?.265:.2)*s,(tray?.62:.68)*s,.1,rnd()*3)
     for(let j=0;j<7;j++){
       const a=rnd()*tau,d=rnd()*.78*s
       put('spike',pick([0x19555c,0x34747b,0x487467,0x386076]),x+Math.sin(a)*d,y+.117*s,z+Math.cos(a)*d,.043*s,(.23+rnd()*.57)*s,.032*s,.24+rnd()*.67,a)
