@@ -109,7 +109,10 @@ export function quays(ctx){
       vec3 turf=mix(sward[0],sward[1],drift)*root*mix(sward[2],sward[3],.15+.7*tuft);
       // The vertex colours carry pale stone a whole cell into the grass.
       // Divide them out here, and the lawn keeps its own colour to the kerb.
-      diffuseColor.rgb=mix(diffuseColor.rgb,turf/max(vColor,vec3(.004)),herb);
+      // A sample off the edge of a triangle reads them below zero, so they
+      // are held above it here and where they are multiplied back in.
+      vec3 paint=max(vColor,vec3(.004));
+      diffuseColor.rgb=mix(diffuseColor.rgb,turf/paint,herb);
       vec2 cuts=roadInlay(margin);
       vec3 alloy=threadColor*(.82+.32*fleck.g);
       float gleam=.36;
@@ -152,6 +155,7 @@ export function quays(ctx){
     // joints of the slate beneath. The inlay is smoothed and bevelled over
     // either. Lamps warm whatever the surface has become.
     shader.fragmentShader=shader.fragmentShader
+      .replace('#include <color_fragment>','diffuseColor.rgb*=paint;')
       .replace('#include <roughnessmap_fragment>',`
         #include <roughnessmap_fragment>
         roughnessFactor=mix(roughnessFactor,.95,herb);

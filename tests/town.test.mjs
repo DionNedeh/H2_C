@@ -131,8 +131,13 @@ test('both island lawns are shaded by one ground program that keeps every hook',
   const turf=at('float sod='),matte=at('roughnessFactor=mix(roughnessFactor,.95,herb);')
   const dull=at('metalnessFactor*=1.-herb;'),relief=at('slope=mix(slope,')
   const lit=at('totalEmissiveRadiance+=diffuseColor.rgb*threadColor*lamplit;')
-  assert.ok(turf<at('#include <color_fragment>'))
-  assert.ok(at('#include <color_fragment>')<lit&&matte<dull&&dull<relief)
+  // The painted ground is divided out of the lawn and multiplied back in.
+  // Both use one value held above zero, in place of Three's own multiply,
+  // or a sample off a triangle's edge comes out far below black.
+  const paint=at('diffuseColor.rgb*=paint;')
+  assert.match(text,/vec3 paint=max\(vColor,vec3\([.\d]+\)\);\s+diffuseColor\.rgb=mix\(diffuseColor\.rgb,\w+\/paint,herb\);/)
+  assert.doesNotMatch(text,/#include <color_fragment>/)
+  assert.ok(turf<paint&&paint<lit&&matte<dull&&dull<relief)
   // The tufts stand in for the slate alone. The polish of the inlay and
   // its bevel come after them.
   const polish=at('slope*=1.-.86*max(foil,seat);')
