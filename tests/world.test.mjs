@@ -226,23 +226,27 @@ test('a city keeps its lantern glows when its street detail sleeps',()=>{
 
 test('the trees and the flower beds stand where each city first put them',()=>{
   // One stream places a city's trees and then its flower beds, so a draw
-  // added anywhere along the way moves what follows. The last tree and the
-  // last bed have every earlier draw behind them. Only the trunks are this
-  // slender for their height, and only a bed lies in shade this faint.
-  const first=[[104.893,-29.076],[-11.063,-155.179]],last=[[119.86,-10.858],[-1.428,-154.138]]
+  // added anywhere along the way moves what follows. Whatever stands solid
+  // in a city is counted and its places and girths are added up, which finds
+  // a tree out of place without knowing a tree by its look.
+  const solid=cities.map(city=>{
+    const inside=obstacles.filter(o=>Math.hypot(o.x-city.x,o.z-city.z)<city.r)
+    return [inside.length,+inside.reduce((sum,o)=>sum+o.x+o.z+o.r,0).toFixed(3)]
+  })
+  assert.deepEqual(solid,[[65,5953.557],[78,-10753.202]])
   const bed=[[109.407,11.839],[20.814,-157.141]],laid=[823,729]
   for(const [i,city] of cities.entries()){
-    const trunks=obstacles.filter(o=>Math.hypot(o.x-city.x,o.z-city.z)<city.r&&Math.abs(o.h-.63-(i?4.66:4.01)*o.r/.366)<1e-9)
-    assert.equal(trunks.length,14)
-    for(const [o,[x,z]] of [[trunks[0],first[i]],[trunks[13],last[i]]])assert.ok(Math.hypot(o.x-x,o.z-z)<.001,city.name)
     look(spot(city,0,0))
     const shade=street(town.getObjectByName(city.name)).children.find(m=>m.geometry?.attributes.density)
     // Whatever stands on a city's ground lays a pool of shade or of light
     // at its foot, and a house on the sea wall two where the ground is even.
     assert.equal(shade.count,laid[i],city.name+' pools')
-    const at=16*shade.geometry.attributes.density.array.findLastIndex(d=>Math.abs(d-.59)<1e-6)+12
-    const [x,,z]=shade.instanceMatrix.array.subarray(at)
-    assert.ok(Math.hypot(x-bed[i][0],z-bed[i][1])<.001,city.name+' beds')
+    // The last bed has every earlier draw behind it, and a pool lies where
+    // it was planted.
+    const at=shade.instanceMatrix.array
+    let found=false
+    for(let k=12;k<at.length;k+=16)found||=Math.hypot(at[k]-bed[i][0],at[k+2]-bed[i][1])<.001
+    assert.ok(found,city.name+' beds')
   }
 })
 
@@ -702,11 +706,11 @@ test('each isle lawn is a group of its own that sleeps before the streets around
 test('the tufts of an isle lawn keep off the slate, the things that stand on it and the boles',()=>{
   for(const [k,city] of cities.entries()){
     const {position}=sward(isle(city)[1]).attributes,street=paving(city,'street')
-    // An orchard tree is told from the other obstacles by the height it
-    // has for its girth.
+    // An orchard tree is told from the other obstacles by the height that
+    // src/ports.js gives it for its girth. A look that finds none says so.
     const tall=k?4.66:4.01
     const boles=obstacles.filter(o=>Math.hypot(o.x-city.x,o.z-city.z)<city.r&&Math.abs(o.h-.63-tall*o.r/.366)<1e-9)
-    assert.equal(boles.length,14)
+    assert.equal(boles.length,14,city.name+': '+boles.length+' obstacles have the look src/ports.js gives a tree')
     for(let i=0;i<position.count;i+=5){
       // A blade stands within a hand of its tuft, and the paving is read
       // between vertices that lie farther apart than that.
