@@ -84,8 +84,9 @@ function sward(){
       batch.getMatrixAt(i,m);batch.getColorAt(i,c)
       const [ax,,az,,bx,,bz]=m.elements,k=2/(ax*bz-bx*az),lit=c.r+c.g+c.b>.3
       if(lit)c.lerp(new T.Color().setScalar(.2126*c.r+.7152*c.g+.0722*c.b),lampGrey)
+      // No point of a pool lies farther from its middle than this, squared.
       pools.push({x:m.elements[12],z:m.elements[14],across:[bz*k,-bx*k],along:[-az*k,ax*k],c,lit,
-        strength:lit?Math.min(1,strength*lampLift):strength})
+        strength:lit?Math.min(1,strength*lampLift):strength,reach:.25*(ax*ax+az*az+bx*bx+bz*bz)+1e-6})
     }
     const feet=solids.filter(o=>!o.koiOnly&&o.h>=.54&&o.y<=elevation(o.x,o.z)+.44)
     function wash(first,count,{r,g,b},alpha,lit){
@@ -94,13 +95,17 @@ function sward(){
         a[at]+=(r*k-a[at])*alpha;a[at+1]+=(g*k-a[at+1])*alpha;a[at+2]+=(b*k-a[at+2])*alpha
       }
     }
-    for(const [x,z,first,count] of sites){
-      for(const {x:u,z:w,r} of feet){
-        const d=(x-u)**2+(z-w)**2,range=r+Math.min(1.17,.34+r*.56)
+    for(let i=0;i<sites.length;i++){
+      const [x,z,first,count]=sites[i]
+      for(let j=0;j<feet.length;j++){
+        const {x:u,z:w,r}=feet[j],d=(x-u)**2+(z-w)**2,range=r+Math.min(1.17,.34+r*.56)
         if(d<range*range)wash(first,count,dusk,.588*(1-fade(Math.sqrt(d),r*.62,range)))
       }
-      for(const {x:u,z:w,across,along,c,lit,strength} of pools){
-        const q=((x-u)*across[0]+(z-w)*across[1])**2+((x-u)*along[0]+(z-w)*along[1])**2
+      for(let j=0;j<pools.length;j++){
+        const pool=pools[j],dx=x-pool.x,dz=z-pool.z
+        if(dx*dx+dz*dz>pool.reach)continue
+        const {across,along,c,lit,strength}=pool
+        const q=(dx*across[0]+dz*across[1])**2+(dx*along[0]+dz*along[1])**2
         if(q<1)wash(first,count,c,strength*spread(Math.sqrt(q)),lit)
       }
     }
