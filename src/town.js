@@ -49,7 +49,7 @@ export function townhouse(g,color,roof,detailed,block=batcher(g)){
       // Warm panes are broken up by transoms, interior shades and side drapes.
       for(const s of [-1,1]){
         pane('cube',0x733341,s*w*.445,0,.117,.114,h,.039)
-        pane('cube',0x835148,s*w*.264,.084,.135,.027,h,.029)
+        pane('cube',0x835148,s*w*.264,.084*arch,.135,.027,h,.029)
         pane('cube',0x714343,0,s*h*.256,.134,w,.036,.039)
         pane('bud',0xffdda6,s*w*.155,h*.156,.109,.057,.077,.029,true)
       }
@@ -340,14 +340,18 @@ function railway(context){
     })
   })
 }
+// The attic wall follows the kinks of the mansard and stays inside its
+// slates. One sheet of limewash crosses it without folding back.
+function atticWall(){
+  const face=new T.Shape([[-.5,0],[-.3535,.2915],[-.2555,.683],[0,1],[.2555,.683],[.3535,.2915],[.5,0]].map(p=>new T.Vector2(...p)))
+  const wall=new T.ExtrudeGeometry(face,{depth:1,bevelEnabled:false}).translate(0,0,-.5)
+  const {position,normal,uv}=wall.attributes
+  for(let i=0;i<uv.count;i++)uv.setXY(i,.615*(.5+(Math.abs(normal.getZ(i))>.5?position.getX(i):position.getZ(i))),position.getY(i))
+  return wall
+}
+geo.gable=atticWall()
 export function town(context){
   const {scene,updates,solid,foliage,put,glow,lamp}=context
-  // The attic wall follows the kinks of the mansard and stays inside its
-  // slates. One sheet of limewash crosses it without folding back.
-  const face=new T.Shape([[-.5,0],[-.3535,.2915],[-.2555,.683],[0,1],[.2555,.683],[.3535,.2915],[.5,0]].map(p=>new T.Vector2(...p)))
-  const gable=geo.gable=new T.ExtrudeGeometry(face,{depth:1,bevelEnabled:false}).translate(0,0,-.5)
-  const {position,normal,uv}=gable.attributes
-  for(let i=0;i<uv.count;i++)uv.setXY(i,.615*(.5+(Math.abs(normal.getZ(i))>.5?position.getX(i):position.getZ(i))),position.getY(i))
   updates.push(walker(context,0xaf3544,1,0,true),walker(context,0x72456c,.69,1,false),walker(context,0x218079,.65,2,false))
   const rnd=random(947)
   // Fixed houses share draw calls. Keep each walking house in its own frame.

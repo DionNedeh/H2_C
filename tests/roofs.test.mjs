@@ -1,25 +1,17 @@
-import test,{after} from 'node:test'
+import test from 'node:test'
 import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
 import {registerHooks} from 'node:module'
-import * as T from 'three'
 
-// The attic wall is shaped while the town is built, so build it once without its pictures.
+// The town's modules are loaded without their pictures. Nothing is built.
 const pictures=registerHooks({load(url,context,next){
   return url.endsWith('.png')?{format:'module',source:'export default ""',shortCircuit:true}:next(url,context)
 }})
-const old=Object.getOwnPropertyDescriptor(globalThis,'document')
-const brush=new Proxy({measureText:text=>({width:text.length*8.75})},{get:(o,k)=>o[k]??(()=>brush)})
-globalThis.document={createElement:()=>({getContext:()=>brush})}
-T.TextureLoader.prototype.load=()=>new T.Texture()
-after(()=>{
-  if(old)Object.defineProperty(globalThis,'document',old)
-  else delete globalThis.document
-})
-const {createGarden}=await import('../src/garden.js')
-pictures.deregister()
-createGarden(new T.Group())
 const {townhouse}=await import('../src/town.js')
 const {geo}=await import('../src/art.js')
+pictures.deregister()
+// Sheets of limewash to a metre of wall, as the lime finish itself lays them.
+const wash=+readFileSync(new URL('../src/finishes.js',import.meta.url),'utf8').match(/faceSize\*vec2\((\.\d+),/)[1]
 
 // One plain house, part by part, in its own frame.
 const parts=[]
@@ -52,7 +44,7 @@ test('the attic wall stays under the slates and one sheet of limewash crosses it
   }
   assert.equal(sides,12)
   // A wall face is shaded darker along the edges of its 0 to 1 square, and
-  // the wash turns back after 1/.41 m. Neither may happen across the gable.
+  // the wash turns back after one sheet. Neither may happen across the gable.
   const ends=[]
   for(let i=0;i<uv.count;i++){
     assert.ok(uv.getX(i)>=0&&uv.getX(i)<=1&&uv.getY(i)===position.getY(i))
@@ -61,7 +53,7 @@ test('the attic wall stays under the slates and one sheet of limewash crosses it
   const widest=Math.max(...ends.map(([,u])=>u))
   assert.equal(ends.length,30)
   assert.ok(ends.every(([x,u])=>Math.abs(u-widest*x)<1e-6))
-  assert.ok(widest>.5&&widest*wall.w*.41<1)
+  assert.ok(wash>.2&&widest>.5&&widest*wall.w*wash<1)
 })
 
 test('the back of a house has an attic light and the brass verges of the front',()=>{
