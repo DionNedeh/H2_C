@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {pointScale} from './rendering.js'
 import {mesh} from './art.js'
 import {starField,celestialFrame} from './starfield.js'
 import {waters} from './water.js'
@@ -24,11 +25,11 @@ function skyLines(g,options){
 function constellations(root,clock,secondMoon){
   const {dots,lines}=starField()
   const stars=new T.Points(dots,new T.ShaderMaterial({
-    uniforms:{clock,secondMoon},transparent:true,depthWrite:false,blending:T.AdditiveBlending,
+    uniforms:{clock,secondMoon,pointScale},transparent:true,depthWrite:false,blending:T.AdditiveBlending,
     vertexShader:`
       ${celestialFrame}
       attribute float magnitude;
-      uniform float clock,secondMoon;
+      uniform float clock,secondMoon,pointScale;
       varying float power,temperature;
       void main(){
         vec3 ray=normalize(position);
@@ -39,7 +40,7 @@ function constellations(root,clock,secondMoon){
         power=magnitude*(.78+.22*cos(t+clock*(1.1+.62*temperature)))*smoothstep(.062,.182,ray.y);
         float moon=dot(ray,moonPole);
         power*=1.-secondMoon*smoothstep(.9958,.9969,moon);
-        gl_PointSize=1.17+power*14.;
+        gl_PointSize=pointScale*(1.17+power*14.);
       }`,
     fragmentShader:`
       varying float power,temperature;
@@ -66,13 +67,13 @@ function constellation(sky,clock,lunar=false){
   const joints=new T.BufferGeometry().setFromPoints(links.flatMap(([a,b])=>[coords[a],coords[b]]))
   const drawing=skyLines(joints,{color:lunar?0x97fafa:0xffd295,opacity:.53})
   const stars=new T.Points(marks,new T.ShaderMaterial({
-    uniforms:{clock},transparent:true,depthWrite:false,blending:T.AdditiveBlending,
-    vertexShader:`uniform float clock; varying float amount;
+    uniforms:{clock,pointScale},transparent:true,depthWrite:false,blending:T.AdditiveBlending,
+    vertexShader:`uniform float clock,pointScale; varying float amount;
       void main(){
         gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
         gl_Position.z=gl_Position.w;
         amount=.82+.18*cos(clock*2.+position.x);
-        gl_PointSize=(12.+7.*amount)*(mod(float(gl_VertexID),5.)==0.?1.5:1.);
+        gl_PointSize=pointScale*(12.+7.*amount)*(mod(float(gl_VertexID),5.)==0.?1.5:1.);
       }`,
     fragmentShader:`varying float amount;
       void main(){

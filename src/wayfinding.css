@@ -10,13 +10,15 @@
 #hud.quiet header{gap:9px}
 #hud.quiet header h1{font-size:clamp(19px,1.58vw,26px)}
 #hud.quiet nav{opacity:.77}
+/* A fading parent already stops its buttons from seeing the game behind them. */
+#hud.quiet nav:not(:hover):not(:focus-within) button{backdrop-filter:none}
 #hud.quiet nav:hover,#hud.quiet nav:focus-within{opacity:1}
 #hud.cinema nav{visibility:hidden}
 #hud.quiet #companion:not(.chatting):not(.talk){opacity:.8}
 #hud.quiet #companion:not(.chatting):not(.talk) .lunaIcon{display:none}
 #hud.quiet #companion{top:calc(4% + 51px)}
 #task{border-radius:24px;text-wrap:balance;font-size:clamp(14px,1.22vw,18px);padding:9px clamp(14px,2.4vw,34px);background:linear-gradient(110deg,#100d20b8,#191329cd,#161125ab);border:1px solid #ebc99942;box-shadow:0 4px 22px #08031b24;max-width:88vw}
-#tag{background:#120c29aa;padding:4px 11px;border-radius:13px;border:1px solid #e9c6824a;max-width:78vw}
+#tag{left:0;top:0;transform:none;will-change:translate;background:#120c29aa;padding:4px 11px;border-radius:13px;border:1px solid #e9c6824a;max-width:78vw}
 #tag:after{position:absolute;left:50%;top:100%;transform:translateX(-50%);line-height:1;filter:drop-shadow(0 2px 4px #100c29)}
 #hud #note{top:15.5%;font-size:clamp(18px,1.65vw,27px);padding:0 16%}
 #encounter.field{bottom:15%;width:min(560px,86vw);border-radius:9px 27px;background:linear-gradient(120deg,#301c3af2,#14132df7 72%);box-shadow:0 14px 46px #08021b72,inset 0 0 0 4px #140d2caa,inset 0 0 0 5px #f2c47136;padding:20px 30px 17px;line-height:1.35}

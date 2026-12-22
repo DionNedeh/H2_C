@@ -1242,6 +1242,13 @@ function model(kind,trade,detail){
   }
   return wardrobe.get(key).clone()
 }
+// Sculpting a character takes a quarter of a second, and copying one next to
+// nothing. The town holds most of them from the start. Make the last few,
+// who wait indoors or in the cities, while the cover is still up.
+export function dressCast(){
+  for(const [kind,trade] of [['owl','inn'],['rabbit','bakery'],['cat','clockworks'],['mouse',''],['rabbit','']])
+    model(kind,trade,true)
+}
 const dyes=new WeakMap()
 // Dye only the woven layer. Metallic thread, fur and glasses keep their
 // original values, including on the simplified street silhouettes.
@@ -1437,7 +1444,7 @@ export function resident(parent,kind,x,y,z,size=1,{trade='',variant=0,detail=tru
     const d2=p?.p?at.distanceToSquared(p.p):0
     const time=t+phase,breath=Math.sin(time*3.4)
     if(far){
-      const distant=!talking&&!p?.room&&d2>(far.visible?300:365)
+      const distant=!talking&&!p?.room&&d2>(far.visible?800:900)
       // A setup pose has no player yet. Leave the hidden model attached
       // until its surface variants have been prepared with the near rig.
       if(p||far.visible)showBranch(root,far,distant)

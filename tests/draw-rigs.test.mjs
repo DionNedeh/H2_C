@@ -6,6 +6,7 @@ import {createNyx} from '../src/nyx.js'
 import {resident,orderParcel} from '../src/citizens.js'
 import {familiar} from '../src/nightlife.js'
 import {prepareDraws,checkFixed} from '../src/rendering.js'
+import {simplify} from '../src/rig-batches.js'
 
 function paintOnly(t){
   const paint=new Proxy({},{get:(o,k)=>o[k]??(()=>paint)})
@@ -40,9 +41,9 @@ function measure(root,depth){
   })
   return {draws,values}
 }
-function compare(a,b,reduce=true){
+function compare(a,b,reduce=true,passes=[false,true]){
   checkFixed(b)
-  for(const depth of [false,true]){
+  for(const depth of passes){
     const original=measure(a,depth),packed=measure(b,depth)
     if(reduce&&!depth)assert.ok(packed.draws<original.draws)
     assert.ok(packed.draws<=original.draws)
@@ -54,7 +55,42 @@ function compare(a,b,reduce=true){
   }
 }
 
-test('Nyx keeps the weighted hems, head, tail and shadow through a turn',t=>{
+// Fill the shadow as the light sees it, in squares the size of one pixel of
+// the shadow map.
+function outline(root,light,size=.022){
+  root.updateMatrixWorld()
+  const n=160,map=new Uint8Array(n*n),side=v(0,1,0).cross(light).normalize(),rise=light.clone().cross(side)
+  const at=root.getWorldPosition(v()),p=v(),corner=[[0,0],[0,0],[0,0]]
+  let triangles=0
+  root.traverseVisible(o=>{
+    if(!o.isMesh||!o.castShadow)return
+    const g=o.geometry,places=new Map()
+    o.onBeforeShadow()
+    const {start,count}=g.drawRange,end=Math.min(start+count,g.index?.count??g.attributes.position.count)
+    for(let i=start;i<end;i+=3){
+      for(let k=0;k<3;k++){
+        const id=g.index?g.index.getX(i+k):i+k
+        if(!places.has(id)){
+          o.getVertexPosition(id,p);p.applyMatrix4(o.matrixWorld).sub(at)
+          places.set(id,[p.dot(side)/size+n/2,(p.dot(rise)-.8)/size+n/2])
+        }
+        corner[k]=places.get(id)
+      }
+      triangles++
+      const [[ax,ay],[bx,by],[cx,cy]]=corner,area=(bx-ax)*(cy-ay)-(by-ay)*(cx-ax)
+      if(!area)continue
+      for(let y=Math.max(0,Math.ceil(Math.min(ay,by,cy)-.5));y<=Math.min(n-1,Math.max(ay,by,cy)-.5);y++)
+        for(let x=Math.max(0,Math.ceil(Math.min(ax,bx,cx)-.5));x<=Math.min(n-1,Math.max(ax,bx,cx)-.5);x++){
+          const u=((bx-x-.5)*(cy-y-.5)-(by-y-.5)*(cx-x-.5))/area,w=((cx-x-.5)*(ay-y-.5)-(cy-y-.5)*(ax-x-.5))/area
+          if(u>=0&&w>=0&&u+w<=1)map[y*n+x]=1
+        }
+    }
+    o.onAfterShadow()
+  })
+  return {map,triangles}
+}
+
+test('Nyx keeps the weighted hems, head and tail through a turn, and the shadow keeps its outline',t=>{
   paintOnly(t)
   const a=createNyx(new T.Group()),b=createNyx(new T.Group()),s=createPlayer()
   prepareDraws(b.root)
@@ -62,8 +98,37 @@ test('Nyx keeps the weighted hems, head, tail and shadow through a turn',t=>{
     s.voyage={stage}
     s.yaw+=.8;s.p.x+=.31;s.vel.set(3,0,-2)
     a.animate(.04,time,s);b.animate(.04,time,s)
-    compare(a.root,b.root)
+    compare(a.root,b.root,true,[false])
+    // The low sun of the garden and the lamp above a shop floor.
+    for(const light of [v(-.53,.62,.58),v(.2,.95,.24)]){
+      const full=outline(a.root,light.normalize()),coarse=outline(b.root,light)
+      let area=0,off=0
+      full.map.forEach((on,i)=>{area+=on;off+=on!==coarse.map[i]})
+      assert.ok(area>1500,'no shadow: '+area)
+      assert.ok(off<area*.015,off+' of '+area+' pixels moved')
+      assert.ok(coarse.triangles<full.triangles*.55,coarse.triangles+' of '+full.triangles)
+    }
   }
+})
+
+test('welding keeps joints and sides apart, and gives up rather than mixing them',()=>{
+  const build=(joints,shift=0)=>{
+    // Two small triangles a millimetre apart, and one of ordinary size.
+    const at=[0,0,0, .1,0,0, 0,.1,0,  .001,0,0, .101,0,0, .001,.1,0,  0,0,0, .001,0,0, 0,.001,0].map(x=>x+shift)
+    const skinIndex=new Uint16Array(36),skinWeight=new Uint8Array(36)
+    for(let i=0;i<9;i++){skinIndex[4*i]=joints[i/3|0];skinWeight[4*i]=255}
+    return {position:new T.BufferAttribute(new Float32Array(at),3),
+      skinIndex:new T.BufferAttribute(skinIndex,4),skinWeight:new T.BufferAttribute(skinWeight,4,true)}
+  }
+  const index=[0,1,2,3,4,5,6,7,8]
+  // The twin is dropped, and so is the triangle smaller than a cell.
+  assert.deepEqual(simplify(build([0,0,0]),index,.02),[0,1,2])
+  // The same place on another joint may move away from it.
+  assert.deepEqual(simplify(build([0,7,0]),index,.02),[0,1,2,3,4,5])
+  // A face seen from behind is another face.
+  assert.equal(simplify(build([0,0,0]),[0,1,2,3,5,4],.02).length,6)
+  assert.equal(simplify(build([0,32,0]),index,.02),null)
+  assert.equal(simplify(build([0,0,0],2.7),index,.02),null)
 })
 
 test('packed clothing, fur and lashes follow a resident through LOD changes and a parcel handoff',t=>{

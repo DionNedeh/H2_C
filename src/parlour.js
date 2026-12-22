@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {mergeFixed} from './rendering.js'
+import {mergeFixed,pointScale} from './rendering.js'
 import {v,tau} from './motion.js'
 import {joint,mesh,staticHalo,texture,staticShadow,random,batcher,rgb} from './art.js'
 import parlourURL from '../assets/parlour.png'
@@ -351,9 +351,9 @@ function atmosphere(root){
   geometry.setAttribute('position',new T.BufferAttribute(seed,3))
   geometry.setAttribute('color',new T.BufferAttribute(colors,3))
   const sparks=new T.Points(geometry,new T.ShaderMaterial({
-    uniforms:{time:{value:0}},transparent:true,depthWrite:false,blending:T.AdditiveBlending,vertexColors:true,
+    uniforms:{time:{value:0},pointScale},transparent:true,depthWrite:false,blending:T.AdditiveBlending,vertexColors:true,
     vertexShader:`
-      uniform float time;
+      uniform float time,pointScale;
       varying vec3 tint;
       void main(){
         float a=time*.62+position.x*13.+position.z;
@@ -361,13 +361,14 @@ function atmosphere(root){
         vec4 mv=modelViewMatrix*vec4(pos,1.);
         tint=color*(.14+.69*pow(.5+.5*sin(a*3.27),3.));
         gl_Position=projectionMatrix*mv;
-        gl_PointSize=clamp((18.+9.*cos(a*4.))/(-mv.z),1.,12.);
+        gl_PointSize=pointScale*clamp((18.+9.*cos(a*4.))/(-mv.z),1.,12.);
       }`,
     fragmentShader:`
       varying vec3 tint;
       void main(){
         float d=length(gl_PointCoord-.5);
         gl_FragColor=vec4(tint,1.-smoothstep(.02,.49,d));
+        #include <colorspace_fragment>
       }`
   }))
   root.add(sparks)

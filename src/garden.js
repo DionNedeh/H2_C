@@ -1,4 +1,4 @@
-import {mergeFixed,fixed} from './rendering.js'
+import {mergeFixed,fixed,pointScale} from './rendering.js'
 import * as T from 'three'
 import {canopyLight,aimThroughBranches} from './canopy.js'
 import {barkDetail} from './bark.js'
@@ -215,7 +215,7 @@ export function createGarden(scene){
   updates.push(aimThroughBranches)
   weatherStone(scene)
   roadAt.groundContacts()
-  updates.push(lamps.finish(),prepareScenery(scene))
+  updates.push(lamps.finish(),prepareScenery(scene,{roomy:true}))
   const update=(t,camera,s,sun)=>updates.forEach(draw=>draw(t,camera,s,sun))
   return Object.assign(update,{roadAt})
 }
@@ -393,6 +393,9 @@ function highTide(scene){
         vec3 wave=texture2D(currents,coord*.135+.114*eddy.rg-vec2(.029,.011)*time).rgb-.5;
         float f=sin(coord.x*.73+cos(coord.y*.43-time*.38)*3.+.28*time);
         float g=cos(coord.y*.75+cos(coord.x*.216+time*.59)*5.);
+        // A third of the sheet has dissolved. Stop there before the rest.
+        float dissolve=1.-smoothstep(17.,34.,d+f+g+4.*eddy.r+2.*wave.g);
+        if(dissolve<=0.)discard;
         float r=sin(d*2.-time*2.+.7*f+.55*g+1.3*eddy.r);
         float crest=pow(.5+.5*r,7.);
         vec3 color=mix(vec3(.018,.057,.215),vec3(.026,.54,.7),.5+.26*f+.24*g);
@@ -407,7 +410,6 @@ function highTide(scene){
         color*=.864+.482*eddy.g+.31*wave.r;
         color+=vec3(.064,.29,.33)*(lace+pores)*(.366+.38*rise+.52*crest);
         color=mix(color,vec3(.251,.167,.55),smoothstep(9.,36.,d)*(.48+.25*eddy.r));
-        float dissolve=1.-smoothstep(17.,34.,d+f+g+4.*eddy.r+2.*wave.g);
         gl_FragColor=vec4(color,(.761+.136*eddy.b)*dissolve);
         #include <colorspace_fragment>
       }`
@@ -455,8 +457,8 @@ function highTide(scene){
   foam.boundingSphere=new T.Sphere(v(31,12.5,-12.5),17.5)
   const dew=new T.Points(foam,new T.ShaderMaterial({
     transparent:true,depthWrite:false,blending:T.AdditiveBlending,
-    uniforms:{time:clock,rise:crest},vertexShader:`
-      uniform float time,rise;
+    uniforms:{time:clock,rise:crest,pointScale},vertexShader:`
+      uniform float time,rise,pointScale;
       varying float opacity;
       void main(){
         float h=fract(position.y+time*(.13+.11*position.x));
@@ -466,7 +468,7 @@ function highTide(scene){
         drop+=vec3(r*sin(angle),23.*h,r*cos(angle));
         vec4 view=modelViewMatrix*vec4(drop,1.);
         gl_Position=projectionMatrix*view;
-        gl_PointSize=clamp(72.*(.36+position.x)/-view.z,1.,21.);
+        gl_PointSize=pointScale*clamp(72.*(.36+position.x)/-view.z,1.,21.);
         opacity=(.443+.331*rise)*(.727+.26*sin(7.*time+angle))*smoothstep(.0,.061,h)*(1.-smoothstep(.91,1.,h));
       }`,
     fragmentShader:`

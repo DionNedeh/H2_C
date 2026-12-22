@@ -2,6 +2,7 @@ import * as T from 'three'
 import {fixed,shadowLayer} from './rendering.js'
 import {geo} from './art.js'
 import {splitBuildings} from './visibility.js'
+import {RoomySun,encloses} from './sun-view.js'
 
 const shadowOnly=new T.MeshBasicMaterial()
 
@@ -9,12 +10,11 @@ const shadowOnly=new T.MeshBasicMaterial()
 // their wind phase) in both levels of detail. Shadow casters stay in
 // independent cells so they can cast into the view from outside it.
 const lowPlans=new Map([
-  [geo.leaf,[()=>new T.OctahedronGeometry(1),24,63]],
+  [geo.leaf,[()=>new T.OctahedronGeometry(1),24,102]],
   [geo.bud,[()=>new T.SphereGeometry(1,5,3),27,Infinity]],
-  [geo.crown,[()=>new T.IcosahedronGeometry(1),36,Infinity]],
+  [geo.crown,[()=>new T.IcosahedronGeometry(1),72,Infinity]],
   [geo.ring,[()=>new T.TorusGeometry(1,.018,4,26),30,Infinity]],
-  [geo.orb,[()=>new T.SphereGeometry(1,9,6),26,Infinity]],
-  [geo.rock,[()=>new T.IcosahedronGeometry(1),26,Infinity]]
+  [geo.orb,[()=>new T.SphereGeometry(1,9,6),26,Infinity]]
 ])
 
 // Downsample a folded patch, keeping the original UVs at the boundaries.
@@ -64,6 +64,7 @@ function partition(source,low,ids){
   near.castShadow=source.castShadow
   near.receiveShadow=far.receiveShadow=source.receiveShadow
   near.layers.mask=far.layers.mask=source.layers.mask
+  near.renderOrder=far.renderOrder=source.renderOrder
   near.computeBoundingSphere()
   // Allow for the small sway and slightly different silhouette of the
   // replacement geometry. The same conservative bounds work for either.
@@ -76,7 +77,7 @@ function partition(source,low,ids){
 // Fixed scenery alone is eligible. Keep the existing 19 m detail decisions,
 // then test smaller groups against each view. A camera cannot decide which
 // offscreen trees, awnings and lamps cast shadows onto a visible street.
-function visibleBatches(scene,src,low,close,distant,cell=2,ordered=false){
+function visibleBatches(scene,src,low,close,distant,{cell=2,ordered=false,roomy=false}={}){
   const m=new T.Matrix4(),item=new T.Sphere(),box=new T.Box3()
   const g=src.geometry,finish=g.attributes.finishId
   if(!g.boundingSphere)g.computeBoundingSphere()
@@ -88,6 +89,10 @@ function visibleBatches(scene,src,low,close,distant,cell=2,ordered=false){
   }
   const levels=[]
   const sways=!!g.attributes.bend||src.userData.rosettes||src.userData.aquatic
+  // Pack plants and other loose shapes from near to far, so close leaves
+  // hide the ones behind before they are lit. Leave buildings alone. Their
+  // panels can share a plane, where the last one drawn has to stay on top.
+  const layered=roomy&&!ordered&&(low||sways),line=[]
   // Preserve the original order of overlapping shelf decorations and
   // atlas layers. Combine adjacent items on the same shelf into one run.
   for(const ids of ordered?[Array.from({length:src.count},(_,i)=>i)]:cellsOf(src)){
@@ -136,6 +141,7 @@ function visibleBatches(scene,src,low,close,distant,cell=2,ordered=false){
     bin.colors=colors.subarray(3*start,3*cursor)
     if(finish)bin.finishes=finishes.subarray(start,cursor)
     bin.ids=null
+    if(layered)bin.center=bin.box.getCenter(new T.Vector3())
   }
   // The depth pass reads face orientation, cutouts and displacement
   // from the source material, even when it never draws in colour.
@@ -210,8 +216,11 @@ function visibleBatches(scene,src,low,close,distant,cell=2,ordered=false){
       // Subsequent camera pans can bypass all its individual bins.
       if(!level.visible&&!depth&&!level.active)continue
       level.active=level.visible||depth
+      // A neighbourhood fully inside a view needs no tests of its own.
+      const whole=level.visible&&level.box&&encloses(frustum,level.box)
+      const cast=depth&&(!sun||level.box&&sun.containsBox?.(level.box))
       for(const bin of level.bins){
-        if(depth&&(!sun||sun.intersectsBox(bin.box))){
+        if(depth&&(cast||sun.intersectsBox(bin.box))){
           if(bin.shadow!==shadows){
             caster.instanceMatrix.array.set(bin.matrices,16*shadows)
             bin.shadow=shadows
@@ -219,7 +228,7 @@ function visibleBatches(scene,src,low,close,distant,cell=2,ordered=false){
           }
           shadows+=bin.count
         }else if(caster)bin.shadow=-1
-        const draw=level.visible&&frustum.intersectsBox(bin.box)?level.draw:0
+        const draw=whole||level.visible&&frustum.intersectsBox(bin.box)?level.draw:0
         if(bin.draw===draw)continue
         dirty|=bin.draw|draw
         bin.draw=draw;bin.offset=-1
@@ -230,18 +239,24 @@ function visibleBatches(scene,src,low,close,distant,cell=2,ordered=false){
       if(!(dirty&i))continue
       const batch=draws[i]
       let n=0,first=Infinity,last=0
+      line.length=0
       for(const level of levels){
         if(!level.visible||level.draw!==i)continue
-        for(const bin of level.bins)if(bin.draw===i){
-          if(bin.offset!==n){
-            first=Math.min(first,n);last=n+bin.count
-            batch.instanceMatrix.array.set(bin.matrices,16*n)
-            batch.instanceColor.array.set(bin.colors,3*n)
-            if(finish)finish.array.set(bin.finishes,n)
-            bin.offset=n
-          }
-          n+=bin.count
+        for(const bin of level.bins)if(bin.draw===i)line.push(bin)
+      }
+      if(layered){
+        for(const bin of line)bin.range=bin.center.distanceToSquared(p)
+        line.sort((a,b)=>a.range-b.range)
+      }
+      for(const bin of line){
+        if(bin.offset!==n){
+          first=Math.min(first,n);last=n+bin.count
+          batch.instanceMatrix.array.set(bin.matrices,16*n)
+          batch.instanceColor.array.set(bin.colors,3*n)
+          if(finish)finish.array.set(bin.finishes,n)
+          bin.offset=n
         }
+        n+=bin.count
       }
       write(batch,n,first,last,false)
     }
@@ -252,6 +267,7 @@ function visibleBatches(scene,src,low,close,distant,cell=2,ordered=false){
 // mutates both camera matrices and shadow planes in place. Compare their
 // values, including the direction used to sweep offscreen shadow casters.
 function staticView(){
+  const picked={view:null,sun:null}
   const view=new T.Frustum(),clip=new T.Matrix4(),last=new T.Matrix4()
   const shadow=new T.Frustum(),ray=new T.Vector3()
   let previous,enabled
@@ -269,7 +285,51 @@ function staticView(){
       enabled=sun.enabled
       if(enabled)ray.copy(sun.dir)
     }
-    return view.setFromProjectionMatrix(clip)
+    picked.view=view.setFromProjectionMatrix(clip);picked.sun=sun
+    return picked
+  }
+}
+
+// Nyx walks and looks around almost all the time. Select for a slightly
+// larger view and keep that selection until a corner of the real one, or of
+// the light box, leaves it. One test covers steps, turns, zoom and resizing.
+const corners=[-1,1].flatMap(x=>[-1,1].flatMap(y=>[-1,1].map(z=>new T.Vector3(x,y,z))))
+export const spare={metres:.6,turn:T.MathUtils.degToRad(3),light:1.2}
+export function roomyView(){
+  const picked={view:new T.Frustum(),sun:null}
+  const wide=new T.PerspectiveCamera(),light=new RoomySun()
+  const clip=new T.Matrix4(),corner=new T.Vector3()
+  let previous
+  function widen(camera){
+    const v=Math.atan(Math.tan(T.MathUtils.degToRad(camera.fov/2))/camera.zoom),h=Math.atan(Math.tan(v)*camera.aspect)
+    const pull=spare.metres/Math.sin(Math.min(v,h))
+    const up=Math.min(1.5,v+spare.turn),across=Math.min(1.5,h+spare.turn)
+    wide.fov=T.MathUtils.radToDeg(2*up)
+    wide.aspect=Math.tan(across)/Math.tan(up)
+    // The far corners swing out by many metres in a small turn. Nothing
+    // packed is anywhere near them, so simply reach well past them.
+    wide.near=camera.near;wide.far=2*camera.far
+    wide.updateProjectionMatrix()
+    wide.quaternion.setFromRotationMatrix(camera.matrixWorld)
+    wide.position.set(0,0,pull).applyMatrix4(camera.matrixWorld)
+    wide.updateMatrixWorld()
+  }
+  function covers(camera){
+    clip.multiplyMatrices(camera.matrixWorld,camera.projectionMatrixInverse)
+    // A view that is not a number, from a window without a size, covers nothing.
+    return corners.every(c=>{
+      corner.copy(c).applyMatrix4(clip)
+      return picked.view.planes.every(p=>p.distanceToPoint(corner)>=0)
+    })
+  }
+  return (camera,sun,reset)=>{
+    if(!reset&&previous===sun&&covers(camera)&&(!sun||light.covers(sun)))return
+    previous=sun
+    widen(camera)
+    picked.view.setFromProjectionMatrix(clip.multiplyMatrices(wide.projectionMatrix,wide.matrixWorldInverse))
+    if(sun)light.fit(sun,wide,spare.light)
+    picked.sun=sun&&light
+    return picked
   }
 }
 
@@ -281,23 +341,23 @@ const costly=o=>o.userData.fixture&&o.count*(o.geometry.index?.count??o.geometry
 // for a portrait. Pack only visible clusters, keeping the same full meshes
 // and a separate view of the outdoor shadow casters. Both roots use world
 // coordinates. Moving fittings on child joints are deliberately excluded.
-export function prepareFixtures(root,indoors=false,minimum=24){
+export function prepareFixtures(root,{indoors=false,minimum=24,roomy=false}={}){
   const packed=[]
   for(const src of [...root.children]){
     if(!src.userData.fixture||src.count<minimum&&!costly(src)||src.material.transparent||src.layers.mask!==1)continue
     if(indoors&&src.castShadow)continue
-    packed.push(visibleBatches(root,src,null,Infinity,Infinity,indoors?.58:2,true))
+    packed.push(visibleBatches(root,src,null,Infinity,Infinity,{cell:indoors?.58:2,ordered:true}))
   }
-  const select=staticView()
+  const select=roomy?roomyView():staticView()
   let first=true
   return (camera,sun)=>{
-    const view=select(camera,sun,first)
-    if(!view)return
-    for(const pack of packed)pack(camera.position,!sun,first,view,sun)
+    const picked=select(camera,sun,first)
+    if(!picked)return
+    for(const pack of packed)pack(camera.position,!sun,first,picked.view,picked.sun)
     first=false
   }
 }
-export function prepareScenery(scene){
+export function prepareScenery(scene,{roomy=false}={}){
   const swapped=[],packed=[],cache=new Map()
   for(const source of [...scene.children]){
     if(!source.isInstancedMesh)continue
@@ -306,8 +366,8 @@ export function prepareScenery(scene){
     if(g.type==='PlaneGeometry'&&g.attributes.bend&&g.parameters.widthSegments===5){
       plan=[()=>coarsePatch(g,5,6,2,2),29,Infinity]
     }
-    if(source.userData.rosettes)plan=[()=>coarsePatch(g,4,6,2,2),25,59]
-    if(source.userData.flowers)plan=[()=>coarsePatch(g,15,3,5,2),22,63]
+    if(source.userData.rosettes)plan=[()=>coarsePatch(g,4,6,2,2),25,98]
+    if(source.userData.flowers)plan=[()=>coarsePatch(g,15,3,5,2),22,102]
     const fixed=source.userData.architecture||source.userData.aquatic
     const opaque=source.instanceColor&&!source.material.transparent&&source.frustumCulled&&source.layers.mask===1
     // Keep a single small group at full resolution. A sparse batch of
@@ -316,8 +376,9 @@ export function prepareScenery(scene){
     if(!plan||source.count<80&&!spread){
       // Even a few dozen full-resolution lanterns, saucers or gilt rings
       // can cover an entire island. Cull them without changing the mesh.
-      if(opaque&&(costly(source)||fixed&&source.count>=80))
-        packed.push(visibleBatches(scene,source,null,Infinity,Infinity))
+      // A simpler rock would show, as its faces catch the light differently.
+      if(opaque&&(costly(source)||(fixed||g===geo.rock)&&source.count>=80))
+        packed.push(visibleBatches(scene,source,null,Infinity,Infinity,{roomy}))
       continue
     }
     const [coarsen,close,distant]=plan
@@ -325,7 +386,7 @@ export function prepareScenery(scene){
     // One small patch needs only one shared matrix and colour buffer
     // between both detail levels. Pack small groups only if they span cells.
     if(opaque&&(spread||source.count>=180||source.castShadow||Array.from(cellsOf(source)).length>1)){
-      packed.push(visibleBatches(scene,source,cache.get(g),close,distant))
+      packed.push(visibleBatches(scene,source,cache.get(g),close,distant,{roomy}))
       continue
     }
     for(const ids of cellsOf(source)){
@@ -337,15 +398,15 @@ export function prepareScenery(scene){
   }
   splitBuildings(scene)
   const last=new T.Vector3(1e5,0,0)
-  const select=staticView()
+  const select=roomy?roomyView():staticView()
   let prevLight
   return (t,camera,s,sun)=>{
     const p=camera.position,light=scene.userData.reduced
     const changed=last.distanceToSquared(p)>=.45||light!==prevLight
     // Turns, changes of aspect and zoom can all reveal a cluster in place.
     if(packed.length){
-      const frustum=select(camera,sun,changed)
-      if(frustum)for(const pack of packed)pack(p,light,changed,frustum,sun)
+      const picked=select(camera,sun,changed)
+      if(picked)for(const pack of packed)pack(p,light,changed,picked.view,picked.sun)
     }
     if(!changed)return
     last.copy(p);prevLight=light

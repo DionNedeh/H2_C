@@ -305,6 +305,10 @@ function gardens(ctx){
   })
 }
 function neighbours({city:c,close,updates}){
+  // Everyone arrives together with the streets, far enough away that nobody
+  // is missed for a moment. Dress one of them a frame.
+  let dressing
+  const wait=t=>dressing===t||(dressing=t,false)
   for(const walk of ramblers.filter(r=>r.city===c)){
     let phase=walk.sketch,last=0,feet=0,animate,model,local
     updates.push((t,cam,s)=>{
@@ -312,11 +316,12 @@ function neighbours({city:c,close,updates}){
       if(!local)return
       const dt=Math.min(.08,t-last);last=t
       const {center:p,dx,dz}=walk
-      if(p.distanceToSquared(s.p)>28**2){
+      if(!close.parent){
         if(model)showBranch(close,model,false)
         return
       }
       if(!animate){
+        if(wait(t))return
         animate=resident(close,walk.kind,...p.toArray(),.87,{city:c.id,variant:walk.sketch%2,detail:false})
         prepareDraws(animate.root)
         model=animate(t,s);model.name=walk.name
@@ -340,11 +345,15 @@ function neighbours({city:c,close,updates}){
   updates.push((t,camera,s)=>{
     for(const actor of cast){
       const {k,i}=actor,p=k.p
-      if(p.distanceToSquared(s.p)>30**2){
+      // Rabbits and mice have no simple version for the distance. The rest
+      // stay for as long as the streets around them do.
+      const plain=k.kind==='rabbit'||k.kind==='mouse'
+      if(!close.parent||plain&&p.distanceToSquared(s.p)>(actor.root?.parent?48:46)**2){
         if(actor.root)showBranch(close,actor.root,false)
         continue
       }
       if(!actor.animate){
+        if(wait(t))continue
         actor.animate=resident(close,k.kind,...p.toArray(),i?1.03:1.16,{variant:i%2+1,detail:true,city:c.id})
         prepareDraws(actor.animate.root)
         actor.root=actor.animate(t,s,i*2.4)
@@ -363,6 +372,7 @@ function neighbours({city:c,close,updates}){
 export function ports(context){
   const {scene,updates,foliage,solid}=context
   scene.userData.harbors.push(...cities)
+  scene.userData.streets=[]
   const material=harborMaterial()
   const anchors=[clock,shell,...chase,...floats,...postRuns.flat(),...keepers.map(r=>r.p),
     ...doors.map(r=>r.p),...wildlife.map(r=>r.p),...prisms.map(r=>r.p),chapter[8].p,
@@ -372,7 +382,7 @@ export function ports(context){
   }
   for(const city of cities){
     const main=joint(scene),close=joint(main),frame=batcher(main),fine=batcher(close)
-    const detail=[],lamps=lanternField(close),rnd=random(7128*city.id)
+    const detail=[],lamps=lanternField(close,main),rnd=random(7128*city.id)
     const glow=(type,col,x,y,z,a,b=a,c=a,rx=0,ry=0,rz=0)=>fine.put(type,col,x,y,z,a,b,c,rx,ry,rz,true)
     const source=(x,y,z,color,power)=>scene.userData.lanterns.push(Object.assign(v(x,y,z),{color,power}))
     const free=(x,z,r)=>{
@@ -383,6 +393,7 @@ export function ports(context){
     const ctx={main,close,city,frame,fine,far:frame.put,put:fine.put,glow,solid,free,updates:detail,foliage,lamps,material,
       ...themes[city.id-1],source,rnd,garden:context.garden}
     main.name=city.name
+    scene.userData.streets.push(close)
     Object.assign(ctx,quays(ctx))
     highRoad(ctx);terminal(ctx);wardSeals(ctx)
     if(city===brass)clocktower(ctx)
@@ -390,13 +401,17 @@ export function ports(context){
     crescent(ctx);teaTables(ctx);gardens(ctx);borders(ctx);neighbours(ctx);paperFlights(ctx)
     ctx.garden.flushFlowers(close)
     fine.flush();frame.flush()
-    const showHarbor=prepareFixtures(main)
-    detail.push(lamps.finish())
-    const showDetails=prepareScenery(close)
+    const showHarbor=prepareFixtures(main,{roomy:true})
+    // Lit windows and lamps belong to the skyline, not to the street detail.
+    const flicker=lamps.finish()
+    const showDetails=prepareScenery(close,{roomy:true})
     const center=spot(city,0,0),distant=ctx.distantShops
     updates.push((t,camera,s,sun)=>{
-      const d=center.distanceToSquared(camera.position)
-      const cutoff=scene.userData.reduced?62:77
+      flicker(t)
+      // Measure from Nyx, or looking around would switch a whole city. In
+      // High the line passes behind the Belfry and Lotus Lagoon plazas.
+      const d=center.distanceToSquared(s.p)
+      const cutoff=scene.userData.reduced?62:88
       // The quays are still visible from across the water when detail sleeps.
       ctx.cullPavement(t,camera)
       showHarbor(camera,sun)

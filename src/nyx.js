@@ -250,7 +250,8 @@ export function createNyx(scene){
   const tails=panels.map(bindHem)
   const moonLight=v(25,25,25)
   shade(root,moonLight)
-  queueRig(body)
+  // Nyx's coat and fur have some 36 triangles for every pixel of shadow.
+  queueRig(body,{shadowCell:.02})
   const clasp=skyClasp(chest)
   const sample=strideController()
   const hand=v(),tailTip=v()

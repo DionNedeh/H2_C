@@ -110,6 +110,8 @@ export function terrain({scene,foliage,put,lamp,plants,glow,tree,updates}){
       `)
   }
   ground.receiveShadow=true
+  // Below the foliage and buildings that hide it, and before the water (9).
+  ground.renderOrder=8
   updates.push(tileSurface(ground,8,0,{mask:submerged,height:tide+.5}))
   for(const {width,route} of paths){
     for(const s of [-1,1]){

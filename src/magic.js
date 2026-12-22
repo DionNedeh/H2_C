@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {luminousMap} from './lamplight.js'
-import {prepareDraws,showBranch} from './rendering.js'
+import {prepareDraws,showBranch,pointScale,sceneScale} from './rendering.js'
 import {ranks} from './progress.js'
 import {batchRig} from './groom.js'
 import {v,up,tau,natural,surface,clamp} from './motion.js'
@@ -30,17 +30,19 @@ const scales=texture(512,(ctx,n)=>{
     ctx.fillStyle='#fffac8aa';ctx.beginPath();ctx.arc(x+5,y+8,1,0,tau);ctx.fill()
   }
 })
-function fish(scene,scale){
-  const root=joint(scene)
-  root.scale.setScalar(scale)
+// Every koi has the same shape. Sculpt it once and give each fish its own
+// joints, glow and beat.
+let koi
+function sculpt(){
+  const root=new T.Group()
   const silk=new T.MeshStandardMaterial({map:scales,emissiveMap:scales,emissive:0xffb952,emissiveIntensity:.79,roughness:.29})
   // Flex the spine behind the gills. Synchronized fin joints carry the
   // same traveling wave a little farther into the two-lobed veil tail.
-  const beat={value:0},gradient=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide})
+  const gradient=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide})
   const axis=joint(root)
   const body=mesh(axis,sweep([v(0,0,-.76),v(0,.036,-.23),v(0,0,.26),v(0,0,.54)],[.05,.18,.202,.037],1.2,28,28),silk)
   body.geometry.computeBoundingSphere()
-  silk.onBeforeCompile=shader=>{
+  const swimming=beat=>shader=>{
     luminousMap(shader)
     shader.uniforms.beat=beat
     shader.vertexShader='uniform float beat;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
@@ -54,12 +56,12 @@ function fish(scene,scale){
       #include <opaque_fragment>
     `)
   }
-  const flippers=[]
   const tail=joint(root,0,0,-.673)
+  tail.name='Koi tail'
   const fin=(g,path,widths,aspect)=>mesh(g,sweep(path,widths,aspect,12,14,(t,a)=>rgb(0xff851a).lerp(rgb(0xffefb9),Math.min(1,t+.2+.11*Math.cos(a*7)))),gradient)
   for(const s of [-1,1]){
     const flipper=joint(root,s*.16,-.061,.186)
-    flippers.push({flipper,s})
+    flipper.name='Koi fin'+s
     mesh(root,'orb',lit(0xf9d798),s*.128,.035,.383,.066)
     mesh(root,'orb',0x260d38,s*.135,.036,.389,.056)
     mesh(root,'bud',lit(0xffffea),s*.169,.061,.412,.017)
@@ -74,8 +76,19 @@ function fish(scene,scale){
     fin(root,[v(.065*s,-.084,.479),v(.129*s,-.116,.394),v(.185*s,-.13,.262)],[.009,.006,.001],1)
   }
   fin(root,[v(0,.137,.21),v(0,.25,-.055),v(0,.264,-.421),v(0,.179,-.641)],[.012,.072,.057,.002],.31)
-  halo(root,0,0,-.18,2.16,0xff862e,.42)
   batchRig(root)
+  root.traverse(m=>{if(m.isMesh)m.userData.shared=true})
+  return {root,silk,swimming}
+}
+function fish(scene,scale){
+  koi??=sculpt()
+  const root=koi.root.clone(),beat={value:0},silk=koi.silk.clone()
+  silk.onBeforeCompile=koi.swimming(beat)
+  root.traverse(m=>{if(m.material===koi.silk)m.material=silk})
+  scene.add(root);root.scale.setScalar(scale)
+  const tail=root.getObjectByName('Koi tail')
+  const flippers=[-1,1].map(s=>({s,flipper:root.getObjectByName('Koi fin'+s)}))
+  halo(root,0,0,-.18,2.16,0xff862e,.42)
   const face=new T.Object3D()
   let last=null
   return (point,dir,t)=>{
@@ -110,17 +123,21 @@ function ribbon(scene,curve,first){
   geo.setAttribute('position',new T.Float32BufferAttribute(strands,3))
   geo.setAttribute('phase',new T.Float32BufferAttribute(attrs,3))
   g.add(new T.Points(geo,new T.ShaderMaterial({
-    uniforms:{t:clock,fire:{value:rgb(first?0xffaa36:0x77dcff)}},depthWrite:false,blending:T.AdditiveBlending,transparent:true,
-    vertexShader:`attribute vec3 phase; uniform float t; varying float bloom;
+    uniforms:{t:clock,pointScale,fire:{value:rgb(first?0xffaa36:0x77dcff)}},depthWrite:false,blending:T.AdditiveBlending,transparent:true,
+    vertexShader:`attribute vec3 phase; uniform float t,pointScale; varying float bloom;
       void main(){
         float a=t*2.+phase.x*41.+phase.y;
         vec3 p=position+vec3(sin(a),cos(a),cos(a*2.))*phase.z;
         vec4 q=modelViewMatrix*vec4(p,1.);
         bloom=.57+.43*cos(phase.x*32.-t*8.+phase.y);
-        gl_Position=projectionMatrix*q;gl_PointSize=clamp(49.*bloom/-q.z,1.,18.);
+        gl_Position=projectionMatrix*q;gl_PointSize=pointScale*clamp(49.*bloom/-q.z,1.,18.);
       }`,
     fragmentShader:`varying float bloom; uniform vec3 fire;
-      void main(){float d=length(gl_PointCoord-.5);gl_FragColor=vec4(fire*2.,bloom*(1.-smoothstep(.06,.5,d)));}`
+      void main(){
+        float d=length(gl_PointCoord-.5);
+        gl_FragColor=vec4(fire*2.,bloom*(1.-smoothstep(.06,.5,d)));
+        #include <colorspace_fragment>
+      }`
   })))
   const swim=fish(g,first?1.26:1.08)
   let trail=.035,dirSign=1
@@ -164,6 +181,7 @@ function echoes(scene){
     }
     points.setDrawRange(start,count-start)
     strand.visible=guiding||q.stage==='shoal'
+    strand.material.size=.101*sceneScale.value
     if(!group.visible)return
     const follow=guiding||q.stage==='shoal'
     if(!follow)swim+=dt*5.3
@@ -190,18 +208,19 @@ function motes(scene){
   points.setAttribute('color',new T.BufferAttribute(colors,3))
   const clock={value:0}
   const m=new T.ShaderMaterial({
-    uniforms:{clock},vertexColors:true,transparent:true,depthWrite:false,blending:T.AdditiveBlending,
-    vertexShader:`uniform float clock;varying vec3 tint;
+    uniforms:{clock,pointScale},vertexColors:true,transparent:true,depthWrite:false,blending:T.AdditiveBlending,
+    vertexShader:`uniform float clock,pointScale;varying vec3 tint;
     void main(){
       tint=color;vec3 p=position;
       p.x+=sin(position.y*4.+clock*.72);p.y+=.63*cos(clock+position.x);
       vec4 mv=modelViewMatrix*vec4(p,1.);
-      gl_PointSize=clamp(98./-mv.z,2.,28.)*(.69+.31*sin(position.z*4.+clock*2.));
+      gl_PointSize=pointScale*clamp(98./-mv.z,2.,28.)*(.69+.31*sin(position.z*4.+clock*2.));
       gl_Position=projectionMatrix*mv;
     }`,
     fragmentShader:`varying vec3 tint;void main(){
       vec2 d=abs(gl_PointCoord-.5);float a=max(0.,1.-length(d)*2.);
       gl_FragColor=vec4(tint*1.5,pow(a,3.)+a*(1.-smoothstep(0.,.05,min(d.x,d.y))));
+      #include <colorspace_fragment>
     }`
   })
   scene.add(new T.Points(points,m))
@@ -232,7 +251,9 @@ export function magic(scene){
   specks.setColorAt(0,rgb(0xffffff))
   specks.count=0;specks.visible=false
   const sparks=Array.from({length:160},()=>({p:v(),v:v(),color:rgb(0)}))
-  let flecks=0,count=0
+  // Sparks still owed from fractions of earlier frames, so every screen
+  // shows the same number a second.
+  let flecks=0,owed=0,leap=0,count=0
   function burst(p,n=30,color=0xffd66f,force=3){
     // Keep the newest sparks in emission order, reusing expired slots.
     const drop=Math.max(0,count+n-sparks.length)
@@ -272,6 +293,8 @@ export function magic(scene){
     for(const [line,obj] of lines)if(!active.includes(line)){
       scene.remove(obj.g)
       obj.g.traverse(m=>{
+        // The other koi still wear this shape. Only the silk is its own.
+        if(m.userData.shared){if(m.material.map===scales)m.material.dispose();return}
         if(m.geometry?.type==='TubeGeometry'){m.geometry.dispose();m.material.dispose()}
         if(m.geometry&&m.geometry.type!=='TubeGeometry'&&!m.isSprite)m.geometry.dispose()
         if(m.isSprite||m.isPoints||m.material?.map===scales||m.material?.vertexColors)m.material.dispose()
@@ -314,16 +337,24 @@ export function magic(scene){
       const lift=Math.abs(s.transfer)
       stepLight.position.copy(s.p).y+=.14
       stepLight.material.opacity=.81*lift
-      for(const side of [-1,1]){
+      leap+=74*dt*lift
+      const n=Math.floor(leap)
+      leap-=n
+      if(n)for(const side of [-1,1]){
         const angle=t*8,d=side*(.19+.28*lift)
         const point=s.p.clone().add(v(Math.cos(angle)*d,.18,Math.sin(angle)*d))
-        burst(point,Math.ceil(74*dt*lift),side===1?0xffd688:0xefabff,1.13)
+        burst(point,n,side===1?0xffd688:0xefabff,1.13)
       }
     }
     const palette=ranks[s.journal?.trail??0].colors
     const trailTint=palette.length>2?palette[Math.floor(t*8)%palette.length]:palette[s.ride?1:0]
-    if(s.ride)burst(s.p.clone().addScaledVector(up,.09),Math.max(1,Math.round(160*dt)),trailTint,2.35)
-    else if(s.ground&&s.sprint>.13&&s.vel.lengthSq()>48){
+    if(s.ride){
+      owed+=160*dt
+      if(owed>=1){
+        burst(s.p.clone().addScaledVector(up,.09),Math.floor(owed),trailTint,2.35)
+        owed%=1
+      }
+    }else if(s.ground&&s.sprint>.13&&s.vel.lengthSq()>48){
       flecks+=dt*44*s.sprint
       if(flecks>=1){
         const point=s.p.clone().addScaledVector(s.vel,-.024).addScaledVector(up,.057)

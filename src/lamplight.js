@@ -72,11 +72,43 @@ const direct=guard(bounded,'getDirectionalLightInfo( directionalLight, directLig
     dot(geometryNormal,directionalLight.direction)>=-0.0001
   #endif
 `)
+
+// The sun's depth texture, set by light.js while High owns a shadow map.
+export const sunDepth={value:null}
+// Three's soft filter compares sixteen texels one at a time. Their weights
+// are a 4 by 4 tent, which four hardware comparisons with linear filtering
+// reproduce exactly. Past the solid part of the map the shadow eases out,
+// so a long one never ends in a straight line across the ground.
+export const solidShadow=.84
+const sunFilter=`
+#ifdef USE_SHADOWMAP
+uniform highp sampler2DShadow sunDepth;
+float sunShadow(vec4 p,float bias,float strength,vec2 size){
+  p.xyz/=p.w;p.z+=bias;
+  if(p.x<0.||p.x>1.||p.y<0.||p.y>1.||p.z>1.)return 1.;
+  vec2 rim=smoothstep(${solidShadow},1.,abs(p.xy*2.-1.));
+  float open=max(rim.x,rim.y);
+  if(open>=1.)return 1.;
+  vec2 texel=1./size,f=fract(p.xy*size+.5),base=p.xy-f*texel;
+  vec2 wa=2.-f,wb=1.+f;
+  vec2 a=base+(1./wa-1.)*texel,b=base+(f/wb+1.)*texel;
+  float lit=wa.x*wa.y*textureLod(sunDepth,vec3(a.x,a.y,p.z),0.)
+           +wb.x*wa.y*textureLod(sunDepth,vec3(b.x,a.y,p.z),0.)
+           +wa.x*wb.y*textureLod(sunDepth,vec3(a.x,b.y,p.z),0.)
+           +wb.x*wb.y*textureLod(sunDepth,vec3(b.x,b.y,p.z),0.);
+  return mix(1.,mix(lit/9.,1.,open),strength);
+}
+#endif
+`
+const filtered=direct.replace(
+  /getShadow\( directionalShadowMap[\s\S]*?vDirectionalShadowCoord\[ i \] \)/,
+  'sunShadow( vDirectionalShadowCoord[ i ], directionalLightShadow.shadowBias, directionalLightShadow.shadowIntensity, directionalLightShadow.shadowMapSize )')
 export function localLights(shader){
   const token='#include <lights_fragment_begin>'
   if(!shader.fragmentShader.includes(token))return
   shader.uniforms.localVolume=volume
-  shader.fragmentShader='uniform vec4 localVolume;\n'+shader.fragmentShader.replace(token,direct)
+  shader.uniforms.sunDepth=sunDepth
+  shader.fragmentShader='uniform vec4 localVolume;\n'+sunFilter+shader.fragmentShader.replace(token,filtered)
 }
 
 // Paving uses the same slate texture and UVs for colour and height.

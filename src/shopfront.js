@@ -1,7 +1,7 @@
 import * as T from 'three'
 import {shops} from './places.js'
 import {medallion} from './inlay.js'
-import {tradeSigns,fascia} from './tradesigns.js'
+import {tradeSigns,fascia,signSheet} from './tradesigns.js'
 import {mesh,joint,lit,halo,batcher} from './art.js'
 import {tau,v} from './motion.js'
 
@@ -60,7 +60,7 @@ function entryLamp(put,x,tint){
 // Pack the entire high street's hand-lettered fascia into one canvas and mesh.
 export function highStreet(scene,updates,street=shops){
   const seals=tradeSigns(scene)
-  const signs=fascia(street)
+  const signs=fascia(street),sheet=signSheet(street)
   const positions=[],uv=[],indices=[],rewards=[]
   function hang(shop,g,put){
     doorway(put,shop.tint)
@@ -78,7 +78,7 @@ export function highStreet(scene,updates,street=shops){
       put('gilt',gold,k*.25,curb+.094,2.412,.114,.014,.114,0,.785)
       put('enamel',shop.tint,k*.25,curb+.103,2.412,.05,.01,.05)
     }
-    const i=street.indexOf(shop),l=i%2*.5,t=1-Math.floor(i/2)*112/1024
+    const i=street.indexOf(shop),l=i%2*.5,row=Math.floor(i/2)*112
     put('gilt',gold,0,2.447,2.382,2.979,.666,.083)
     put('walnut',ink,0,2.792,2.365,3.125,.077,.214)
     put('gilt',gold,0,2.837,2.373,3.177,.036,.226)
@@ -123,7 +123,7 @@ export function highStreet(scene,updates,street=shops){
     }
     for(const [u,w] of [[0,0],[1,0],[1,1],[0,1]]){
       const p=v((u-.5)*2.936,2.447+(w-.5)*.626,2.427).applyMatrix4(g.matrix)
-      positions.push(p.x,p.y,p.z);uv.push(l+.002+u*.496,t-.106+w*.104)
+      positions.push(p.x,p.y,p.z);uv.push(l+.002+u*.496,1-(row+108.544-w*106.496)/sheet)
     }
     const j=rewards.length*4
     indices.push(j,j+1,j+2,j,j+2,j+3)

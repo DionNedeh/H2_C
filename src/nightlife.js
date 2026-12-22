@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {queueRig} from './rig-batches.js'
-import {showBranch} from './rendering.js'
+import {showBranch,pointScale} from './rendering.js'
 import {mesh,joint,lit,halo,sweep,tube,shadow,random,rgb} from './art.js'
 import {latitudes,batchRig,comb} from './groom.js'
 import {here,elevation} from './land.js'
@@ -25,8 +25,8 @@ export function fireflies(parent,sites,seed=423){
   for(const [name,data] of [['position',points],['color',colors],['seed',drift]])g.setAttribute(name,new T.Float32BufferAttribute(data,3))
   const clock={value:0},fox={value:v()}
   const swarm=new T.Points(g,new T.ShaderMaterial({
-    uniforms:{clock,fox},depthWrite:false,transparent:true,blending:T.AdditiveBlending,vertexColors:true,
-    vertexShader:`attribute vec3 seed; uniform float clock; uniform vec3 fox; varying vec3 glow;
+    uniforms:{clock,fox,pointScale},depthWrite:false,transparent:true,blending:T.AdditiveBlending,vertexColors:true,
+    vertexShader:`attribute vec3 seed; uniform float clock,pointScale; uniform vec3 fox; varying vec3 glow;
       void main(){
         float t=seed.x+seed.y*clock;
         vec3 p=position+vec3(.37*cos(t)+.21*cos(.43*t),.28*sin(1.47*t)+.055*cos(5.*t),.44*sin(.72*t));
@@ -37,7 +37,7 @@ export function fireflies(parent,sites,seed=423){
         float pulse=pow(.5+.5*beat,3.);
         vec4 mv=modelViewMatrix*vec4(p,1.);
         gl_Position=projectionMatrix*mv;
-        gl_PointSize=clamp((119.+pulse*143.)/max(.6,-mv.z),1.,58.);
+        gl_PointSize=pointScale*clamp((119.+pulse*143.)/max(.6,-mv.z),1.,58.);
         glow=color*(.055+1.34*pulse)*(1.-smoothstep(15.,34.,-mv.z));
       }`,
     fragmentShader:`varying vec3 glow;
@@ -284,10 +284,10 @@ export function creatures({scene,updates}){
     const hover=kind==='hare'||kind==='mouse'?0:1.23
     let attention=0
     return (t,cam,s,dt)=>{
-      const d=s.p.distanceTo(p)
-      showBranch(scene,pet.root,d<29)
-      ground.visible=d<29
-      if(d>=29)return
+      const d=s.p.distanceTo(p),near=d<(pet.root.parent?51:48)
+      showBranch(scene,pet.root,near)
+      ground.visible=near
+      if(!near)return
       attention=T.MathUtils.damp(attention,1-T.MathUtils.smoothstep(d,2.4,5.3),5,dt)
       const time=t+i*4.11,l=1-attention
       const x=p.x+l*Math.sin(.91*time)*.56,z=p.z+l*.37*Math.cos(.81*time)

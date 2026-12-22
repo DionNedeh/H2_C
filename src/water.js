@@ -132,7 +132,10 @@ void main(){
     vec2 uv=projected.xy/projected.w*.5+.5+bend*vec2(.145,.22);
     vec4 object=texture2D(image,clamp(uv,.001,.999));
     float frame=min(min(uv.x,uv.y),min(1.-uv.x,1.-uv.y));
-    reflected=mix(reflected,object.rgb,object.a*.9*smoothstep(0.,.018,frame));
+    // The image already carries its opacity in its colour. Glows can add up
+    // to more than one, which must not take light away from the sky.
+    float cover=.9*smoothstep(0.,.018,frame);
+    reflected=reflected*(1.-min(object.a,1.)*cover)+object.rgb*cover;
   }
   float facing=max(0.,dot(-ray,normal));
   float fresnel=.19+.695*pow(1.-min(facing,1.),2.27);
@@ -197,7 +200,7 @@ function footfalls(paws){
 
 export function waters(scene,common){
   const mirror=new T.PerspectiveCamera()
-  const reflection=new T.WebGLRenderTarget(512,320,{type:T.HalfFloatType})
+  const reflection=new T.WebGLRenderTarget(512,320,{type:T.HalfFloatType,samples:4,resolveDepthBuffer:false})
   mirror.layers.set(2)
   const view=new T.Matrix4(),enabled={value:0},legs=[v(800),v(800)]
   const paws=Array.from({length:4},()=>new T.Vector4(0,0,0,-1)),step=footfalls(paws)

@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {pointScale} from './rendering.js'
 import {v,obstacles} from './motion.js'
 import {elevation} from './land.js'
 import {facadeDistance} from './sight.js'
@@ -110,15 +111,16 @@ export function moonlight(scene,chest){
   geo.setAttribute('position',positions.setUsage(T.DynamicDrawUsage))
   geo.setAttribute('scaleTone',sizes.setUsage(T.DynamicDrawUsage))
   const material=new T.ShaderMaterial({
-    transparent:true,depthWrite:false,blending:T.AdditiveBlending,
+    uniforms:{pointScale},transparent:true,depthWrite:false,blending:T.AdditiveBlending,
     vertexShader:`
       attribute vec2 scaleTone;
+      uniform float pointScale;
       varying float hue;
       void main(){
         hue=scaleTone.y;
         vec4 p=modelViewMatrix*vec4(position,1.);
         gl_Position=projectionMatrix*p;
-        gl_PointSize=clamp(100.*scaleTone.x/max(.25,-p.z),1.,42.);
+        gl_PointSize=pointScale*clamp(100.*scaleTone.x/max(.25,-p.z),1.,42.);
       }`,
     fragmentShader:`
       varying float hue;

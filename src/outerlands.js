@@ -88,7 +88,10 @@ function mountains(scene){
       outgoingLight+=vec3(.102,.085,.146)*cap*smoothstep(.09,.78,normal.y+fleck.g*.59);
       #include <opaque_fragment>`)
   }
-  const cull=tileSurface(mesh(scene,g,m),68)
+  // The far ridges come after the water (9, 10) and before the sky (16).
+  const ridge=mesh(scene,g,m)
+  ridge.renderOrder=12
+  const cull=tileSurface(ridge,68)
   const view={projectionMatrix:new T.Matrix4()}
   return (t,camera)=>{
     // Cull the source ridges before depth compression, keeping the original

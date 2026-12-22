@@ -17,6 +17,8 @@ import {lunaStep,nearMemory} from './luna.js'
 import {lunaUI} from './luna-ui.js'
 import {notes,phrases,berths,landing} from './journey.js'
 import {seatPassenger} from './express.js'
+import {sceneBlend} from './blend.js'
+import {resolution} from './resolution.js'
 import {guideways} from './railway.js'
 import {elevation as terrainY} from './land.js'
 import {atlas} from './atlas.js'
@@ -24,6 +26,7 @@ import {allAddresses as addresses,inn} from './places.js'
 import {framePortrait} from './resident-framing.js'
 import {installVisits,visitGoal,outsidePrompt,roomTask} from './visits.js'
 import {interiors} from './interiors.js'
+import {dressCast} from './citizens.js'
 import {mapChoices,serviceUI} from './service-ui.js'
 import {installSave} from './save.js'
 import {journalUI} from './journal.js'
@@ -71,6 +74,9 @@ scene.fog=new T.FogExp2(0x67558d,.0073)
 const lights=lighting(scene)
 const outside=new T.Group()
 scene.add(outside)
+// Neither ever moves. Rebuilding their transforms would make every object
+// below recompute its place in the world on each frame.
+scene.matrixAutoUpdate=outside.matrixAutoUpdate=false
 const garden=createGarden(outside),fx=magic(outside),nyx=createNyx(scene)
 const preferences=soundSettings(()=>window.localStorage),{levels}=preferences
 const audio=soundscape(levels,garden.roadAt),{unlock,sound}=audio
@@ -126,12 +132,52 @@ if(player.journal.restored&&(player.journal.earned.size>1||player.p.distanceToSq
   intro=framing=0;viewYaw=player.yaw
   el('region').textContent=player.floor.name
 }else player.yaw=.477
-let tagWidth=0
+let tagWidth=0,tagHeight=0,tagX,tagY,measured=false
+function measureTag(){
+  const tag=el('tag')
+  tagWidth=tag.offsetWidth;tagHeight=tag.offsetHeight
+  // It has no size while a scene hides it. Measure again once it shows.
+  measured=tagWidth>0
+}
+// Moving the marker with left and top would lay out the page again on every
+// turn of the camera. Whole screen pixels keep its lettering sharp, so round
+// the corner of the box instead of its centre.
+function placeTag(){
+  if(!measured)measureTag()
+  const px=n=>Math.round(n*devicePixelRatio)/devicePixelRatio+'px'
+  el('tag').style.translate=px(tagX*innerWidth-tagWidth/2)+' '+px(tagY*innerHeight/100-tagHeight/2)
+}
+// Setting the size of a canvas clears it. Nothing draws while paused, so
+// remember that the picture behind the menu needs one more frame.
+let stale=false
+// The browser's own count of the pixels under the canvas. At 125% or 150%
+// display scaling it can differ by one from the rounded product, and a
+// picture stretched by a single row is soft halfway down the screen.
+// It arrives between drawing a frame and showing it. Setting the size there
+// would show an empty canvas, so leave that to the start of the next frame.
+let exact=null,dense=false,recount=false
+const pixels=window.ResizeObserver&&new ResizeObserver(([entry])=>{
+  const size=entry.devicePixelContentBoxSize?.[0],{width,height,style}=renderer.domElement
+  // Emulated screens report plain CSS pixels here. Believe only a near miss.
+  const near=(count,length)=>Math.abs(count-parseFloat(length)*devicePixelRatio)<=1
+  exact=size&&near(size.inlineSize,style.width)&&near(size.blockSize,style.height)?
+    // The canvas keeps its old size while shaders compile, so note its own.
+    {shape:style.width+style.height+devicePixelRatio,width:size.inlineSize,height:size.blockSize}:null
+  recount=dense&&!!exact&&(width!==exact.width||height!==exact.height)
+})
+function watchPixels(){
+  pixels?.disconnect()
+  try{pixels?.observe(renderer.domElement,{box:'device-pixel-content-box'})}
+  catch{} // Safari has no such count. The rounded product has to do.
+}
+watchPixels()
 function resize(){
-  tagWidth=0
+  recount=measured=false
+  if(tagX!==undefined)placeTag()
   const w=innerWidth,h=innerHeight
   if(compiling){resizePending=true;return}
   resizePending=false
+  let swapped=false
   if(detail!==view.high||!detail&&opaqueEdges!==view.opaque){
     let next
     try{next=createRenderer(view)}
@@ -150,13 +196,29 @@ function resize(){
     lights.dispose()
     outside.userData.releaseReflection()
     old.dispose();old.forceContextLoss()
+    watchPixels()
+    swapped=true
   }
   const {high}=view
   const map=paving(),filter=view.sharp?renderer.capabilities.getMaxAnisotropy():8
   if(map.anisotropy!==filter){map.anisotropy=filter;map.needsUpdate=true}
-  renderer.setPixelRatio(Math.min(devicePixelRatio,high?1.65:1,Math.sqrt((high?3200000:1050000)/(w*h))))
-  renderer.setSize(w,h);lights.resize(renderer,high,view.dither)
-  camera.aspect=w/h;camera.updateProjectionMatrix()
+  const picture=resolution(w,h,devicePixelRatio,high)
+  dense=picture.dense
+  // Use the exact count only if it belongs to this window.
+  const style={width:w+'px',height:h+'px'}
+  const known=dense&&exact?.shape===style.width+style.height+devicePixelRatio
+  const {width,height}=known?exact:picture
+  renderer.setSize(width,height,false)
+  Object.assign(renderer.domElement.style,style)
+  // Zooming the page can leave the count as it was, and then nobody reports it.
+  if(dense&&!known)watchPixels()
+  lights.resize(renderer,high,view.dither,picture.scale)
+  camera.aspect=Math.max(1,w)/Math.max(1,h);camera.updateProjectionMatrix()
+  stale=true
+  // A new context has no shaders or textures. Prepare them behind the menu.
+  // Indoors the town is detached and needs its own pass, and so do the
+  // streets of a city that is out of range.
+  if(swapped)warm(scene,...[outside,...outside.userData.streets].filter(o=>!o.parent))
 }
 resize()
 window.addEventListener('resize',resize)
@@ -592,7 +654,7 @@ function follow(dt,player){
   camera.fov=56+boost*8+previewLift*18-5*framing+9.5*vista+11*tight;camera.updateProjectionMatrix();camera.updateMatrixWorld()
 
 }
-let hintsUntil=0,lastRoom,tagX,tagY
+let hintsUntil=0,lastRoom
 const hud=el('hud'),hudFlags={}
 function hudClass(name,on){
   if(hudFlags[name]===on)return
@@ -687,7 +749,8 @@ function ui(){
     const back=dest.z>1
     const x=clamp(back?(dest.x>0?-1:1):dest.x,-.81,.81)
     const text=(x<=-.81?'‹  ':'')+label+'  ·  '+Math.round(goal.distanceTo(s.p))+' m'+(x>=.81?'  ›':'')
-    if(tag.textContent!==text||!tagWidth){tag.textContent=text;tagWidth=tag.offsetWidth}
+    const changed=!measured||tag.textContent!==text
+    if(changed){tag.textContent=text;measureTag()}
     // Keep long place names on screen. When looking along the route,
     // lift the marker above Nyx's ears and clear both corner panels.
     const pad=Math.min(.41,(tagWidth*.5+14)/innerWidth)
@@ -695,23 +758,38 @@ function ui(){
     const edge=T.MathUtils.smoothstep(Math.abs(across-.5),.115,.25)
     const y=back?46:50-dest.y*50
     const top=clamp(y,17+edge*(s.luna.voice||!el('award').hidden?19:8),28+40*edge)
-    if(across!==tagX){tagX=across;tag.style.left=100*across+'%'}
-    if(top!==tagY){tagY=top;tag.style.top=top+'%'}
+    if(changed||across!==tagX||top!==tagY){
+      tagX=across;tagY=top
+      placeTag()
+    }
   }
 }
 let last=performance.now(),debt=0
 const previous=player.p.clone(),renderPose=Object.create(player)
 renderPose.p=v()
 renderPose.deckUp=v(0,1,0)
+// For the scenery alone. The camera compares the ride itself to notice that
+// the player has taken over, so it keeps the plain pose, as do Nyx and Luna.
+const between=sceneBlend(player,renderPose),scenePose=between.view
 let priorYaw=player.yaw
+// Fit the scenery to this view. A redraw behind the menu needs it as well,
+// because a change of detail leaves the old selection in the batches.
+function dress(time){
+  outside.userData.reduced=!detail
+  const sun=lights.prepareSun(renderPose.p,!!player.room,detail,camera)
+  if(outside.visible)garden(time,camera,scenePose,sun)
+}
 function frame(now){
   const dt=Math.max(.001,Math.min((now-last)*.001,.085));last=now
   pollPad(now,dt)
+  if(recount)resize()
   if(!pause){
+    stale=false
     debt+=dt
     while(debt>=1/120){
       const step=1/120
       previous.copy(player.p);priorYaw=player.yaw
+      between.hold()
       const input=keys(step,Math.max(1,Math.floor(debt*120+1e-8)))
       visits.step(step,input)
       if(!intro)lunaStep(player,step,input,luna.signal)
@@ -725,16 +803,16 @@ function frame(now){
     viewPitch=T.MathUtils.lerp(orbit.previousPitch,orbit.pitch,f)
     renderPose.p.lerpVectors(previous,player.p,f)
     renderPose.yaw=priorYaw+angleDiff(priorYaw,player.yaw)*f
-    const trip=player.quest.trip
+    between.blend(f)
+    const {trip,engine}=scenePose.quest
     if(trip?.phase==='cruise'){
       const track=trip.line??guideways[0]
-      const d=trip.line?trip.metres:player.quest.engine*track.length-3.46
+      const d=trip.line?trip.metres:engine*track.length-3.46
       seatPassenger(renderPose.p,renderPose.deckUp,track,d)
     }else renderPose.deckUp.set(0,1,0)
     const time=t+debt
     const high=detail
     outside.visible=!player.room
-    outside.userData.reduced=!high
     if(player.room&&outside.parent)scene.remove(outside)
     if(!player.room&&!outside.parent)scene.add(outside)
     renderPose.portrait=['host','guest'].includes(player.visits.dialog?.target)
@@ -747,10 +825,8 @@ function frame(now){
     const lamps=rooms(time,dt,renderPose,camera)
     scene.userData.lanterns=player.room?lamps:outside.userData.lanterns
     scene.userData.reflect=player.room?null:outside.userData.reflect
-    const sun=lights.prepareSun(renderPose.p,!!player.room,high,camera)
-    if(outside.visible){
-      garden(time,camera,renderPose,sun);fx.update(time,dt,renderPose);pod(time,renderPose)
-    }
+    dress(time)
+    if(outside.visible){fx.update(time,dt,scenePose);pod(time,renderPose)}
     companion(time,dt,renderPose,camera,player.luna.guide?visitGoal(player).p:null)
     if(__QA__)checkFixed(scene)
     ui();lights.render(renderer,camera,renderPose,high)
@@ -760,6 +836,12 @@ function frame(now){
       if(matchMedia('(prefers-reduced-motion: reduce)').matches)cover.hidden=true
       else cover.animate([{opacity:1},{opacity:0}],{duration:640,easing:'ease-in-out'}).onfinish=()=>{cover.hidden=true}
     }
+  }else if(stale&&!compiling&&t>0){
+    stale=false
+    // A wider window shows shelves that the old view had left out.
+    if(player.room)rooms(t+debt,0,renderPose,camera)
+    dress(t+debt)
+    lights.render(renderer,camera,renderPose,detail)
   }
   requestAnimationFrame(frame)
 }
@@ -768,10 +850,27 @@ if(__QA__)window.debugNyx={
   warp:(x,y,z,a)=>{player.p.set(x,y,z);player.vel.set(0,0,0);cutView(a,viewPitch)},
   orbit:(a,b,d)=>{cutView(a,b);distance=zoom=d;intro=framing=0;turnTime=t}
 }
-async function warm(root){
+// Three uploads a texture when it is first drawn. Do that ahead of time too.
+function uploadTextures(root){
+  const images=new Set()
+  root.traverse(o=>{
+    for(const m of [o.material??[]].flat()){
+      const values=[...Object.values(m),...Object.values(m.uniforms??{}).map(u=>u.value)]
+      for(const value of values)if(value?.isTexture&&!value.isRenderTargetTexture)images.add(value)
+    }
+  })
+  for(const image of images)renderer.initTexture(image)
+}
+// Take the roots in turn as one job. Two jobs would clear each other's flag
+// and let a resize replace the renderer halfway through.
+async function warm(...roots){
   compiling=true
-  try{await lights.compile(renderer,root,camera,detail)}
-  catch(error){
+  try{
+    for(const root of roots){
+      await lights.compile(renderer,root,camera,detail)
+      uploadTextures(root)
+    }
+  }catch(error){
     // A driver without working precompilation can still compile on draw.
     if(__QA__)throw error
     console.warn('Could not warm shaders',error)
@@ -782,18 +881,13 @@ async function warm(root){
 }
 T.DefaultLoadingManager.onLoad=async()=>{
   T.DefaultLoadingManager.onLoad=undefined
+  dressCast()
   prepareDraws(scene)
-  await warm(scene)
+  // Have one nearby shop ready too. Other addresses keep their lazy
+  // construction. All of this takes a moment, so do it under the cover.
+  const distance=r=>(r.door??player.quest.inn).distanceToSquared(player.p)
+  const shop=rooms.preload(addresses.reduce((a,b)=>distance(a)<=distance(b)?a:b))
+  await warm(scene,...(shop?[shop]:[]))
   last=performance.now()
   requestAnimationFrame(frame)
-  // Warm one nearby shop. Other addresses keep their lazy construction.
-  const preload=()=>{
-    if(player.room)return
-    const distance=r=>(r.door??player.quest.inn).distanceToSquared(player.p)
-    const room=addresses.reduce((a,b)=>distance(a)<=distance(b)?a:b)
-    const root=rooms.preload(room)
-    if(root)warm(root)
-  }
-  if(window.requestIdleCallback)requestIdleCallback(preload,{timeout:3500})
-  else setTimeout(preload,1500)
 }

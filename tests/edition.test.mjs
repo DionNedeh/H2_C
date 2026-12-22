@@ -138,12 +138,12 @@ test('A cancelled finale stays open for replay, but leaving the end card records
 test('Settings remember mouse and camera choices independently from progress and handle unavailable storage',()=>{
   const {file,storage}=session(),before=[...file.values()][0]
   const settings=viewSettings(()=>storage)
-  Object.assign(settings.view,{invert:true,sensitivity:135,steady:true,high:false,opaque:true,sharp:true,dither:true})
+  Object.assign(settings.view,{invert:true,sensitivity:135,steady:true,high:false,opaque:true,sharp:true,dither:false})
   settings.save()
   assert.deepEqual(viewSettings(()=>storage).view,settings.view)
   assert.equal([...file.values()][0],before)
   assert.equal(viewSettings(()=>({getItem:()=>'{"sensitivity":-900}'})).view.sensitivity,100)
   const disabled=viewSettings(()=>{throw Error('disabled')})
-  assert.deepEqual(disabled.view,{invert:false,sensitivity:100,steady:false,high:true,opaque:false,dither:false,sharp:false})
+  assert.deepEqual(disabled.view,{invert:false,sensitivity:100,steady:false,high:true,opaque:false,dither:true,sharp:false})
   disabled.save()
 })

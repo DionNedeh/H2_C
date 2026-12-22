@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {prepareFixtures} from './distance.js'
-import {prepareDraws,showBranch} from './rendering.js'
+import {showBranch} from './rendering.js'
 import {mailSwallow} from './mail-swallow.js'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {turned,opal} from './turnery.js'
@@ -143,15 +143,16 @@ export function nightMail(context){
   const boxes=[box,...postRuns.map(r=>r.at(-1))].map(p=>postbox(context,p,fixtures))
   fixtures.flush()
   // Even a three-piece batch can span the whole archipelago.
-  const showBoxes=prepareFixtures(stands,false,1)
+  const showBoxes=prepareFixtures(stands,{minimum:1,roomy:true})
   const flock=joint(context.scene),target=joint(flock)
-  let guide,ring,previous=0
+  // Made with the town, so that picking up a letter starts without a hitch.
+  const guide=mailSwallow(flock),ring=chime(target)
+  let previous=0
   return (t,camera,s,sun)=>{
     if(camera)showBoxes(camera,sun)
     for(const update of boxes)update(t,s)
     showBranch(context.scene,flock,!!s.visits.post)
     if(!flock.visible)return
-    if(!guide){guide=mailSwallow(flock);ring=chime(target);prepareDraws(flock)}
     const {p}=postalGoal(s.visits.post)
     target.position.copy(p)
     guide(t,Math.min(.1,t-previous),s,p)

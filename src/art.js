@@ -3,7 +3,15 @@ import {solidColor} from './rig-batches.js'
 import {fixed} from './rendering.js'
 import {localLights} from './lamplight.js'
 import {v,tau} from './motion.js'
-export const rgb=c=>new T.Color(c)
+// Loading asks for the same few colours hundreds of thousands of times.
+// Convert each one once, and hand out copies that callers may change.
+const swatches=new Map()
+export function rgb(c){
+  if(typeof c!=='number')return new T.Color(c)
+  let swatch=swatches.get(c)
+  if(!swatch)swatches.set(c,swatch=new T.Color(c))
+  return new T.Color().copy(swatch)
+}
 export const random=seed=>()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296)
 
 // Compact a newly built static mesh before it acquires instance data.
