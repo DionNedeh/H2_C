@@ -11,7 +11,8 @@ const {townhouse}=await import('../src/town.js')
 const {geo}=await import('../src/art.js')
 pictures.deregister()
 // Sheets of limewash to a metre of wall, as the lime finish itself lays them.
-const wash=+readFileSync(new URL('../src/finishes.js',import.meta.url),'utf8').match(/faceSize\*vec2\((\.\d+),/)[1]
+const lime=readFileSync(new URL('../src/finishes.js',import.meta.url),'utf8')
+  .match(/surfaceKind<0?\.5\)\s*\{\s*vec2 repeatSize=max\([^;]*faceSize\*vec2\((\d*\.\d+),/)
 
 // One plain house, part by part, in its own frame.
 const parts=[]
@@ -53,6 +54,8 @@ test('the attic wall stays under the slates and one sheet of limewash crosses it
   const widest=Math.max(...ends.map(([,u])=>u))
   assert.equal(ends.length,30)
   assert.ok(ends.every(([x,u])=>Math.abs(u-widest*x)<1e-6))
+  assert.ok(lime,'no limewash sheet size found in the lime finish')
+  const wash=+lime[1]
   assert.ok(wash>.2&&widest>.5&&widest*wall.w*wash<1)
 })
 
