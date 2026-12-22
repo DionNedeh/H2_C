@@ -91,7 +91,9 @@ test('the animated meadow builds finite petal transforms and visible grass patch
   look(new T.Vector3(0,0,10))
   const petals=town.children.find(o=>o.isInstancedMesh&&o.count===315&&o.material.vertexColors)
   assert.ok(petals.instanceMatrix.array.every(Number.isFinite))
-  assert.ok(town.children.some(o=>o.visible&&o.geometry?.attributes.bend&&o.geometry.drawRange.count>0))
+  // The leaves of the trees bend in the wind as well. A patch of the meadow
+  // is told by the blades it shares with the rest.
+  assert.ok(town.children.some(o=>o.visible&&o.geometry?.attributes.bend===field.attributes.bend&&o.geometry.drawRange.count>0))
 })
 
 test('grass reaches the banks, the hills and the strip above the tide',()=>{
