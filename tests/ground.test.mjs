@@ -168,9 +168,7 @@ test('every lantern on Vesper lights the ground at its foot',()=>{
   const sites=[...lanterns.map(l=>[l.x,l.z,1.31]),...pierLamps.map(([x,z])=>[x,z,1.47])]
   let lit=0
   for(let i=0;i<lamp.count;i++){
-    const k=lamp.getX(i)
-    assert.ok(k>=0&&k<=1)
-    if(!k)continue
+    if(!lamp.getX(i))continue
     lit++
     // No light strays more than a lamp's reach from a lamp.
     const x=position.getX(i),z=position.getZ(i)

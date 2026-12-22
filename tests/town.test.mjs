@@ -7,7 +7,7 @@ import {installVisits} from '../src/visits.js'
 import {newJournal} from '../src/progress.js'
 import {prepareDraws} from '../src/rendering.js'
 import {lighting} from '../src/light.js'
-import {cities,spot,terrace} from '../src/isles.js'
+import {cities,spot} from '../src/isles.js'
 import {doors,keepers,wildlife} from '../src/almanac.js'
 import {ramblers} from '../src/places.js'
 import {allAddresses} from '../src/places.js'
@@ -154,8 +154,7 @@ test('every street lamp and lit doorway leaves its light on the ground beneath',
     const dx=position.getX(1)-x0,dz=position.getZ(row)-z0
     assert.ok(Number.isInteger(row)&&dx>0&&dz>0)
     const at=(x,z)=>lamp.getX(Math.round((z-z0)/dz)*row+Math.round((x-x0)/dx))
-    // A light hung above the lamp posts would leave none.
-    const near=town.userData.lanterns.filter(p=>Math.hypot(p.x-city.x,p.z-city.z)<city.r&&p.y-terrace(city,p.x,p.z)<4)
+    const near=town.userData.lanterns.filter(p=>Math.hypot(p.x-city.x,p.z-city.z)<city.r)
     assert.ok(near.length>15,city.name)
     for(const p of near)assert.ok(at(p.x,p.z)>.3,city.name+' at '+p.x.toFixed(1)+', '+p.z.toFixed(1))
     // The rest of the island keeps its dusk.
