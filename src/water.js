@@ -12,6 +12,8 @@ uniform float live;
 uniform vec3 walker[2];
 uniform vec4 paws[4];
 uniform vec4 ports[11];
+uniform vec4 glints[8];
+uniform vec3 lakeside;
 uniform sampler2D image,contour;
 uniform mat4 mirrorView;
 varying vec3 pos;
@@ -86,7 +88,7 @@ void main(){
   vec2 r1=texture2D(weather,p*vec2(.063,.12)+.035*swell.bg-1.82*drift).gb-.5;
   vec2 r2=texture2D(weather,p*vec2(.141,.421)+.039*r1+drift*3.3).gb-.5;
   vec2 bend=swell.bg*.028+r1*(.015+.024*nearView)+r2*.027*nearView;
-  float edge=0.,bank=0.;
+  float edge=0.,bank=0.,lamplit=0.;
   float rings=0.;
   vec3 deep=mix(vec3(.007,.023,.067),vec3(.137,.067,.127),west);
   vec2 bedX=dFdx(p)*.14,bedY=dFdy(p)*.14;
@@ -104,6 +106,26 @@ void main(){
       // under a narrow islet. The water below the sunset stays bright.
       float span=min((1.2+.6*r1.x+.7*r2.y)/max(.03,horizon),24.);
       bank=graze*(.6*landAt(p+sight*span*.4)+.4*landAt(p+sight*span))*(1.-.65*sunlight(ray));
+      // A lantern on the bank hangs a broken thread of light below itself,
+      // drawn out toward the eye past the point where a still lake would
+      // mirror it. Only the lake within reach of those lanterns looks.
+      vec2 lit=p-lakeside.xy;
+      if(dot(lit,lit)<lakeside.z){
+        for(int j=0;j<8;j++){
+          vec4 lampAt=glints[j];
+          if(lampAt.w<=0.)break;
+          vec2 toLamp=lampAt.xz-p;
+          float along=dot(sight,toLamp);
+          if(along<.5||along>34.)continue;
+          float across=dot(vec2(-sight.y,sight.x),toLamp)+(.9*r2.x+.55*r1.y)*(.1+.02*along);
+          float thread=1.-smoothstep(.04,.06+.012*distanceToEye,abs(across));
+          if(thread<=0.)continue;
+          float u=along*horizon/lampAt.y;
+          float dash=.3+.7*smoothstep(-.2,.5,sin(21.*u+9.*r2.y+14.*r1.x-1.6*clock));
+          lamplit+=thread*dash*smoothstep(.08,.5,u)*(1.-smoothstep(1.,1.9,u));
+        }
+        lamplit=min(lamplit,1.)*graze;
+      }
     }
     for(int i=0;i<2;i++){
       vec3 origin=walker[i];
@@ -172,6 +194,7 @@ void main(){
   color+=vec3(.147,.276,.316)*pow(razor,6.)*(.17+.83*nearView);
   color+=vec3(.045,.12,.187)*(.31+.57*nearView)*(.5+swell.r)*(1.-.7*bank);
   color+=vec3(.89,.446,.136)*rings;
+  color=color*(1.-min(1.,1.3*lamplit))+vec3(.95,.44,.12)*lamplit;
   color+=vec3(.395,.678,.81)*edge*(.38+.67*razor);
   if(pos.y>.5){
     // The tide leaves the lotus pool here and lights the water round its foot.
@@ -237,9 +260,10 @@ export function waters(scene,common){
   const view=new T.Matrix4(),enabled={value:0},legs=[v(800),v(800)]
   const paws=Array.from({length:4},()=>new T.Vector4(0,0,0,-1)),step=footfalls(paws)
   const ports=Array.from({length:11},()=>new T.Vector4(0,0,0,0))
+  const glints=Array.from({length:8},()=>new T.Vector4()),lakeside=v()
   const contour={value:null}
   const uniforms={...common,image:{value:reflection.texture},mirrorView:{value:view},live:enabled,walker:{value:legs},paws:{value:paws},
-    ports:{value:ports},planet:{value:v(globe.x,globe.z,globe.coast)},contour}
+    ports:{value:ports},glints:{value:glints},lakeside:{value:lakeside},planet:{value:v(globe.x,globe.z,globe.coast)},contour}
   const material=new T.ShaderMaterial({
     uniforms,vertexShader:`varying vec3 pos;void main(){
       pos=(modelMatrix*vec4(position,1.)).xyz;
@@ -314,7 +338,30 @@ export function waters(scene,common){
     }
     enabled.value=1
   }
+  // The eight lanterns standing nearest the western lake, spaced apart, each
+  // with its height above the water. A circle round them bounds their reach.
+  function lakeLamps(){
+    const wet=(x,z)=>elevation(x,z)<tide-.02,banks=[],chosen=[]
+    for(const l of scene.userData.lanterns||[]){
+      if(l.x>-6||l.z>-5||l.z< -50)continue
+      let reach=6
+      for(let a=0;a<16&&reach>.5;a++)for(let d=.5;d<reach;d+=.5)
+        if(wet(l.x+d*Math.sin(a*Math.PI/8),l.z+d*Math.cos(a*Math.PI/8))){reach=d;break}
+      if(reach<6)banks.push({l,reach})
+    }
+    banks.sort((a,b)=>a.reach-b.reach)
+    for(const {l} of banks)if(chosen.length<8&&chosen.every(o=>o.distanceTo(l)>4))chosen.push(l)
+    if(!chosen.length)return
+    const centre=chosen.reduce((sum,l)=>sum.add(l),v()).divideScalar(chosen.length)
+    chosen.forEach((l,i)=>glints[i].set(l.x,l.y-tide,l.z,1))
+    lakeside.set(centre.x,centre.z,(Math.max(...chosen.map(l=>Math.hypot(l.x-centre.x,l.z-centre.z)))+18)**2)
+  }
+  let surveyed=false
   return (p,stride)=>{
+    if(!surveyed){
+      surveyed=true
+      lakeLamps()
+    }
     if(!contour.value){
       contour.value=scene.userData.contour
       const near=(scene.userData.harbors||[]).filter(o=>!o.far)
