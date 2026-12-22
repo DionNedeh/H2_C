@@ -223,6 +223,7 @@ export function createGarden(scene){
   updates.push(aimThroughBranches)
   weatherStone(scene)
   roadAt.groundContacts()
+  roadAt.lamplight(lanterns)
   updates.push(lamps.finish(),prepareScenery(scene,{roomy:true}))
   const update=(t,camera,s,sun)=>updates.forEach(draw=>draw(t,camera,s,sun))
   return Object.assign(update,{roadAt})

@@ -103,13 +103,26 @@ float sunShadow(vec4 p,float bias,float strength,vec2 size){
 const filtered=direct.replace(
   /getShadow\( directionalShadowMap[\s\S]*?vDirectionalShadowCoord\[ i \] \)/,
   'sunShadow( vDirectionalShadowCoord[ i ], directionalLightShadow.shadowBias, directionalLightShadow.shadowIntensity, directionalLightShadow.shadowMapSize )')
-export function localLights(shader){
+// The low sun and a lantern mirrored in wet slate are several times brighter
+// than the grade can show, and would clip to white. Ease the whole direct
+// gleam over a knee in its green, the channel that washes a warm light out,
+// by one factor for all three so that it keeps its hue.
+const area='#if ( NUM_RECT_AREA_LIGHTS'
+const softened=filtered.replace(area,`
+  float glint=reflectedLight.directSpecular.g;
+  if(glint>.3)reflectedLight.directSpecular*=(.3+(glint-.3)/(1.+1.67*(glint-.3)))/glint;
+`+area)
+function inject(shader,lights){
   const token='#include <lights_fragment_begin>'
   if(!shader.fragmentShader.includes(token))return
   shader.uniforms.localVolume=volume
   shader.uniforms.sunDepth=sunDepth
-  shader.fragmentShader='uniform vec4 localVolume;\n'+sunFilter+shader.fragmentShader.replace(token,filtered)
+  shader.fragmentShader='uniform vec4 localVolume;\n'+sunFilter+shader.fragmentShader.replace(token,lights)
 }
+// Three passes the renderer as a second argument to onBeforeCompile, so
+// the variant is chosen by name and never by a parameter.
+export function localLights(shader){inject(shader,filtered)}
+export function groundLights(shader){inject(shader,softened)}
 
 // Paving uses the same slate texture and UVs for colour and height.
 // Reuse the filtered centre sample for Three's forward bump gradient.
