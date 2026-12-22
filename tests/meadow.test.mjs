@@ -11,7 +11,6 @@ import {elevation,shore} from '../src/land.js'
 import {cities,spot} from '../src/isles.js'
 import {parkTrees,moorings} from '../src/vesper.js'
 import {random,rgb} from '../src/art.js'
-import {lawns} from '../src/meadow.js'
 
 // One full outdoor world, built as in the game but without its pictures.
 const pictures=registerHooks({load(url,context,next){
@@ -25,7 +24,7 @@ after(()=>{
   if(old)Object.defineProperty(globalThis,'document',old)
   else delete globalThis.document
 })
-const {createGarden}=await import('../src/garden.js')
+const {createGarden}=await import('../src/garden.js'),{lawns}=await import('../src/meadow.js')
 pictures.deregister()
 const scene=new T.Scene(),town=new T.Group();scene.add(town)
 const lights=lighting(scene),draw=createGarden(town),s=createPlayer(),eye=new T.PerspectiveCamera(56,16/9,.075,418)
@@ -89,6 +88,13 @@ test('the first meadow and the petals sown after it stay exactly where they were
     near(m.elements[12],x);near(m.elements[14],z)
     near(m.elements[0],size*Math.cos(turn));near(m.elements[2],-size*Math.sin(turn))
   }
+})
+
+test('the animated meadow builds finite petal transforms and visible grass patches',()=>{
+  look(new T.Vector3(0,0,10))
+  const petals=town.children.find(o=>o.isInstancedMesh&&o.count===315&&o.material.vertexColors)
+  assert.ok(petals.instanceMatrix.array.every(Number.isFinite))
+  assert.ok(town.children.some(o=>o.visible&&o.geometry?.attributes.bend&&o.geometry.drawRange.count>0))
 })
 
 test('grass reaches the banks, the hills and the strip above the tide',()=>{

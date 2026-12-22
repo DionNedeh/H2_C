@@ -12,8 +12,16 @@ import {shops,shopWalks} from './places.js'
 import {mesh,random,rgb} from './art.js'
 import {freeForLamp,moorings,berthDial,lanterns as pierLamps} from './vesper.js'
 
+const fade=T.MathUtils.smoothstep
+// A static foundation shades the ground at its foot, and the blades that
+// grow beside it. These say which obstacles stand on the ground, how far
+// from one of radius r its shade reaches, and the light left at a distance.
+export const founded=o=>!o.koiOnly&&o.h>=.54&&o.y<=elevation(o.x,o.z)+.44
+export const contactReach=r=>r+Math.min(1.17,.34+r*.56)
+export const contactShade=(d,r)=>.412+.588*fade(d,r*.62,contactReach(r))
+
 export function terrain({scene,foliage,put,lamp,plants,glow,tree,updates}){
-  const rnd=random(437),fade=T.MathUtils.smoothstep
+  const rnd=random(437)
   const map=paving()
   const land=new T.PlaneGeometry(136,130,340,325)
   land.rotateX(-Math.PI/2);land.translate(-2,0,-29)
@@ -302,11 +310,9 @@ export function terrain({scene,foliage,put,lamp,plants,glow,tree,updates}){
   roadAt.groundContacts=()=>{
     const color=land.getAttribute('color'),lit=new Float32Array(color.count).fill(1),seat=lit.slice()
     const dim=(v,k)=>color.setXYZ(v,color.getX(v)*k,color.getY(v)*k,color.getZ(v)*(.29+.71*k))
-    for(const {x,y,z,r,h,koiOnly} of obstacles){
-      if(koiOnly||y>elevation(x,z)+.44||h<.54)continue
-      const range=r+Math.min(1.17,.34+r*.56)
-      around(x,z,range,(v,d)=>{
-        const k=.412+.588*fade(d,r*.62,range)
+    for(const {x,z,r} of obstacles.filter(founded)){
+      around(x,z,contactReach(r),(v,d)=>{
+        const k=contactShade(d,r)
         if(k<1){dim(v,k);lit[v]*=k}
       })
     }

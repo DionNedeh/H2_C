@@ -3,22 +3,9 @@ import assert from 'node:assert/strict'
 import * as T from 'three'
 import {batcher,geo,random} from '../src/art.js'
 import {botany} from '../src/herbarium.js'
-import {meadow} from '../src/meadow.js'
 import {prepareScenery} from '../src/distance.js'
 import {elevation} from '../src/land.js'
 import {cities} from '../src/isles.js'
-
-test('the animated meadow builds finite petal transforms and visible grass patches',()=>{
-  const scene=new T.Group(),update=meadow(scene,()=>1)
-  const eye=new T.PerspectiveCamera(55,1,.075,140)
-  eye.position.set(0,3,10)
-  eye.lookAt(0,1,0)
-  eye.updateMatrixWorld()
-  update(1,eye)
-  const petals=scene.children.find(o=>o.isInstancedMesh)
-  assert.ok(petals.count>0&&petals.instanceMatrix.array.every(Number.isFinite))
-  assert.ok(scene.children.some(o=>o.visible&&o.geometry.attributes.bend&&o.geometry.drawRange.count>0))
-})
 
 test('flowers follow sloping quays and keep the glowing centers inside the tilted petals',()=>{
   const garden=botany(new T.Group())

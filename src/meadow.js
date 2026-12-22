@@ -4,8 +4,9 @@ import {random,mesh,rgb,joint} from './art.js'
 import {elevation,shore} from './land.js'
 import {tileSurface} from './visibility.js'
 import {moorings} from './vesper.js'
+import {founded,contactReach,contactShade} from './terrain.js'
 
-const fade=T.MathUtils.smoothstep,clock={value:0}
+const clock={value:0}
 // Field blades share a wind field. Anchor the root and bend only the upper
 // half of each blade. The band nearest a path stays short and thin.
 const blades=new T.MeshBasicMaterial({side:T.DoubleSide,vertexColors:true})
@@ -74,8 +75,8 @@ function sward(){
   }
   // Read the pools from the lantern field's own batch, once it is built. A
   // pool leans with its slope, so measure each tuft along the pool's own axes.
-  // Vesper also shades its ground around foundations, in groundContacts() in
-  // terrain.js, and the tufts beside them repeat that shade.
+  // Vesper also shades its ground around foundations, and the tufts beside
+  // them lose as much light as that ground does.
   function settle(parent,solids=[]){
     const batch=parent.children.find(o=>o.isInstancedMesh&&o.geometry.attributes.density&&o.material.blending===T.NormalBlending)
     const pools=[],m=new T.Matrix4(),a=paint.array
@@ -88,7 +89,7 @@ function sward(){
       pools.push({x:m.elements[12],z:m.elements[14],across:[bz*k,-bx*k],along:[-az*k,ax*k],c,lit,
         strength:lit?Math.min(1,strength*lampLift):strength,reach:.25*(ax*ax+az*az+bx*bx+bz*bz)+1e-6})
     }
-    const feet=solids.filter(o=>!o.koiOnly&&o.h>=.54&&o.y<=elevation(o.x,o.z)+.44)
+    const feet=solids.filter(founded).map(({x,z,r})=>({x,z,r,reach:contactReach(r)**2}))
     function wash(first,count,{r,g,b},alpha,lit){
       for(let i=first;i<first+count;i++){
         const k=lit?lampShare[+(i%5>1)]:1,at=i*3
@@ -98,8 +99,8 @@ function sward(){
     for(let i=0;i<sites.length;i++){
       const [x,z,first,count]=sites[i]
       for(let j=0;j<feet.length;j++){
-        const {x:u,z:w,r}=feet[j],d=(x-u)**2+(z-w)**2,range=r+Math.min(1.17,.34+r*.56)
-        if(d<range*range)wash(first,count,dusk,.588*(1-fade(Math.sqrt(d),r*.62,range)))
+        const foot=feet[j],dx=x-foot.x,dz=z-foot.z,d=dx*dx+dz*dz
+        if(d<foot.reach)wash(first,count,dusk,1-contactShade(Math.sqrt(d),foot.r))
       }
       for(let j=0;j<pools.length;j++){
         const pool=pools[j],dx=x-pool.x,dz=z-pool.z
