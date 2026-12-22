@@ -286,17 +286,19 @@ export function terrain({scene,foliage,put,lamp,plants,glow,tree,updates}){
     put('ring',0xf8d295,x,y+.042,z,2.63,2.63,1.17,Math.PI/2)
     glow('ring',0xffdb93,x,y+.059,z,2.45,2.45,.73,Math.PI/2)
   }
+  // Each vertex of the ground within range of a point, with its distance
+  // from that point over the level grid.
+  const around=(x,z,range,visit)=>{
+    const a=(x+70)*2.5,b=(z+94)*2.5,w=range*2.5
+    for(let i=Math.max(0,Math.floor(a-w));i<=Math.min(340,a+w);i++){
+      for(let j=Math.max(0,Math.floor(b-w));j<=Math.min(325,b+w);j++)visit(j*341+i,Math.hypot(i-a,j-b)*.4)
+    }
+  }
   // Apply a small diffuse contact shadow around static foundations, even
   // outside the live shadow map and in the light graphics preset.
   roadAt.groundContacts=()=>{
     const color=land.getAttribute('color'),lit=new Float32Array(color.count).fill(1),seat=lit.slice()
     const dim=(v,k)=>color.setXYZ(v,color.getX(v)*k,color.getY(v)*k,color.getZ(v)*(.29+.71*k))
-    const around=(x,z,range,visit)=>{
-      const a=(x+70)*2.5,b=(z+94)*2.5,w=range*2.5
-      for(let i=Math.max(0,Math.floor(a-w));i<=Math.min(340,a+w);i++){
-        for(let j=Math.max(0,Math.floor(b-w));j<=Math.min(325,b+w);j++)visit(j*341+i,Math.hypot(i-a,j-b)*.4)
-      }
-    }
     for(const {x,y,z,r,h,koiOnly} of obstacles){
       if(koiOnly||y>elevation(x,z)+.44||h<.54)continue
       const range=r+Math.min(1.17,.34+r*.56)
@@ -323,14 +325,12 @@ export function terrain({scene,foliage,put,lamp,plants,glow,tree,updates}){
   roadAt.lamplight=lanterns=>{
     const sites=[...lanterns.map(([x,y,z,s])=>[x,y,z,2.6*s,1]),
       ...pierLamps.map(([x,z])=>[x,elevation(x,z),z,3.8,.55])]
+    // A pool is measured from the lantern's foot, down a slope as along it.
     for(const [x,y,z,r,gain] of sites){
-      const a=(x+70)*2.5,b=(z+94)*2.5,w=r*2.5
-      for(let i=Math.max(0,Math.ceil(a-w));i<=Math.min(340,a+w);i++){
-        for(let j=Math.max(0,Math.ceil(b-w));j<=Math.min(325,b+w);j++){
-          const v=j*341+i,d=Math.hypot(p.getX(v)-x,p.getY(v)-y,p.getZ(v)-z)/r
-          if(d<1)pools[v]=Math.min(255,pools[v]+255*gain*(1-d*d)**2)
-        }
-      }
+      around(x,z,r,v=>{
+        const d=Math.hypot(p.getX(v)-x,p.getY(v)-y,p.getZ(v)-z)/r
+        if(d<1)pools[v]=Math.min(255,pools[v]+255*gain*(1-d*d)**2)
+      })
     }
     land.getAttribute('lamp').needsUpdate=true
   }
