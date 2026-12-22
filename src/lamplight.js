@@ -106,11 +106,12 @@ const filtered=direct.replace(
 // The low sun and a lantern mirrored in wet slate are several times brighter
 // than the grade can show, and would clip to white. Ease the whole direct
 // gleam over a knee in its green, the channel that washes a warm light out,
-// by one factor for all three so that it keeps its hue.
+// by one factor for all three so that it keeps its hue. Polished metal is
+// left its full glint.
 const area='#if ( NUM_RECT_AREA_LIGHTS'
 const softened=filtered.replace(area,`
   float glint=reflectedLight.directSpecular.g;
-  if(glint>.3)reflectedLight.directSpecular*=(.3+(glint-.3)/(1.+1.67*(glint-.3)))/glint;
+  if(glint>.45)reflectedLight.directSpecular*=mix((.45+(glint-.45)/(1.+2.22*(glint-.45)))/glint,1.,smoothstep(.2,.5,metalnessFactor));
 `+area)
 function inject(shader,lights){
   const token='#include <lights_fragment_begin>'

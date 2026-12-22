@@ -37,6 +37,8 @@ export function terrain({scene,foliage,put,lamp,plants,glow,tree,updates}){
   }
   const roadAt=(x,z)=>field[Math.round((z+94)*2.5)*341+Math.round((x+70)*2.5)]
   const colors=[],depth=new Uint8Array(p.count),submerged=new Uint8Array(p.count)
+  // Slate, the two greens of the lawns and the rose of the western heath.
+  const [slate,shade,blade,heather]=[0xb5acc1,0x334453,0x587554,0x965672].map(c=>rgb(c))
   for(let i=0;i<p.count;i++){
     const x=p.getX(i),z=p.getZ(i),h=elevation(x,z)
     let d=field[i]
@@ -44,8 +46,8 @@ export function terrain({scene,foliage,put,lamp,plants,glow,tree,updates}){
     field[i]=d
     const f=fade(d,-.16,.29)
     const noise=.5+.25*Math.sin(x*1.3+Math.sin(z))+.25*Math.cos(.5*z+.38*x)
-    const grass=rgb(0x334453).lerp(rgb(0x587554),noise).lerp(rgb(0x965672),fade(-x,11,38)*.49)
-    const col=rgb(0xb5acc1).lerp(grass,f).multiplyScalar(.95+.12*rnd())
+    const grass=shade.clone().lerp(blade,noise).lerp(heather,fade(-x,11,38)*.49)
+    const col=slate.clone().lerp(grass,f).multiplyScalar(.95+.12*rnd())
     if(h<tide+.09)col.lerp(rgb(0x60758c),.6)
     colors.push(col.r,col.g,col.b)
     // Sink only the non-walkable skirt. It must stay below the curved sea
@@ -81,14 +83,20 @@ export function terrain({scene,foliage,put,lamp,plants,glow,tree,updates}){
     shader.fragmentShader=shader.fragmentShader.replace('normal=perturbNormalArb(','slope*=1.-turf;\n normal=perturbNormalArb(')
     shader.uniforms.loam={value:weather()}
     shader.uniforms.waterline={value:tide}
+    const ink=c=>`vec3(${c.toArray()})`
     // The third distance is the height over still water. A level shore is
     // steepened to a one-in-five bank, so its tide line stays as narrow.
-    shader.vertexShader='attribute float edge,lamp;uniform float waterline;varying vec3 verge;varying vec2 site;varying float lampGlow;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+    // The vertex colours fade to slate beside a road, and lawn is what each
+    // would be without one, so that the grass keeps its colour to its edge.
+    shader.vertexShader='attribute float edge,lamp;uniform float waterline;varying vec3 verge,lawn;varying vec2 site;varying float lampGlow;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
       float lift=position.y-waterline,fall=length(normal.xz)/max(normal.y,.05);
       verge=vec3(edge,smoothstep(.025,.11,lift),lift*clamp(.2/max(fall,.001),1.,8.));site=position.xz;lampGlow=lamp;
+      float sway=.5+.25*sin(position.x*1.3+sin(position.z))+.25*cos(.5*position.z+.38*position.x);
+      vec3 sod=mix(mix(${ink(shade)},${ink(blade)},sway),${ink(heather)},.49*smoothstep(11.,38.,-position.x));
+      lawn=color*sod/mix(${ink(slate)},sod,smoothstep(-.16,.29,edge));
     `)
-    shader.fragmentShader='uniform sampler2D loam;varying vec3 verge;varying vec2 site;varying float lampGlow;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+    shader.fragmentShader='uniform sampler2D loam;varying vec3 verge,lawn;varying vec2 site;varying float lampGlow;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
       vec4 tint=diffuseColor;
       #include <map_fragment>
       vec4 motes=texture2D(loam,site*.27);
@@ -96,7 +104,7 @@ export function terrain({scene,foliage,put,lamp,plants,glow,tree,updates}){
       float range=length(vViewPosition);
       float clarity=1.-smoothstep(5.,18.,range);
       // Long cells of the same field, combed across the low sun, are blades.
-      vec4 blades=texture2D(loam,vec2(dot(site,vec2(.9,1.16)),dot(site,vec2(-.474,.366)))+.15*loamMap.gb);
+      vec4 blades=texture2D(loam,vec2(dot(site,vec2(.9,1.16)),dot(site,vec2(-.63,.49)))+.15*loamMap.gb);
       float stroke=.3*blades.r+.35*(blades.g+blades.b)+.013;
       // A soaked rim at the water, then the pale line the last tide left.
       float bank=verge.z+.02*(motes.g-.5);
@@ -104,12 +112,17 @@ export function terrain({scene,foliage,put,lamp,plants,glow,tree,updates}){
       float strand=smoothstep(.04,.062,bank)*(1.-smoothstep(.078,.1,bank));
       // The heath of the western shore is cropped closer than the lawns.
       float heath=smoothstep(11.,38.,-site.x);
-      float nearby=(1.-smoothstep(4.,12.,range))*smoothstep(.055,.1,bank)*(1.-.6*heath);
+      // Seen along a slope the blades would run together into streaks, so
+      // they are drawn only where the ground is turned toward the eye.
+      float nearby=(1.-smoothstep(4.,12.,range))*smoothstep(.1,.3,dot(vNormal,vViewPosition)/range)*smoothstep(.055,.1,bank)*(1.-.85*heath);
       // The grass ends in a ragged lip over the slate outside the inlay.
-      float lip=verge.x-.05+.24*(motes.r-.46)+.12*(stroke-.5)*nearby;
+      float lip=verge.x-.05+.24*(motes.r-.46)+.12*(stroke-.5);
       float lipWidth=.035+min(.6*fwidth(verge.x),.12);
       float turf=smoothstep(-lipWidth,lipWidth,lip);
       float eave=smoothstep(-lipWidth-.07,-lipWidth,lip)*(1.-turf);
+      // The kerb dulls toward the grass, and never mirrors the sky as the
+      // paving does.
+      float matte=max(turf,smoothstep(-.16,.29,verge.x));
       float pollen=smoothstep(.836,.96,motes.a)*clarity;
       float tuft=smoothstep(.35,.74,loamMap.r+.126*motes.g-.071*motes.b);
       float lush=smoothstep(.3,.68,motes.r+.2*(motes.g-.5)+.25*(loamMap.b-.5));
@@ -119,9 +132,9 @@ export function terrain({scene,foliage,put,lamp,plants,glow,tree,updates}){
       dirt*=mix(vec3(.93,.97,1.1),vec3(1.05,1.08,.92),.7*lush);
       dirt+=vec3(.1,.17,.11)*dab+vec3(.047,.075,.054)*pollen;
       dirt=dirt*mix(vec3(1.),vec3(.62,.68,.78),wet)+vec3(.38,.34,.3)*strand*(.55+.9*motes.r);
-      // The vertex colours still fade from slate to grass under the lip.
-      // Take most of the slate back out, so the lip is as green as the lawn.
-      dirt/=mix(mix(vec3(6.,3.2,5.2),vec3(2.4,3.6,3.9),heath),vec3(1.),smoothstep(-.16,.29,verge.x));
+      // The vertex colour is applied to all of this afterwards. Trade the
+      // slate in it for the lawn.
+      dirt*=lawn/vColor;
       // Blades lean every way, and each catches the light on one side.
       vec2 lean=(blades.gb-.5)*(.35*nearby*turf);
       float worn=1.-.135*loamMap.g+.104*motes.b;
@@ -134,20 +147,20 @@ export function terrain({scene,foliage,put,lamp,plants,glow,tree,updates}){
     shader.fragmentShader=shader.fragmentShader
       .replace('#include <roughnessmap_fragment>',`
         float roughnessFactor=roughness*sampledDiffuseColor.g;
-        roughnessFactor=mix(clamp(roughnessFactor+.068*loamMap.g,.27,.65),.852,turf);
+        roughnessFactor=mix(clamp(roughnessFactor+.068*loamMap.g,.27,.65),.852,matte);
         roughnessFactor=mix(roughnessFactor,.33,wet*turf);
       `)
       .replace('#include <metalnessmap_fragment>',`
         #include <metalnessmap_fragment>
-        metalnessFactor*=1.-turf;
+        metalnessFactor*=1.-matte;
       `)
       // The blades tilt the finished normal. Baked lamplight takes the colour
-      // of whatever it falls on, and dark grass needs more of it than pale
-      // slate to show a pool.
+      // of whatever it falls on, and dark grass needs a little more of it
+      // than pale slate to show a pool.
       .replace('#include <emissivemap_fragment>',`
         #include <emissivemap_fragment>
-        normal=normalize(normal+mat3(viewMatrix)*vec3(-.61*lean.x-.79*lean.y,0.,.61*lean.y-.79*lean.x));
-        totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.44,.13)*lampGlow*(.9+.5*turf);
+        if(lean!=vec2(0.))normal=normalize(normal+mat3(viewMatrix)*vec3(-.61*lean.x-.79*lean.y,0.,.61*lean.y-.79*lean.x));
+        totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.44,.13)*lampGlow*(1.2+.2*turf);
       `)
   }
   ground.receiveShadow=true

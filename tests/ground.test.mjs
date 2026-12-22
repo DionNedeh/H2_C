@@ -55,7 +55,8 @@ test('only the ground eases a gleam, and every other surface keeps its light',()
 test('a gleam keeps its hue as it is eased, and a faint one is left alone',()=>{
   const soft=lights()
   groundLights(soft)
-  const [,knee,factor]=soft.fragmentShader.match(/if\(glint>([.\d]+)\)reflectedLight\.directSpecular\*=([^;]+);/)
+  const [,knee,factor,dull,polished]=soft.fragmentShader.match(
+    /if\(glint>([.\d]+)\)reflectedLight\.directSpecular\*=mix\(([^;]+),1\.,smoothstep\(([.\d]+),([.\d]+),metalnessFactor\)\);/)
   const scale=new Function('glint','return '+factor)
   // One factor for all three channels, found from the green alone.
   const eased=green=>green>+knee?green*scale(green):green
@@ -69,8 +70,14 @@ test('a gleam keeps its hue as it is eased, and a faint one is left alone',()=>{
   // The grade reaches white a little above one. Green stays below that,
   // so a lantern keeps its amber and the low sun its rose.
   assert.ok(last<.92,last)
-  // Half of a strong gleam is still left, and most of an ordinary one.
-  assert.ok(eased(2.5)>.75&&eased(.5)>.44)
+  // Half of a strong gleam is still left, and nearly all of an ordinary one.
+  assert.ok(eased(2.5)>.75&&eased(.5)>.48)
+  // The slate is eased in full and the inlay's metal not at all.
+  const {vertexShader,fragmentShader}=T.ShaderLib.standard
+  const shader={vertexShader,fragmentShader,uniforms:{}}
+  patches[0].material.onBeforeCompile(shader)
+  const [,foil]=shader.fragmentShader.match(/metalnessFactor=mix\(metalnessFactor,([.\d]+),foil\)/)
+  assert.ok(patches[0].material.metalness<=+dull&&+foil>=+polished)
 })
 
 test('the ground shader finds every seam it is stitched into',()=>{
@@ -84,8 +91,9 @@ test('the ground shader finds every seam it is stitched into',()=>{
   assert.match(vs,/verge=vec3\(edge,[^;]+;site=position\.xz;lampGlow=lamp;/)
   for(const name of ['loam','waterline','localVolume','sunDepth'])assert.ok(shader.uniforms[name],name)
   // Turf, shoreline and inlay are declared before the chunks that read them.
-  const order=['float turf=','vec2 lean=','vec2 cuts=','float foil=','#include <color_fragment>','roughnessFactor=mix(roughnessFactor,.33,wet*turf)',
-    'slope*=1.-turf;','normal=perturbNormalArb(','normal=normalize(normal+mat3(viewMatrix)*','totalEmissiveRadiance+=diffuseColor.rgb*','float glint=']
+  const order=['float turf=','float matte=','dirt*=lawn/vColor;','vec2 lean=','vec2 cuts=','float foil=','#include <color_fragment>',
+    'roughnessFactor=mix(roughnessFactor,.33,wet*turf)','metalnessFactor*=1.-matte;','slope*=1.-turf;','normal=perturbNormalArb(',
+    'normal=normalize(normal+mat3(viewMatrix)*','totalEmissiveRadiance+=diffuseColor.rgb*','float glint=']
   let at=fs.indexOf('void main()')
   for(const part of order){
     const next=fs.indexOf(part,at)
@@ -96,6 +104,37 @@ test('the ground shader finds every seam it is stitched into',()=>{
   // One more read of the shared field than the two the ground always made.
   assert.equal(fs.match(/texture2D\(loam,/g).length,3)
   assert.doesNotMatch(fs,/#include <(roughnessmap_fragment|normal_fragment_maps|lights_fragment_begin)>/)
+})
+
+test('the lawn keeps its own colour where a road has greyed the ground',()=>{
+  const {vertexShader,fragmentShader}=T.ShaderLib.standard
+  const shader={vertexShader,fragmentShader,uniforms:{}}
+  patches[0].material.onBeforeCompile(shader)
+  const vs=shader.vertexShader,tone='vec3\\(([-.\\de]+),([-.\\de]+),([-.\\de]+)\\)'
+  const sway=new Function('position','sin','cos','return '+vs.match(/float sway=([^;]+);/)[1])
+  const sod=vs.match(new RegExp(`vec3 sod=mix\\(mix\\(${tone},${tone},sway\\),${tone},([.\\d]+)\\*smoothstep\\(([.\\d]+),([.\\d]+),-position\\.x\\)\\);`)).slice(1).map(Number)
+  const lawn=vs.match(new RegExp(`lawn=color\\*sod/mix\\(${tone},sod,smoothstep\\(([-.\\d]+),([-.\\d]+),edge\\)\\);`)).slice(1).map(Number)
+  const {color,edge}=patches[0].geometry.attributes
+  let plain=0,dry=0,paved=0
+  for(let i=0;i<position.count;i++){
+    if(position.getY(i)<.1)continue
+    dry++
+    // What the vertex shader works out, for each channel in turn.
+    const at={x:position.getX(i),z:position.getZ(i)},n=sway(at,Math.sin,Math.cos)
+    const rose=sod[9]*T.MathUtils.smoothstep(-at.x,sod[10],sod[11]),f=T.MathUtils.smoothstep(edge.getX(i),lawn[3],lawn[4])
+    const kept=[0,1,2].map(k=>{
+      const grass=T.MathUtils.lerp(T.MathUtils.lerp(sod[k],sod[3+k],n),sod[6+k],rose)
+      return color.getComponent(i,k)/T.MathUtils.lerp(lawn[k],grass,f)
+    })
+    // The grass under every vertex is what the ground was painted from, so
+    // all that is left is the one shade each vertex was given, on a road too.
+    const even=Math.max(...kept)-Math.min(...kept)<1e-4&&kept[0]>.949&&kept[0]<1.071
+    plain+=even
+    if(even&&f===0)paved++
+  }
+  // The rest is in the shade of a wall, a planter or a lantern's foot.
+  assert.ok(plain>.75*dry,plain+' of '+dry)
+  assert.ok(paved>4000,paved)
 })
 
 test('every lantern on Vesper lights the ground at its foot',()=>{
