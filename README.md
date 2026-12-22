@@ -10,6 +10,8 @@ Luna, a pocket-sized crescent moon, missed the midnight train. Without her light
 
 - Use a controller for movement, the camera, puzzles, the journal and the map. The game switches prompts when you switch devices.
 - Set stick sensitivity, vertical inversion and button labels in **Map → Settings**.
+- The islands have more detail up close: combed lawns with grass down to the shore, weathered rocks, leaves on the tree crowns, slated roofs with lit attics, planted door boxes, foam at the water’s edge and turned bronze bells on Tideglass Pier.
+- Lanterns light the ground at their feet and lay their reflections on the water, in Light as well as High.
 
 ### In 1.0.1
 
@@ -154,7 +156,7 @@ Run `npm run check:scenery` to compare outdoor geometry across 16 fixed camera p
 - `src/world.js` defines the sea profile for the horizon, islands and reflections. `src/sky.js`, `src/firmament.js`, `src/starfield.js`, `src/clouds.js`, `src/outerlands.js`, `src/water.js` and `src/tidepools.js` draw the layered sky, ridges and water.
 - `src/archipelago.js` and the `src/harbor-*.js` modules build the outer harbors and their traffic. `src/express.js` adds the moving wheelsets and painted carriage roofs. `src/blend.js` places the train, the walking inn and the ridden koi between two simulation steps, so they move evenly at any refresh rate. `src/sight.js` keeps the camera clear of nearby buildings.
 - `src/town.js`, `src/shopfront.js`, `src/harbor.js` and `src/citizens.js` create buildings, walkers, rail cars, residents and festivals.
-- `src/light.js`, `src/lanterns.js`, `src/finishes.js` and `src/art.js` handle lighting and materials. `src/resolution.js` decides how many pixels to draw for a window. `src/turnery.js` makes the banded metal profiles used by `src/orrery.js`, `src/path-lamps.js` and the post bells. `src/creatures.js`, `src/skywhales.js` and `src/magic.js` animate Luna, sky whales, particles and koi.
+- `src/light.js`, `src/lanterns.js`, `src/finishes.js` and `src/art.js` handle lighting and materials. `src/lamplight.js` lights surfaces near the lanterns and softens their gleam on the ground. `src/canopy.js` paints leaves over the tree crowns and opens a sightline through them to Nyx. `src/resolution.js` decides how many pixels to draw for a window. `src/turnery.js` makes the banded metal profiles used by `src/orrery.js`, `src/path-lamps.js` and the post bells. `src/creatures.js`, `src/skywhales.js` and `src/magic.js` animate Luna, sky whales, particles and koi.
 - `src/luna.js` controls memories, contextual dialogue and hints. `src/luna-ui.js` and `src/luna.css` present the portrait and lines. `src/moonlight.js` draws her guiding lights and wings. The opening and the small portrait share `assets/nyx-and-luna-title.png`. The companion tests in `tests/luna.test.mjs` cover memories, saves and abilities.
 - `src/main.js`, `src/controls.js`, `src/look.js` and `src/page.html` handle shared actions, the camera and the interface.
 - `src/gamepad.js` samples controllers once per frame. `src/bindings.js` maps their buttons to actions and labels. `src/prompts.js` updates key hints, and `src/pad-menu.js` navigates the existing menus.
