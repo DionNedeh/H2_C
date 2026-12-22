@@ -1,10 +1,11 @@
 import {tau,obstacles} from './motion.js'
 import * as T from 'three'
-import {random,mesh,rgb,joint} from './art.js'
+import {random,mesh,rgb,joint,sharpStops} from './art.js'
 import {elevation,shore} from './land.js'
 import {tileSurface} from './visibility.js'
 import {moorings} from './vesper.js'
 import {founded,contactReach,contactShade} from './terrain.js'
+import {dusk} from './lanterns.js'
 
 const clock={value:0}
 // Field blades share a wind field. Anchor the root and bend only the upper
@@ -23,13 +24,12 @@ blades.onBeforeCompile=shader=>{
 // stands in: the shade below a tree and the glow at the foot of a lamp.
 // Lamplight is greyed a little, as grass returns less of it than stone, and
 // it catches the root far less than the blade above.
-const dusk=rgb(0x110c29),lampLift=1.6,lampGrey=.3,lampShare=[.15,.62]
-// A pool thins towards its rim by the stops of radial(true) in art.js.
-const stops=[[0,1],[.34,.87],[.68,.25],[1,0]]
+const gloom=rgb(dusk),lampLift=1.6,lampGrey=.3,lampShare=[.15,.62]
+// A pool thins towards its rim as the disc it is drawn with.
 const spread=q=>{
   let i=0
-  while(q>stops[i+1][0])i++
-  const [a,u]=stops[i],[b,w]=stops[i+1]
+  while(q>sharpStops[i+1][0])i++
+  const [a,u]=sharpStops[i],[b,w]=sharpStops[i+1]
   return u+(w-u)*(q-a)/(b-a)
 }
 // The lawn of each isle, its ground and its blades in one place. The ground
@@ -73,22 +73,17 @@ function sward(){
     field.setIndex(indices)
     return tileSurface(mesh(parent,field,blades),size,.24)
   }
-  // Read the pools from the lantern field's own batch, once it is built. A
-  // pool leans with its slope, so measure each tuft along the pool's own axes.
-  // Vesper also shades its ground around foundations, and the tufts beside
-  // them lose as much light as that ground does.
-  function settle(parent,solids=[]){
-    const batch=parent.children.find(o=>o.isInstancedMesh&&o.geometry.attributes.density&&o.material.blending===T.NormalBlending)
-    const pools=[],m=new T.Matrix4(),a=paint.array
-    for(let i=0;i<(batch?.count??0);i++){
-      const c=new T.Color(),strength=Math.max(0,batch.geometry.attributes.density.getX(i))
-      batch.getMatrixAt(i,m);batch.getColorAt(i,c)
-      const [ax,,az,,bx,,bz]=m.elements,k=2/(ax*bz-bx*az),lit=c.r+c.g+c.b>.3
+  // The lantern field hands out its pools once they are laid, each with the
+  // axes it is measured along. Vesper also shades its ground around
+  // foundations, and the tufts beside them lose as much light as that
+  // ground does.
+  function settle(pools,solids=[]){
+    const a=paint.array
+    const cast=pools.map(({tint,strength})=>{
+      const lit=tint.r+tint.g+tint.b>.3,c=tint.clone()
       if(lit)c.lerp(new T.Color().setScalar(.2126*c.r+.7152*c.g+.0722*c.b),lampGrey)
-      // No point of a pool lies farther from its middle than this, squared.
-      pools.push({x:m.elements[12],z:m.elements[14],across:[bz*k,-bx*k],along:[-az*k,ax*k],c,lit,
-        strength:lit?Math.min(1,strength*lampLift):strength,reach:.25*(ax*ax+az*az+bx*bx+bz*bz)+1e-6})
-    }
+      return {c,lit,strength:lit?Math.min(1,strength*lampLift):strength}
+    })
     const feet=solids.filter(founded).map(({x,z,r})=>({x,z,r,reach:contactReach(r)**2}))
     function wash(first,count,{r,g,b},alpha,lit){
       for(let i=first;i<first+count;i++){
@@ -100,12 +95,12 @@ function sward(){
       const [x,z,first,count]=sites[i]
       for(let j=0;j<feet.length;j++){
         const foot=feet[j],dx=x-foot.x,dz=z-foot.z,d=dx*dx+dz*dz
-        if(d<foot.reach)wash(first,count,dusk,1-contactShade(Math.sqrt(d),foot.r))
+        if(d<foot.reach)wash(first,count,gloom,1-contactShade(Math.sqrt(d),foot.r))
       }
       for(let j=0;j<pools.length;j++){
         const pool=pools[j],dx=x-pool.x,dz=z-pool.z
         if(dx*dx+dz*dz>pool.reach)continue
-        const {across,along,c,lit,strength}=pool
+        const {across,along}=pool,{c,lit,strength}=cast[j]
         const q=(dx*across[0]+dz*across[1])**2+(dx*along[0]+dz*along[1])**2
         if(q<1)wash(first,count,c,strength*spread(Math.sqrt(q)),lit)
       }
@@ -117,7 +112,7 @@ function sward(){
   return {tuft,grow,settle}
 }
 
-export function meadow(scene,roadAt){
+export function meadow(scene,roadAt,lamps){
   const rnd=random(8701),turf=sward(),low=rgb(0x102939)
   function tuft(rnd,x,z,d){
     const height=(.109+rnd()*.315)*Math.min(1,d+.32)
@@ -181,14 +176,14 @@ export function meadow(scene,roadAt){
   // The lantern pools are laid after the last tree and lamp are placed.
   let settled
   return (t,camera)=>{
-    settled||=(turf.settle(scene,obstacles),true)
+    settled||=(turf.settle(lamps.pools,obstacles),true)
     clock.value=t;cull(t,camera)
   }
 }
 
 // A kept lawn for an isle: shorter tufts that grow up to the trunks and bed
 // stones, in a group of their own that sleeps before the streets around it.
-export function lawn({city,close,street,free}){
+export function lawn({city,close,street,free,lamps}){
   const sow=random(5171+city.id),turf=sward(),{root,shy,bold,seed}=lawns[city.id-1],low=rgb(root)
   for(let i=0;i<4200;i++){
     const a=tau*sow(),r=Math.sqrt(sow())*33.2,x=city.x+r*Math.sin(a),z=city.z+r*Math.cos(a),d=street(x,z)
@@ -199,7 +194,7 @@ export function lawn({city,close,street,free}){
     turf.tuft(sow,x,z,height,low,tip,d<1.5?8:6)
   }
   const patch=joint(close),cull=turf.grow(patch,14)
-  turf.settle(close)
+  turf.settle(lamps.pools)
   return (t,camera,near)=>{
     patch.visible=near
     if(near)cull(t,camera)

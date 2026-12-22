@@ -168,7 +168,7 @@ export function createGarden(scene){
   }
   const context={scene,put,glow,solid,lamp,plants,rnd,pick,updates,foliage,tree,garden,lamps}
   const roadAt=terrain(context)
-  updates.push(meadow(scene,roadAt))
+  updates.push(meadow(scene,roadAt,lamps))
   for(const [x,z,s,sign] of parkTrees)tree(x,elevation(x,z),z,s,sign)
   function pond(x,y,z,r){
     for(let i=0;i<43;i++){

@@ -99,9 +99,12 @@ let glowMap,shadeMap
 const glows=new Map(),shades=new Map()
 const matte=new T.MeshLambertMaterial()
 matte.onBeforeCompile=localLights
+// A sharp disc holds its weight most of the way to its rim. Whatever a pool
+// on the ground tints thins by the same stops.
+export const sharpStops=[[0,1],[.34,.87],[.68,.25],[1,0]]
 export const radial=sharp=>texture(128,c=>{
   const grad=c.createRadialGradient(64,64,0,64,64,64)
-  for(const [x,k] of (sharp?[[0,1],[.34,.87],[.68,.25],[1,0]]:[[0,1],[.1,.78],[.25,.37],[.54,.09],[1,0]]))grad.addColorStop(x,'rgba(255,255,255,'+k+')')
+  for(const [x,k] of (sharp?sharpStops:[[0,1],[.1,.78],[.25,.37],[.54,.09],[1,0]]))grad.addColorStop(x,'rgba(255,255,255,'+k+')')
   c.fillStyle=grad;c.fillRect(0,0,128,128)
 })
 export function halo(g,x,y,z,size,color,opacity=.6,shared=false){
