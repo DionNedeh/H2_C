@@ -10,12 +10,13 @@ const pictures=registerHooks({load(url,context,next){
 }})
 T.TextureLoader.prototype.load=()=>new T.Texture()
 const {terrain}=await import('../src/terrain.js')
+const {grove}=await import('../src/grove.js')
 pictures.deregister()
-const scene=new T.Scene(),puts=[],bushes=[]
+const scene=new T.Scene(),puts=[],bushes=[],wild=new T.Group(),sprays=grove(wild)
 const put=(type,col,x,y,z,a,b=a,c=a,rx=0,ry=0,rz=0)=>puts.push({type,col,x,y,z,a,b,c,rx,ry,rz})
-// Each shrub notes how much had been planted before it.
+// Each shrub notes how much had been planted before it, and takes its sprays.
 const roadAt=terrain({scene,put,glow(){},lamp(){},plants(){},tree(){},
-  foliage:{bush:(...at)=>bushes.push([...at,puts.length])},updates:[]})
+  foliage:{bush(...at){bushes.push([...at,puts.length]);sprays.bush(...at)}},updates:[]})
 const near=(a,b)=>Math.abs(a-b)<1e-6
 
 test('the scatter draws from the terrain stream in the same order as before',()=>{
@@ -63,6 +64,53 @@ test('grass, poppies and shrubs stand at the foot of a stone, never inside it',(
   for(const [x,,z] of shrubs){
     assert.ok(stones.every(rock=>within(rock,x,z)>.859)&&roadAt(x,z)>=.1)
   }
+})
+
+test('a shrub with no room is left out, and every spray after it stays as it was',()=>{
+  const stones=puts.filter(p=>p.type==='rock'),lawn=puts.findLastIndex(p=>p.rz===.157)
+  // A shrub that left a stone stands a twentieth of a metre past its foot.
+  const stepped=bushes.findIndex(([x,,z,,at],i)=>at>lawn&&bushes[i-1][4]>lawn&&
+    stones.some(rock=>near(Math.hypot(x-rock.x,z-rock.z)*(1-.86/within(rock,x,z)),.05)))
+  assert.ok(stepped>0)
+  // Plant the island again. This time the ground round that stone is paved
+  // for the one turn, so the shrub has nowhere to step to.
+  const again=new T.Scene(),tame=new T.Group(),hand=grove(tame),planted=[],lifted=[]
+  const ground=()=>again.children.find(o=>o.geometry?.attributes.edge).geometry.attributes
+  let left=0
+  terrain({scene:again,put(){},glow(){},lamp(){},plants(){},tree(){},updates:[],foliage:{
+    bush(...at){
+      hand.bush(...at)
+      if(planted.push(at)!==stepped)return
+      const {position,edge}=ground()
+      for(let i=0;i<edge.count;i++){
+        if(Math.hypot(position.getX(i)-bushes[stepped][0],position.getZ(i)-bushes[stepped][2])>5)continue
+        lifted.push([i,edge.getX(i)])
+        edge.setX(i,-1)
+      }
+    },
+    pass(){
+      hand.pass()
+      left++
+      for(const [i,d] of lifted)ground().edge.setX(i,d)
+    }
+  }})
+  assert.equal(left,1)
+  assert.deepEqual(planted,bushes.filter((_,i)=>i!==stepped).map(b=>b.slice(0,4)))
+  sprays.build();hand.build()
+  let gone=0
+  wild.children.forEach((full,id)=>{
+    const cut=full.count-tame.children[id].count
+    gone+=cut
+    // The island alone has no trees to hang the first kind of spray from.
+    for(const [key,size] of full.count?[['instanceMatrix',16],['instanceColor',3]]:[]){
+      const before=full[key].array,after=tame.children[id][key].array
+      let at=0
+      while(at<after.length&&after[at]===before[at])at++
+      // Past the gap, each spray is the one that came that much later.
+      for(let i=at-at%size;i<after.length;i++)assert.equal(after[i],before[i+cut*size],id+' '+key)
+    }
+  })
+  assert.equal(gone,5)
 })
 
 test('each poppy has two leaves at its foot',()=>{

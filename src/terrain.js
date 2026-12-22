@@ -226,10 +226,12 @@ export function terrain({scene,foliage,put,lamp,plants,glow,tree,updates}){
     }
   }
   // Shrubs and grass gather around the foot of a stone instead of growing
-  // through it. A plant with no room there is left out.
+  // through it. A plant with no room there is left out. A shrub still takes
+  // its hand of sprays, so that every planting after it keeps its own.
   for(const [x,z,s] of shrubs){
     const [u,w,,moved]=clear(x,z,s*tau)
     if(moved>=0)foliage.bush(u,elevation(u,w),w,s)
+    else foliage.pass()
   }
   for(const [x,z,h,a,sz,j] of tufts){
     const [u,w,lean,moved]=clear(x+.25*Math.sin(a),z+.25*Math.cos(a),a)

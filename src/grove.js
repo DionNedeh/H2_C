@@ -66,6 +66,13 @@ export function grove(scene){
         i%2?0xffcbea:0xe5ddff,.78+chance()*.81)
     }
   }
+  // A shrub that finds no room is dealt its hand all the same and planted
+  // nowhere, so that every spray after it stays as it was.
+  function pass(){
+    const kept=queue.map(q=>q.length)
+    bush(0,0,0,1)
+    queue.forEach((q,i)=>q.length=kept[i])
+  }
   function bough(x,y,z,s,length){
     const dir=rnd()*tau
     for(let i=0;i<3;i++){
@@ -150,5 +157,5 @@ export function grove(scene){
     })
     return t=>time.value=t
   }
-  return {build,bush,box,bough,vine,map}
+  return {build,bush,pass,box,bough,vine,map}
 }
