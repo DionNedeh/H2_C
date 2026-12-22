@@ -267,7 +267,7 @@ export function waters(scene,common){
   const view=new T.Matrix4(),enabled={value:0},legs=[v(800),v(800)]
   const paws=Array.from({length:4},()=>new T.Vector4(0,0,0,-1)),step=footfalls(paws)
   const ports=Array.from({length:11},()=>new T.Vector4(0,0,0,0))
-  const glints=Array.from({length:8},()=>new T.Vector4()),lakeside=v()
+  const glints=Array.from({length:8},()=>new T.Vector4(0,0,0,0)),lakeside=v()
   const contour={value:null}
   const uniforms={...common,image:{value:reflection.texture},mirrorView:{value:view},live:enabled,walker:{value:legs},paws:{value:paws},
     ports:{value:ports},glints:{value:glints},lakeside:{value:lakeside},planet:{value:v(globe.x,globe.z,globe.coast)},contour}

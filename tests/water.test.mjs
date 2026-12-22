@@ -140,6 +140,20 @@ test('only wet ground contacts and landings disturb the raised lotus pool',()=>{
   assert.ok(paws.every(p=>p.w<0))
 })
 
+test('the lake leaves every thread it has no lantern for empty',()=>{
+  const scene=new T.Scene()
+  scene.userData.contour=new T.Texture()
+  const update=waters(scene,{clock:{value:0}})
+  const {glints}=scene.children[0].material.uniforms
+  // The shader stops at the first place whose last number is not above zero.
+  assert.equal(glints.value.length,8)
+  assert.ok(glints.value.every(g=>g.w===0))
+  // Two lanterns on the east bank of the lake, and a third too far inland.
+  scene.userData.lanterns=[here(-13,-30),here(-13,-36),here(-8,-45)].map(p=>p.setY(p.y+1.2))
+  update(new T.Vector3())
+  assert.deepEqual(glints.value.map(g=>g.w),[1,1,0,0,0,0,0,0])
+})
+
 test('foam follows the curved sea around the entire arc of each reef and stepping stone',()=>{
   const scene=new T.Scene(),fringe=tidepools({scene,put(){},glow(){}})
   fringe.ford(-21,-20,.71,0)
