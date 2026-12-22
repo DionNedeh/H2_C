@@ -15,8 +15,11 @@ pictures.deregister()
 const scene=new T.Scene(),puts=[],bushes=[],wild=new T.Group(),sprays=grove(wild)
 const put=(type,col,x,y,z,a,b=a,c=a,rx=0,ry=0,rz=0)=>puts.push({type,col,x,y,z,a,b,c,rx,ry,rz})
 // Each shrub notes how much had been planted before it, and takes its sprays.
-const roadAt=terrain({scene,put,glow(){},lamp(){},plants(){},tree(){},
-  foliage:{bush(...at){bushes.push([...at,puts.length]);sprays.bush(...at)}},updates:[]})
+// One left out takes them too, and leaves no note.
+const roadAt=terrain({scene,put,glow(){},lamp(){},plants(){},tree(){},updates:[],foliage:{
+  bush(...at){bushes.push([...at,puts.length]);sprays.bush(...at)},
+  pass(){sprays.pass()}
+}})
 const near=(a,b)=>Math.abs(a-b)<1e-6
 // The terrain tells its plantings apart by look alone, so each kind is found
 // here by a literal src/terrain.js gives it: the colour of a poppy's stem,
