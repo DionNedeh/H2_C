@@ -1,6 +1,6 @@
 import {mergeFixed,fixed,pointScale} from './rendering.js'
 import * as T from 'three'
-import {canopyLight,aimThroughBranches} from './canopy.js'
+import {dressCanopy,canopyLight,aimThroughBranches} from './canopy.js'
 import {barkDetail} from './bark.js'
 import {v,tau,obstacles,natural} from './motion.js'
 import {geo,mesh,lit,staticHalo,haloBatch,random,batcher,joint,sweep,rgb} from './art.js'
@@ -216,10 +216,7 @@ export function createGarden(scene){
   flush()
   // Only overhead branches open a sightline. Other batches share the
   // standard matte surface, including flowers and shop merchandise.
-  const branchMaterial=new T.MeshLambertMaterial()
-  branchMaterial.onBeforeCompile=canopyLight
-  for(const branch of scene.children)if(branch.geometry===geo.crown||branch.geometry===geo.twig)
-    branch.material=branchMaterial
+  dressCanopy(scene.children,0x5f9c8c)
   updates.push(aimThroughBranches)
   weatherStone(scene)
   roadAt.groundContacts()

@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {showBranch,prepareDraws} from './rendering.js'
 import {localLights} from './lamplight.js'
+import {dressCanopy} from './canopy.js'
 import {medallion} from './inlay.js'
 import {v,tau,obstacles} from './motion.js'
 import {here,elevation} from './land.js'
@@ -451,6 +452,8 @@ export function ports(context){
     ctx.garden.flushFlowers(close)
     fine.flush();frame.flush()
     weatherStone(close)
+    // The pads and shards over the lawns part for Nyx as Vesper's boughs do.
+    dressCanopy([...main.children,...close.children],city===brass?0xe9a24f:0x86e6e0,ctx.accent,'leaf')
     const showHarbor=prepareFixtures(main,{roomy:true})
     // Lit windows and lamps belong to the skyline, not to the street detail.
     const flicker=lamps.finish()

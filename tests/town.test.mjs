@@ -220,6 +220,44 @@ test('the trees and the flower beds stand where each city first put them',()=>{
   }
 })
 
+test('tree crowns carry their leaves at every distance and still cast whole shadows',async()=>{
+  const {geo}=await import('../src/art.js')
+  const hooks=material=>{
+    const shader={uniforms:{},vertexShader:'',fragmentShader:''}
+    material.onBeforeCompile(shader)
+    return shader.uniforms
+  }
+  const found=(root,shape)=>{
+    const list=[]
+    root.traverse(o=>{if(o.isInstancedMesh&&o.geometry===shape)list.push(o)})
+    return list
+  }
+  const crowns=found(town,geo.crown),leafy=crowns.filter(o=>o.material.isMeshLambertMaterial)
+  // One batch for each city and one for Vesper's twenty-one trees.
+  assert.deepEqual(leafy.map(o=>o.instanceMatrix.count).sort((a,b)=>a-b),[98,98,1512])
+  for(const o of leafy)assert.ok(hooks(o.material).leafPage&&hooks(o.material).branchView)
+  // Past the detail range Vesper draws a coarser shape with the same leaves.
+  const coarse=[]
+  town.traverse(o=>{if(o.isInstancedMesh&&!crowns.includes(o)&&leafy.some(near=>near.material===o.material))coarse.push(o)})
+  assert.deepEqual(coarse.map(o=>o.instanceMatrix.count),[1512])
+  const casters=crowns.filter(o=>!leafy.includes(o))
+  assert.equal(casters.length,3)
+  for(const o of casters)assert.ok(o.castShadow&&!hooks(o.material).branchView)
+  // The shards that hang round a city's pads part with them. Vesper's
+  // loose leaves are petals and flowers on the ground, and stay whole.
+  const mains=cities.map(city=>town.getObjectByName(city.name))
+  for(const [i,city] of cities.entries()){
+    look(spot(city,0,0))
+    const shards=found(mains[i],geo.leaf).filter(o=>o.material.isMeshLambertMaterial)
+    assert.ok(shards.length>0,city.name)
+    for(const o of shards)assert.ok(hooks(o.material).branchView&&!hooks(o.material).leafPage,city.name)
+  }
+  const abroad=new Set(mains.flatMap(main=>found(main,geo.leaf)))
+  const petals=found(town,geo.leaf).filter(o=>!abroad.has(o)&&o.material.isMeshLambertMaterial)
+  assert.ok(petals.length>0)
+  for(const o of petals)assert.ok(!hooks(o.material).branchView)
+})
+
 test('turning the camera never switches a city, and both Vesper plazas lie inside its line',()=>{
   const plazas=[[cities[1],v(17,0,-63)],[cities[0],v(29,0,-11)]]
   for(const [city,p] of plazas){
