@@ -227,9 +227,9 @@ export function botany(scene){
   return {rosette,lotus,blossom,flushFlowers,build}
 }
 
-// Granite stepping stones, moss in crevices, and small mica inclusions
-// beneath the spray. The field is in world space, so neighboring stones
-// don't repeat their veins and the tops light differently from wet edges.
+// Granite stepping stones and rocks, with moss in their crevices. The
+// field is in world space, so neighboring stones don't repeat their
+// veins and the tops light differently from wet edges.
 // All three islands share the one surface and its compiled program.
 const stone=new T.MeshStandardMaterial({roughness:.734})
 stone.onBeforeCompile=s=>{
@@ -252,7 +252,6 @@ stone.onBeforeCompile=s=>{
     float dry=smoothstep(-.116,.078,granite.y+.045*fleck.b+.05*clamp(upward,0.,1.));
     // Faces turned to the sky are paler than the flanks, even without the sun.
     diffuseColor.rgb*=(.4+.694*fleck.r+.36*crag.b+.3*mix(.5,seam,clarity))*(.8+.34*smoothstep(-.3,.9,upward));
-    diffuseColor.rgb+=vec3(.036,.054,.071)*(1.-smoothstep(.0,.08,seam))*clarity;
     diffuseColor.rgb*=.64+.36*dry;
   `).replace('#include <color_fragment>',`
     #include <color_fragment>
