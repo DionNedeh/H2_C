@@ -104,19 +104,19 @@ export function grove(scene){
   // warm trade, hydrangeas for a cool one. Each faces the house and leans
   // out, so its curl brings it upright again and the flowers show from the
   // street and from above. Its own stream leaves the beds alone.
-  const sill=random(9127)
+  const sillRnd=random(9127)
   function box(x,y,z,yaw,tint){
     const dx=Math.cos(yaw),dz=-Math.sin(yaw),back=yaw+Math.PI,warm=tint>>16>(tint&255)
     for(let i=-1;i<=1;i++){
-      const h=(i?.4:.43)+sill()*.16,u=i*.2,o=i?.2:.13
-      put(warm?3:2,x+dx*u-dz*o,y-.084*h-.016,z+dz*u+dx*o,h*(1+.15*sill()),h,back-i*.2+sill()*.3-.15,
-        (i?-.18:-.06)-.14*sill(),sill()*.3-.15,warm||i?0xffcbea:0xe5ddff,.8+sill()*.6)
+      const h=(i?.4:.43)+sillRnd()*.16,u=i*.2,o=i?.2:.13
+      put(warm?3:2,x+dx*u-dz*o,y-.084*h-.016,z+dz*u+dx*o,h*(1+.15*sillRnd()),h,back-i*.2+sillRnd()*.3-.15,
+        (i?-.18:-.06)-.14*sillRnd(),sillRnd()*.3-.15,warm||i?0xffcbea:0xe5ddff,.8+sillRnd()*.6)
     }
     // Leaves stand behind the flowers, and one sprig trails over the lip.
-    const k=sill()*.1-.05,h=.4+.14*sill()
-    put(1,x+dx*k-dz*.06,y-.084*h-.016,z+dz*k+dx*.06,h*1.2,h,back+k*3,-.1-.1*sill(),sill()*.3-.15,0xe5ddff,.8+sill()*.3)
-    const t=sill()-.5,w=.42+.12*sill(),e=t*(.88-w)
-    put(1,x+dx*e-dz*.22,y+.1,z+dz*e+dx*.22,w,.28+.05*sill(),yaw+sill()*.3-.15,-.55-.2*sill(),sill()*.2-.1,0x7eaa8c,1)
+    const k=sillRnd()*.1-.05,h=.4+.14*sillRnd()
+    put(1,x+dx*k-dz*.06,y-.084*h-.016,z+dz*k+dx*.06,h*1.2,h,back+k*3,-.1-.1*sillRnd(),sillRnd()*.3-.15,0xe5ddff,.8+sillRnd()*.3)
+    const t=sillRnd()-.5,w=.42+.12*sillRnd(),e=t*(.88-w)
+    put(1,x+dx*e-dz*.22,y+.1,z+dz*e+dx*.22,w,.28+.05*sillRnd(),yaw+sillRnd()*.3-.15,-.55-.2*sillRnd(),sillRnd()*.2-.1,0x7eaa8c,1)
     queue[1].at(-1)[0].multiply(new T.Matrix4().makeRotationZ(Math.PI))
   }
   function build(){
