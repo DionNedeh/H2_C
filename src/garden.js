@@ -187,6 +187,8 @@ export function createGarden(scene){
     }
   }
   pond(-4.5,tide,2,3.37);pond(lotusPool.x,lotusPool.y,lotusPool.z,3.81)
+  // The foot of the tide plume stands a metre west of the lotus pool's centre.
+  roadAt.foam.ring(lotusPool.x-1,lotusPool.z,.83,.83,0,lotusPool.y-.01)
   updates.push(roadAt.foam.build())
   for(const [x,z] of pathLights)lamp(x,elevation(x,z),z,.99)
   for(let i=0;i<46;i++){
@@ -426,7 +428,7 @@ function highTide(scene){
   const ocean=mesh(scene,geometry,sheet,37,24,-14)
   const spray=new T.ShaderMaterial({
     uniforms:{time:clock,rise:crest,currents:{value:weather()}},transparent:true,depthWrite:false,side:T.DoubleSide,blending:T.AdditiveBlending,forceSinglePass:true,
-    vertexShader:`varying vec2 coord;uniform float time;
+    vertexShader:`varying vec2 coord;varying float facing;uniform float time;
       void main(){
         coord=uv;
         vec3 p=position;
@@ -435,12 +437,23 @@ function highTide(scene){
         width+=.209*sin(uv.x*18.84956+time+h*7.)+.071*cos(uv.x*50.26548+h*19.-time*3.);
         p.x+=.121*sin(h*14.-time*1.42);
         p.z+=.165*cos(h*11.-time*1.16);
+        // The flutes turn the wall away from the radius.
+        float turn=.627*cos(uv.x*18.84956+time+h*7.)-.568*sin(uv.x*50.26548+h*19.-time*3.);
+        vec2 wall=normalize(width*position.xz-turn*vec2(p.z,-p.x));
         p.xz*=width;
         p.x-=11.*pow(1.-h,2.);
         p.z+=3.*pow(1.-h,2.);
-        gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
+        // Seat the open foot just under the surface of the pool.
+        p.y-=.1*pow(1.-h,60.);
+        // The column leans along its curved centre line. Seen from close
+        // by, its walls thin out to nothing where they turn edge-on.
+        float lean=(1.-h)/23.;
+        vec3 n=normalize(vec3(wall.x,-lean*(22.*wall.x-6.*wall.y),wall.y));
+        vec4 mv=modelViewMatrix*vec4(p,1.);
+        facing=dot(normalize(normalMatrix*n),normalize(mv.xyz));
+        gl_Position=projectionMatrix*mv;
       }`,
-    fragmentShader:`varying vec2 coord;uniform float time,rise;uniform sampler2D currents;
+    fragmentShader:`varying vec2 coord;varying float facing;uniform float time,rise;uniform sampler2D currents;
       void main(){
         vec2 uv=vec2(coord.x+sin(13.*coord.y-time)*.014,coord.y*1.19-.273*time);
         vec3 stream=texture2D(currents,uv).rgb;
@@ -449,9 +462,14 @@ function highTide(scene){
         float v=cos(148.*coord.y-14.*time+sin(coord.x*18.85)*5.);
         float stripe=pow(max(0.,trace*.766+stream.g*.58),3.);
         float thread=.047+.062*s+.036*v+.147*stripe+.106*stream.r;
+        // Churned foam where the column leaves the pool.
+        thread+=.2*(1.-smoothstep(0.,.05,coord.y))*(.6+.8*stream.g);
         float opacity=(1.-smoothstep(.923,1.,coord.y))*(.68+.32*rise);
+        // From across the island the column keeps its bright fluted outline.
+        float close=1.-smoothstep(16.,44.,1./gl_FragCoord.w);
+        float body=mix(1.,1.2*smoothstep(.02,.6,abs(facing)),close);
         vec3 shade=mix(vec3(.282,.34,.913),vec3(.153,.813,1.),stream.g);
-        gl_FragColor=vec4(shade,max(.0,thread)*opacity);
+        gl_FragColor=vec4(shade,max(.0,thread)*opacity*body);
         #include <colorspace_fragment>
       }`
   })

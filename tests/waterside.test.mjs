@@ -52,3 +52,20 @@ test('foam laps every rim stone of both ponds between the water and the lowest l
     }
   }
 })
+
+test('the tide plume, its ring of foam and its light in the pool share one foot',()=>{
+  const plume=find(o=>o.material?.vertexShader?.includes('p.x-=11.*pow(1.-h,2.)'))
+  const water=find(o=>o.material?.uniforms?.ports)
+  const lean=plume.material.vertexShader
+  assert.ok(lean.includes('p.z+=3.*pow(1.-h,2.)'))
+  const x=plume.position.x-11,z=plume.position.z+3
+  assert.deepEqual([x,z],[lotusPool.x-1,lotusPool.z])
+  assert.ok(water.material.fragmentShader.includes(`vec2 foot=p-vec2(${x.toFixed(1)},${z.toFixed(1)});`))
+  const ring=foam().filter(o=>Math.hypot(o.p.x-x,o.p.z-z)<.01)
+  assert.equal(ring.length,1)
+  assert.ok(ring[0].p.y>lotusPool.y+.002&&ring[0].p.y<lotusPool.y+.006)
+  // The open end of the column sinks below the surface and stays off the bed.
+  const sink=+lean.match(/p\.y-=([\d.]+)\*pow\(1\.-h,60\.\)/)[1]
+  const end=plume.position.y-plume.geometry.parameters.height/2-sink
+  assert.ok(end<lotusPool.y-.02&&end>elevation(x,z)+.1)
+})

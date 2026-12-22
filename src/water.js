@@ -173,6 +173,11 @@ void main(){
   color+=vec3(.045,.12,.187)*(.31+.57*nearView)*(.5+swell.r)*(1.-.7*bank);
   color+=vec3(.89,.446,.136)*rings;
   color+=vec3(.395,.678,.81)*edge*(.38+.67*razor);
+  if(pos.y>.5){
+    // The tide leaves the lotus pool here and lights the water round its foot.
+    vec2 foot=p-vec2(${(lotus.x-1).toFixed(1)},${lotus.z.toFixed(1)});
+    color+=vec3(.06,.3,.38)*(.5+.8*razor)/(1.+3.*dot(foot,foot));
+  }
   color=harborLight(color,p,sight,distanceToEye,swell.rg+r1*.73+r2*.42);
   if(radius<53.){
     vec3 lights[4];
