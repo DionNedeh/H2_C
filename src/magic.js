@@ -217,6 +217,7 @@ function motes(scene){
       p.x+=sin(position.y*4.+clock*.72);p.y+=.63*cos(clock+position.x);
       vec4 mv=modelViewMatrix*vec4(p,1.);
       gl_PointSize=pointScale*clamp(98./-mv.z,2.,28.)*(.69+.31*sin(position.z*4.+clock*2.));
+      tint*=.15+.85*smoothstep(1.,4.,gl_PointSize);
       gl_Position=projectionMatrix*mv;
     }`,
     fragmentShader:`varying vec3 tint;void main(){
@@ -227,7 +228,8 @@ function motes(scene){
   })
   // The field repeats around Nyx and rises to the terraces of the two
   // cities. Each mote keeps its place in the world, and dims to nothing
-  // before it steps across to the far side.
+  // before it steps across to the far side. One drawn too small to show
+  // its rays would be a lone bright pixel over open water, so it dims too.
   const air=new T.Points(points,m)
   air.frustumCulled=false
   scene.add(air)
