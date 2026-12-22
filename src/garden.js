@@ -3,7 +3,7 @@ import * as T from 'three'
 import {dressCanopy,canopyLight,aimThroughBranches} from './canopy.js'
 import {barkDetail} from './bark.js'
 import {v,tau,obstacles,natural} from './motion.js'
-import {geo,mesh,lit,staticHalo,haloBatch,random,batcher,joint,sweep,rgb} from './art.js'
+import {mesh,lit,staticHalo,haloBatch,random,batcher,joint,sweep,rgb} from './art.js'
 import {elevation,tide,lotusPool} from './land.js'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {botany,weatherStone} from './herbarium.js'
@@ -214,8 +214,6 @@ export function createGarden(scene){
   teaTables(context)
   updates.push(highTide(scene),wood.update,flowers.bloom(),foliage.build(),garden.build(roadAt))
   flush()
-  // Only overhead branches open a sightline. Other batches share the
-  // standard matte surface, including flowers and shop merchandise.
   dressCanopy(scene.children,0x5f9c8c)
   updates.push(aimThroughBranches)
   weatherStone(scene)

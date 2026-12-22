@@ -83,9 +83,6 @@ export function mesh(g,shape,color,x=0,y=0,z=0,a=1,b=a,c=a){
   const m=attach(g,new T.Mesh(geo[shape]||shape,mat(color)),x,y,z)
   m.scale.set(a,b,c);return m
 }
-export function taper(g,col,x,y,z,top,bottom,h,n=32){
-  return mesh(g,new T.CylinderGeometry(top,bottom,h,n),col,x,y,z)
-}
 export function tube(g,points,r,col,n=20,rad=8){
   return mesh(g,new T.TubeGeometry(new T.CatmullRomCurve3(points),n,r,rad),col)
 }
