@@ -149,7 +149,8 @@ export function quays(ctx){
       }
     `)
     // Grass is matte, and its relief comes from the tufts instead of the
-    // joints of the slate beneath. Lamps warm whatever the surface has become.
+    // joints of the slate beneath. The inlay is smoothed and bevelled over
+    // either. Lamps warm whatever the surface has become.
     shader.fragmentShader=shader.fragmentShader
       .replace('#include <roughnessmap_fragment>',`
         #include <roughnessmap_fragment>
@@ -160,8 +161,8 @@ export function quays(ctx){
         #include <metalnessmap_fragment>
         metalnessFactor*=1.-herb;
       `)
-      .replace('normal=perturbNormalArb(',`slope=mix(slope,clarity*vec2(dFdx(sod),dFdy(sod)),herb);
-        normal=perturbNormalArb(`)
+      .replace('slope*=1.-.86*max(foil,seat);',`slope=mix(slope,clarity*vec2(dFdx(sod),dFdy(sod)),herb);
+        slope*=1.-.86*max(foil,seat);`)
   }
   const pavement=mesh(main,g,floor)
   pavement.receiveShadow=true

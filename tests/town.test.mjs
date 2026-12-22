@@ -7,7 +7,7 @@ import {installVisits} from '../src/visits.js'
 import {newJournal} from '../src/progress.js'
 import {prepareDraws} from '../src/rendering.js'
 import {lighting} from '../src/light.js'
-import {cities,spot} from '../src/isles.js'
+import {cities,spot,terrace} from '../src/isles.js'
 import {doors,keepers,wildlife} from '../src/almanac.js'
 import {ramblers} from '../src/places.js'
 import {allAddresses} from '../src/places.js'
@@ -105,6 +105,66 @@ test('the ground and the far ridges wait for whatever stands in front of them',(
     assert.ok(patches.length>0)
     for(const m of patches)assert.equal(m.renderOrder,8)
   }
+})
+
+// The paving of each city. Its patches share the material and vertex data.
+const floors=opening.map(([o])=>o).filter(o=>o.geometry.attributes.street)
+
+test('both island lawns are shaded by one ground program that keeps every hook',()=>{
+  assert.equal(floors.length,2)
+  const [a,b]=floors.map(o=>{
+    const shader={uniforms:{},vertexShader:T.ShaderLib.standard.vertexShader,fragmentShader:T.ShaderLib.standard.fragmentShader}
+    o.material.onBeforeCompile(shader)
+    return shader
+  })
+  // The palettes travel as uniforms, so the source is the same text twice.
+  assert.equal(a.vertexShader,b.vertexShader)
+  assert.equal(a.fragmentShader,b.fragmentShader)
+  assert.equal(a.uniforms.sward.value.length,4)
+  assert.notDeepEqual(a.uniforms.sward.value,b.uniforms.sward.value)
+  // No WebGL here, so a hook that missed its place would only show in a
+  // browser, as slate joints and a polished sheen coming back to the grass.
+  const text=a.fragmentShader,at=line=>{
+    assert.equal(text.split(line).length,2,line)
+    return text.indexOf(line)
+  }
+  const turf=at('float sod='),matte=at('roughnessFactor=mix(roughnessFactor,.95,herb);')
+  const dull=at('metalnessFactor*=1.-herb;'),relief=at('slope=mix(slope,')
+  const lit=at('totalEmissiveRadiance+=diffuseColor.rgb*threadColor*lamplit;')
+  assert.ok(turf<at('#include <color_fragment>'))
+  assert.ok(at('#include <color_fragment>')<lit&&matte<dull&&dull<relief)
+  // The tufts stand in for the slate alone. The polish of the inlay and
+  // its bevel come after them.
+  const polish=at('slope*=1.-.86*max(foil,seat);')
+  assert.ok(at('vec2 slope=')<relief&&relief<polish&&polish<at('slope+=vec2(dFdx(relief)'))
+})
+
+test('every street lamp and lit doorway leaves its light on the ground beneath',()=>{
+  const peaks=cities.map((city,k)=>{
+    const {lamp,position}=floors[k].geometry.attributes
+    // The ground is a square grid, read here as it was laid.
+    const row=Math.sqrt(lamp.count),x0=position.getX(0),z0=position.getZ(0)
+    const dx=position.getX(1)-x0,dz=position.getZ(row)-z0
+    assert.ok(Number.isInteger(row)&&dx>0&&dz>0)
+    const at=(x,z)=>lamp.getX(Math.round((z-z0)/dz)*row+Math.round((x-x0)/dx))
+    // A light hung above the lamp posts would leave none.
+    const near=town.userData.lanterns.filter(p=>Math.hypot(p.x-city.x,p.z-city.z)<city.r&&p.y-terrace(city,p.x,p.z)<4)
+    assert.ok(near.length>15,city.name)
+    for(const p of near)assert.ok(at(p.x,p.z)>.3,city.name+' at '+p.x.toFixed(1)+', '+p.z.toFixed(1))
+    // The rest of the island keeps its dusk.
+    let lit=0,peak=0
+    for(let i=0;i<lamp.count;i++){
+      const v=lamp.getX(i)
+      if(v>0)lit++
+      peak=Math.max(peak,v)
+    }
+    assert.ok(lit>near.length*60&&lit<lamp.count*.2,city.name+' '+lit)
+    assert.equal(at(city.x,city.z),0)
+    return peak
+  })
+  // Pale lagoon glass is no brighter on the ground than amber, and no pool
+  // is so bright that it runs out of range.
+  assert.ok(peaks[1]<=peaks[0]&&peaks[0]<1)
 })
 
 test('a city keeps its lantern glows when its street detail sleeps',()=>{
