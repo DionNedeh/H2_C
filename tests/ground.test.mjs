@@ -130,10 +130,9 @@ test('the lawn keeps its own colour where a road has greyed the ground',()=>{
   const sod=vs.match(new RegExp(`vec3 sod=mix\\(mix\\(${tone},${tone},drift\\),${tone},([.\\d]+)\\*smoothstep\\(([.\\d]+),([.\\d]+),-position\\.x\\)\\);`)).slice(1).map(Number)
   const lawn=vs.match(new RegExp(`lawn=color\\*sod/mix\\(${tone},sod,smoothstep\\(([-.\\d]+),([-.\\d]+),edge\\)\\);`)).slice(1).map(Number)
   const {color,edge}=patches[0].geometry.attributes
-  let plain=0,dry=0,paved=0
+  let odd=0,paved=0
   for(let i=0;i<position.count;i++){
     if(position.getY(i)<.1)continue
-    dry++
     // What the vertex shader works out, for each channel in turn.
     const at={x:position.getX(i),z:position.getZ(i)},n=drift(at,Math.sin,Math.cos)
     const rose=sod[9]*T.MathUtils.smoothstep(-at.x,sod[10],sod[11]),f=T.MathUtils.smoothstep(edge.getX(i),lawn[3],lawn[4])
@@ -144,12 +143,12 @@ test('the lawn keeps its own colour where a road has greyed the ground',()=>{
     // The grass under every vertex is what the ground was painted from, so
     // all that is left is the one shade each vertex was given, on a road too.
     const even=Math.max(...kept)-Math.min(...kept)<1e-4&&kept[0]>.949&&kept[0]<1.071
-    plain+=even
     if(even&&f===0)paved++
+    // The rest is in the shade of a wall, a planter, a loose stone or a
+    // lantern's foot, which dims red and green alike and blue less.
+    if(!even&&!(Math.abs(kept[0]-kept[1])<1e-4&&kept[2]>kept[0]))odd++
   }
-  // The rest is in the shade of a wall, a planter, a loose stone or a
-  // lantern's foot.
-  assert.ok(plain>.7*dry,plain+' of '+dry)
+  assert.equal(odd,0)
   assert.ok(paved>4000,paved)
 })
 
