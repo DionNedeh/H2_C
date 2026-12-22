@@ -205,40 +205,51 @@ test('an isle lawn sinks its far blades and leaves out the patches beyond their 
     material.onBeforeCompile(shader)
     return shader
   }
-  const p=new T.Vector3()
+  const p=new T.Vector3(),view=new T.Frustum(),clip=new T.Matrix4()
   for(const city of cities){
     const lawn=isle(city)[1],{attributes:{position},index}=sward(lawn)
     const blades=lawn.children[0].material,{uniforms,vertexShader}=compiled(blades)
     const sunk=vertexShader.match(/transformed\.y-=([.\d]+)\*smoothstep\(([.\d]+)\*reach,reach,distance\(transformed,cameraPosition\)\);/)
     assert.ok(sunk,vertexShader)
-    // A blade is wholly under its turf before its patch is left out.
+    // At its reach a blade is wholly under its turf.
     let tallest=0
     for(let i=0;i<position.count;i+=5)tallest=Math.max(tallest,position.getY(i+4)-position.getY(i))
     assert.ok(tallest>.2&&tallest<+sunk[1]&&+sunk[2]<1,city.name+' '+tallest)
     const drawn=()=>{
-      let far=0,count=0
+      const shown=new Uint8Array(index.count/3)
+      let far=0,count=0,gone=Infinity
       for(const m of lawn.children){
         if(!m.visible)continue
         const {start,count:n}=m.geometry.drawRange
         for(let i=start;i<start+n;i+=3,count++){
+          shown[i/3]=1
           far=Math.max(far,eye.position.distanceTo(p.fromBufferAttribute(position,index.getX(i))))
         }
       }
-      return {far,count}
+      // The nearest blade in view that is not drawn.
+      view.setFromProjectionMatrix(clip.multiplyMatrices(eye.projectionMatrix,eye.matrixWorldInverse))
+      for(let i=0;i<index.count;i+=3){
+        if(shown[i/3]||!view.containsPoint(p.fromBufferAttribute(position,index.getX(i))))continue
+        gone=Math.min(gone,eye.position.distanceTo(p))
+      }
+      return {far,count,gone}
     }
     // From the rim, looking across the isle. A patch is seven metres wide
-    // and stays while any of it is within reach.
+    // and stays while any of it is within reach, so that no blade in view
+    // goes before it has sunk.
     const rim=spot(city,0,0).add(new T.Vector3(0,0,31))
     look(rim,Math.PI)
     const high=drawn()
     assert.equal(uniforms.reach.value,44)
     assert.ok(high.count>3000&&high.count<index.count/3&&high.far<54,city.name+' '+high.count+' '+high.far)
+    assert.ok(high.gone>44&&high.gone<54,city.name+' '+high.gone)
     town.userData.reduced=true
     look(rim,Math.PI)
     const low=drawn()
     town.userData.reduced=false
     assert.equal(uniforms.reach.value,28)
     assert.ok(low.count>1500&&low.count<high.count&&low.far<38,city.name+' '+low.count+' '+low.far)
+    assert.ok(low.gone>28&&low.gone<38,city.name+' '+low.gone)
     look(rim,Math.PI)
   }
   // The meadow has no reach, and a program of its own to stay that way.
