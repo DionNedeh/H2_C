@@ -32,7 +32,7 @@ const themes=[
 // Tall residential crescents are a single textured mesh. Keep an open sea
 // view between groups, particularly on the approaches to the two stations.
 function crescent({city:c,main,material,metal,roof,rnd,solid,lamps,foliage,free,street}){
-  const m=masonry(main,material),warm=c===brass
+  const m=masonry(main,material),warm=c===brass,sprig=random(6151+c.id)
   for(let j=0;j<38;j++){
     const a=j*tau/38,dx=Math.sin(a),dz=Math.cos(a)
     if(j%7===0||j%7===1||warm&&dx<-.72&&dz>-.12||!warm&&dz>.81)continue
@@ -64,12 +64,13 @@ function crescent({city:c,main,material,metal,roof,rnd,solid,lamps,foliage,free,
     foliage.vine(x-dx*1.71,y+h+.16,z-dz*1.71,angle,1.33)
     // A wall needs shade at its foot to sit on the plot. Two small pools
     // follow the slope where one would lift off it, and neither is laid
-    // where the ground bends along the wall. Plant what turf is there.
+    // where the ground bends along the wall. Plant what turf is there, from
+    // a stream apart, so that every other spray keeps the hand it was dealt.
     for(const side of [-1,1]){
       const u=x-dx*1.7-dz*.95*side,q=z-dz*1.7+dx*.95*side,floor=elevation(u,q)
       if(Math.abs(elevation(u-dz*.7,q+dx*.7)+elevation(u+dz*.7,q-dx*.7)-2*floor)<.03)lamps.pool(u,floor,q,2.8,2.8)
       const p=here(x-dx*1.95-dz*.9*side,z-dz*1.95+dx*.9*side)
-      if(street(p.x,p.z)>.2&&free(p.x,p.z,.1))foliage.bush(p.x,p.y,p.z,.8)
+      if(street(p.x,p.z)>.2&&free(p.x,p.z,.1))foliage.bush(p.x,p.y,p.z,.8,sprig)
     }
     solid(x,y-.74,z,2.19,tip-y+2.51)
   }
@@ -220,8 +221,9 @@ function gardens(ctx){
   const warm=c===brass
   const flower=()=>flowers[Math.floor(rnd()*flowers.length)]
   // The city's own stream decides where each tree, bed and lamp stands.
-  // Roots, the planting at their feet and leaf collars draw from another.
-  const plant=random(4409+c.id)
+  // Roots and broad leaves draw from a second and the sprays at a tree's
+  // foot from a third, so that nothing planted before them is dealt anew.
+  const plant=random(4409+c.id),sprig=random(5333+c.id)
   const timber=[]
   // The orchard grows pendulous fruit. On the north shore, coral branches
   // open into fans of translucent leaves and suspended strings of pearls.
@@ -253,7 +255,7 @@ function gardens(ctx){
       timber.push(root)
       // Flowers and broad leaves settle in the crooks between them.
       const g=a+1.64+k*half,p=here(x+.64*Math.cos(g),z+.64*Math.sin(g))
-      if(k%2===0)foliage.bush(p.x,p.y,p.z,.5)
+      if(k%2===0)foliage.bush(p.x,p.y,p.z,.5,sprig)
       else if(k===1)ctx.garden.rosette(p.x,p.y,p.z,.55,plant)
     }
     for(let j=0;j<7;j++){

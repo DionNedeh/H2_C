@@ -6,6 +6,7 @@ import {PNG} from 'pngjs'
 import * as T from 'three'
 import {coarsePatch,prepareScenery} from '../src/distance.js'
 import {trades} from '../src/places.js'
+import {random} from '../src/art.js'
 
 const pictures=registerHooks({load(url,context,next){
   return url.endsWith('.png')?{format:'module',source:'export default ""',shortCircuit:true}:next(url,context)
@@ -14,8 +15,9 @@ T.TextureLoader.prototype.load=()=>new T.Texture()
 const {grove,bareCells}=await import('../src/grove.js')
 pictures.deregister()
 
-function sprays(){
+function sprays(first=()=>{}){
   const scene=new T.Group(),plants=grove(scene)
+  first(plants)
   for(let i=0;i<60;i++){plants.bush(i%9*3,0,i,1);plants.bough(i%7*4,4,i,1,1);plants.vine(i%5*6,3,i,i,1)}
   plants.build()
   return scene
@@ -101,4 +103,18 @@ test('window boxes roll for themselves, suit the trade and keep their sprays off
   })
   // Looking down from the street still shows about half the flowers.
   assert.ok(seen[1]>.45*seen[0],seen.join())
+})
+
+test('a planting with its own stream leaves every other spray as it was',()=>{
+  const own=random(6152)
+  const wild=sprays().children,dressed=sprays(plants=>{for(let i=0;i<4;i++)plants.bush(i,0,-i,.8,own)}).children
+  assert.equal(dressed.reduce((n,o)=>n+o.count,0),wild.reduce((n,o)=>n+o.count,0)+20)
+  // The new cards lead each batch. Compare the rest value by value.
+  const kept=(after,before)=>before.every((value,i)=>value===after[after.length-before.length+i])
+  wild.forEach((o,id)=>{
+    for(const key of ['instanceMatrix','instanceColor'])assert.ok(kept(dressed[id][key].array,o[key].array),id+' '+key)
+  })
+  // One bush from the shared stream deals a new hand to all that follow.
+  const moved=sprays(plants=>plants.bush(0,0,0,.8)).children
+  assert.ok(wild.some((o,id)=>!kept(moved[id].instanceMatrix.array,o.instanceMatrix.array)))
 })

@@ -52,16 +52,18 @@ export function grove(scene){
     dummy.updateMatrix()
     queue[id].push([dummy.matrix.clone(),rgb(color).multiplyScalar(brightness)])
   }
-  function bush(x,y,z,s){
-    const dir=rnd()*tau,heads=rnd()<.43?2:3
+  // Every spray is dealt from one stream, in the order the world is planted.
+  // A later planting brings its own, and the rest keep the hand they had.
+  function bush(x,y,z,s,chance=rnd){
+    const dir=chance()*tau,heads=chance()<.43?2:3
     const onGround=Math.abs(y-elevation(x,z))<.01
     for(let i=0;i<5;i++){
-      const a=dir+i*2.4,h=s*(.49+rnd()*.37),r=s*(i<3?.084:.159)
+      const a=dir+i*2.4,h=s*(.49+chance()*.37),r=s*(i<3?.084:.159)
       // Keep the sprays together at their roots. Raised planters and pond
       // edges have their own support height, independent of the hillside.
       const u=x+Math.sin(a)*r,w=z+Math.cos(a)*r,floor=onGround?elevation(u,w):y
-      put(i<3?heads:1,u,floor-.084*h-.016,w,h*(1.13+.31*rnd()),h,a,(i<3?.09:.36)+.28*rnd(),rnd()*.31-.155,
-        i%2?0xffcbea:0xe5ddff,.78+rnd()*.81)
+      put(i<3?heads:1,u,floor-.084*h-.016,w,h*(1.13+.31*chance()),h,a,(i<3?.09:.36)+.28*chance(),chance()*.31-.155,
+        i%2?0xffcbea:0xe5ddff,.78+chance()*.81)
     }
   }
   function bough(x,y,z,s,length){
