@@ -37,7 +37,7 @@ function within(rock,x,z){
   return Math.hypot((dx*c-dz*s)/rock.a,(dx*s+dz*c)/rock.c)
 }
 
-test('grass and shrubs stand at the foot of a stone, never inside it or on a path',()=>{
+test('grass, poppies and shrubs stand at the foot of a stone, never inside it',()=>{
   const stones=puts.filter(p=>p.type==='rock'&&(p.rz===.157||p.rz===.11))
   const boulders=stones.filter(p=>p.rz===.157),tufts=puts.filter(p=>p.type==='leaf'&&p.a===.058)
   assert.equal(boulders.length,157)
@@ -54,6 +54,9 @@ test('grass and shrubs stand at the foot of a stone, never inside it or on a pat
   assert.ok(seated>785,seated)
   // The few blades that touch a verge are ones the open lawn put there.
   assert.ok(tufts.filter(leaf=>roadAt(leaf.x,leaf.z)<.1).length<=10)
+  for(const stem of puts.filter(p=>p.type==='pole'&&p.col===0x385e41)){
+    assert.ok(stones.every(rock=>within(rock,stem.x,stem.z)>.86))
+  }
   // Verge shrubs keep their slabs. Those of the open lawn come after its boulders.
   const shrubs=bushes.filter(b=>b[4]>puts.indexOf(boulders.at(-1)))
   assert.ok(shrubs.length>100)

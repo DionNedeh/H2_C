@@ -188,10 +188,11 @@ export function terrain({scene,foliage,put,lamp,plants,glow,tree,updates}){
   // surface. The entire lake bed supports wading between them.
   for(let i=0;i<390;i++){
     const a=rnd()*tau
-    const x=i<177?-36+Math.sin(a)*(3.4+rnd()*2.3):-9-rnd()*6
-    const z=i<177?-10+Math.cos(a)*(3.4+rnd()*2.3):-4-rnd()*39
-    const y=elevation(x,z)
-    if(roadAt(x,z)<-.58||y<-.24||Math.abs(z+29)<2.4)continue
+    const u=i<177?-36+Math.sin(a)*(3.4+rnd()*2.3):-9-rnd()*6
+    const w=i<177?-10+Math.cos(a)*(3.4+rnd()*2.3):-4-rnd()*39
+    if(roadAt(u,w)<-.58||elevation(u,w)<-.24||Math.abs(w+29)<2.4)continue
+    // A poppy that came up under a stone flowers at its foot.
+    const [x,z]=clear(u,w,a),y=elevation(x,z)
     const size=.44+rnd()*.67,h=y+size*.49
     put('pole',0x385e41,x,(h+y)/2,z,.012,h-y,.012)
     for(let j=0;j<2;j++){
