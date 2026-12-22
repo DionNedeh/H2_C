@@ -206,15 +206,24 @@ export function meadow(scene,roadAt,lamps){
 const reach={value:44}
 // A kept lawn for an isle: shorter tufts that grow up to the trunks and bed
 // stones, in a group of their own that sleeps before the streets around it.
-export function lawn({city,close,street,free,lamps,lampAt,accent}){
+export function lawn({city,close,street,free,lamps,lampAt,accent,roots}){
   const sow=random(5171+city.id),turf=sward(),{root,shy,bold,seed}=lawns[city.id-1],low=rgb(root)
+  // No tuft stands in the bole of a tree or in a root, which thins from the
+  // bole to its toe. One sown there is dealt its hand all the same, to a
+  // sward that never grows, so that every tuft after it keeps its own.
+  const spare=sward()
+  const rooted=(x,z)=>roots.some(([ax,az,bx,bz])=>{
+    const ux=bx-ax,uz=bz-az,f=Math.min(1,Math.max(0,((x-ax)*ux+(z-az)*uz)/(ux*ux+uz*uz)))
+    return Math.hypot(x-ax-f*ux,z-az-f*uz)<.46-.3*f
+  })
   for(let i=0;i<4200;i++){
     const a=tau*sow(),r=Math.sqrt(sow())*33.2,x=city.x+r*Math.sin(a),z=city.z+r*Math.cos(a),d=street(x,z)
     if(d<.2||!free(x,z,-.55)||d>=1.5&&sow()<.35)continue
     const height=(.07+sow()*.17)*Math.min(1,d+.35)
     const tip=rgb(shy).lerp(rgb(bold),.47+.42*Math.sin(x*2.714+z*1.23))
     if(sow()<.12)tip.set(seed)
-    turf.tuft(sow,x,z,height,low,tip,d<1.5?8:6)
+    const bed=rooted(x,z)?spare:turf
+    bed.tuft(sow,x,z,height,low,tip,d<1.5?8:6)
   }
   const patch=joint(close),cull=turf.grow(patch,7,reach)
   turf.settle(lamps.pools,{lampAt,lampTint:accent})

@@ -220,7 +220,9 @@ function gardens(ctx){
   // Roots and broad leaves draw from a second and the sprays at a tree's
   // foot from a third, so that nothing planted before them is dealt anew.
   const rootRnd=random(4409+c.id),sprigRnd=random(5333+c.id)
-  const timber=[]
+  // The lawn is sown around the roots, each kept in plan from the middle of
+  // its bole to its toe.
+  const timber=[],roots=ctx.roots=[]
   // Branches and roots wear one bark, so a root matches the bole it leaves.
   const stain=(k,f,a)=>rgb(warm?0x45253a:0x3a3864).lerp(rgb(warm?0xab6247:0xef98ce),k+.085*Math.sin(6*a+f*8))
   // From its middle a cushion reaches this far out and this far down on a
@@ -248,6 +250,7 @@ function gardens(ctx){
       const reach=Math.min((.4+.62*scale)*(.85+.3*rootRnd()),street(x,z)-.15)
       const knee=here(x+.45*dx,z+.45*dz),toe=here(x+reach*dx,z+reach*dz)
       knee.y+=.11;toe.y-=.07
+      roots.push([x,z,toe.x,toe.z])
       const root=sweep([v(x+.06*dx,y+.3+.3*scale,z+.06*dz),knee,toe],[.2,.16,.05],1,6,4,(f,t)=>stain(.13-.08*f,f,t))
       // A sweep wraps its bark once around. Fold it over the thinner root,
       // where the ridges then keep their width and meet without a seam.
