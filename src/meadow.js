@@ -145,13 +145,13 @@ export function meadow(scene,roadAt,lamps){
   // The banks, the hills and the last strip above the tide lie outside that
   // field. Sow them from another stream, so that no earlier tuft moves, and
   // keep the inlaid dial of each berth clear.
-  const more=random(8702)
+  const shoreRnd=random(8702)
   for(let i=0;i<7300;i++){
-    const x=more()*118-61,z=more()*110-84,s=shore(x,z)
+    const x=shoreRnd()*118-61,z=shoreRnd()*110-84,s=shore(x,z)
     if(s>.985||s<=.923&&x>-34&&x<48&&z>-70&&z<17)continue
     const d=roadAt(x,z),base=elevation(x,z)
-    if(base<-.08||d<.06||moorings.some(([u,w])=>Math.hypot(x-u,z-w)<2.9)||d>3&&more()<.52)continue
-    tuft(more,x,z,d)
+    if(base<-.08||d<.06||moorings.some(([u,w])=>Math.hypot(x-u,z-w)<2.9)||d>3&&shoreRnd()<.52)continue
+    tuft(shoreRnd,x,z,d)
   }
   const cull=turf.grow(scene,7)
   // Flutter individual blossom petals below the wisteria.
@@ -207,7 +207,7 @@ const reach={value:44}
 // A kept lawn for an isle: shorter tufts that grow up to the trunks and bed
 // stones, in a group of their own that sleeps before the streets around it.
 export function lawn({city,close,street,free,lamps,lampAt,accent,roots}){
-  const sow=random(5171+city.id),turf=sward(),{root,shy,bold,seed}=lawns[city.id-1],low=rgb(root)
+  const lawnRnd=random(5171+city.id),turf=sward(),{root,shy,bold,seed}=lawns[city.id-1],low=rgb(root)
   // No tuft stands in the bole of a tree or in a root, which thins from the
   // bole to its toe. One sown there is dealt its hand all the same, to a
   // sward that never grows, so that every tuft after it keeps its own.
@@ -217,13 +217,13 @@ export function lawn({city,close,street,free,lamps,lampAt,accent,roots}){
     return Math.hypot(x-ax-f*ux,z-az-f*uz)<.46-.3*f
   })
   for(let i=0;i<4200;i++){
-    const a=tau*sow(),r=Math.sqrt(sow())*33.2,x=city.x+r*Math.sin(a),z=city.z+r*Math.cos(a),d=street(x,z)
-    if(d<.2||!free(x,z,-.55)||d>=1.5&&sow()<.35)continue
-    const height=(.07+sow()*.17)*Math.min(1,d+.35)
+    const a=tau*lawnRnd(),r=Math.sqrt(lawnRnd())*33.2,x=city.x+r*Math.sin(a),z=city.z+r*Math.cos(a),d=street(x,z)
+    if(d<.2||!free(x,z,-.55)||d>=1.5&&lawnRnd()<.35)continue
+    const height=(.07+lawnRnd()*.17)*Math.min(1,d+.35)
     const tip=rgb(shy).lerp(rgb(bold),.47+.42*Math.sin(x*2.714+z*1.23))
-    if(sow()<.12)tip.set(seed)
+    if(lawnRnd()<.12)tip.set(seed)
     const bed=rooted(x,z)?spare:turf
-    bed.tuft(sow,x,z,height,low,tip,d<1.5?8:6)
+    bed.tuft(lawnRnd,x,z,height,low,tip,d<1.5?8:6)
   }
   const patch=joint(close),cull=turf.grow(patch,7,reach)
   turf.settle(lamps.pools,{lampAt,lampTint:accent})
