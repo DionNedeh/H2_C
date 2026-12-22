@@ -63,6 +63,11 @@ vec3 harborLight(vec3 base,vec2 p,vec2 sight,float distanceToEye,vec2 ripple){
   }
   return water;
 }
+// One where the ground stands clear of the water, from the same survey as
+// the waterline.
+float landAt(vec2 q){
+  return 1.-smoothstep(.03,.2,textureLod(contour,((q+vec2(70.,94.))*2.5+.5)/vec2(341.,326.),0.).r);
+}
 void main(){
   vec2 p=pos.xz;
   vec3 eye=pos-cameraPosition;
@@ -75,12 +80,13 @@ void main(){
   vec3 zenith=normalize(vec3(horizontal.x*slope,1.,horizontal.y*slope));
   float horizon=max(0.,dot(-ray,zenith));
   float nearView=1.-smoothstep(9.,64.,distanceToEye);
+  vec2 sight=ray.xz/max(.01,length(ray.xz));
   vec2 drift=vec2(.011,.007)*clock;
   vec3 swell=texture2D(weather,p*vec2(.012,.043)+drift).rgb-.5;
   vec2 r1=texture2D(weather,p*vec2(.063,.12)+.035*swell.bg-1.82*drift).gb-.5;
   vec2 r2=texture2D(weather,p*vec2(.141,.421)+.039*r1+drift*3.3).gb-.5;
   vec2 bend=swell.bg*.028+r1*(.015+.024*nearView)+r2*.027*nearView;
-  float edge=0.;
+  float edge=0.,bank=0.;
   float rings=0.;
   vec3 deep=mix(vec3(.007,.023,.067),vec3(.137,.067,.127),west);
   vec2 bedX=dFdx(p)*.14,bedY=dFdy(p)*.14;
@@ -89,6 +95,16 @@ void main(){
     // pool. Interpolation yields a continuous waterline on sloping banks.
     float depth=texture2D(contour,((p+vec2(70.,94.))*2.5+.5)/vec2(341.,326.)).r*.58-.09;
     edge=1.-smoothstep(-.011,.056,depth+.015*r1.x);
+    float graze=1.-smoothstep(.1,.3,horizon);
+    vec2 pond=p-vec2(-4.5,2.);
+    if(graze>.001&&pos.y<-.1&&dot(pond,pond)>25.){
+      // A ray leaving the water climbs as steeply as the view descends. If
+      // it is still over land where it would be a metre up, the bank hides
+      // the sky. A nearer sample deepens the shade close in and keeps it
+      // under a narrow islet. The water below the sunset stays bright.
+      float span=min((1.2+.6*r1.x+.7*r2.y)/max(.03,horizon),24.);
+      bank=graze*(.6*landAt(p+sight*span*.4)+.4*landAt(p+sight*span))*(1.-.65*sunlight(ray));
+    }
     for(int i=0;i<2;i++){
       vec3 origin=walker[i];
       vec2 away=p-origin.xz;
@@ -134,6 +150,11 @@ void main(){
   // damped at grazing angles, including the relatively calm western lake.
   vec3 dir=normalize(mix(reflect(ray,zenith),reflectedRay,.44+.56*nearView));
   vec3 reflected=heavens(dir);
+  if(bank>.001){
+    // Dark planting by night, and warm sand below the low sun.
+    vec3 shade=mix(mix(vec3(.016,.02,.036),vec3(.035,.022,.038),west),vec3(.2,.105,.08),.7*sunlight(ray));
+    reflected=mix(reflected,shade,.7*bank);
+  }
   if(live>.5&&radius<64.&&pos.y<-.1){
     vec4 projected=mirrorView*vec4(pos,1.);
     vec2 uv=projected.xy/projected.w*.5+.5+bend*vec2(.145,.22);
@@ -149,10 +170,9 @@ void main(){
   vec3 color=mix(deep,reflected,fresnel);
   float razor=clamp(swell.g+.61*r1.x+.57*r2.y,0.,1.);
   color+=vec3(.147,.276,.316)*pow(razor,6.)*(.17+.83*nearView);
-  color+=vec3(.045,.12,.187)*(.31+.57*nearView)*(.5+swell.r);
+  color+=vec3(.045,.12,.187)*(.31+.57*nearView)*(.5+swell.r)*(1.-.7*bank);
   color+=vec3(.89,.446,.136)*rings;
   color+=vec3(.395,.678,.81)*edge*(.38+.67*razor);
-  vec2 sight=ray.xz/max(.01,length(ray.xz));
   color=harborLight(color,p,sight,distanceToEye,swell.rg+r1*.73+r2*.42);
   if(radius<53.){
     vec3 lights[4];
