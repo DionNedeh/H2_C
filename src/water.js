@@ -58,9 +58,11 @@ vec3 harborLight(vec3 base,vec2 p,vec2 sight,float distanceToEye,vec2 ripple){
     float pool=(1.-smoothstep(.25,1.15,across))*exp(-.085*max(footprint,0.))*(1.-smoothstep(26.,34.,footprint));
     vec3 tint=mix(vec3(.31,.42,.85),vec3(1.,.453,.109),port.w);
     // A cool quay keeps a faint sheen. Warm lamplight takes the place of
-    // the sky on the faces it reaches, and its cores stop short of white
-    // where nothing grades the picture afterwards.
-    float glow=min(.6*pool+beam,1.1)*(.35+.65*port.w)*projected*waves*(1.-smoothstep(76.,158.,distanceToEye));
+    // the sky on the faces it reaches, the wash at the foot of the wall
+    // included, and its cores stop short of white where nothing grades the
+    // picture afterwards. The pool stays low enough for dark water to part
+    // the beams in a narrow channel seen from the quay above.
+    float glow=min(.45*pool+beam,1.1)*(.35+.65*port.w)*projected*waves*(1.-smoothstep(76.,158.,distanceToEye));
     water=water*(1.-min(1.,1.5*port.w*glow))+tint*glow;
   }
   return water;
