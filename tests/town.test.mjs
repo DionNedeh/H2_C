@@ -257,19 +257,19 @@ test('tree crowns carry their leaves at every distance and still cast whole shad
   const casters=crowns.filter(o=>!leafy.includes(o))
   assert.equal(casters.length,leafy.length)
   for(const o of casters)assert.ok(o.castShadow&&!hooks(o.material).branchView)
-  // The shards that hang round a city's pads part with them. Vesper's
-  // loose leaves are petals and flowers on the ground, and stay whole.
-  const mains=cities.map(city=>town.getObjectByName(city.name))
-  for(const [i,city] of cities.entries()){
+  // The shards that hang round a city's pads part with them. The stems in
+  // its beds stay whole, as do Vesper's petals and flowers on the ground.
+  for(const city of cities){
     look(spot(city,0,0))
-    const shards=found(mains[i],geo.leaf).filter(o=>o.material.isMeshLambertMaterial)
+    const main=town.getObjectByName(city.name)
+    const shards=found(main,geo.shard).filter(o=>o.material.isMeshLambertMaterial)
     assert.ok(shards.length>0,city.name)
     for(const o of shards)assert.ok(hooks(o.material).branchView&&!hooks(o.material).leafPage,city.name)
+    assert.ok(found(main,geo.leaf).some(o=>o.material.isMeshLambertMaterial),city.name)
   }
-  const abroad=new Set(mains.flatMap(main=>found(main,geo.leaf)))
-  const petals=found(town,geo.leaf).filter(o=>!abroad.has(o)&&o.material.isMeshLambertMaterial)
-  assert.ok(petals.length>0)
-  for(const o of petals)assert.ok(!hooks(o.material).branchView)
+  const whole=found(town,geo.leaf).filter(o=>o.material.isMeshLambertMaterial)
+  assert.ok(whole.length>cities.length)
+  for(const o of whole)assert.ok(!hooks(o.material).branchView)
 })
 
 test('turning the camera never switches a city, and both Vesper plazas lie inside its line',()=>{

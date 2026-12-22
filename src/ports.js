@@ -272,7 +272,7 @@ function gardens(ctx){
         // points at the eye shows as a stud on the face of its cushion.
         const hue=warm?(k%2?0x958741:0xb74f45):flower(),lean=warm?1.5+.45*rnd():.659+rnd()
         const len=(warm?.52:.8)*scale,out=ring+.5*len*Math.sin(lean)
-        put('leaf',hue,u+out*Math.cos(b),top+.5*len*Math.cos(lean),w+out*Math.sin(b),warm?.21:.243,len,warm?.05:.096,lean,half-b)
+        put('shard',hue,u+out*Math.cos(b),top+.5*len*Math.cos(lean),w+out*Math.sin(b),warm?.21:.243,len,warm?.05:.096,lean,half-b)
         if(k%3===0)put('bud',warm?0xf58138:0x73dbea,xx,top-.09-belly,zz,.142,.164,.139)
       }
       glow('bud',accent,u,top-.1-deep*scale,w,.07,.126,.07)
@@ -453,7 +453,7 @@ export function ports(context){
     fine.flush();frame.flush()
     weatherStone(close)
     // The pads and shards over the lawns part for Nyx as Vesper's boughs do.
-    dressCanopy([...main.children,...close.children],city===brass?0xe9a24f:0x86e6e0,ctx.accent,'leaf')
+    dressCanopy([...main.children,...close.children],city===brass?0xe9a24f:0x86e6e0,ctx.accent,'shard')
     const showHarbor=prepareFixtures(main,{roomy:true})
     // Lit windows and lamps belong to the skyline, not to the street detail.
     const flicker=lamps.finish()

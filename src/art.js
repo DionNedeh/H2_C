@@ -43,11 +43,14 @@ export function shareVertices(g){
   return g
 }
 
+// A twig is a cube and a shard a leaf. Overhead foliage has shapes of its
+// own, so that its batches stay apart and can open a sightline to Nyx.
 export const geo={
   orb:new T.SphereGeometry(1,24,16),bud:new T.SphereGeometry(1,9,6),
   cube:new T.BoxGeometry(),twig:new T.BoxGeometry(),
   post:shareVertices(new T.CylinderGeometry(1,1,1,16)),pole:shareVertices(new T.CylinderGeometry(1,1,1,8)),
-  leaf:new T.SphereGeometry(1,6,4),rock:shareVertices(new T.DodecahedronGeometry(1,0)),
+  leaf:new T.SphereGeometry(1,6,4),shard:new T.SphereGeometry(1,6,4),
+  rock:shareVertices(new T.DodecahedronGeometry(1,0)),
   crown:shareVertices(new T.IcosahedronGeometry(1,1)),spike:shareVertices(new T.ConeGeometry(1,1,9)),
   ring:new T.TorusGeometry(1,.018,6,64),
   hoop:new T.TorusGeometry(1,.05,8,48),gem:new T.OctahedronGeometry(1)
@@ -191,7 +194,7 @@ export function batcher(g){
       m.userData.architecture=surface||shape===geo.cube||shape===geo.twig||shape===geo.post||shape===geo.pole||shape===geo.spike
       entries.forEach(([matrix,c],i)=>{m.setMatrixAt(i,matrix);m.setColorAt(i,c)})
       m.castShadow=!light&&[geo.post,geo.pole,geo.rock,geo.ford,geo.crown,geo.spike,geo.cube,geo.twig].includes(shape)
-      m.receiveShadow=!light&&(surface||[geo.rock,geo.crown,geo.bud,geo.leaf,geo.post].includes(shape))
+      m.receiveShadow=!light&&(surface||[geo.rock,geo.crown,geo.bud,geo.leaf,geo.shard,geo.post].includes(shape))
       g.add(fixed(m))
     }
     batches.clear()

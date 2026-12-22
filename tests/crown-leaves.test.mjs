@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import * as T from 'three'
 import {leafPage,leafMass,dressCanopy} from '../src/canopy.js'
 import {batcher,geo} from '../src/art.js'
+import {prepareScenery} from '../src/distance.js'
 
 test('the leaf page wraps without a seam and keeps a crown at its own colour',()=>{
   const page=leafPage(),{data,width:n}=page.image
@@ -64,12 +65,14 @@ test('dressing a canopy leaves flowers, glows and shadow flags as they were',()=
     material.onBeforeCompile(shader)
     return !!shader.uniforms.branchView
   }
-  for(const loose of ['twig','leaf']){
+  for(const loose of ['twig','shard']){
     const scene=new T.Group(),{put,flush}=batcher(scene)
     put('crown',0x9e4646,0,4,0,.78,.42,.77)
     put('twig',0x593345,0,3,0,.05,1,.05)
-    put('leaf',0xb74f45,0,4,0,.24,.73,.1)
-    put('leaf',0xffffff,0,4,0,.1,.1,.1,0,0,0,true)
+    put('shard',0xb74f45,0,4,0,.24,.73,.1)
+    put('shard',0xffffff,0,4,0,.1,.1,.1,0,0,0,true)
+    // A flower stem in the bed below has the form of a shard.
+    put('leaf',0x6f845a,0,.2,0,.04,.14,.03)
     flush()
     scene.add(new T.Group())
     const batches=scene.children.filter(o=>o.isInstancedMesh)
@@ -85,5 +88,29 @@ test('dressing a canopy leaves flowers, glows and shadow flags as they were',()=
       assert.equal(o.receiveShadow,receive)
     })
     assert.equal(batches.filter(o=>o.material.isMeshBasicMaterial).length,1)
+    // The stem is low and slender, and stays whole under either canopy.
+    assert.ok(!sightline(batches.find(o=>o.geometry===geo.leaf).material))
   }
+})
+
+test('a shard keeps the form, the shadows and the distances of a leaf',()=>{
+  assert.notEqual(geo.shard,geo.leaf)
+  for(const key of ['position','normal','uv'])assert.deepEqual(geo.shard.attributes[key].array,geo.leaf.attributes[key].array)
+  assert.deepEqual(geo.shard.index.array,geo.leaf.index.array)
+  const eye=new T.PerspectiveCamera(60,1,.05,150)
+  // A patch of each, seen from beside it, from past its detail and from past its last.
+  const seen=kind=>{
+    const scene=new T.Scene(),{put,flush}=batcher(scene)
+    for(let i=0;i<200;i++)put(kind,0xb74f45,i%20*.3,4,-.3*Math.floor(i/20),.24,.73,.1)
+    flush()
+    const update=prepareScenery(scene)
+    return [5,40,120].map(z=>{
+      eye.position.set(3,4,z);eye.lookAt(3,4,0);eye.updateMatrixWorld()
+      update(z,eye)
+      return scene.children.filter(o=>o.visible).map(o=>[o.count,o.geometry.attributes.position.count,o.castShadow,o.receiveShadow])
+    })
+  }
+  const leaves=seen('leaf')
+  assert.deepEqual(leaves,[[[200,35,false,true]],[[200,24,false,true]],[]])
+  assert.deepEqual(seen('shard'),leaves)
 })
