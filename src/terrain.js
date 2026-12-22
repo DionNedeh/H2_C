@@ -158,6 +158,10 @@ export function terrain({scene,foliage,put,lamp,plants,glow,tree,updates}){
     if(roadAt(x,z)<-.58||y<-.24||Math.abs(z+29)<2.4)continue
     const size=.44+rnd()*.67,h=y+size*.49
     put('pole',0x385e41,x,(h+y)/2,z,.012,h-y,.012)
+    for(let j=0;j<2;j++){
+      const b=a+2.6*j+i
+      put('leaf',j?0x4f8f66:0x437f63,x+.06*size*Math.sin(b),y+.075*size,z+.06*size*Math.cos(b),.06*size,.15*size,.014,1,b)
+    }
     for(let j=0;j<5;j++){
       const f=j*tau/5
       put('leaf',j%2?0xff5332:0xd72840,x+.065*size*Math.sin(f),h,z+.065*size*Math.cos(f),.084*size,.103*size,.04,.93,f)
