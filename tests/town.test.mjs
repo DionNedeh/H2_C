@@ -201,15 +201,22 @@ test('a city keeps its lantern glows when its street detail sleeps',()=>{
   }
 })
 
-test('the orchard and the coral trees stand where each city first put them',()=>{
-  // One stream places a city's trees, flower beds and lamps in turn, so
-  // a draw added anywhere before them would move all three. Only the trunks
-  // are this slender for their height.
+test('the trees and the flower beds stand where each city first put them',()=>{
+  // One stream places a city's trees and then its flower beds, so a draw
+  // added anywhere along the way moves what follows. The last tree and the
+  // last bed have every earlier draw behind them. Only the trunks are this
+  // slender for their height, and only a bed lies in shade this faint.
   const first=[[104.893,-29.076],[-11.063,-155.179]],last=[[119.86,-10.858],[-1.428,-154.138]]
+  const bed=[[109.407,11.839],[20.814,-157.141]]
   for(const [i,city] of cities.entries()){
     const trunks=obstacles.filter(o=>Math.hypot(o.x-city.x,o.z-city.z)<city.r&&Math.abs(o.h-.63-(i?4.66:4.01)*o.r/.366)<1e-9)
     assert.equal(trunks.length,14)
     for(const [o,[x,z]] of [[trunks[0],first[i]],[trunks[13],last[i]]])assert.ok(Math.hypot(o.x-x,o.z-z)<.001,city.name)
+    look(spot(city,0,0))
+    const shade=street(town.getObjectByName(city.name)).children.find(m=>m.geometry?.attributes.density)
+    const at=16*shade.geometry.attributes.density.array.findLastIndex(d=>Math.abs(d-.59)<1e-6)+12
+    const [x,,z]=shade.instanceMatrix.array.subarray(at)
+    assert.ok(Math.hypot(x-bed[i][0],z-bed[i][1])<.001,city.name+' beds')
   }
 })
 

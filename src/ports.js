@@ -63,10 +63,11 @@ function crescent({city:c,main,material,metal,roof,rnd,solid,lamps,foliage,free,
     lamps.light(x,tip+1.34,z,1.95,warm?0xffab55:0xff92d9)
     foliage.vine(x-dx*1.71,y+h+.16,z-dz*1.71,angle,1.33)
     // A wall needs shade at its foot to sit on the plot. Two small pools
-    // follow the slope where one would lift off it. Plant what turf is there.
+    // follow the slope where one would lift off it, and neither is laid
+    // where the ground bends along the wall. Plant what turf is there.
     for(const side of [-1,1]){
-      const u=x-dx*1.7-dz*.95*side,w=z-dz*1.7+dx*.95*side
-      lamps.pool(u,elevation(u,w),w,2.8,2.8)
+      const u=x-dx*1.7-dz*.95*side,q=z-dz*1.7+dx*.95*side,floor=elevation(u,q)
+      if(Math.abs(elevation(u-dz*.7,q+dx*.7)+elevation(u+dz*.7,q-dx*.7)-2*floor)<.03)lamps.pool(u,floor,q,2.8,2.8)
       const p=here(x-dx*1.95-dz*.9*side,z-dz*1.95+dx*.9*side)
       if(street(p.x,p.z)>.2&&free(p.x,p.z,.1))foliage.bush(p.x,p.y,p.z,.8)
     }
@@ -243,7 +244,7 @@ function gardens(ctx){
       const reach=Math.min((.4+.62*scale)*(.85+.3*plant()),street(x,z)-.15)
       const knee=here(x+.45*dx,z+.45*dz),toe=here(x+reach*dx,z+reach*dz)
       knee.y+=.11;toe.y-=.07
-      const root=sweep([v(x+.06*dx,y+.3+.3*scale,z+.06*dz),knee,toe],[.2,.16,.05],1,8,6,
+      const root=sweep([v(x+.06*dx,y+.3+.3*scale,z+.06*dz),knee,toe],[.2,.16,.05],1,6,4,
         (f,t)=>rgb(warm?0x45253a:0x3a3864).lerp(rgb(warm?0xab6247:0xef98ce),.13-.08*f+.085*Math.sin(6*t+f*8)))
       // A sweep wraps its bark once around. Fold it over the thinner root,
       // where the ridges then keep their width and meet without a seam.
