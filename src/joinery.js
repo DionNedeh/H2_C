@@ -58,7 +58,7 @@ function blossom(){
 // One scallop of an awning: padded cloth with a straight top and a round
 // hem, seen from the street and from under the canvas.
 function flap(){
-  const rim=[[1,.62],[1,-.05],[.9,-.42],[.66,-.75],[.34,-.94],[0,-1],[-.34,-.94],[-.66,-.75],[-.9,-.42],[-1,-.05],[-1,.62],[0,.7]]
+  const rim=[[1,.45],[1,-.05],[.9,-.42],[.66,-.75],[.34,-.94],[0,-1],[-.34,-.94],[-.66,-.75],[-.9,-.42],[-1,-.05],[-1,.45]]
   const position=[],index=[],uv=[],n=rim.length
   const point=(x,y,z)=>{position.push(x,y,z);uv.push(.5+.5*x,.5+.5*y)}
   for(const [k,z] of [[1,0],[.8,.78],[0,1]])for(const [x,y] of k?rim:[[0,-.1]])point(x*k,k?-.1+(y+.1)*k:y,z)
@@ -117,7 +117,7 @@ geo.chip??=new T.BoxGeometry()
 // How far off each of these is still worth drawing, in metres. A leaf or a
 // bead is about two pixels tall by then. The windows and walls behind them
 // stay, so a street keeps its outline all the way to the horizon.
-for(const [part,reach] of [['scroll',36],['rod',34],['drum',36],['chip',42],['arch',56]])
+for(const [part,reach] of [['scroll',36],['rod',34],['drum',36],['chip',42],['arch',50]])
   geo[part].userData.detailPlan??=[()=>null,reach,0]
 // Ivy thins to a lozenge first. A whole wall of it would be missed sooner.
 geo.ivy.userData.detailPlan??=[()=>shape([0,-1,0,.8,-.2,0,0,1,0, 0,-1,0,0,1,0,-.8,-.2,0],null,[.5,0,1,.4,.5,1,.5,0,.5,1,0,.4]),17,50]
@@ -126,6 +126,6 @@ Object.assign(variants,{
   // for towers and the lime-washed brick of a town house.
   fan:['fan',10],coachPane:['cube',11],scales:['orb',12],masonry:['post',13],stucco:['cube',14],awning:['flap',7],
   arch:['arch',2],giltArch:['arch',3],fanboard:['fan',4],iron:['scroll',3],
-  handrail:['handrail',3],wire:['rod',3],dowel:['rod',2],band:['drum',3],tub:['drum',0],cask:['drum',2],disc:['drum',7],
+  handrail:['handrail',3],wire:['rod',3],dowel:['rod',2],band:['drum',3],tub:['drum',0],cask:['drum',2],disc:['drum',7],shade:['drum',4],
   batten:['chip',2],bead:['chip',3],ledge:['chip',0],slat:['chip',4],card:['chip',7],folio:['chip',9]
 })

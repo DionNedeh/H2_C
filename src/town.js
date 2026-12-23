@@ -64,7 +64,10 @@ export function townhouse(g,color,roof,detailed,block=batcher(g)){
         pane('cube',0x733341,s*w*.445,0,.117,.114,h,.039)
         pane('cube',0x835148,s*w*.264,.084*arch,.135,.027,h,.029)
         pane('cube',0x714343,0,s*h*.256,.134,w,.036,.039)
+        // A little lantern hangs from the transom in each light.
         pane('bud',0xffdda6,s*w*.155,h*.156,.109,.057,.077,.029,true)
+        pane('cube',lead,s*w*.155,h*.156+.17,.109,.009,.19,.012);pane('cube',0x835148,s*w*.155,h*.156+.075,.112,.07,.026,.05)
+        pane('gem',0x835148,s*w*.155,h*.156-.088,.112,.02,.028,.02)
       }
     }
     pane('walnut',lead,0,.129*arch,.117,.051,h+w*.41*arch,.069)

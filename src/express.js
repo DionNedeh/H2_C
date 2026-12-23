@@ -354,6 +354,28 @@ function chassis(put,i){
   }
 }
 
+// The face the train shows to everyone on a platform: panels picked out in
+// gold round the headlamp, a red buffer beam, and a crescent on the brow.
+function prow(put){
+  const z=1.552
+  for(const s of [-1,1]){
+    put('gilt',brass,s*.695,1.09,z,.05,.96,.03);put('gilt',edge,s*.655,1.09,z+.006,.012,.9,.02)
+    put('casing',0x833348,s*.525,1.42,z,.2,.2,.024);put('casing',0x833348,s*.525,.8,z,.2,.24,.024)
+    for(let k=0;k<4;k++)put('gilt',brass,s*.525,1.355+k*.043,z+.018,.17,.018,.03,.5)
+    put('gem',edge,s*.525,.8,z+.018,.045,.085,.016)
+    for(const y of [.67,.93])put('gilt',edge,s*.525,y,z+.01,.2,.012,.016)
+    // Sprung buffers.
+    put('giltPost',brass,s*.46,.56,1.66,.062,.13,.062,Math.PI/2);put('enamel',dark,s*.46,.56,1.735,.105,.026,.105,Math.PI/2)
+    put('giltPost',edge,s*.46,.56,1.75,.05,.012,.05,Math.PI/2)
+    // Stars trail away on both sides of the moon.
+    for(const [x,y,w] of [[.27,2.12,.045],[.42,2.05,.03],[.55,1.97,.022]])put('gem',edge,s*x,y,1.656,w,w*1.3,.012)
+  }
+  put('casing',0x9c3242,0,.56,1.575,1.42,.15,.07);for(const y of [.487,.633])put('gilt',brass,0,y,1.58,1.44,.016,.076)
+  put('gilt',brass,0,1.575,z,1.44,.045,.034)
+  put('giltArch',brass,0,1.974,1.64,.735,.33,.06)
+  put('disc',0xffe2a6,0,2.12,1.652,.12,.02,.12,Math.PI/2);put('shade',blue,.052,2.14,1.656,.103,.022,.103,Math.PI/2)
+}
+
 export function express(){
   const {roof,finish}=carriageLivery(),axles=spokes()
   const wheels=[]
@@ -407,7 +429,7 @@ export function express(){
     if(i===1)footboard(put)
     if(i>1)for(const z of [-.777,0,.777])skylight(put,z)
     if(i===0){
-      steamFittings(put)
+      steamFittings(put);prow(put)
       for(const y of [2.317,2.762,2.845,2.934,3.113])put('giltPost',brass,0,y,1,y>2.9?.315:.225,.033,y>2.9?.315:.225)
       put('enamel',dark,0,3.125,1,.251,.018,.251)
       put('giltPost',brass,0,2.371,-.934,.391,.094,.391)

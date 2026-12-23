@@ -12,6 +12,9 @@ import './joinery.js'
 // each keeps its size, its place and everything it already had.
 const brass=0xc88e59,gold=0xf9cd86,honey=0xffdb93,ink=0x3a2740,oak=0x6b3c37,blue=0x2a4966,verdigris=0x5b9187
 const greens=[0x2f5a4a,0x3f6f55,0x28524f,0x5a7d58]
+// The glaze on painted moons is brighter than any lamp could make it, so
+// that they read after dark.
+const pale=rgb(0xffe3a4).multiplyScalar(2.6)
 const warm=[0xffcc78,0xffb870,0xffd796,0xffa98c]
 
 // Lay parts round an upright axis, each with its back to it.
@@ -57,16 +60,14 @@ export function nightPanels(put,x,z,a,i){
   }
   // The moon waxes from case to case in the panel under the cornice.
   for(let j=-1;j<=1;j++){
-    lay('disc',0xf6dda8,j*.42,3.29,j?.075:.115,.012,j?.075:.115,0,Math.PI/2)
+    lay('disc',pale,j*.42,3.29,j?.075:.115,.012,j?.075:.115,0,Math.PI/2)
     const slip=((i+j+7)%7-3)*.035
-    if(slip)lay('tub',0x23436a,j*.42+slip,3.293,j?.072:.11,.018,j?.072:.11,0,Math.PI/2)
+    if(slip)lay('shade',0x204c64,j*.42+slip,3.293,j?.072:.11,.018,j?.072:.11,0,Math.PI/2)
   }
 }
 export function dressTower({put,air},[x,y,z,r,h,angle],index){
   const rnd=random(40127+index*613),lay=around(put,x,z)
-  // The ages of the moon run round the wall in glazed tiles. The pale glaze
-  // is brighter than any lamp could make it, so that it reads after dark.
-  const pale=rgb(0xffe3a4).multiplyScalar(2.6)
+  // The ages of the moon run round the wall in glazed tiles.
   const n=8*Math.round(tau*r/8/.34),band=y+h*.472
   for(let i=0;i<n;i++){
     const a=i*tau/n,side=i%8-4
@@ -74,7 +75,7 @@ export function dressTower({put,air},[x,y,z,r,h,angle],index){
     if(side===0)continue
     // A pale disc, and over it a dark one that slides off as the moon fills.
     lay('disc',pale,a,r+.03,band,.088,.02,.088,Math.PI/2)
-    if(Math.abs(side)<4)lay('tub',i%2?blue:0x33305e,a-Math.sign(side)*.036*Math.abs(side)/r,r+.04,band,.086,.02,.086,Math.PI/2)
+    if(Math.abs(side)<4)lay('shade',i%2?blue:0x33305e,a-Math.sign(side)*.036*Math.abs(side)/r,r+.04,band,.086,.02,.086,Math.PI/2)
   }
   for(const s of [-1,1])put('band',brass,x,band+s*.17,z,r+.03,.035,r+.03)
   // Windows in the dome, each under its own little cone. One tower keeps

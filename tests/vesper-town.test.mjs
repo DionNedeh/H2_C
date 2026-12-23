@@ -192,3 +192,23 @@ test('wall frames face outward on all four sides',()=>{
   }
   assert.equal(stalls.length,4)
 })
+
+test('leaves, petals and awning scallops show their faces to the street and stay cheap',()=>{
+  const a=new T.Vector3(),b=new T.Vector3(),c=new T.Vector3(),most={frond:6,bloom:10,fan:12,flap:42}
+  for(const [name,limit] of Object.entries(most)){
+    const g=geo[name].index?geo[name].toNonIndexed():geo[name],{position}=g.attributes
+    assert.ok(position.count/3<=limit,name)
+    assert.ok([...geo[name].attributes.normal.array].every(Number.isFinite),name)
+    let front=0,back=0
+    for(let i=0;i<position.count;i+=3){
+      a.fromBufferAttribute(position,i);b.fromBufferAttribute(position,i+1).sub(a);c.fromBufferAttribute(position,i+2).sub(a)
+      const facing=b.cross(c).z
+      assert.ok(Math.abs(facing)>1e-6,name);facing>0?front++:back++
+    }
+    // Only an awning is ever seen from behind.
+    assert.ok(front>=position.count/4&&(name==='flap'?back===9:!back),name+' '+front+' '+back)
+  }
+  // A leaf on a tower has to last to the far shore. The same leaf in a crowd
+  // on a wall may go.
+  assert.ok(!geo.frond.userData.detailPlan&&!geo.bloom.userData.detailPlan&&geo.ivy.userData.detailPlan)
+})
