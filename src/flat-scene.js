@@ -193,7 +193,7 @@ export function flatScene(scene){
     const r=radius*Math.sqrt(Math.max(e[0]*e[0]+e[1]*e[1]+e[2]*e[2],e[4]*e[4]+e[5]*e[5]+e[6]*e[6],e[8]*e[8]+e[9]*e[9]+e[10]*e[10]))
     balls[at+4]=X;balls[at+5]=Y;balls[at+6]=Z;balls[at+7]=r+1e-3
     for(let k=within[i];k>=0;k=within[k]){
-      const m=all[k].matrixWorld.elements,far=Math.hypot(X-m[12],Y-m[13],Z-m[14])+r
+      const m=all[k].matrixWorld.elements,dx=X-m[12],dy=Y-m[13],dz=Z-m[14],far=Math.sqrt(dx*dx+dy*dy+dz*dz)+r
       if(!(far<=reach[k]))reach[k]=far
     }
   }

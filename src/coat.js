@@ -178,7 +178,7 @@ function drape(panel,swing,hem,bones,rest,side){
   const drop=Float64Array.from(cells,cell=>cell.drop),span=Float64Array.from(cells,cell=>cell.span)
   // How much room each row of cloth keeps: its points, then its middles.
   const room=Float64Array.from([...rows.map((_,r)=>.03+.012*r),...rows.map((_,r)=>.032+.004*r)])
-  const girth=Float64Array.from(rows,(_,r)=>.004*r)
+  const thickest=Math.max(...room)+1e-6,girth=Float64Array.from(rows,(_,r)=>.004*r)
   let posts=new Float64Array(0),part=new Uint8Array(0)
   const core=new Float64Array(3),gust=new Float64Array(3)
   const O=new Float64Array(3),U=new Float64Array(3),A=new Float64Array(3)
@@ -187,15 +187,20 @@ function drape(panel,swing,hem,bones,rest,side){
   const store=(list,at,p)=>{list[at]=p.x;list[at+1]=p.y;list[at+2]=p.z}
   // The capsules as they stand in this substep: an end, the way to the other
   // end and its length squared, the radius and what it gains along the way.
+  // Last comes the ball round all of it and the thickest row of cloth, since
+  // most of them are nowhere near.
   function stand(solids){
     count=solids.length
-    if(part.length<count){posts=new Float64Array(9*count);part=new Uint8Array(count)}
-    for(let j=0,at=0;j<count;j++,at+=9){
+    if(part.length<count){posts=new Float64Array(13*count);part=new Uint8Array(count)}
+    for(let j=0,at=0;j<count;j++,at+=13){
       const solid=solids[j],{a,b}=solid
       const ax=b.x-a.x,ay=b.y-a.y,az=b.z-a.z
       posts[at]=a.x;posts[at+1]=a.y;posts[at+2]=a.z
       posts[at+3]=ax;posts[at+4]=ay;posts[at+5]=az;posts[at+6]=ax*ax+ay*ay+az*az
       posts[at+7]=solid.r;posts[at+8]=solid.far-solid.r
+      posts[at+9]=a.x+.5*ax;posts[at+10]=a.y+.5*ay;posts[at+11]=a.z+.5*az
+      const reach=.5*Math.sqrt(posts[at+6])+Math.max(solid.r,solid.far)+thickest
+      posts[at+12]=reach*reach
       part[j]=solid.part?1:0
     }
   }
@@ -205,7 +210,9 @@ function drape(panel,swing,hem,bones,rest,side){
   function fend(o,row,c){
     let px=P[o],py=P[o+1],pz=P[o+2]
     const r=room[row]
-    for(let j=0,at=0;j<count;j++,at+=9){
+    for(let j=0,at=0;j<count;j++,at+=13){
+      const mx=px-posts[at+9],my=py-posts[at+10],mz=pz-posts[at+11]
+      if(mx*mx+my*my+mz*mz>posts[at+12])continue
       const furry=part[j]===1
       if(!c&&furry)continue
       const tx=px-posts[at],ty=py-posts[at+1],tz=pz-posts[at+2]
@@ -233,7 +240,9 @@ function drape(panel,swing,hem,bones,rest,side){
     const up=dx*U[0]+dy*U[1]+dz*U[2]
     if(up<-.25)return
     const x=dx*O[0]+dy*O[1]+dz*O[2],z=dx*A[0]+dy*A[1]+dz*A[2],grow=smooth(up,-.25,-.1)
-    const inside=Math.hypot(x/(.27+girth[row]),z/(.22+girth[row]))
+    const abreast=x/(.27+girth[row]),along=z/(.22+girth[row])
+    if(abreast*abreast+along*along>1.001*grow*grow)return
+    const inside=Math.hypot(abreast,along)
     if(inside>=grow||inside<1e-3)return
     const out=grow/inside-1,a=x*out,b=z*out
     P[o]=P[o]+O[0]*a+A[0]*b;P[o+1]=P[o+1]+O[1]*a+A[1]*b;P[o+2]=P[o+2]+O[2]*a+A[2]*b
