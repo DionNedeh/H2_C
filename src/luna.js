@@ -133,7 +133,8 @@ export function lunaStep(s,dt,k,signal){
     if(s.room&&l.quiet<=0)say(visits[trades.indexOf(s.room.trade)]||'Shall we go in?')
   }
   if(a.dialog||s.voyage?.panel||q.stage==='choose'||q.stage==='music'){
-    end();l.guide=0
+    // Whoever thinks about an answer is not resting, and she stays awake for it.
+    end();l.guide=l.idle=0;l.nap=false
     if(call&&q.stage==='music'&&!q.playing){
       l.echo=phrases[q.round][q.progress];l.echoTime=1.1
       signal('lunaEcho',l.echo)

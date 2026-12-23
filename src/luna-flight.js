@@ -6,6 +6,7 @@ import {random} from './art.js'
 import {pip,conductor,nursery} from './journey.js'
 import {nearMemory} from './luna.js'
 import {outsidePrompt} from './visits.js'
+import {fieldPrompt} from './voyage.js'
 import {keepers} from './almanac.js'
 
 // How Luna moves. She is a small body with momentum on a loose thread to
@@ -437,7 +438,7 @@ export function lunaFlight({gentle:mild=false,walls=obstacles,walkers=()=>[],hea
   // screen, no remark of hers coming up, and no yawn.
   function audience(p){
     const l=p.luna
-    if(room||!p.visits||p.near||p.quest.prompt?.(p)||outsidePrompt(p)||nearMemory(p))return 0
+    if(room||!p.visits||p.near||p.quest.prompt?.(p)||outsidePrompt(p)||fieldPrompt(p)||nearMemory(p))return 0
     const line=9-l.idle,yawn=14-l.idle
     return line>0&&!(l.quiet>line)?line:yawn
   }
@@ -445,7 +446,7 @@ export function lunaFlight({gentle:mild=false,walls=obstacles,walkers=()=>[],hea
   function amuse(p,dt,goal){
     const l=p.luna,trip=p.quest.trip
     const calm=p.ground&&p.vel.lengthSq()<.04&&!goal&&!close&&!p.aim&&!p.ride&&!trip&&!p.title&&!l.nap&&!p.portrait&&
-      party<=0&&p.quest.stage!=='music'&&!p.visits?.dialog&&!p.visits?.post&&!p.visits?.speaking&&!partner&&!p.voyage?.panel&&!p.voyage?.run&&!busy('lap')
+      party<=0&&!['music','choose'].includes(p.quest.stage)&&!p.visits?.dialog&&!p.visits?.post&&!p.visits?.speaking&&!partner&&!p.voyage?.panel&&!p.voyage?.run&&!busy('lap')
     // One draw for every rest, so that no two evenings bring the same order.
     if(!calm){if(restful)rnd();restful=false;idle=null;wait=Math.max(wait,1.9);return false}
     restful=true
@@ -454,7 +455,8 @@ export function lunaFlight({gentle:mild=false,walls=obstacles,walkers=()=>[],hea
     wait-=dt
     if(wait>0)return false
     if(idle){wait+=scenes.includes(idle)?3+3*rnd():1.5+1.9*rnd();idle=null;return false}
-    if(l.idle>13.2||l.voice>0)return false
+    // A rest that has to last longer takes nothing off the next scene.
+    if(l.idle>13.2||l.voice>0){wait=0;return false}
     // What does not suit the moment stays in the bag for a better one.
     const free=audience(p),i=bag.findIndex(name=>!(gentle()&&['coin','chase','whiff','waltz'].includes(name)||room&&['inspect','chase'].includes(name)||
       scenes.includes(name)&&!(free>idles[name])))

@@ -3,8 +3,11 @@ import assert from 'node:assert/strict'
 import * as T from 'three'
 import {createPlayer,v} from '../src/motion.js'
 import {installVisits} from '../src/visits.js'
+import {fieldPrompt} from '../src/voyage.js'
 import {lunaStep} from '../src/luna.js'
-import {lunaFlight} from '../src/luna-flight.js'
+import {idles,lunaFlight,scenes} from '../src/luna-flight.js'
+import {clock,doors,wildlife} from '../src/almanac.js'
+import {chimes} from '../src/journey.js'
 
 const idle={move:v(),aim:v(0,0,1)}
 // Nyx stands somewhere, the lens is behind him and Luna does as she likes.
@@ -17,6 +20,7 @@ function company(at,{walls=[],hz=60,turn=0,behave=true}={}){
     camera.lookAt(s.p.x,s.p.y+1.4,s.p.z);camera.updateMatrixWorld();flight.step(1/hz,s,camera,null)
   }}
 }
+const open=s=>{s.quest.stage='open';s.quest.docked=0;s.quest.finale=1;s.quest.roundTrip=s.quest.train=true}
 
 test('a jump beside a tree or a shop leaves Luna in his company',()=>{
   const trunk={x:0,z:0,y:-1,h:9,r:.6},shop={x:0,z:0,y:-1,h:12,r:2.1,facade:{x:0,y:0,z:0,angle:0,scale:1}}
@@ -34,5 +38,59 @@ test('a jump beside a tree or a shop leaves Luna in his company',()=>{
       assert.ok(off.distanceTo(last)*hz<26,`${where}: she flies at ${(off.distanceTo(last)*hz).toFixed()} m/s`)
       last.copy(off)
     }
+  }
+})
+
+test('whatever she begins when a line of hers is over, she also finishes',()=>{
+  let after=0
+  for(let evening=0;evening<4;evening++){
+    const {s,flight,frame}=company(v(300,0,300),{behave:false})
+    let act='home',from=0,spoke=-9
+    for(let i=0;i<60*150;i++){
+      const t=i/60,line=t%31;s.luna.voice=line>11+2*evening&&line<16+2*evening?1:0
+      if(s.luna.voice)spoke=t
+      const before=flight.act;frame()
+      if(flight.act===act&&flight.act===before)continue
+      if(idles[act]&&!s.luna.voice){
+        assert.ok(Math.abs(t-from-idles[act])<.1,`${act} ran for ${(t-from).toFixed(1)} s of ${idles[act]}`)
+      }
+      act=flight.act;from=t
+      if(idles[act]&&t-spoke<.1)after++
+    }
+  }
+  assert.ok(after>5,'nothing began right after a line')
+})
+
+test('she makes no scene beside a clock, a hidden door or a creature that waits for an answer',()=>{
+  const spots=[[clock.p??clock,s=>{s.voyage.stage=2}],[doors[0].p],...wildlife.slice(0,2).map(w=>[w.p])]
+  const acts=(at,set,asked)=>{
+    const {s,flight,frame}=company(at),seen=new Set()
+    open(s);s.restore(at.x,at.z,0);set?.(s);s.luna.quiet=99
+    assert.equal(!!fieldPrompt(s),asked)
+    for(let i=0;i<60*60;i++){frame();seen.add(flight.act);if(s.luna.idle>8)s.luna.idle=0}
+    return [...seen]
+  }
+  assert.ok(acts(v(12,0,14),null,false).some(x=>scenes.includes(x)),'she has nothing to do at all')
+  for(const [at,set] of spots){
+    const seen=acts(at,set,true)
+    assert.ok(seen.length>2&&!seen.some(x=>scenes.includes(x)),seen.join())
+  }
+})
+
+test('she stays awake and attentive while he thinks about a berth, a tune or a clock',()=>{
+  for(const [name,set] of Object.entries({
+    berth:s=>{s.quest.stage='choose'},bells:s=>{s.quest.stage='music';s.p.copy(chimes)},
+    clock:s=>{open(s);s.voyage.panel={kind:'gears',hands:[1,2,3],index:0,time:0}}
+  })){
+    const {s,flight,frame}=company(v(300,0,300));set(s)
+    for(let i=0;i<60*40;i++){
+      frame()
+      assert.ok(!s.luna.nap&&flight.mood.sleep<.01&&flight.mood.drowsy<.01,name+': asleep after '+(i/60).toFixed()+' s')
+      assert.ok(!idles[flight.act],name+': '+flight.act)
+    }
+    // Afterwards she may rest again.
+    s.quest.stage='open';s.voyage.panel=null
+    for(let i=0;i<60*20;i++)frame()
+    assert.ok(s.luna.nap)
   }
 })
