@@ -106,7 +106,9 @@ export function lunaFace(body,skin,gold,ink){
     // as a straight line and hangs under it, the way a real lid does.
     function lid(way,lash){
       const hinge=joint(ball),shell=latitudes(10,30,(t,a)=>{
-        const r=Math.sin(Math.PI*.5*t),p=v(1.075*r*Math.sin(a),1.075*r*Math.cos(a),-1.075*Math.cos(Math.PI*.5*t))
+        // Round against the clock, so that the skin is on the outside. Skin
+        // has one side, and inside out a lid is not there to be seen.
+        const r=Math.sin(Math.PI*.5*t),p=v(-1.075*r*Math.sin(a),1.075*r*Math.cos(a),-1.075*Math.cos(Math.PI*.5*t))
         return [p,skinTone(eye.position.x,eye.position.y+.03).lerp(rgb(0xf0905a),.34*smooth(t,.72,1))]
       })
       shell.attributes.uv.array.fill(-1)
