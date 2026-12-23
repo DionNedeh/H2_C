@@ -32,7 +32,7 @@ const scenery={
   './citizens.js':`export const dressCast=()=>{}`,
   './grove.js':`export const paving=()=>({})`,
   './rendering.js':`export const prepareDraws=()=>{},checkFixed=()=>{},releaseDraws=()=>{}`,
-  './sound.js':`export const soundscape=()=>({unlock(){},sound(){},cue(kind){stage.cues.push(kind)},pause(on){stage.quiet=on},update(){},refresh(){}})`,
+  './sound.js':`export const soundscape=levels=>(stage.levels=levels,{unlock(){},sound(){},cue(kind){stage.cues.push(kind)},pause(on,still=false){stage.quiet=on;stage.still=still},update(){stage.heard++},refresh(){}})`,
   // A picture needs a context that is alive. Setting its size wipes it.
   './light.js':`export const lighting=()=>({resize(){},prepareSun:()=>null,dispose(){},compile:renderer=>stage.compile(renderer),
     render({domElement:c},camera,s){if(!c.lost){c.picture={frame:++stage.pictures,aspect:camera.aspect,fov:camera.fov,room:s.room,shape:c.width+'x'+c.height}}}})`
@@ -279,7 +279,7 @@ export async function open({storage=drawer(),obstacles=[],reduced=false,width=12
     return e
   }
   page.fire=(target,type,more)=>page.send(target,{type,isTrusted:true,...more})
-  const stage={obstacles,cues:[],pictures:0,quiet:false,compiles:0,
+  const stage={obstacles,cues:[],pictures:0,quiet:false,still:false,heard:0,compiles:0,
     compile:renderer=>{
       stage.compiles++
       const {domElement:c}=renderer

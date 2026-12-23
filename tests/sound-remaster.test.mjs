@@ -215,6 +215,19 @@ test('pause, mute and either slider bring the gains to rest and let them return'
   assert.equal(ctx.started,silent)
 })
 
+test('a town that is frozen for a photograph falls silent while its music plays on',()=>{
+  const {ctx,s,audio,run}=stage(),loops=()=>[...ctx.running].filter(n=>n.loop).length
+  audio.unlock();run(8,30,k=>{k.move.set(0,0,-1);k.sprint=true})
+  assert.ok(loops()>0,'the air rushes past')
+  audio.pause(false,true);s.frozen=true;run(.5)
+  assert.equal(loops(),0)
+  const started=ctx.started;run(10)
+  assert.ok(ctx.started>started+20,'the tune goes on');assert.equal(loops(),0)
+  const before=ctx.started;audio.sound(1319,.09);assert.equal(ctx.started,before+1,'the shutter')
+  audio.pause(false);s.frozen=false;run(2,30,k=>{k.move.set(0,0,-1);k.sprint=true})
+  assert.ok(loops()>0)
+})
+
 test('every envelope closes before its source is cut',()=>{
   const {ctx,audio,s,run}=stage(),{createBufferSource,createOscillator}=ctx,open=[]
   for(const make of [createBufferSource,createOscillator]){

@@ -362,9 +362,12 @@ function clearKeys(){
   key.clear();pressed.clear();player.aim=null
   pad.flush();menu.reset()
 }
+// Photo mode sounds the same from the street and from the menu: the music
+// plays on, the shutter clicks and the frozen town is quiet.
+function hush(){audio.pause(document.hidden||pause&&!photo.open,photo.open)}
 function togglePause(value=!pause,journal=false){
   pause=value;clearKeys();shot.stargazing=false
-  audio.pause(pause||document.hidden)
+  hush()
   el('overlay').hidden=!pause||journal
   el('journal').hidden=!pause||!journal
   el('hud').inert=pause
@@ -392,7 +395,7 @@ function showAudio(){
 function toggleAudio(){
   levels.muted=!levels.muted
   audio.refresh();preferences.save();showAudio()
-  if(!levels.muted&&!pause){unlock();sound(660)}
+  if(!levels.muted&&(!pause||photo.open)){unlock();sound(660)}
 }
 for(const key of ['music','effects']){
   const slider=el(key+'Level')
@@ -452,7 +455,7 @@ photo=photoMode({el,camera,player,sound,plain:calm,mouse:view,canvas:()=>rendere
     subject:()=>eye.copy(renderPose.p).setY(renderPose.p.y+1.05)
   },
   redraw,changed(on){
-    look.release();clearKeys()
+    look.release();clearKeys();hush()
     el('hud').inert=on||pause
     if(on){
       menuBehind=pause
@@ -506,7 +509,11 @@ window.addEventListener('wheel',useKeys,{passive:true})
 window.addEventListener('keydown',e=>{
   useKeys(e)
   if(e.metaKey||e.altKey||e.ctrlKey)return
-  if(photo.open){photo.key(e);return}
+  if(photo.open){
+    if(e.code!=='KeyM')photo.key(e)
+    else if(!e.repeat)toggleAudio()
+    return
+  }
   if(buttonKey(e))return
   if(title.open&&!pause&&e.code==='Tab'){holdTab(el('title'),e);return}
   if(pause&&e.code==='Tab'){
@@ -612,16 +619,17 @@ window.addEventListener('contextmenu',()=>{if(!document.pointerLockElement)clear
 function suspend(){
   // There may be no animation frame between losing and regaining focus.
   pad.poll(0,false)
-  if(photo.open){photo.clear();clearKeys();saves.flush()}
+  if(photo.open){photo.clear();clearKeys();saves.flush();audio.pause(true)}
   else if(!pause&&!title.open&&!greeting&&(!shot.intro||t>1))togglePause(true)
   else{clearKeys();saves.flush()}
 }
 window.addEventListener('blur',suspend)
+window.addEventListener('focus',()=>{if(photo.open)hush()})
 window.addEventListener('pagehide',suspend)
 document.addEventListener('visibilitychange',()=>{
   if(document.hidden)suspend()
   else last=performance.now()
-  audio.pause(pause||document.hidden)
+  hush()
 })
 const look=lookControls(renderer.domElement,()=>pause||photo.open,()=>{start();shot.intro=0;unlock()},(dx,dy)=>{
   if(player.visits.dialog)return
@@ -822,7 +830,10 @@ function draw(now){
   if(blackout.dark)photo.leave()
   if(pause)offerPhoto()
   // Nothing moves while the star closes. The old picture stays behind it.
-  if(photo.open){if(!compiling)photo.step(dt)}
+  if(photo.open){
+    if(!compiling)photo.step(dt)
+    audio.update(renderPose,renderPose.stride,shot.shown)
+  }
   else if(!pause&&!wipe.covering){
     stale=false
     debt+=dt
