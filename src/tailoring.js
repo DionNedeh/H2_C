@@ -44,6 +44,35 @@ export function skyClasp(chest){
     chain.rotation.z=.133*Math.sin(t*4.1)-.41*turn
   }
 }
+// Turn a skirt, a cuff or the collar over and it is violet silk, watered like
+// the brocade it backs and sewn with a few pale stars. Every cut of the coat
+// has its good side out, so the back of a face is always the lining. Hardly
+// any light finds its way down inside a collar: `deep` is how high the cloth
+// stands there, and nought for the cuts that open to the evening.
+function silkLining(shader,deep){
+  shader.uniforms.deep={value:deep}
+  shader.fragmentShader='uniform float deep;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+    #include <map_fragment>
+    float hollow=1.;
+    if(!gl_FrontFacing){
+      if(deep>0.)hollow=mix(.05,.62,smoothstep(.3,1.,vMapUv.y/deep));
+      float weave=smoothstep(.015,.2,sampledDiffuseColor.r);
+      diffuseColor.rgb=mix(vec3(.085,.018,.27),vec3(.36,.1,.78),weave*.75);
+      vec2 cell=vMapUv*7.,home=floor(cell),off=fract(cell)-.5;
+      float chance=fract(sin(dot(home,vec2(12.989,78.233)))*43758.545);
+      off+=.44*vec2(chance-.5,fract(chance*7.31)-.5);
+      vec2 ray=abs(off);
+      float star=(1.-smoothstep(.004,.030,ray.x*ray.y*26.+.09*dot(ray,ray)*3.))*(1.-smoothstep(.05,.17,length(off)))*step(.55,chance);
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.92,.74,.95),.8*star);
+    }
+  `).replace('#include <roughnessmap_fragment>',`
+    #include <roughnessmap_fragment>
+    if(!gl_FrontFacing)roughnessFactor=.4;
+  `).replace('#include <opaque_fragment>',`
+    #include <opaque_fragment>
+    gl_FragColor.rgb*=hollow;
+  `)
+}
 function brocade(){
   const map=texture(512,(c,n)=>{
     const rnd=random(97)
@@ -97,18 +126,22 @@ function brocade(){
     }
   })
   map.wrapS=map.wrapT=T.RepeatWrapping;map.anisotropy=4
-  function panel(x,y){
+  function panel(x,y,deep=0){
     const m=map.clone();m.repeat.set(x,y)
-    return new T.MeshStandardMaterial({map:m,roughness:.76,side:T.DoubleSide,bumpMap:m,bumpScale:.0028})
+    const cloth=new T.MeshStandardMaterial({map:m,roughness:.76,side:T.DoubleSide,bumpMap:m,bumpScale:.0028})
+    cloth.onBeforeCompile=shader=>silkLining(shader,deep)
+    return cloth
   }
-  return {upper:panel(1.11,1.16),skirt:panel(1.81,1.23),sleeve:panel(.97,.57),collar:panel(2.26,.42)}
+  return {upper:panel(1.11,1.16),skirt:panel(1.81,1.23),sleeve:panel(.97,.57),collar:panel(2.26,.42,.42)}
 }
-function surface(g,point,cloth,cols=28,rows=12){
+// The left of the coat is cut in a mirror. Sew it the other way round, so that
+// the good side of the cloth faces out on both.
+function surface(g,point,cloth,cols=28,rows=12,mirrored=false){
   const coords=[],uv=[],indices=[]
   for(let j=0;j<=rows;j++)for(let i=0;i<=cols;i++){
     const k=coords.length/3
     coords.push(...point(i/cols,j/rows).toArray());uv.push(i/cols,1-j/rows)
-    if(i*j)indices.push(k-cols-2,k-1,k,k-cols-2,k,k-cols-1)
+    if(i*j)mirrored?indices.push(k-cols-2,k,k-1,k-cols-2,k-cols-1,k):indices.push(k-cols-2,k-1,k,k-cols-2,k,k-cols-1)
   }
   const geo=new T.BufferGeometry()
   geo.setIndex(indices)
@@ -185,9 +218,42 @@ function starBorder(g,point,u,t,cols,count,side=1){
   geo.computeVertexNormals()
   mesh(g,geo,thread)
 }
+// Stars sewn on as knots and joined by single strands of moon-coloured
+// thread. `point` lays them on whatever cut of the coat they belong to.
+//   stars  [across, down, size]    lines  pairs of stars to join
+function constellation(g,point,stars,lines,side){
+  const pos=[],colors=[],index=[],uv=[]
+  const at=stars.map(([u,f])=>point(u,f)),out=stars.map(([u,f],i)=>
+    point(u,f+.02).sub(at[i]).cross(point(u+.02,f).sub(at[i])).normalize().multiplyScalar(side))
+  stars.forEach(([u,f,size],i)=>{
+    const across=point(u+.02,f).sub(at[i]).normalize(),up=out[i].clone().cross(across),o=pos.length/3
+    pos.push(...at[i].clone().addScaledVector(out[i],.0062).toArray());colors.push(...rgb(0xfff6dc).multiplyScalar(1.7).toArray());uv.push(0,0)
+    for(let j=0;j<16;j++){
+      const a=j*tau/16,r=size*(j%2?.2:j%4?.5:1)
+      pos.push(...at[i].clone().addScaledVector(across,r*Math.cos(a)).addScaledVector(up,r*Math.sin(a)).addScaledVector(out[i],.0022).toArray())
+      colors.push(...rgb(j%2?0x9a6a8e:0xffdcae).multiplyScalar(1.25).toArray());uv.push(0,0)
+      index.push(o,o+1+j,o+1+(j+1)%16)
+    }
+  })
+  const knots=new T.BufferGeometry()
+  knots.setIndex(index)
+  for(const [name,data,size] of [['position',pos,3],['color',colors,3],['uv',uv,2]])knots.setAttribute(name,new T.Float32BufferAttribute(data,size))
+  knots.computeVertexNormals();mesh(g,knots,thread)
+  for(const [i,j] of lines){
+    // Stop short of each knot, and follow the cloth in between.
+    const [a,b,m]=stars[i],[c,d,n]=stars[j],gap=.9/at[i].distanceTo(at[j])
+    const strand=Array.from({length:6},(_,k)=>{
+      const f=T.MathUtils.lerp(gap*m,1-gap*n,k/5),u=a+(c-a)*f,h=b+(d-b)*f
+      return point(u,h).addScaledVector(out[i],.0024)
+    })
+    embroider(g,new T.TubeGeometry(new T.CatmullRomCurve3(strand),7,.0022,4),0xa594d8)
+  }
+}
 // The buttons share the clasp's concentric stamp. The larger setting
 // has a fluted channel and a deeper seat for the illuminated stone.
-function buttonDie(clasp=false){
+// On the waistcoat each button is a night of the moon instead of a star:
+// `night` is where its shadow ends, from 1 for new to -1 for full.
+function buttonDie(clasp=false,night=null){
   const pos=[],colors=[],index=[],segments=clasp?48:24
   function add(x,y,z,color){
     pos.push(x,y,z);colors.push(...rgb(color).toArray())
@@ -214,6 +280,15 @@ function buttonDie(clasp=false){
   if(clasp){
     add(0,0,.409,0x251b39)
     for(let i=0;i<segments;i++)index.push(o,o-segments+i,o-segments+(i+1)%segments)
+  }else if(night!==null){
+    for(let i=0;i<=10;i++){
+      const y=Math.cos(i*Math.PI/10),x=Math.sin(i*Math.PI/10)
+      for(let j=0;j<3;j++){
+        const u=T.MathUtils.lerp(x,night*x,j/2)
+        add(.6*u,.6*y,.4+.27*Math.sqrt(Math.max(0,1-u*u-y*y)),j===2?0xe9c9cf:0xfff6e2)
+        if(i&&j)index.push(o+3*i+j-4,o+3*i+j,o+3*i+j-1,o+3*i+j-4,o+3*i+j-3,o+3*i+j)
+      }
+    }
   }else{
     add(0,0,.658,0xfff9cf)
     for(let i=0;i<16;i++){
@@ -248,9 +323,35 @@ function starCut(){
   g.computeVertexNormals()
   return g
 }
-const die=buttonDie()
-function button(g,at,angle=0,size=.024){
-  mesh(g,die,engraving,...at.toArray(),size).rotation.y=angle
+const die=buttonDie(),nights=[.5,0,-1].map(night=>buttonDie(false,night))
+function button(g,at,angle=0,size=.024,face=die){
+  const part=mesh(g,face,engraving,...at.toArray(),size)
+  part.rotation.y=angle
+  return part
+}
+// A watch hangs in his pocket for a town where every clock has stopped. Its
+// chain swings from the waistcoat between two points that do not move.
+function watchChain(body){
+  const from=v(-.05,.955,.181),to=v(.112,.93,.17),drop=v(.031,.93,.186)
+  const swag=joint(body,...from.clone().lerp(to,.5).toArray()),link=new T.TorusGeometry(.0062,.00155,4,8)
+  const lay=(a,b,sag,n)=>{
+    for(let i=0;i<n;i++){
+      const f=(i+.5)/n,p=a.clone().lerp(b,f),part=mesh(swag,link,silver)
+      p.y-=4*sag*f*(1-f);p.z+=.014*Math.sin(f*Math.PI);part.position.copy(p).sub(swag.position)
+      const d=b.clone().sub(a);d.y-=4*sag*(1-2*f)
+      part.quaternion.setFromUnitVectors(v(1,0,0),d.normalize())
+      part.rotateX(i%2?1.35:.25);part.scale.set(1.4,1,1)
+    }
+  }
+  lay(from,to,.062,15);lay(from.clone().add(v(.004,-.004,0)),drop.clone().add(v(0,-.036,.006)),.012,8)
+  // The fob is a crescent, cut from the same silver.
+  const crescent=new T.Shape()
+  crescent.absarc(0,0,.017,.62,-.62+tau,false);crescent.absarc(.0078,0,.0125,-.92+tau,.92,true)
+  const cut=new T.ExtrudeGeometry(crescent,{depth:.004,bevelEnabled:true,bevelSize:.0015,bevelThickness:.0015,bevelSegments:1,curveSegments:9})
+  cut.setIndex([...cut.attributes.position.array.keys()].slice(0,cut.attributes.position.count))
+  const fob=mesh(swag,cut,silver)
+  fob.position.copy(drop).add(v(-.001,-.056,.009)).sub(swag.position);fob.rotation.z=.5
+  return swag
 }
 function sleeve(g,cloth,s,length,width,cuff){
   const fabric=(u,t)=>{
@@ -369,10 +470,13 @@ export function tailoring(body){
   surface(body,vest,new T.MeshStandardMaterial({color:0x291d2d,side:T.DoubleSide,roughness:.86}),40,24)
   trim(body,u=>vest(u,1),.005)
   trim(body,t=>vest(.5,t),.004,braid)
+  const fob=watchChain(body)
   for(const s of [-1,1]){
     for(let i=0;i<5;i++){
       const y=.68+i*.135,[w,r]=profile(measure,y),x=.053*s
-      button(body,v(x,y,r*Math.sqrt(1-(x/w)**2)+.002),s*.175)
+      // From a thin crescent to the full moon and back again.
+      const moon=button(body,v(x,y,r*Math.sqrt(1-(x/w)**2)+.002),s*.175,.024,nights[2-Math.abs(i-2)])
+      if(i<2)moon.rotation.z=Math.PI
     }
     // The folded collar rises beside the cheeks, dipping beneath the chin.
     const collar=(u,t)=>{
@@ -382,27 +486,29 @@ export function tailoring(body){
       const r=.202+(.174+point)*(1-t)**1.73
       return v(s*r*Math.sin(a),1.212+(.235+rise+.013*Math.cos(a))*(1-t),r*.86*Math.cos(a)-.023)
     }
-    surface(body,collar,cloth.collar,36)
-    starBorder(body,collar,4,.25,36,11,s)
+    // The collar stands on its own seam, so a gust can worry it.
+    const stand=joint(body,0,1.212,-.05),ruff=joint(stand,0,-1.212,.05)
+    surface(ruff,collar,cloth.collar,36,12,s<0)
+    starBorder(ruff,collar,4,.25,36,11,s)
     // Turn the collar cloth over its rounded top edge, leaving a bound lip.
-    surface(body,(u,t)=>{
+    surface(ruff,(u,t)=>{
       const p=collar(u,0)
       const k=1-.068*Math.sin(t*Math.PI/2)
       p.x*=k;p.z=(p.z+.023)*k-.023;p.y+=.006*Math.sin(t*Math.PI)-.01*t*t
       return p
-    },cloth.collar,36,4)
-    trim(body,u=>collar(u,0),.005)
-    trim(body,u=>collar(u,.057),.004,braid)
-    stitch(body,u=>collar(u,.108),44)
-    trim(body,t=>collar(0,t),.006)
-    trim(body,t=>collar(.018+.041*Math.sin(t*Math.PI),.041+.83*t),.003)
+    },cloth.collar,36,4,s<0)
+    trim(ruff,u=>collar(u,0),.005)
+    trim(ruff,u=>collar(u,.057),.004,braid)
+    stitch(ruff,u=>collar(u,.108),44)
+    trim(ruff,t=>collar(0,t),.006)
+    trim(ruff,t=>collar(.018+.041*Math.sin(t*Math.PI),.041+.83*t),.003)
     const front=(u,t)=>{
       const y=1.35-.49*t,[w,r]=profile(measure,y)
       const a=.355+.082*(1-t)+u*(Math.PI-.355-.082*(1-t))
       const lapel=.079*(1-t)**3*(1-u)+.009*Math.sin(34*u+4*t)*Math.sin(Math.PI*t)
       return v(s*(w+.015+lapel)*Math.sin(a),y,(r+.012+lapel)*Math.cos(a))
     }
-    surface(body,front,cloth.upper,32,20)
+    surface(body,front,cloth.upper,32,20,s<0)
     trim(body,t=>front(0,t),.007)
     trim(body,t=>front(.025,t),.003,braid)
     trim(body,t=>front(.825-.055*Math.sin(t*Math.PI),t),.005,braid)
@@ -422,18 +528,38 @@ export function tailoring(body){
       button(body,front(.037,f),s*.42,.014)
     }
     const side=joint(body,s*.134,.876,0)
+    Object.assign(side.userData,{collar:stand,fob:s>0?fob:null})
     const hem=(u,f)=>{
-      const a=.355+u*2.78+f*f*(.185-.32*u)
+      // The vent opens towards the hem, one panel either side of the brush.
+      const a=.355+u*2.78+f*f*(.185-.32*u-.33*u**4)
       const drop=.606+.081*Math.cos(a)**2-.092*Math.max(0,Math.cos(a))**3
       const fold=f*f*(.023*Math.sin(19*u+1.4*f)+.015*Math.cos(34*u-.36*f))
       const w=.239+.333*f**1.58+fold,r=.19+.295*f**1.67+fold
       return v(s*(w*Math.sin(a)-.134),-drop*f,r*Math.cos(a)-.097*f*f)
     }
-    surface(side,hem,cloth.skirt,48,18)
+    // Find the way back from any stitch to its place on the panel, so that
+    // pockets and piping hang from the same threads as the cloth below them.
+    const locate=p=>{
+      let f=.5,u=.5
+      for(let i=0;i<9;i++){
+        const a=Math.atan2((s*p.x+.134)/(.239+.333*f**1.58),(p.z+.097*f*f)/(.19+.295*f**1.67))
+        f=T.MathUtils.clamp(-p.y/(.606+.081*Math.cos(a)**2-.092*Math.max(0,Math.cos(a))**3),0,1)
+        u=T.MathUtils.clamp((a-.355-f*f*(.185-.33*u**4))/(2.78-.32*f*f),0,1)
+      }
+      return [u,f]
+    }
+    side.userData.cut={at:hem,locate,side:s}
+    surface(side,hem,cloth.skirt,48,24,s<0)
     for(const f of [.966,1])trim(side,u=>hem(u,f),.0049)
     stitch(side,u=>hem(u,.942),63)
     stitch(side,f=>hem(.034,f),23)
     for(const u of [0,.015,.992])trim(side,f=>hem(u,f),.005)
+    // The sky of the first night is sewn over the skirts and opens when they
+    // fly: a fox on his left, looking back at the moon it follows on his right.
+    constellation(side,hem,s>0?
+      [[.5,.33,.02],[.6,.49,.026],[.7,.42,.018],[.79,.55,.03],[.89,.48,.018],[.71,.7,.022],[.58,.77,.018],[.86,.78,.025]]:
+      [[.9,.36,.02],[.81,.49,.026],[.7,.43,.018],[.62,.55,.03],[.5,.46,.018],[.7,.69,.022],[.82,.78,.025],[.56,.77,.018]],
+      [[0,1],[1,2],[2,3],[3,4],[3,5],[5,6],s>0?[3,7]:[5,7]],s)
     // Embroidered scrolls turn up from the bound hem. The same panel bones
     // also drive the trim, even when the coat flares out in a Koi Leap.
     trim(side,t=>hem(.017+.136*t,.964-.125*Math.sin(t*Math.PI)-.006*t),.0046,braid)
@@ -448,10 +574,10 @@ export function tailoring(body){
       p.x+=s*Math.sin(.355+2.78*a)*lift;p.z+=Math.cos(.355+2.78*a)*lift
       return p
     }
-    surface(side,pocket,cloth.sleeve,16,6)
-    surface(side,(u,t)=>pocket(u,1,t),cloth.sleeve,16,1)
+    surface(side,pocket,cloth.sleeve,16,6,s<0)
+    surface(side,(u,t)=>pocket(u,1,t),cloth.sleeve,16,1,s<0)
     for(const edge of [0,1]){
-      surface(side,(t,f)=>pocket(edge,f,t),cloth.sleeve,1,6)
+      surface(side,(t,f)=>pocket(edge,f,t),cloth.sleeve,1,6,s<0)
       trim(side,u=>pocket(u,edge),.004)
       trim(side,f=>pocket(edge,f),.003,braid)
     }

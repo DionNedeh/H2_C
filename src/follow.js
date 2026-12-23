@@ -1,184 +1,280 @@
 import * as T from 'three'
-import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
-import {mesh,joint,sweep,halo,rgb} from './art.js'
+import {elevation} from './land.js'
 import {v,damp} from './motion.js'
-import {comb} from './groom.js'
+import {spring,wander} from './springs.js'
+import {capsule,trail} from './tethers.js'
+import {makeTail,links} from './tail.js'
+import {bindHem,skinPart} from './coat.js'
+export {makeTail,bindHem,skinPart}
 
-// Skin, guard hairs and the depth pass all bend about the same spine. Only
-// four sway parameters cross the CPU/GPU boundary each frame.
-export function makeTail(body){
-  const root=joint(body,0,.674,-.157)
-  const path=[v(),v(.034,-.107,-.32),v(.059,-.063,-.651),v(.02,.113,-.909),
-    v(-.07,.405,-1.043),v(-.17,.707,-1.114),v(-.212,.927,-1.235),v(-.281,.979,-1.401),
-    v(-.382,.936,-1.563)]
-  const lock=(t,a)=>Math.cos(6*a-4.3*t)+.72*Math.sin(11*a-6.53*t)
-  const colors=(t,a)=>{
-    const ridge=lock(t,a),tip=t+.041*ridge
-    return rgb(0x21192a).lerp(rgb(0x4b3853),t)
-      .lerp(rgb(0x9824ea),T.MathUtils.smoothstep(tip,.561,.808))
-      .lerp(rgb(0xef82ff),T.MathUtils.smoothstep(tip,.748,.952))
-      .multiplyScalar(.89+.104*ridge+.085*Math.sin(a*8-t*11)+.082*Math.sin(5*a+t*7))
-  }
-  const coat=new T.MeshStandardMaterial({vertexColors:true,roughness:.91})
-  const fibres=coat.clone();fibres.side=T.DoubleSide
-  const geometry=sweep(path,[.104,.218,.336,.382,.348,.247,.147,.071,.001],1.04,38,48,colors)
-  const spine=new T.CatmullRomCurve3(path)
-  const {position,uv}=geometry.attributes,spinePoint=v(),delta=v()
-  for(let i=0;i<position.count;i++){
-    const t=uv.getY(i),a=Math.PI*2*uv.getX(i)
-    spine.getPoint(t,spinePoint)
-    delta.fromBufferAttribute(position,i).sub(spinePoint)
-    const amount=.033+.035*T.MathUtils.smoothstep(t,.46,.82)
-    delta.multiplyScalar(1+amount*lock(t,a)).add(spinePoint)
-    position.setXYZ(i,delta.x,delta.y,delta.z)
-  }
-  geometry.computeVertexNormals()
-  // Break up the edge of the luminous brush with curved locks. Parameterize
-  // them along the same backbone as the guard hairs and their shadow pass.
-  const brush=[geometry]
-  function curl(start,points,widths){
-    const lock=sweep(points,widths,.8,10,16,(t,a)=>colors(start+(1-start)*t,a))
-    const uv=lock.attributes.uv
-    for(let i=0;i<uv.count;i++)uv.setY(i,start+(1-start)*uv.getY(i))
-    brush.push(lock)
-  }
-  curl(.66,[v(-.169,.701,-1.123),v(-.213,.929,-1.218),v(-.266,1.037,-1.342),
-    v(-.336,1.082,-1.511),v(-.389,1.041,-1.608)],[.06,.084,.048,.017,.001])
-  curl(.64,[v(-.211,.697,-1.124),v(-.313,.848,-1.218),v(-.397,.917,-1.357),
-    v(-.487,.922,-1.507),v(-.526,.874,-1.564)],[.066,.081,.052,.022,.001])
-  curl(.69,[v(-.143,.747,-1.143),v(-.118,.896,-1.264),v(-.178,1.013,-1.429),
-    v(-.231,1.041,-1.538),v(-.258,1.017,-1.635)],[.072,.061,.04,.013,.001])
-  const tail=mesh(root,mergeGeometries(brush),coat)
-  const tangents=Array.from({length:64},(_,i)=>spine.getTangent(i/63))
-  const layer=comb(tail,28100,844,(d,p,t)=>{
-    d.copy(tangents[Math.floor(t*63)])
-    const wind=T.MathUtils.smoothstep(t,.43,.81)
-    d.x+=wind*.266*Math.sin(27*p.x-4*t)
-    d.y+=wind*.183*Math.sin(33*p.z+8*t)
-    return (.089+.031*Math.sin(t*9))*(1-.38*T.MathUtils.smoothstep(t,.76,1))
-  },fibres)
-  const bend={value:new T.Vector4()}
-  function deform(shader){
-    shader.uniforms.sway=bend
-    shader.vertexShader='uniform vec4 sway;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
-      #include <begin_vertex>
-      float f=uv.y;
-      float a=sway.y*f*sin(sway.x*3.2-f*2.1)+sway.w*f*f;
-      transformed.yz=mat2(cos(a),sin(a),-sin(a),cos(a))*transformed.yz;
-      float curl=sway.z*f*f;
-      transformed.xz=mat2(cos(curl),-sin(curl),sin(curl),cos(curl))*transformed.xz;
-      transformed.x+=f*f*.14*sin(sway.x*2.1);
-    `).replace('#include <beginnormal_vertex>',`
-      #include <beginnormal_vertex>
-      float ang=sway.y*uv.y*sin(sway.x*3.2-uv.y*2.1)+sway.w*uv.y*uv.y;
-      objectNormal.yz=mat2(cos(ang),sin(ang),-sin(ang),cos(ang))*objectNormal.yz;
-      float twist=sway.z*uv.y*uv.y;
-      objectNormal.xz=mat2(cos(twist),-sin(twist),sin(twist),cos(twist))*objectNormal.xz;
-    `)
-  }
-  tail.customDepthMaterial=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking})
-  tail.customDepthMaterial.onBeforeCompile=deform
-  for(const m of [tail,layer]){
-    m.userData.dynamic=true
-    m.frustumCulled=false
-    m.material.onBeforeCompile=shader=>{
-      deform(shader)
-      shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>',`
-        #include <emissivemap_fragment>
-        totalEmissiveRadiance+=vColor.rgb*smoothstep(.31,.83,vColor.b)*1.42;
-      `)
-    }
-  }
-  const glow=halo(root,-.283,.855,-1.17,1.14,0xcc50ff,.55)
-  return {root,glow,wave(t,amount,swivel,rise){
-    bend.value.set(t,amount,swivel,rise)
-    // Keep the glow and Luna's avoidance point on the deformed brush.
-    const angle=amount*.86*Math.sin(t*3.2-1.806)+rise*.86**2
-    const c=Math.cos(angle),s=Math.sin(angle),yaw=swivel*.86**2
-    const z=-1.387*c+.974*s
-    glow.position.set(-.276*Math.cos(yaw)+z*Math.sin(yaw)+.104*Math.sin(t*2.1),
-      .974*c+1.387*s,z*Math.cos(yaw)+.276*Math.sin(yaw))
-  }}
+const {smoothstep:smooth,clamp}=T.MathUtils
+
+// His joints, found once by name after the whole rig is assembled.
+function find(body){
+  const named=name=>body.getObjectByName('Nyx '+name)
+  return {chest:named('chest'),head:named('head'),legs:['right paw','left paw'].map(name=>{
+    const paw=named(name)
+    return [paw.parent.parent,paw.parent,paw]
+  })}
 }
-// Batch first so cloth, piping and buttons all get their weights from
-// the same bind-space height. The shadow pass uses the same skeleton.
-export function skinPart(parent,part,skeleton,weights){
-  const {geometry,material}=part
-  const pos=geometry.attributes.position
-  const joints=new T.Uint16BufferAttribute(new Uint16Array(pos.count*4),4)
-  const influence=new T.Float32BufferAttribute(new Float32Array(pos.count*4),4)
-  for(let i=0;i<pos.count;i++){
-    joints.setXYZW(i,0,1,skeleton.bones.length-1,0)
-    weights(influence,i,pos.getY(i))
+// Something soft on a pivot. Its far end trails the place it ought to be, and
+// the joint turns after it. The answer is a small turn in the parent's frame,
+// with how far it is squashed along its own length in w.
+function dangle({rate,drag,most,air=.012},gain=1){
+  const lag=trail(rate,drag,air,most),at=v(),off=v(),turn=new T.Vector4()
+  return (o,reach,parent,undo,dt,reset)=>{
+    at.copy(reach).add(o.position).applyMatrix4(parent.matrixWorld)
+    off.copy(lag(at,dt,reset)).applyQuaternion(undo)
+    const l=reach.lengthSq()
+    turn.w=off.dot(reach)/l
+    off.crossVectors(reach,off).multiplyScalar(gain/l)
+    turn.x=off.x;turn.y=off.y;turn.z=off.z
+    return turn
   }
-  geometry.setAttribute('skinIndex',joints);geometry.setAttribute('skinWeight',influence)
-  const cloth=new T.SkinnedMesh(geometry,material)
-  cloth.userData.fibres=part.userData.fibres
-  cloth.userData.rigid=part.userData.rigid
-  parent.remove(part);parent.add(cloth)
-  cloth.bind(skeleton,parent.matrixWorld)
-  cloth.frustumCulled=false
 }
-// Start the coat's motion below the waist seam and delay the last fold.
-export function bindHem(panel){
-  const waist=new T.Bone(),swing=new T.Bone(),hem=new T.Bone()
-  panel.add(waist);waist.add(swing);swing.add(hem)
-  hem.position.y=-.32
-  panel.updateWorldMatrix(true,true)
-  const skeleton=new T.Skeleton([waist,swing,hem])
-  const blend=(weights,i,y)=>{
-    const a=T.MathUtils.smoothstep(-y,.017,.25),b=T.MathUtils.smoothstep(-y,.32,.559)
+// An ear bends in three places: gristle at the root, and less and less of it
+// up to a tip that flops.
+function bindEar(ear){
+  const root=new T.Bone(),bend=new T.Bone(),tip=new T.Bone()
+  ear.add(root);root.add(bend);bend.add(tip)
+  bend.position.y=.17;tip.position.y=.17
+  ear.updateWorldMatrix(true,true)
+  const skeleton=new T.Skeleton([root,bend,tip])
+  for(const part of ear.children.filter(o=>o.isMesh))skinPart(ear,part,skeleton,(weights,i,y)=>{
+    const a=smooth(y,.05,.25),b=smooth(y,.23,.45)
     weights.setXYZW(i,1-a,a-b,b,0)
-  }
-  for(const part of [...panel.children])if(part.isMesh)skinPart(panel,part,skeleton,blend)
-  return {swing,hem}
+  })
+  return {ear,bend,tip}
 }
 // Everything loose on Nyx: ears, hair, coat and tail. The primary pose is set
 // first and handed over in `cue`, together with the measured motion in `m`.
 export function followThrough({tail,ears,locks,tails}){
-  const tip=v()
-  let earLag=0,hairLag=0,skirtLag=0,trail=0,tailFloat=0
-  function follow(dt,t,m,{breath,drift,bounce,drive,beat,working,listen,lookUp,attend}){
-    if(m.reset)earLag=hairLag=skirtLag=trail=tailFloat=locks.rotation.z=0
-    const {phase,run,turn,lean,fly,skate,focus,glide,lift,relax,aboard,
-      settle,push,brake,lead,coil,sweep,apex,extend,spin,clothLag,tipLag}=m
-    hairLag=damp(hairLag,run*.139*Math.sin(phase*2)-lean*.21-skate*.109+.41*settle-.12*lift-.18*drive,23,dt)
-    locks.rotation.x=hairLag
-    locks.rotation.z=damp(locks.rotation.z,.172*m.follow-.046*run*Math.sin(phase-.96)+.008*drift*breath,13,dt)
-    earLag=damp(earLag,-.18*run-.18*fly-.32*skate-.46*lean+.142*bounce*run+.34*settle-.26*aboard-.18*drive-.21*extend-.24*coil-.22*spin,18,dt)
-    skirtLag=damp(skirtLag,run*.28+fly*(.37-.117*lift)+skate*.34+lean*.34+.19*settle+aboard*.29+.21*glide+.12*drive+.23*sweep,11,dt)
-    for(let i=0;i<2;i++){
-      const s=i*2-1
-      const cycle=s*run*Math.sin(phase-.17),lag=s*run*Math.sin(phase-.63)
-      ears[i].rotation.x=earLag+.151*Math.pow(Math.max(0,Math.cos(3*t+s)),24)*drift-.14*lookUp+.068*attend*s+.048*lag
-      ears[i].rotation.z=-s*(.051+.041*breath+.14*m.follow*s+(i?.39:.05)*listen)
-      const billow=Math.sin(phase*2-.68+s*.51)*run
-      const panel=tails[i]
-      // Ease out the flare before a fast trailing panel folds up the back.
-      const flare=.04+skirtLag-.136*lag+.112*m.follow*s+.049*billow-.135*spin+.11*clothLag
-      panel.swing.rotation.x=flare<.52?flare:.52+.18*Math.tanh((flare-.52)/.18)
-      panel.swing.rotation.z=s*(.012+.06*run+.048*fly+.103*brake+.14*clothLag)+.124*m.follow
-      panel.swing.rotation.y=-.145*m.flutter+.062*cycle
-      panel.hem.rotation.x=.036*Math.sin(3*t+s)+skirtLag*.38-.12*s*run*Math.sin(phase-1.12)+.052*billow-.18*clothLag+.21*tipLag
-      panel.hem.rotation.z=.137*m.flutter+s*(.057*lift+.093*settle+.094*tipLag)
+  const body=tail.root.parent,roll=body.parent
+  const bones=find(body)
+  const solids=[capsule(.235,{far:.25,from:1,reach:.55}),capsule(.13,{far:.115,from:1,reach:.62}),capsule(.13,{far:.115,from:1,reach:.62}),
+    capsule(.105,{far:.12,from:1,reach:.62}),capsule(.105,{far:.12,from:1,reach:.62}),capsule(.36,{from:2,reach:.5})]
+  const from=v(),to=v(),origin=v(),lean=new T.Quaternion(),upright=new T.Quaternion(),frame=new T.Quaternion(),air=v(),flow=v()
+  const ground={x:0,z:0,y:0,dx:0,dz:0,real:0}
+  const floor=(x,z)=>ground.y+(x-ground.x)*ground.dx+(z-ground.z)*ground.dz
+  // He knows where the ground is when he turns over, and lifts his tail clear.
+  // It comes down again after he has opened up, not while he does.
+  let spare=0
+  const clearance=(x,z)=>floor(x,z)+spare
+  // The road under his tail, as a tilted plane. Indoors and on decks there is
+  // no terrain to ask, so trust the paws: he stands on the floor he left. The
+  // land under a room may cross its floor by chance, so it has to agree with
+  // his paws for a moment before it counts as the ground.
+  function survey(dt,m){
+    const p=roll.parent.position
+    if(m.floor!==undefined||m.aboard>.5){
+      ground.y=m.floor??p.y;ground.x=p.x;ground.z=p.z;ground.dx=ground.dz=0
+      return
     }
-    // The brush swings wide on the exit of a turn. The tip follows the
-    // base after the shoulders have already changed direction.
-    const swish=-.42*turn+.94*m.swish
-    trail=damp(trail,run*.126*beat+working*.22-lean*.085,8.6,dt)
-    tailFloat=damp(tailFloat,.17*brake-.11*push-.143*lift+.205*settle-.29*coil+.2*sweep,8,dt)
-    // Curl the brush to one side during the tuck. Countersteering on
-    // a short indoor flip must still leave room for the tip to swing by.
-    const tailYaw=swish*(1-.68*skate)+.396-.139*relax+.144*Math.sin(t*1.92)+
-      run*.147*Math.sin(phase*.5)+.62*skate+.17*lean+.21*listen+trail
-    tail.root.rotation.set(.013+.045*breath+run*(-.066+.106*Math.sin(phase-1))-.103*skate-.12*fly-.099*lean+tailFloat-.18*spin+.13*clothLag,
-      T.MathUtils.lerp(tailYaw,.94,.86*clothLag),
-      .13*Math.cos(t*2)+.133*m.follow+.045*run*Math.sin(phase-.71))
-    const arc=.58*(m.swish-m.follow)*(1-.75*clothLag)+.17*run*Math.sin(phase-1.74)+.215*lead*(apex+sweep)+.29*tipLag
-    const flare=-.092*run-.146*lean+.19*brake+.13*glide-.093*lift+.067*run*Math.sin(phase*2-1.19)-.205*clothLag+.22*tipLag
-    tail.wave(t,.093+.057*run+.048*fly,arc,flare)
-    tail.glow.material.opacity=.435+.093*breath+.31*focus
-    tail.glow.getWorldPosition(tip)
+    const height=elevation(p.x,p.z)
+    if(m.reset||m.grounded&&Math.abs(height-p.y)>=.004)ground.real=0
+    if(m.grounded&&Math.abs(height-p.y)<.004)ground.real+=dt
+    if(ground.real>.12){
+      // He is never under it.
+      ground.x=p.x;ground.z=p.z;ground.y=Math.min(height,p.y)
+      ground.dx=(elevation(p.x+.8,p.z)-elevation(p.x-.8,p.z))/1.6
+      ground.dz=(elevation(p.x,p.z+.8)-elevation(p.x,p.z-.8))/1.6
+    }else{
+      // Stepping off a deck leaves its boards above him, so the floor he
+      // remembers sinks with him until he stands on another.
+      ground.y=m.grounded||m.reset?p.y:Math.min(ground.y,p.y)
+      ground.dx=ground.dz=0
+    }
   }
-  return Object.assign(follow,{tip})
+  // Where his body is this frame, for whatever has to go round it.
+  function pose(reset){
+    body.updateWorldMatrix(true,false)
+    const {chest,head,legs}=bones
+    chest.parent.updateWorldMatrix(false,false);chest.updateWorldMatrix(false,false);head.updateWorldMatrix(false,false)
+    solids[0].place(from.set(0,.7,0).applyMatrix4(body.matrixWorld),to.set(0,.3,0).applyMatrix4(chest.matrixWorld),reset)
+    legs.forEach((leg,i)=>{
+      for(const o of leg)o.updateWorldMatrix(false,false)
+      const [hip,knee,paw]=leg
+      from.setFromMatrixPosition(hip.matrixWorld);to.setFromMatrixPosition(knee.matrixWorld)
+      solids[1+i].place(from,to,reset)
+      from.setFromMatrixPosition(paw.matrixWorld)
+      solids[3+i].place(to,from,reset)
+    })
+    from.set(0,.03,.01).applyMatrix4(head.matrixWorld)
+    solids[5].place(from,from,reset)
+  }
+  // Direct the tail: choose a silhouette for what he is doing, then add the
+  // slow life and the quick remarks that pass along it. The chain decides how
+  // it gets there.
+  function swish(dt,t,m,{breath,working,listen,lookUp,attend,wag,hush,act}){
+    const {run,pace,lean:sprint,fly,lift,glide,focus,skate,aboard,turn,follow,settle,push,brake,fold,spin,relax,reset}=m
+    tail.start('idle')
+    tail.toward('walk',run)
+    tail.toward('run',run*smooth(pace,.25,.95))
+    tail.toward('dash',sprint*Math.max(run,fly))
+    tail.toward('aim',focus)
+    tail.toward('surf',skate)
+    tail.toward('roof',aboard)
+    tail.toward(lift>0?'rise':'fall',fly*Math.min(1,Math.abs(lift)*1.5)*(1-glide))
+    tail.toward('apex',fly*(1-Math.min(1,Math.abs(lift)*1.9))*(1-glide)*.9)
+    tail.toward('glide',glide*Math.max(fly,.6))
+    tail.toward('hush',hush)
+    const ball=Math.max(fold,spin)
+    tail.toward('ball',ball)
+    const {climb,sideways}=tail,quiet=(1-hush)*(1-ball)
+    // A lazy figure of eight at rest. Its size and its middle wander.
+    const lazy=quiet*Math.max(.12,1-run-.7*fly-.8*skate-.6*focus)*(1-.45*listen)
+    const wide=lazy*(.15+.07*wander(t*.21,4)),tall=lazy*(.085+.04*wander(t*.17,5)),drift=lazy*.11*wander(t*.33,6)
+    // Once in a while the tip has an opinion of its own.
+    const slot=Math.floor(t/2.9),chance=wander(slot,31),when=t-slot*2.9-.5-.7*Math.abs(wander(slot,32))
+    const flick=lazy*(act?0:1)*(chance>-.25?1:0)*(.55+.45*Math.abs(chance))
+    // It goes up on its toes with the rest of him when he stretches or yawns.
+    reach=damp(reach,act==='stretch'||act==='yawn'||act==='breathe'?quiet:0,3.4,dt)
+    // Steps travel down the brush. So does a happy wag, from the hips.
+    const step=run*quiet*(.75+.25*pace),happy=wag*quiet
+    for(let i=0;i<links;i++){
+      const u=i/(links-1),late=t*1.16-u*2.5
+      climb[i]+=tall*(.3+u)*Math.sin(2*late+.7)+.05*lazy*breath*(.4+u)
+      sideways[i]+=wide*(.35+1.25*u)*Math.sin(late)+drift*(.5+u)
+      const beat=when-.05*i
+      if(flick&&i>3&&beat>0&&beat<1.1)
+        sideways[i]-=flick*(u-.3)*1.35*Math.sin(beat*13.5)*Math.exp(-beat*4.6)*(chance>.2?1:-1)
+      climb[i]+=step*(.17*Math.sin(m.phase-.3-u*3.6)*(.3+u)+.07*Math.sin(2*m.phase-.6-u*3.1))
+      sideways[i]+=step*(.26*Math.sin(m.phase*.5-u*3)+.12*Math.sin(m.phase-1.4-u*3.4))*(.25+u)
+      sideways[i]+=happy*(.46-.1*u)*Math.sin(t*13.6-u*2.3)
+      climb[i]+=happy*(.16*Math.sin(2*(t*13.6-u*2.3))+.14)*(1-u)
+      // Counter the lean of a turn with the root, and brake with all of it.
+      sideways[i]+=.34*turn*(1-u)*(1-.6*skate)-.2*follow*u
+      climb[i]+=.42*brake*(1-.3*u)-.2*push*(1-u)-.24*settle*(1-u)+.3*settle*u
+      sideways[i]+=working*.16*Math.sin(t*4.2-u*2)+listen*.12*(u-.4)-lookUp*.2*u
+      climb[i]+=lookUp*.5*u+listen*.2*u
+      // Steer a glide like a kite's tail.
+      sideways[i]+=glide*(.1*Math.sin(t*3.1-u*3.4)*(.4+u)+.26*turn*(u-.2))
+      climb[i]+=glide*.08*Math.sin(t*4.3-u*3.9)+reach*(.34-.5*u+.05*Math.sin(t*19-u*4)*u)
+    }
+    tail.direct()
+    // Leave the root on the pelvis but let the brush keep the horizon, except
+    // in a somersault, where it goes round with him.
+    roll.getWorldQuaternion(upright);body.getWorldQuaternion(lean)
+    frame.slerpQuaternions(upright,lean,.3+.5*ball)
+    tail.root.updateWorldMatrix(false,false)
+    origin.setFromMatrixPosition(tail.root.matrixWorld)
+    // He drags most of the air along with him. What is left streams through
+    // the fur, and when he stops short it rolls on past and takes the tail.
+    const {speed}=tail.chain
+    if(reset)flow.set(0,0,0)
+    flow.lerp(speed[0],1-Math.exp(-6*dt))
+    air.set(.5*wander(t*.31,11),.12*wander(t*.43,12),.5*wander(t*.27,13)).addScaledVector(flow,.9)
+    survey(dt,m)
+    spare=reset?0:Math.max(.6*Math.min(1,1.7*ball),damp(spare,0,7,dt))
+    puff=damp(puff,.05*Math.abs(settle)+.1*wag-.05*sprint+.02*breath*relax,10,dt)
+    strands.reset=reset;strands.plump=plump;strands.tense=3600*ball+60*hush;strands.hold=.2+.8*ball
+    tail.update(dt,t,origin,frame,strands)
+    tail.glow.material.opacity=.435+.093*breath+.31*focus+.12*wag
+  }
+  // The skirts hang from the waist as cloth. Lean them only as far as intent
+  // goes. Speed, knees, spins and landings move them by themselves.
+  const cloth={reset:false,solids:null,floor,wind:air,rush:0},strands={reset:false,solids,floor:clearance,wind:air,plump:null,tense:0,hold:0}
+  const brush=Array.from({length:4},()=>Object.assign(capsule(.1),{part:true}))
+  const hips=capsule(.155),wraps=[hips,...solids.slice(1,5),...brush]
+  function hang(dt,t,m){
+    const {run,lean:sprint,fly,lift,skate,glide,settle,brake,spin,aboard,drive=m.push-m.brake,turn,follow,sweep,reset,pace}=m
+    from.set(-.07,.66,.01).applyMatrix4(body.matrixWorld);to.set(.07,.66,.01).applyMatrix4(body.matrixWorld)
+    hips.place(from,to,reset)
+    for(let i=0;i<brush.length;i++){
+      brush[i].r=.84*tail.width((i+.35)/links);brush[i].far=.84*tail.width((i+1)/links)
+      brush[i].place(tail.chain.points[i],tail.chain.points[i+1],reset)
+    }
+    const speed=tail.chain.speed[0].length()
+    cloth.reset=reset;cloth.solids=wraps;cloth.rush=Math.min(1,speed*speed/190)*(1-.6*glide)
+    for(let i=0;i<2;i++){
+      const s=i*2-1,panel=tails[i]
+      panel.swing.rotation.x=.03+.15*run*pace+.3*sprint+.2*fly+.28*skate+.2*aboard+.14*glide+.05*drive-.05*spin
+      panel.swing.rotation.z=s*(.02+.05*fly*(1-lift)+.05*brake+.16*spin+.07*settle+.05*skate)+.05*follow
+      panel.swing.rotation.y=-.04*turn
+      panel.hem.rotation.x=.14*sprint+.05*run*pace+.08*skate+.06*sweep+.012*Math.sin(t*1.7+s)*(1-run)
+      panel.hem.rotation.z=s*(.04*settle+.07*spin)+.012*Math.sin(t*1.3+2*s)*(1-run)
+      panel.swing.parent.parent.updateWorldMatrix(false,false)
+      panel.step(dt,t,cloth)
+    }
+  }
+  let puff=0,reach=0
+  const plump=u=>1+puff*Math.sin(Math.PI*Math.min(1,u*1.3))
+  // The two ears are the same shape and never the same mind. Each has its own
+  // spring for how far it lies back, how far out it leans and where it points.
+  const pinnae=ears.map((ear,i)=>({...bindEar(ear),
+    back:spring(i?19:16.5,i?.42:.47),out:spring(i?17:15,.46),aim:spring(i?15:18,.52),
+    whip:dangle({rate:i?23:20,drag:.33,most:.13,air:.014}),flop:dangle({rate:i?13:14.5,drag:.24,most:.085,air:.01}),
+    reach:v((i?1:-1)*.09,.5,-.07),top:v((i?1:-1)*.05,.3,-.05)}))
+  const headTurn=new T.Quaternion(),undo=new T.Quaternion()
+  function prick(dt,t,m,{drift,listen,lookUp,attend,perk,droop,act}){
+    const {run,pace,lean,fly,lift,skate,aboard,glide,spin,brake,settle,turn,focus,reset}=m
+    // Streamlined at speed, pinned in a fall, up again as soon as it is over.
+    const flat=.1*run*pace+.42*lean+fly*(.16-.24*lift)+.27*skate+.22*aboard+.2*glide+.24*spin+.16*brake+.58*droop
+    pinnae.forEach((p,i)=>{
+      const s=i*2-1,{ear}=p
+      // A sound here, a leaf there. They turn quickly, then hold.
+      const pause=i?2.3:2.9,slot=Math.floor(t/pause+i*.4),guess=wander(slot,41+i),since=t/pause+i*.4-slot
+      const scan=drift*(guess>-.1?guess*.62:0)*(1-smooth(since,.72,.8))
+      const start=pause*(since-.3)
+      const flick=drift*(wander(slot,51+i)>.18&&start>0?Math.sin(start*27)*Math.exp(-start*7.5):0)*(act?.4:1)
+      const near=Math.max(0,s*attend),far=Math.max(0,-s*attend)
+      const back=clamp(flat*(1+.12*s)-.13*perk+.14*lookUp-.05*scan+.03*s*turn-.1*listen*i,-.24,.92)
+      const out=.05+.24*droop+.13*flat-.055*perk+(i?.3:.03)*listen+.1*Math.abs(scan)+.05*focus
+      const aim=scan*s+near*.72+far*.2-.24*perk*(1-near)+.3*flat+(i?.42:0)*listen
+      p.back(back,dt,reset);p.out(out,dt,reset);p.aim(aim,dt,reset)
+      const whip=p.whip(ear,p.reach,bones.head,undo,dt,reset)
+      ear.rotation.set(clamp(-p.back.value+whip.x-.3*flick-.1*Math.abs(whip.w),-1.1,.42),
+        s*.19+s*clamp(p.aim.value,-.7,1)+.5*whip.y,
+        clamp(-s*(p.out.value+.12*flick)+whip.z-s*.12*Math.max(0,-whip.w),-.8,.8))
+      const long=1+clamp(.3*whip.w+.05*perk-.03*settle,-.09,.09)
+      ear.scale.set(1/Math.sqrt(long),long,1/Math.sqrt(long))
+      ear.updateWorldMatrix(false,false)
+      const flop=p.flop(p.bend,p.top,ear,ear.getWorldQuaternion(headTurn).invert(),dt,reset)
+      const fold=.34*droop+.1*lean+.06*fly+.05*Math.max(0,-lift)*fly
+      p.bend.rotation.set(clamp(.55*flop.x-.4*fold-.14*flick,-.55,.4),0,clamp(.55*flop.z-s*.35*droop,-.5,.5))
+      p.tip.rotation.set(clamp(.95*flop.x-.8*fold+.2*flick,-.75,.55),0,clamp(.95*flop.z-s*(.3*droop+.12*flick),-.65,.65))
+    })
+  }
+  const tufts=locks.map((lock,i)=>({...lock,sway:dangle(lock),seed:i*7+61}))
+  const lapels=tails.map((panel,i)=>({stand:panel.swing.parent.parent.userData.collar,
+    flutter:dangle({rate:24,drag:.32,most:.022,air:.004}),reach:v((i?1:-1)*.2,.2,.02)}))
+  for(const {stand} of lapels)if(stand&&bones.chest!==stand.parent){
+    // The collar belongs to the ribs, like everything else above the belt.
+    bones.chest.add(stand);stand.position.y-=bones.chest.position.y
+  }
+  // The watch chain hangs between two pins, so it can only swing out and back.
+  const fob=tails.map(panel=>panel.swing.parent.parent.userData.fob).find(Boolean)
+  const tick=dangle({rate:13,drag:.11,most:.03,air:.002}),below=v(0,-.09,0)
+  function ruffle(dt,t,m){
+    bones.head.getWorldQuaternion(undo).invert()
+    for(const {root,reach,sway,seed} of tufts){
+      const turn=sway(root,reach,bones.head,undo,dt,m.reset),calm=.012*(1+m.glide)
+      root.rotation.set(turn.x+calm*wander(t*.7,seed),turn.y+calm*wander(t*.6,seed+1),turn.z+calm*wander(t*.8,seed+2))
+      root.scale.setScalar(1+clamp(turn.w*.12,-.035,.035))
+    }
+    bones.chest.getWorldQuaternion(headTurn).invert()
+    lapels.forEach(({stand,flutter,reach},i)=>{
+      if(!stand)return
+      const turn=flutter(stand,reach,bones.chest,headTurn,dt,m.reset),s=i*2-1
+      stand.rotation.set(clamp(turn.x,-.12,.12),0,clamp(turn.z-s*(.025*m.fly*(1-m.lift)+.03*m.lean),-.13,.13))
+    })
+    if(!fob)return
+    body.getWorldQuaternion(headTurn).invert()
+    // It comes away from the waistcoat, and taps back against it.
+    const turn=tick(fob,below,body,headTurn,dt,m.reset)
+    fob.rotation.x=-Math.abs(clamp(turn.x,-.5,.5));fob.rotation.z=clamp(.35*turn.z,-.12,.12)
+  }
+  const quiet={breath:0,drift:0,working:0,listen:0,lookUp:0,attend:0,perk:0,droop:0,wag:0,hush:0,act:''},now={...quiet}
+  // Everything he says about a frame, with what he leaves out at rest.
+  function follow(dt,t,m,cue){
+    for(const key in quiet)now[key]=cue[key]??quiet[key]
+    pose(m.reset)
+    ruffle(dt,t,m)
+    prick(dt,t,m,now)
+    swish(dt,t,m,now)
+    hang(dt,t,m)
+  }
+  // For the tests, which ask the simulation itself rather than its shader.
+  tail.root.userData.loose={chain:tail.chain,uniforms:tail.uniforms,panels:tails,solids,floor,ears,follow,cue:now}
+  return Object.assign(follow,{tip:tail.tip})
 }
