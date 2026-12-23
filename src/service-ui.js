@@ -114,7 +114,7 @@ export function mapChoices(el,s,draw){
     draw(s,yaw)
     const trip=s.quest.trip
     el('destination').textContent=trip?.line?'Skytrain to '+(trip.returning?'Vesper':trip.line.city.name):trip?'Riding the midnight express':
-      s.room&&a.pin?'Outside  ·  '+a.pin.name:(s.room?s.room.name+'  ·  ':'')+visitGoal(s).label
+      s.room&&a.pin&&!a.post?'Outside  ·  '+a.pin.name:(s.room?s.room.name+'  ·  ':'')+visitGoal(s).label
   }
   function pickAt(x,y,select=true){
     const place=hover(x,y)

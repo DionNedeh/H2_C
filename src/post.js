@@ -22,12 +22,13 @@ export function postalGoal(post){
   const p=post.route[post.index]
   return {p,label:post.index===post.route.length-1?(post.port||'Garden')+' postbox':'Wind chime '+(post.index+1)+' / '+(post.route.length-1)}
 }
+// The letter takes over the marker while it is out. A tracked place waits
+// behind it and leads the way again after the delivery.
 export function startPost(s,origin,signal){
   const a=s.visits
   a.post=postalRun(origin)
   const door=origin.trade==='inn'?s.quest.inn:origin.door
   a.post.origin=districtAt(door.x,door.z)
-  a.pin=null
   signal('say',origin.guest+'  ·  Follow the chimes to the '+(origin.city?.name||'garden')+' postbox. My letter knows the way!')
 }
 export function tickPost(s,dt,keys,signal){
