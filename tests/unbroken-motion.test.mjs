@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
-import {createPlayer,v} from '../src/motion.js'
+import {createPlayer,natural,v} from '../src/motion.js'
+import {wildlife} from '../src/almanac.js'
 import {installVisits} from '../src/visits.js'
 import {newJournal} from '../src/progress.js'
 import {berths,chimes,conductor,pip} from '../src/journey.js'
@@ -18,6 +19,9 @@ const {whales}=await import('../src/skywhales.js')
 const {moon}=await import('../src/creatures.js')
 const {magic}=await import('../src/magic.js')
 const {footwork}=await import('../src/footwork.js')
+const {creatures}=await import('../src/nightlife.js')
+const {carillon}=await import('../src/citizens.js')
+const {stream}=await import('../src/koi.js')
 const {sparkPool,recipes}=await import('../src/fx.js')
 const {ribbonSet}=await import('../src/trails.js')
 test.after(()=>{old?Object.defineProperty(globalThis,'document',old):delete globalThis.document})
@@ -207,4 +211,86 @@ test('Nyx lands on the train and beside it with a ring, and leaps off it without
   for(let i=0;i<6;i++)frame()
   assert.equal(rings.length,1);assert.ok(Math.abs(rings[0].lift)<.2)
   assert.equal(stray.length,0,'something was thrown up from the road far below him')
+})
+
+test('the koi of a leap swims to him, leads him and swims away again, nose first and without a jump',()=>{
+  // Wherever it is on its round when he sets off, in either direction.
+  for(const wait of [1,3,4,6,8])for(const reverse of [false,true]){
+    const path=stream(new T.Scene(),natural.curve,true),length=path.length,rider={u:reverse?1:0,reverse,length},was=v(),step=v(),old=v(),nose=v()
+    let koi,t=0,known=0,backwards=0
+    path.g.traverse(o=>{if(o.name==='Koi')koi=o.parent})
+    for(let i=0;i<60*(wait+6);i++){
+      const on=i>=wait*60&&rider.u>=0&&rider.u<=1
+      t+=1/60
+      if(on)rider.u+=(reverse?-1:1)*16.3/length/60
+      path.update(t,1/60,on?rider:null)
+      step.subVectors(koi.position,old)
+      if(known++>1){
+        const jolt=step.distanceTo(was),speed=step.length()*60
+        assert.ok(jolt<.4,`${jolt.toFixed(2)} m out of line at ${t.toFixed(2)} s, he set off at ${wait}`)
+        backwards=speed>3&&nose.set(0,0,1).applyQuaternion(koi.quaternion).dot(step)<0?backwards+1:0
+        assert.ok(backwards<9,'it swims tail first at '+t.toFixed(2)+' s')
+      }
+      was.copy(step);old.copy(koi.position)
+      if(on&&i>(wait+.8)*60&&rider.u>.1&&rider.u<.85&&rider.u*length>5&&(1-rider.u)*length>5){
+        const him=natural.curve.getPointAt(rider.u),way=natural.curve.getTangentAt(rider.u).multiplyScalar(reverse?-1:1)
+        assert.ok(him.sub(koi.position).dot(way)<-1.5,'it is not ahead of him at '+t.toFixed(2)+' s')
+      }
+    }
+  }
+  // On a path drawn a moment ago it is there from the first frame.
+  const fresh=stream(new T.Scene(),natural.curve,false),rider={u:0,reverse:false,length:fresh.length}
+  let koi
+  fresh.g.traverse(o=>{if(o.name==='Koi')koi=o.parent})
+  for(let i=0;i<30;i++){
+    rider.u+=16.3/fresh.length/60;fresh.update(i/60,1/60,rider)
+    assert.ok(koi.position.distanceTo(natural.curve.getPointAt(rider.u))>2.5,'he swims through it')
+  }
+})
+
+test('a creature greets a sketch and a second look without a snap',()=>{
+  for(const kind of ['hare','mouse','moth','bell','ray'])for(const again of [false,true]){
+    const entry=wildlife.find(e=>e.kind===kind),scene=new T.Scene(),updates=[],camera=new T.PerspectiveCamera(),why=kind+(again?', seen before':', new')
+    const s=Object.assign(createPlayer(),{voyage:{marks:new Set(again?[entry.id]:[]),panel:null,still:false,stage:0,run:null}})
+    creatures({scene,updates})
+    s.p.copy(entry.p);s.p.z+=2.2
+    const away=o=>Math.hypot(o.position.x-entry.p.x,o.position.z-entry.p.z)
+    const joints=new Map(),turn=new T.Quaternion(),at=v(),q=new T.Quaternion()
+    let pet,glad=0,rest=0
+    for(let i=0;i<60*7;i++){
+      if(i===240){s.voyage.panel={creature:entry};s.voyage.marks.add(entry.id)}
+      updates.forEach(f=>f(i/60,camera,s))
+      pet??=scene.children.filter(o=>o.name.startsWith('Field guide')).sort((a,b)=>away(a)-away(b))[0]
+      pet.updateMatrixWorld(true)
+      if(i<200)continue
+      pet.getWorldQuaternion(q)
+      if(i>200)assert.ok(turn.angleTo(q)<.35,`${why}: turned ${turn.angleTo(q).toFixed(2)} at ${(i/60-4).toFixed(2)} s`)
+      turn.copy(q)
+      let top=-99
+      pet.traverse(o=>{top=Math.max(top,o.getWorldPosition(at).y)})
+      if(joints.size)assert.ok(Math.abs(top-joints.get('top'))<.06,`${why}: its top moved ${(top-joints.get('top')).toFixed(2)} m at ${(i/60-4).toFixed(2)} s`)
+      joints.set('top',top)
+      if(i===239)rest=top
+      if(i>240)glad=Math.max(glad,top-rest)
+    }
+    assert.ok(glad>.08,why+' is glad')
+  }
+})
+
+test('a pier bell swings out when it is struck and dies away, it never jumps',()=>{
+  const scene=new T.Scene(),ring=carillon({scene,put(){},glow(){}}),bells=scene.children,s={quest:{stage:'shoal',beat:-1}}
+  const old=[0,0,0],reach=[0,0,0]
+  for(let i=0;i<60*12;i++){
+    const t=i/60,n=Math.floor((t-2)/.61)
+    s.quest.stage=t>1?'music':'shoal'
+    s.quest.beat=n>=0&&n<12?[0,2,1,0,2,-1][n%6]:-1
+    ring(t,null,s)
+    bells.forEach((bell,k)=>{
+      const angle=bell.rotation.z
+      if(i)assert.ok(Math.abs(angle-old[k])<.09,`bell ${k} moved ${(angle-old[k]).toFixed(2)} at ${t.toFixed(2)} s`)
+      old[k]=angle;reach[k]=Math.max(reach[k],Math.abs(angle))
+      if(t<2||t>11.5)assert.ok(Math.abs(angle)<.06)
+    })
+  }
+  assert.ok(Math.min(...reach)>.25,'every bell rang')
 })
