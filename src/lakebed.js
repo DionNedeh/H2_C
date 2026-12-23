@@ -46,8 +46,8 @@ export function paintBed(size=512){
     const a=Math.floor(u),b=Math.floor(w)
     let one=9,two=9,three=9
     for(let q=-1;q<2;q++)for(let p=-1;p<2;p++){
-      const [cx,cy]=seats[((b+q+mesh)%mesh)*mesh+(a+p+mesh)%mesh]
-      const d=Math.hypot(a+p+cx-u,b+q+cy-w)
+      const seat=seats[((b+q+mesh)%mesh)*mesh+(a+p+mesh)%mesh],dx=a+p+seat[0]-u,dy=b+q+seat[1]-w
+      const d=Math.sqrt(dx*dx+dy*dy)
       if(d<one){three=two;two=one;one=d}
       else if(d<two){three=two;two=d}
       else if(d<three)three=d

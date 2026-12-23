@@ -31,9 +31,10 @@ export const wayAt=(id,x,z)=>{
   let near=Infinity
   for(const [a,b] of ways[id-1]){
     const dx=b.x-a.x,dz=b.z-a.z,f=clamp(((x-a.x)*dx+(z-a.z)*dz)/(dx*dx+dz*dz),0,1)
-    near=Math.min(near,Math.hypot(x-a.x-f*dx,z-a.z-f*dz))
+    const u=x-a.x-f*dx,w=z-a.z-f*dz
+    near=Math.min(near,u*u+w*w)
   }
-  return near
+  return Math.sqrt(near)
 }
 
 // Read the finished city once: how high grass may stand at each place, how

@@ -11,12 +11,12 @@ const {smoothstep:smooth,clamp,damp,lerp}=T.MathUtils
 // the lit crescent even after changes to its horns or the cheek contour.
 function faceDepth(geometry){
   const ray=new T.Ray(v(),v(0,0,-1)),hit=v(),near=[]
-  const points=geometry.attributes.position,ids=geometry.index.array
+  const points=geometry.attributes.position,ids=geometry.index.array,at=k=>v().fromBufferAttribute(points,ids[k])
   for(let j=0;j<ids.length;j+=3){
-    const [a,b,c]=[0,1,2].map(k=>v().fromBufferAttribute(points,ids[j+k]))
-    const x=[a.x,b.x,c.x],y=[a.y,b.y,c.y]
-    if(Math.min(...x)>0||Math.max(a.z,b.z,c.z)<0||Math.max(...y)<-.13||Math.min(...y)>.13)continue
-    near.push([a,b,c,Math.min(...x),Math.max(...x),Math.min(...y),Math.max(...y)])
+    const i=ids[j],k=ids[j+1],l=ids[j+2],x0=points.getX(i),x1=points.getX(k),x2=points.getX(l),y0=points.getY(i),y1=points.getY(k),y2=points.getY(l)
+    const left=Math.min(x0,x1,x2),low=Math.min(y0,y1,y2),high=Math.max(y0,y1,y2)
+    if(left>0||Math.max(points.getZ(i),points.getZ(k),points.getZ(l))<0||high<-.13||low>.13)continue
+    near.push([at(j),at(j+1),at(j+2),left,Math.max(x0,x1,x2),low,high])
   }
   return (x,y)=>{
     let depth=-1
