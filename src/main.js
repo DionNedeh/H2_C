@@ -19,6 +19,7 @@ import {notes,phrases,berths,landing} from './journey.js'
 import {seatPassenger} from './express.js'
 import {sceneBlend} from './blend.js'
 import {resolution} from './resolution.js'
+import {watchKeycaps} from './keyboard.js'
 import {guideways} from './railway.js'
 import {elevation as terrainY} from './land.js'
 import {atlas} from './atlas.js'
@@ -494,6 +495,7 @@ function pollPad(now,dt){
   padActions(pad,context,sendPad)
   if(pause&&context.menu&&usingPad())menu.update(s,dt)
 }
+watchKeycaps(window,()=>{if(!usingPad())showDevice('keys','',true)})
 window.addEventListener('keyup',e=>key.delete(e.code))
 // A tab can be hidden without a blur or the matching keyup. Drop the
 // entire input queue and require an explicit resume once play has begun.
