@@ -85,10 +85,16 @@ export function strand(scene,land,{map,reach,wet},clock){
         // Bubbles trail a little way behind the front and are gone.
         float bubble=film*smoothstep(.22,.6,mesh)*smoothstep(-.42,-.03,d)*(.16+.5*run)*smoothstep(-.2,.2,n.b);
         float foam=clamp(hem+.7*lace+bubble,0.,1.);
-        vec3 water=mix(vec3(.05,.13,.2),vec3(.3,.225,.33),west);
+        // The film goes on mirroring the sky where the lake leaves off, more
+        // the lower one looks across it, and thins out toward its front.
+        vec3 ray=normalize(cameraPosition-place);
+        float mirror=.05+.8*pow(1.-clamp(ray.y+.5*n.g*(.3+run),0.,1.),2.9);
+        vec3 water=mix(vec3(.05,.13,.2),vec3(.2,.16,.24),west)+mix(vec3(.05,.06,.2),vec3(.5,.31,.42),west)*mirror;
+        water+=mix(vec3(.05,.14,.15),vec3(.2,.13,.12),west)*smoothstep(.25,.7,mesh)*(.4+n.b);
+        float thin=smoothstep(.0,.3,-d+.1*n.b)*(1.-.75*smoothstep(.1,.8,inland));
         vec3 white=mix(vec3(.36,.55,.68),vec3(.83,.64,.66),west);
         float shade=.5*soaked+.14*fresh;
-        float cover=max(shade*(1.-.5*film),.42*film);
+        float cover=max(shade*(1.-.45*film),film*(.14+.4*thin+.3*mirror));
         vec3 color=mix(vec3(.012,.012,.024),water,film*.85+.12*fresh);
         float alpha=mix(cover,1.,.74*foam);
         color=mix(color,white,.74*foam/max(alpha,.001));

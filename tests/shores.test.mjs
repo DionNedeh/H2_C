@@ -161,7 +161,21 @@ test('the wet strand is a narrow strip of the ground itself along the waterline'
   const s={p:new T.Vector3(-20,0,-20)}
   camera.position.set(-20,2,-20);camera.updateMatrixWorld();update(1,camera,s)
   assert.equal(life(),2)
-  camera.position.set(60,2,-20);camera.updateMatrixWorld();update(2,camera,s)
+  // In two minutes by the lake a few fish leap, out over open water, and
+  // each leaves one ring where it rises and one where it falls.
+  const fish=scene.children.find(o=>o.name==='Vesper · leaping fish'),rings=[]
+  scene.userData.ripple=(x,z,strength)=>rings.push([x,z,strength])
+  let leaps=0,up=false
+  for(let t=1;t<121;t+=1/60){
+    update(t,camera,s)
+    if(fish.visible&&!up)leaps++
+    up=fish.visible
+    if(!up)continue
+    assert.ok(offshore(fish.position.x,fish.position.z)>1.4&&fish.position.y<tide+1.5)
+    assert.ok(Math.hypot(fish.position.x-s.p.x,fish.position.z-s.p.z)>6,'A fish leapt at Nyx')
+  }
+  assert.ok(leaps>4&&leaps<24&&rings.length>=2*leaps-1,leaps+' leaps, '+rings.length+' rings')
+  camera.position.set(60,2,-20);camera.updateMatrixWorld();update(122,camera,s)
   assert.equal(life(),0)
 })
 

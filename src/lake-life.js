@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {random,rgb} from './art.js'
-import {fixed,showBranch} from './rendering.js'
+import {fixed} from './rendering.js'
 import {weather} from './noise.js'
 import {localLights} from './lamplight.js'
 import {tide,roadPaths,plazas} from './land.js'
@@ -360,13 +360,16 @@ function leaper(scene,open){
   const body=new T.Mesh(g,material),rnd=random(60913)
   body.name='Vesper · leaping fish'
   body.rotation.order='YZX'
+  // Out of sight but in the scene, where its shader is made ready in time.
+  body.visible=false
+  scene.add(body)
   let wait=6,flight=-1,x=0,z=0,turn=0,height=1,span=1.4,length=1
   const view=new T.Vector3()
   return {
     body,
+    // Its flight is a parabola, and the nose follows it over.
     update(dt,p,camera){
       if(flight<0){
-        showBranch(scene,body,false)
         if((wait-=dt)>0||!open.length)return
         // Look for open water some way in front of the camera.
         camera.getWorldDirection(view)
@@ -388,13 +391,14 @@ function leaper(scene,open){
       if(f>=1){
         scene.userData.ripple?.(x+span*Math.cos(turn),z-span*Math.sin(turn),1.8)
         flight=-1
-        return showBranch(scene,body,false)
+        body.visible=false
+        return
       }
       const q=2*f-1
       body.position.set(x+span*f*Math.cos(turn),tide-.12+height*(1-q*q),z-span*f*Math.sin(turn))
       body.rotation.set(.5*Math.sin(9*flight),turn,Math.atan2(-4*height*q,span))
       body.scale.setScalar(1.15)
-      showBranch(scene,body,true)
+      body.visible=true
     }
   }
 }
@@ -418,6 +422,7 @@ export function lakeLife(scene,shoals,stones){
     // The lake sleeps when no one is near its banks.
     const near=Math.hypot(Math.max(lake.x0-x,0,x-lake.x1),Math.max(lake.z0-z,0,z-lake.z1))<34
     flora.visible=film.visible=near
-    if(s)near?leap.update(dt,s.p,camera):showBranch(scene,leap.body,false)
+    if(near)leap.update(dt,s.p,camera)
+    else leap.body.visible=false
   }
 }
