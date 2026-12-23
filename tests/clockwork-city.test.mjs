@@ -28,7 +28,7 @@ after(()=>{
   else delete globalThis.document
 })
 const {createGarden}=await import('../src/garden.js')
-const {plots,makeRoom,inGarden}=await import('../src/brass-garden.js')
+const {plots,makeRoom,inGarden,onCourse,courses}=await import('../src/brass-garden.js')
 const {basketAt,baskets,cables}=await import('../src/brass-works.js')
 pictures.deregister()
 const town=new T.Group(),draw=createGarden(town),s=createPlayer(),eye=new T.PerspectiveCamera(56,16/9,.075,418)
@@ -78,8 +78,13 @@ test('every new solid belongs to a garden or stands clear in the lawn',()=>{
       assert.ok(gap(o,p)>o.r+(i?1.43:2.04)+.1,'a solid by road '+i)
     for(const p of [...chase,...postRuns.flat(),...keepers.map(k=>k.p),...doors.map(d=>d.p),...wildlife.map(w=>w.p)])
       assert.ok(gap(o,p)>o.r+.9)
+    // A runner takes the straight line from one arch or post to the next.
+    const local=`${(o.x-brass.x).toFixed(1)}, ${(o.z-brass.z).toFixed(1)}`
+    // The post has always had to step round a tree on its longest leg.
+    assert.ok(onCourse(o.x,o.z,courses[0])>o.r+.6,'on the chase at '+local)
+    assert.ok(onCourse(o.x,o.z,courses[1])>o.r+.2,'on the post run at '+local)
     // Low enough to jump, or rooted in the ground it stands on.
-    assert.ok(o.y<elevation(o.x,o.z)+.3&&o.h<4)
+    assert.ok(o.y<elevation(o.x,o.z)+.3&&(o.h<4||o.r<.15))
   }
 })
 
@@ -158,6 +163,25 @@ test('the parade follows the repaired clock and rests while the minute is lost',
   assert.ok(track.r-.25>2.95&&track.y+1.25<8.984-1.6)
 })
 
+test('the hands of the flower clock go by the great clock, and go clockwise',()=>{
+  const shader={uniforms:{},vertexShader:T.ShaderLib.standard.vertexShader,fragmentShader:T.ShaderLib.standard.fragmentShader}
+  named('Brasswick · Hands and vanes').material.onBeforeCompile(shader)
+  const hands=shader.uniforms.hands.value,stage=s.voyage.stage
+  s.voyage.stage=0
+  look(spot(brass,-8,4),3)
+  const lost=hands.y
+  look(spot(brass,-8,4),30)
+  assert.ok(Math.abs(hands.y-lost)<.11,'the minute is still lost')
+  s.voyage.stage=5
+  look(spot(brass,-8,4),3)
+  const before=hands.clone()
+  look(spot(brass,-8,4),60)
+  // A falling angle about the upward axis is clockwise from above.
+  assert.ok(hands.y<before.y&&hands.x<before.x)
+  assert.ok(Math.abs(hands.x-hands.y/12)<1e-9)
+  s.voyage.stage=stage
+})
+
 test('the baskets keep an even pace, clear of the clock, the roofs and the ground',()=>{
   const out={p:v(0,0,0),heading:0},last=v(0,0,0)
   for(let i=0;i<baskets;i++){
@@ -206,6 +230,17 @@ test('the parts of the city that move ask for one number a frame',()=>{
   const first=versions()
   look(spot(brass,-8,4),30)
   assert.deepEqual(versions(),first)
+})
+
+test('the letter tube is held up all the way and hangs over every head',()=>{
+  const {position}=named('Brasswick · Letter tube').geometry.attributes,p=v(0,0,0)
+  const posts=obstacles.filter(o=>o.ornament&&o.r===.13)
+  assert.ok(posts.length>=2,posts.length+' posts')
+  for(let i=0;i<position.count;i++){
+    p.fromBufferAttribute(position,i)
+    assert.ok(p.y>elevation(p.x,p.z)+2.6,'overhead')
+    assert.ok(gap(p,brass)<32&&gap(p,clock)>12)
+  }
 })
 
 test('from another isle the small moving things rest',()=>{

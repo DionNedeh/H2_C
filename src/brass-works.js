@@ -20,13 +20,13 @@ const gold=0xf0b45c,ivory=0xffe5ae,copper=0xb5623a,ink=0x331e39,half=Math.PI/2
 // as it climbs, and a chimney blows rings. All of them let go on the same
 // breath, a little later the farther they stand from the clock: three quick
 // puffs and a pause at a vent, and one slow ring at a chimney.
-export function steamWorks(parent,vents){
+function steamWorks(parent,vents){
   const g=new T.PlaneGeometry(1,1),from=[],kind=[]
   for(const {p,ring=false,size=1,climb=2.2} of vents){
     const wait=Math.hypot(p.x-clock.x,p.z-clock.z)*.016
     for(let k=0;k<(ring?2:3);k++){
       from.push(p.x,p.y,p.z,size)
-      kind.push(ring?1:0,k*(ring?.5:.075)-wait,climb,.37*k+p.x)
+      kind.push(ring?1:0,k*(ring?.5:.11)-wait,climb,.37*k+p.x)
     }
   }
   g.setAttribute('vent',new T.InstancedBufferAttribute(new Float32Array(from),4))
@@ -38,12 +38,14 @@ export function steamWorks(parent,vents){
       // A ring hangs in the air for two breaths and a puff is gone in one.
       float life=fract(tempo*(puff.x>.5?${(breath/2).toFixed(3)}:${breath.toFixed(3)})+puff.y);
       float grown=1.-(1.-life)*(1.-life);
-      vec3 at=vent.xyz+vec3(.55*life*life*sin(puff.w*3.+tempo*.2)+.5*life*life,puff.z*grown,-.35*life*life);
+      // A ring slows until it hangs. A puff keeps climbing while it wears away.
+      float rise=mix(life*(1.3-.3*life),grown,puff.x);
+      vec3 at=vent.xyz+vec3(.55*life*life*sin(puff.w*3.+tempo*.2)+.5*life*life,puff.z*rise,-.35*life*life);
       vec4 mvPosition=viewMatrix*vec4(at,1.);
       // A ring lies level. Show as much of it as this view looks up or down.
       float level=mix(1.,clamp(abs(normalize(mvPosition.xyz).y*.6+.25),.3,1.),step(.5,puff.x));
       float wide=vent.w*mix(mix(.24,1.25,grown),mix(.3,1.5,grown),puff.x);
-      mvPosition.xy+=position.xy*vec2(wide,wide*level);
+      mvPosition.xy+=position.xy*vec2(wide,wide*level*mix(1.5,1.,puff.x));
       gl_Position=projectionMatrix*mvPosition;
       mist=position.xy*2.;airing=vec3(life,puff.x,puff.w);
     `)
@@ -51,12 +53,12 @@ export function steamWorks(parent,vents){
       float r=length(mist),life=airing.x;
       vec4 curl=texture2D(oldAge,mist*.16+vec2(airing.z*.37,-tempo*.021));
       vec4 wisp=texture2D(oldAge,mist*.36+curl.rg*.2+airing.z);
-      float puffed=smoothstep(1.,.15,r+.55*(wisp.r-.5));
+      float puffed=smoothstep(1.,.1,r+.8*(wisp.r-.5)+1.1*life*curl.b);
       float thick=mix(.4,.26,life),hoop=smoothstep(thick,0.,abs(r-.7+.1*(curl.g-.5)));
       float body=mix(puffed*(.45+.8*wisp.g),hoop*(.65+.6*wisp.b),airing.y);
-      diffuseColor.a=body*smoothstep(0.,.07,life)*(1.-smoothstep(.45,1.,life))*mix(.5,.62,airing.y);
+      diffuseColor.a=body*smoothstep(0.,.07,life)*(1.-smoothstep(mix(.12,.45,airing.y),1.,life))*mix(.54,.62,airing.y);
       // Lit from below by the lamps while it is young, by the dusk later.
-      diffuseColor.rgb=mix(vec3(1.05,.68,.42),vec3(.6,.5,.78),smoothstep(.0,.6,life+.2*mist.y))*(.78+.4*curl.r);
+      diffuseColor.rgb=mix(vec3(1.05,.68,.42),vec3(.7,.54,.68),smoothstep(.0,.6,life+.2*mist.y))*(.78+.4*curl.r);
     `)
   }
   const n=kind.length/4,mesh=new T.InstancedMesh(g,m,n),box=new T.Box3(),still=new T.Matrix4()
@@ -70,7 +72,7 @@ export function steamWorks(parent,vents){
 
 // The letter tube runs from the boiler in the west along the fronts of the
 // houses. Capsules shoot through it, a warm streak in blown glass.
-export function letterTube(parent,points){
+function letterTube(parent,points){
   const curve=new T.CatmullRomCurve3(points,false,'centripetal'),length=curve.getLength()
   const g=new T.TubeGeometry(curve,Math.round(length*1.3),.15,8,false)
   const m=new T.MeshBasicMaterial({transparent:true,depthWrite:false})
@@ -181,10 +183,10 @@ function basketLine(main,ware,updates){
   car.add(turned([[-.56,.6,0xffffff],[-.5,.64]],8),gold,polished)
   for(let i=0;i<5;i++){
     const a=i*tau/5
-    car.add(new T.CylinderGeometry(.018,.018,.72,4),gold,polished,placed(.49*Math.sin(a),-.86,.49*Math.cos(a)))
+    car.add(new T.CylinderGeometry(.02,.02,.72,3,1,true),gold,polished,placed(.49*Math.sin(a),-.86,.49*Math.cos(a)))
     car.add(new T.OctahedronGeometry(.05),0xffd98a,lampLit,placed(.6*Math.sin(a+.6),-.6,.6*Math.cos(a+.6),0,1,1.5,1))
   }
-  car.add(new T.IcosahedronGeometry(.13,1),0xffc166,lampLit,placed(0,-.72,0))
+  car.add(new T.IcosahedronGeometry(.14),0xffc166,lampLit,placed(0,-.72,0))
   car.add(new T.BoxGeometry(.05,.3,.05),gold,polished,placed(0,.1,0))
   car.add(new T.TorusGeometry(.09,.03,4,8).rotateY(half),gold,polished,placed(0,.0,0))
   const cars=new T.InstancedMesh(car.shape(),copyMaterial(brassware),baskets)
@@ -404,7 +406,7 @@ export function brassworks(ctx){
     fix('copper',copper,u,(foot+rise)/2,deep,.06,rise-foot,.06)
     fix('copper',0x8d4a35,u-side*.17,(foot+rise*.62)/2,deep,.045,rise*.62-foot,.045)
     fix('copper',copper,u-side*.3,rise*.62,deep,.045,.3,.045,0,0,half)
-    for(const l of [.45,h*.33,h*.62,rise])fix('giltPost',gold,u,l,deep,.095,.1,.095)
+    for(const l of [.45,h*.33,h*.62,rise])fix('copper',gold,u,l,deep,.095,.1,.095)
     const [a,b]=at(u,deep+.13)
     near.add(placed(a,y+1.5,b,angle,.2),{teeth:0,spokes:gauge,rate:1.3,phase:-.4+.5*rnd()},gold)
     const [c,d]=at(u-side*.17,deep+.12)
@@ -431,7 +433,7 @@ export function brassworks(ctx){
       lay('copper',copper,s*1.06,2.3,.07,.05,4.4,.05)
       lay('copper',0x8d4a35,s*.9,1.1,.07,.04,2,.04)
       lay('copper',copper,s*.98,2.1,.07,.04,.2,.04,half)
-      for(const h of [.4,2.1,4.4])lay('giltPost',gold,s*1.06,h,.07,.085,.09,.085)
+      for(const h of [.4,2.1,4.4])lay('copper',gold,s*1.06,h,.07,.085,.09,.085)
       near.add(wall.clone().multiply(placed(s*1.06,1.5,.16,0,.17)),{teeth:0,spokes:gauge,rate:1.1,phase:.6*rnd()-.3},gold)
       near.add(wall.clone().multiply(placed(s*.9,.8,.15,0,.13)),{teeth:8,spokes:4,rate:0,phase:rnd()},0xc8412f)
     }
@@ -446,17 +448,19 @@ export function brassworks(ctx){
       cards.mount(frame,[hub,right,left],[gold,copper,copper],[.2,.6,.6],.12)
     }
   }
-  // Rain has drawn the copper out of these roofs in long green tears, so
-  // each strip of a cap has its own share of both.
+  // Domes are clad in overlapping copper plates between bright ribs. Rain
+  // has drawn the red out of them in green tears, more down some runs of
+  // plates than others, and the lip of each plate shades the next below it.
   function cap(m,x,y,z,profile,n,seed){
-    const last=profile.length-1,own=random(811+seed*7)
+    const last=profile.length-1,own=random(811+seed*7),rib=n>9?.13:0
     for(let i=0;i<n;i++){
-      const a=i*tau/n,b=(i+1)*tau/n,run=own(),shade=1.36+.3*Math.cos((a+b)/2+2.29)
+      const a=i*tau/n,b=a+rib*tau/n,c=(i+1)*tau/n,wet=own(),shade=.78+.27*Math.cos((b+c)/2+2.29)
       for(let j=1;j<=last;j++){
-        const [r0,h0]=profile[j-1],[r1,h1]=profile[j],bare=run*1.5-.25-.5*(j/last)+.35*own()
-        const hue=streaks[Math.max(0,Math.min(4,Math.floor(bare*5)))]
-        m.face(polar(x,y+h0,z,r0,a),polar(x,y+h0,z,r0,b),polar(x,y+h1,z,r1,b),r1?polar(x,y+h1,z,r1,a):null,
-          tile.dome,hue,shade*(1+.12*j/last),shade*(1.05+.16*j/last),i%4/4,(i%4+1)/4,(j-1)/last,j/last)
+        const [r0,h0]=profile[j-1],[r1,h1]=profile[j],age=.75*wet+.4*own()-.05-.14*(j===last)
+        const plate=(from,to,hue,low,high)=>m.face(polar(x,y+h0,z,r0,from),polar(x,y+h0,z,r0,to),polar(x,y+h1,z,r1,to),
+          r1?polar(x,y+h1,z,r1,from):null,0,hue,low,high)
+        if(rib&&r1)plate(a,b,0xffc673,shade*.95,shade*1.1)
+        plate(r1?b:a,c,coppers[Math.min(4,Math.floor(age*5))],shade*1.04,shade*.72)
       }
     }
   }
@@ -481,8 +485,8 @@ export function brassworks(ctx){
       bird(new T.OctahedronGeometry(1),ivory,lampLit,placed(s*.05,.268,.105,0,.014))
     }
     bird(new T.BoxGeometry(.075,.014,.16),gold,polished,placed(0,.07,-.17,0,1,1,1,-.5))
-    turns.add(new T.CylinderGeometry(.01,.01,.08,4),gold,polished,placed(0,.24,-.045),pin,steady,1.6)
-    for(const s of [-1,1])turns.add(new T.TorusGeometry(.03,.01,3,7),gold,polished,placed(s*.034,.3,-.045),pin,steady,1.6)
+    turns.add(new T.CylinderGeometry(.01,.01,.08,3,1,true),gold,polished,placed(0,.24,-.045),pin,steady,1.6)
+    for(const s of [-1,1])turns.add(new T.TorusGeometry(.03,.01,3,6),gold,polished,placed(s*.034,.3,-.045),pin,steady,1.6)
   }
   function lamp(x,y,z,tall){
     bulbs.push([x,y,z])
@@ -513,17 +517,29 @@ export function brassworks(ctx){
       vents.push({p,size:1.1,climb:2})
     }
     const cars=basketLine(main,ware,updates)
-    // The tube leaves the boiler, joins the row of houses to its south and
-    // ends in the brass box beside the last door.
+    // The tube leaves the boiler, passes along the last house of the row and
+    // crosses the south shore on crooked posts to the first house of the next.
     const {x,y,z}=ctx.exchange,post=[fronts.at(-1),fronts[0]]
     const run=[v(x,y,z),v(x,y+.7,z),v(x+.5,y+1.15,z+.7)]
     for(const f of post){
       const o=1.98,l=f===post[0]?4.1:3.5
+      if(f!==post[0])for(let j=1;j<6;j++){
+        const a=(34+j)*tau/38,{x,y,z}=spot(brass,28.7*Math.sin(a),28.7*Math.cos(a))
+        run.push(v(x,y+3.75,z))
+        if(ctx.street(x,z)<.3||!ctx.free(x,z,.25)||inGarden(x,z,.3))continue
+        const u=x+.42*Math.sin(a),w=z+.42*Math.cos(a),floor=elevation(u,w)
+        put('copper',metal,u,floor+1.95,w,.05,4,.05)
+        for(const h of [.06,1.1,3.9])put('copper',gold,u,floor+h,w,.11,.11,.11)
+        put('gilt',metal,x+.21*Math.sin(a),y+3.98,z+.21*Math.cos(a),.05,.05,.5,0,a)
+        put('gem',ivory,u,floor+4.1,w,.06,.16,.06,0,0,0,true)
+        solid(u,floor-.1,w,.13,4.2)
+        obstacles.at(-1).ornament=true
+      }
       for(const e of [-1,1]){
         const s=e*(f.w/2+.1),[u,w]=f.at(-s,o)
         run.push(v(u,f.y+l,w))
         put('gilt',metal,(u+f.at(-s*.9,1.55)[0])/2,f.y+l-.17,(w+f.at(-s*.9,1.55)[1])/2,.07,.07,.56,0,f.angle)
-        put('giltPost',gold,u,f.y+l,w,.16,.12,.16,half,f.angle+half)
+        put('copper',gold,u,f.y+l,w,.21,.12,.21,half,f.angle+half)
       }
     }
     letterTube(close,run)
@@ -545,4 +561,4 @@ export function brassworks(ctx){
   }
   return {house,cap,lamp,shop,gate,trees,fronts,finish}
 }
-const streaks=[0x7fd0b6,0x74bfa4,0x8fae86,0xb98a5e,0xc87547]
+const coppers=[0xc4683c,0xa4593c,0x86795c,0x4c8f7d,0x62a893]

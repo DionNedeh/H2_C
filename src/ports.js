@@ -61,7 +61,7 @@ function crescent({city:c,main,material,metal,roof,rnd,solid,lamps,foliage,free,
       const dome=[[1.721,0],[1.59,.56],[1.31,1.29],[.938,1.83],[.18,2.38],[0,2.51]]
       m.drum(x,tip,z,1.48,1.94,16,tile.gallery,col,1.32,4)
       tip+=1.94
-      if(works)works.cap(m,x,tip,z,dome,20,j)
+      if(works)works.cap(m,x,tip,z,dome,11,j)
       else m.turn(x,tip,z,dome,20,tile.dome,0x9e8adf,1.39,4)
       tip+=2.47
     }else{
@@ -437,13 +437,20 @@ function neighbours({city:c,close,updates}){
     }
   })
 }
+// An icosahedron with soft normals looks rounder than a coarse sphere of
+// nearly twice the faces. It is swollen a little to keep the same outline.
+function pebble(){
+  const g=new T.IcosahedronGeometry(1)
+  g.setAttribute('normal',g.attributes.position.clone())
+  return g.scale(1.1,1.1,1.1)
+}
 // The clock gardens fill the middle distance of Brasswick with leaves,
 // blooms and wheels of their own. Give the small round things their plain
 // shapes a little sooner there, where a few pixels cannot tell them apart.
 function thinOut(close){
   const plans=new Map([
-    [geo.ring,[()=>new T.TorusGeometry(1,.018,4,30),12,Infinity]],
-    [geo.bud,[()=>new T.SphereGeometry(1,6,4),15,Infinity]],
+    [geo.ring,[()=>new T.TorusGeometry(1,.018,4,24),12,Infinity]],
+    [geo.bud,[pebble,15,Infinity]],
     [geo.leaf,[()=>new T.OctahedronGeometry(1),15,102]],
     [geo.shard,[()=>new T.OctahedronGeometry(1),15,102]]
   ])

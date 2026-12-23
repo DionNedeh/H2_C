@@ -7,6 +7,7 @@ import {clock} from './almanac.js'
 import {wards} from './isles.js'
 import {clockDrive,clockworks,towerCase,windmills,clockflowers} from './brasswick.js'
 import {parade} from './parade.js'
+import {pointHands} from './clockwork.js'
 
 const gold=0xf7bd64,ivory=0xffe5ae,ink=0x331e39
 const half=Math.PI/2
@@ -150,7 +151,9 @@ export function clocktower(ctx){
   mesh(orbit,'orb',lit(0xffdb91),-3.08,0,0,.24)
   updates.push((t,cam,s)=>{
     const minute=drive(t,s.voyage.stage)*.143
-    // XII is where the minute hand has turned back its first small lean.
+    // XII is where the minute hand has turned back its first small lean. The
+    // hands of the flower clock and the figures below the dials go by it too.
+    pointHands(minute-.19)
     figures(t,minute-.19,s.voyage.stage>=5,wheels(t,s.voyage.stage))
     for(let i=0;i<hands.length;i++){
       const {anchor,needle,ring,j}=hands[i]

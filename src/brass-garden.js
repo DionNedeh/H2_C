@@ -4,7 +4,8 @@ import {fixed} from './rendering.js'
 import {weather} from './noise.js'
 import {random} from './art.js'
 import {elevation} from './land.js'
-import {brass} from './isles.js'
+import {brass,postRuns} from './isles.js'
+import {chase} from './almanac.js'
 import {tau,v} from './motion.js'
 import {turned} from './turnery.js'
 import {tempo,breath,foundry,cogOutline,cogField,cogWheel,placed,strut,train,matte,polished,patina,lampLit,gravel,bedding,steady,hourly,minutely} from './clockwork.js'
@@ -19,7 +20,7 @@ export const plots=[
   {kind:'vitrine',u:-9.2,w:-4.4,r:3.05,glass:2.35},
   {kind:'flowerClock',u:9.2,w:3.7,r:3.25},
   {kind:'topiaryDial',u:-28.2,w:-1.2,r:3.1},
-  {kind:'fountain',u:15.2,w:9.2,r:2.4},
+  {kind:'fountain',u:15,w:9.15,r:2.4},
   {kind:'orbits',u:-5.2,w:-17.4,r:2.9},
   {kind:'noonStone',u:.4,w:27.6,r:3.1},
   {kind:'exchange',u:-23.8,w:16.6,r:2.3},
@@ -48,6 +49,14 @@ export function makeRoom(x,z,clear){
   }
   return [x,z]
 }
+// How far a spot is from the straight lines that the swallow, the minute and
+// the post take between their stops.
+const legs=run=>run.slice(1).map((b,i)=>[run[i],b])
+export const courses=[legs(chase),legs(postRuns[brass.id-1])]
+export const onCourse=(x,z,lines=courses.flat())=>Math.min(...lines.map(([a,b])=>{
+  const dx=b.x-a.x,dz=b.z-a.z,f=T.MathUtils.clamp(((x-a.x)*dx+(z-a.z)*dz)/(dx*dx+dz*dz),0,1)
+  return Math.hypot(x-a.x-f*dx,z-a.z-f*dz)
+}))
 export const inGarden=(x,z,pad=0)=>plots.some(({u,w,r})=>Math.hypot(x-brass.x-u,z-brass.z-w)<r+pad)
 
 // A sheet that lies on the slope, ring by ring, a little above the turf.
@@ -270,6 +279,20 @@ function water({x,y,z},parent){
   parent.add(fixed(mesh))
 }
 
+// Wheels, hedges and kerbs all reach some way into the soil, so that no
+// slope can show their undersides. Faces that are wholly buried are dropped.
+function aboveGround(g){
+  const {position:p}=g.attributes,keep=[],out=new T.BufferGeometry()
+  for(let i=0;i<p.count;i+=3)
+    if([i,i+1,i+2].some(k=>p.getY(k)>elevation(p.getX(k),p.getZ(k))-.1))keep.push(i,i+1,i+2)
+  for(const [name,{array,itemSize:n}] of Object.entries(g.attributes)){
+    const data=new array.constructor(n*keep.length)
+    keep.forEach((from,to)=>{for(let k=0;k<n;k++)data[n*to+k]=array[n*from+k]})
+    out.setAttribute(name,new T.BufferAttribute(data,n))
+  }
+  out.computeBoundingSphere()
+  return out
+}
 // Lay out every garden. `leaves` takes the sprays that soften the clipped
 // box and fill the beds, and `turns` whatever goes round on a pin.
 export function clockGardens(ctx,{leaves,turns,cards}){
@@ -369,11 +392,11 @@ export function clockGardens(ctx,{leaves,turns,cards}){
     part(new T.SphereGeometry(1,7,4),shell,polished,-.02,.075,0,0,.15,.085,.11)
     part(new T.IcosahedronGeometry(1,0),ink,polished,.135,.065,0,0,.06,.05,.07)
     part(new T.BoxGeometry(.29,.012,.012),gold,polished,-.02,.16,0)
-    part(new T.CylinderGeometry(.009,.009,.1,4),gold,polished,-.05,.2,0)
+    part(new T.CylinderGeometry(.009,.009,.1,3,1,true),gold,polished,-.05,.2,0)
     for(const s of [-1,1]){
       part(new T.OctahedronGeometry(1),ivory,lampLit,.175,.085,s*.035,0,.016)
-      part(new T.TorusGeometry(.034,.011,3,7).rotateY(half),gold,polished,-.05,.262,s*.036)
-      for(const [u,l] of [[.08,.4],[-.02,0],[-.12,-.4]])part(new T.BoxGeometry(.012,.012,.13),gold,polished,u,.03,s*.12,l*s*way,1,1,1,.45*s)
+      part(new T.TorusGeometry(.034,.011,3,6).rotateY(half),gold,polished,-.05,.262,s*.036)
+      for(const [u,l] of [[.08,.4],[-.02,0],[-.12,-.4]])part(new T.CylinderGeometry(.008,.008,.13,3,1,true).rotateX(half),gold,polished,u,.03,s*.12,l*s*way,1,1,1,.45*s)
     }
   }
   const make={
@@ -416,8 +439,8 @@ export function clockGardens(ctx,{leaves,turns,cards}){
       const pin=at(x,z,.5)
       for(const [mode,length,w,h] of [[hourly,1.3,.15,0],[minutely,1.95,.11,.07]]){
         const blade=new T.Shape([[-.05,-.5],[-.03,length*.55],[-w,length*.74],[0,length],[w,length*.74],[.03,length*.55],[.05,-.5],[0,-.62]].map(q=>new T.Vector2(...q)))
-        turns.add(new T.ExtrudeGeometry(blade,{depth:.035,bevelEnabled:false}).rotateX(-half).rotateY(Math.PI),mode===hourly?copper:gold,mode===hourly?patina:polished,placed(0,h,0),pin,mode)
-        turns.add(new T.OctahedronGeometry(1),ivory,lampLit,placed(0,h+.05,length*.8,0,.05,.05,.11),pin,mode)
+        turns.add(new T.ExtrudeGeometry(blade,{depth:.035,bevelEnabled:false}).rotateX(-half),mode===hourly?copper:gold,mode===hourly?patina:polished,placed(0,h,0),pin,mode)
+        turns.add(new T.OctahedronGeometry(1),ivory,lampLit,placed(0,h+.05,-length*.8,0,.05,.05,.11),pin,mode)
       }
       turns.add(cogWheel(12,.3,.07,4),gold,polished,placed(0,-.09,0,0,1,1,1,half),pin,steady,.4)
       put('copper',metal,x,pin.y-.3,z,.09,.62,.09)
@@ -460,7 +483,7 @@ export function clockGardens(ctx,{leaves,turns,cards}){
       ware.add(turned([[.2,.52,0xffffff],[.42,.5,0xffffff],[.52,.26,0xffffff],[.95,.15,0xffffff],[1.02,.24,0xffffff],[1.1,.24,0xffffff],[1.16,.1,0xffffff],[1.62,.05]],12),copper,patina,placed(x,y,z))
       for(let i=0;i<8;i++){
         const a=(i+.5)*tau/8,dx=Math.sin(a),dz=Math.cos(a)
-        put('giltPost',metal,x+1.6*dx,y+.64,z+1.6*dz,.075,.13,.075,-.5,a+Math.PI)
+        put('copper',metal,x+1.6*dx,y+.64,z+1.6*dz,.075,.13,.075,-.5,a+Math.PI)
         cards.add(placed(x+1.6*dx,y+.29,z+1.6*dz,a,.16),{teeth:12,spokes:4,rate:i%2?-.5:.5,phase:i},i%2?gold:copper,i%2?0:.7)
       }
       water({x,y,z},close)
@@ -477,7 +500,8 @@ export function clockGardens(ctx,{leaves,turns,cards}){
       lamps.light(x,y+1.72,z,3.4,0xffb45c,.72)
       source(x,y+2.1,z,0xffb45c,4.6)
       block(x,y-.2,z,1.72,.8)
-      for(const a of [.7,.7+Math.PI])bench(x+2.06*Math.sin(a),z+2.06*Math.cos(a),a+Math.PI)
+      // Both stand on the side away from the course of the runaway minute.
+      for(const a of [-.7,-2.2])bench(x+2.06*Math.sin(a),z+2.06*Math.cos(a),a+Math.PI)
     },
     orbits(p){
       const {x,z}=p
@@ -528,7 +552,7 @@ export function clockGardens(ctx,{leaves,turns,cards}){
         const u=x+1.15*Math.sin(a),w=z+1.15*Math.cos(a)
         put('copper',metal,u,y+.62,w,.08,1.3,.08)
         ware.add(new T.CylinderGeometry(.08,.08,.44,8),copper,patina,strut([u,y+1.25,w],[x+.75*Math.sin(a),y+1.25,z+.75*Math.cos(a)],.9))
-        put('giltPost',metal,u,y+1.27,w,.12,.12,.12)
+        put('copper',metal,u,y+1.27,w,.12,.12,.12)
         cards.add(placed(u,y+1.4,w,a,.17),{teeth:8,spokes:4,rate:.3,phase:0},0xd24b38,0)
       }
       lamps.light(x,y+1.9,z,3.6,0xffa04a,.66)
@@ -637,15 +661,15 @@ export function clockGardens(ctx,{leaves,turns,cards}){
       spot.set(x+r*Math.sin(a),y+.12+f*h,z+r*Math.cos(a))
       leaves.add(spray.box,spot,out,face,.34,.2,0xffffff,.95+.3*rnd())
     }
-    put('giltPost',gold,x,y+.16+h,z,.06,.08,.06)
+    put('copper',gold,x,y+.16+h,z,.06,.08,.06)
     for(let i=0;i<3;i++)put('gem',ivory,x,y+.34+h,z,.045,.17,.02,0,0,i*Math.PI/3,true)
     block(x,y-.4,z,.46,h+.6)
   }
   // Wheels too large to melt were left where the first city stood, and the
   // lawn has grown up around them.
-  function relic(x,z,r,teeth,yaw,lean){
+  make.relic=({x,z,r,yaw,lean})=>{
     const y=elevation(x,z)
-    ware.add(cogWheel(teeth,r,.17,r>.8?5:4,.3),copper,patina,placed(x,y+r*.42,z,yaw,1,1,1,lean,.4*yaw))
+    ware.add(cogWheel(Math.round(r*15),r,.17,r>.8?5:4,.3),copper,patina,placed(x,y+r*.42,z,yaw,1,1,1,lean,.4*yaw))
     ware.add(new T.CylinderGeometry(r*.17,r*.17,.26,8).rotateX(half),gold,polished,placed(x,y+r*.42,z,yaw,1,1,1,lean))
     for(let i=0;i<5;i++){
       const s=(i/2-1)*r*.8,o=i%2?.16:-.16
@@ -653,20 +677,22 @@ export function clockGardens(ctx,{leaves,turns,cards}){
     }
     block(x,y-.2,z,r*.5,r*1.4)
   }
-  for(let i=0,found=[];i<900&&found.length<7;i++){
+  const relics=[]
+  for(let i=0;i<900&&relics.length<7;i++){
     const a=rnd()*tau,q=7+23*Math.sqrt(rnd()),x=brass.x+q*Math.sin(a),z=brass.z+q*Math.cos(a),r=.62+.36*rnd()
-    if(ctx.street(x,z)<r+.35||!ctx.free(x,z,r+.15)||inGarden(x,z,r+.75)||found.some(p=>Math.hypot(p[0]-x,p[1]-z)<8))continue
-    found.push([x,z])
-    relic(x,z,r,Math.round(r*15),rnd()*Math.PI,.35*(rnd()-.5))
+    if(ctx.street(x,z)<r+.35||!ctx.free(x,z,r+.15)||inGarden(x,z,r+.75)||onCourse(x,z)<r+1||relics.some(p=>Math.hypot(p.x-x,p.z-z)<8))continue
+    relics.push({kind:'relic',x,z,r,yaw:rnd()*Math.PI,lean:.35*(rnd()-.5)})
   }
-  // Two neighbouring gardens share a draw, so that one behind the camera
-  // costs nothing.
-  const sorted=plots.map(p=>({...p,x:brass.x+p.u,z:brass.z+p.w})).sort((a,b)=>Math.atan2(a.u,a.w)-Math.atan2(b.u,b.w))
-  for(let i=0;i<sorted.length;i++){
-    make[sorted[i].kind](sorted[i])
-    if(i%5!==4&&i<sorted.length-1)continue
-    ware.flush(close,'Brasswick · Clock gardens')
-    const g=box.shape()
+  // Neighbours share a draw, a quarter of the isle at a time, so that what is
+  // behind the camera costs nothing.
+  const all=[...plots.map(p=>({...p,x:brass.x+p.u,z:brass.z+p.w})),...relics]
+  all.sort((a,b)=>Math.atan2(a.x-brass.x,a.z-brass.z)-Math.atan2(b.x-brass.x,b.z-brass.z))
+  for(const [i,site] of all.entries()){
+    make[site.kind](site)
+    if(i%6!==5&&i<all.length-1)continue
+    const metal=ware.flush(close,'Brasswick · Clock gardens')
+    metal.geometry=aboveGround(metal.geometry)
+    const g=aboveGround(box.shape())
     g.deleteAttribute('grade')
     const hedges=new T.Mesh(g,leaf)
     hedges.name='Brasswick · Clipped box'

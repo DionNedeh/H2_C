@@ -5,6 +5,7 @@ import {fixed} from './rendering.js'
 import {weather} from './noise.js'
 import {rgb} from './art.js'
 import {tau} from './motion.js'
+import {brass} from './isles.js'
 
 // The city's own time, shared by everything that turns, swings or breathes
 // in a shader. One number is written each frame however many parts move.
@@ -314,7 +315,7 @@ export const steady=0,hourly=1,minutely=2,windward=3
 const hands={value:new T.Vector2()}
 export function pointHands(minute){hands.value.set(-minute/12,-minute)}
 export function spinners(){
-  const parts=[],cast=foundry()
+  const halves=[[],[]],cast=foundry()
   // The shape is given around its own pin and is carried there by the shader.
   function add(shape,tint,grade,matrix,pin,mode=steady,rate=0,phase=0,slope=[0,0]){
     const part=cast.add(shape,tint,grade,matrix),n=part.attributes.position.count
@@ -323,11 +324,11 @@ export function spinners(){
     part.setAttribute('pin',new T.BufferAttribute(pins,3))
     part.setAttribute('goes',new T.BufferAttribute(goes,3))
     part.setAttribute('lean',new T.BufferAttribute(lean,2))
-    parts.push(part)
+    halves[+(pin.x>brass.x+4)].push(part)
   }
+  // The west and the east of the isle are seldom in one view. Each has a draw.
   function flush(parent){
-    if(!parts.length)return
-    const g=mergeGeometries(parts),m=brassware.clone(),box=new T.Box3(),p=new T.Vector3()
+    const m=brassware.clone(),p=new T.Vector3()
     m.customProgramCacheKey=()=>'spinners'
     m.onBeforeCompile=shader=>{
       castMetal(shader)
@@ -341,17 +342,19 @@ export function spinners(){
           objectNormal.xz=swivel*objectNormal.xz;
         `).replace('#include <begin_vertex>','#include <begin_vertex>\ntransformed.xz=swivel*transformed.xz;transformed.y+=dot(lean,transformed.xz);transformed+=pin;')
     }
-    const {pin,position}=g.attributes
-    for(let i=0;i<pin.count;i++){
-      const r=Math.hypot(position.getX(i),position.getZ(i))
-      p.fromBufferAttribute(pin,i);p.y+=position.getY(i)
-      box.expandByPoint(p.addScalar(r)).expandByPoint(p.addScalar(-2*r))
+    for(const parts of halves){
+      if(!parts.length)continue
+      const g=mergeGeometries(parts),box=new T.Box3(),{pin,position}=g.attributes
+      for(let i=0;i<pin.count;i++){
+        const r=Math.hypot(position.getX(i),position.getZ(i))
+        p.fromBufferAttribute(pin,i);p.y+=position.getY(i)
+        box.expandByPoint(p.addScalar(r)).expandByPoint(p.addScalar(-2*r))
+      }
+      g.boundingBox=box;g.boundingSphere=box.getBoundingSphere(new T.Sphere())
+      const mesh=new T.Mesh(g,m)
+      mesh.name='Brasswick · Hands and vanes';mesh.receiveShadow=true
+      parent.add(fixed(mesh))
     }
-    g.boundingBox=box;g.boundingSphere=box.getBoundingSphere(new T.Sphere())
-    const mesh=new T.Mesh(g,m)
-    mesh.name='Brasswick · Hands and vanes';mesh.receiveShadow=true
-    parent.add(fixed(mesh))
-    return mesh
   }
   return {add,flush}
 }

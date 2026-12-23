@@ -349,9 +349,9 @@ export function dressMaple({x,y,z,h,scale,limbs},index,{leaves,cards,put,free,li
     stood=true
     const joint=top-.66*scale,len=joint-floor,yaw=Math.atan2(u-x,w-z)
     put('copper',metal,px,floor+len/2-.05,pz,.04,len+.1,.04)
-    put('giltPost',0xf0b45c,px,floor+.07,pz,.12,.14,.12)
-    put('giltPost',0xf0b45c,px,joint-.05,pz,.075,.09,.075)
-    put('giltPost',0xf0b45c,px,floor+len*.36,pz,.06,.05,.06)
+    put('copper',0xf0b45c,px,floor+.07,pz,.12,.14,.12)
+    put('copper',0xf0b45c,px,joint-.05,pz,.075,.09,.075)
+    put('copper',0xf0b45c,px,floor+len*.36,pz,.06,.05,.06)
     for(const s of [-1,1])put('gilt',0xf0b45c,px+.1*s*Math.cos(yaw),joint+.08,pz-.1*s*Math.sin(yaw),.045,.3,.045,0,yaw,-.62*s)
   }
   // Bands round the bole, and a train of three wheels grafted between them.
