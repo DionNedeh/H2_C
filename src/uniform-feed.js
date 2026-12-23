@@ -97,11 +97,18 @@ function sameNumbers(last,list){
   for(let i=0;i<last.length;i++)if(last[i]!==list[i]){last[i]=list[i];same=false}
   return same
 }
-function listRow(u){
-  const wide=parts[u.type],send=u.setValue
+// These two are the same for a whole picture.
+const steady=new Set(['air','directionalShadowMatrix'])
+function listRow(u,pictures){
+  const wide=parts[u.type],send=u.setValue,once=steady.has(u.id)
   if(!wide||!u.size)return
   const last=new Float64Array(wide*u.size).fill(NaN)
+  let of=null,picture=-1
   u.setValue=(gl,list)=>{
+    if(once){
+      if(of===list&&picture===pictures.frame)return
+      of=list;picture=pictures.frame
+    }
     const same=list instanceof Float32Array?sameFloats(last,list):list[0]?.isMatrix4?sameMatrices(last,list):sameNumbers(last,list)
     if(!same)send.call(u,gl,list)
   }
@@ -184,7 +191,7 @@ export function uniformFeed(){
     for(const u of uniforms.seq){
       const layout=layouts.get(u.id)
       if(layout&&u.seq)lampRows(u,layout)
-      else if(u.size)listRow(u)
+      else if(u.size)listRow(u,drawn)
     }
     return new Uniforms(uniforms,drawn)
   }
