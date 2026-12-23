@@ -40,6 +40,9 @@ export function serviceUI(el,s){
     writePrompt(el('speech'),d.line)
     art.hidden=!['time','dial','trace'].includes(d.kind)
     art.replaceChildren()
+    // The drawing says in words what it asks for.
+    art.setAttribute('aria-label',d.kind==='trace'?'Stars from left to right: '+d.pattern.map(n=>promptText(notes[n])).join(', '):
+      d.kind==='time'?'A needle swings to and fro. A note sounds when it enters the gold band.':'A clock face')
     move=d.kind==='time'?gauge(art,{center:d.center,half:.15,core:stationCore[r.trade]}):
       d.kind==='dial'?dial(art):d.kind==='trace'?chart(art,d.pattern,notes.map(promptText),notes):null
   }

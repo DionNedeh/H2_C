@@ -16,6 +16,9 @@ body{margin:0;background:#100c26;color:#fff5df;overflow:hidden;font:15px/1.5 var
 canvas{display:block;touch-action:none;cursor:pointer}canvas.looking{cursor:none}
 #hud{position:absolute;inset:0;pointer-events:none;text-shadow:0 2px 6px #080320,0 1px 12px #100627}
 #hud.hide,[hidden]{display:none!important}
+/* Only for readers that speak. The picture's own outline would frame the page. */
+.unseen{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+body>canvas,#title,#photo{outline:0}
 small{display:block;color:#ffdcaa;font-size:calc(var(--k)*10.5px);letter-spacing:.2em;text-transform:uppercase;font-weight:650}
 h1,h2{font:400 clamp(20px,2vw,33px) var(--serif);letter-spacing:-.02em;margin:3px 0}
 svg{display:block;fill:none;stroke:currentColor;stroke-width:1.35;stroke-linecap:round;stroke-linejoin:round}
@@ -188,6 +191,8 @@ nav{position:absolute;right:3.2%;top:4.2%;display:flex;gap:9px;align-items:cente
 #tag:after{content:'';position:absolute;left:50%;top:calc(100% + 4px);width:15px;height:21px;margin-left:-7.5px;background:linear-gradient(100deg,#fff6d9 48%,#f3b65d 52%);clip-path:polygon(50% 0,100% 38%,50% 100%,0 38%);animation:bob 1.25s ease-in-out infinite alternate}
 #tag.near:after{animation-duration:.62s}
 @keyframes bob{to{transform:translateY(6px)}}
+/* Small letters over the open picture need a closer, darker edge. */
+#edition,footer{text-shadow:0 0 2px #080320,0 0 3px #080320,0 0 5px #080320,0 1px 7px #080320,0 1px 12px #100627}
 footer{position:absolute;bottom:3%;text-align:center;width:100%;font-size:calc(var(--k)*12.5px);display:flex;gap:18px;justify-content:center;flex-wrap:wrap;padding:0 3%}
 #mote{position:absolute;z-index:2;width:34px;height:34px;pointer-events:none;background:radial-gradient(#fffbe6,#ffcf74 60%,#f39a3d);clip-path:polygon(50% 0,59% 41%,100% 50%,59% 59%,50% 100%,41% 59%,0 50%,41% 41%)}
 
@@ -216,11 +221,11 @@ footer{position:absolute;bottom:3%;text-align:center;width:100%;font-size:calc(v
 <div id="tag"></div><div id="note" aria-live="polite" data-ink="notice"></div>
 <div id="encounter" role="group" aria-labelledby="speaker" hidden>
 <div class="talk"><div id="fieldFace" class="face" aria-hidden="true" hidden></div><div class="words"><small id="speaker" class="plate"></small><div id="phrase" aria-live="polite" data-ink="words"></div></div></div>
-<div id="fieldArt" hidden></div><div id="phraseKeys"></div><div id="fieldDots" aria-hidden="true"></div>
+<div id="fieldArt" aria-hidden="true" hidden></div><div id="phraseKeys"></div><div id="fieldDots" aria-hidden="true"></div>
 <div id="fieldReply" role="status" data-ink="caps" hidden></div></div>
 <section id="service" aria-live="polite" hidden>
 <div class="talk"><div id="serviceFace" class="face" aria-hidden="true" hidden></div><div class="words"><small id="serviceTitle" class="plate"></small><div id="speech" data-ink="words"></div></div></div>
-<div id="serviceArt" hidden></div><div id="items"></div><div id="feedback" data-ink="caps"></div>
+<div id="serviceArt" role="img" aria-live="off" hidden></div><div id="items"></div><div id="feedback" data-ink="caps"></div>
 </section>
 <div id="workDone" aria-hidden="true" hidden></div>
 <div id="guide">
@@ -229,6 +234,7 @@ footer{position:absolute;bottom:3%;text-align:center;width:100%;font-size:calc(v
 </div>
 <footer><span><kbd data-prompt="[WASD]">WASD</kbd> Move</span><span class="keysOnly"><kbd id="lookKey">Click</kbd><span> Look</span></span><span class="padOnly"><kbd>Right stick</kbd> Look</span><span><kbd data-prompt="[Space]">Space</kbd> Jump</span><span><kbd data-prompt="[Shift]">Shift</kbd> Sprint</span><span><kbd data-prompt="[E]">E</kbd> Interact</span><span><kbd data-prompt="[T]">T</kbd> Face marker</span><span id="koiKeys"><kbd data-prompt="[Q]">Q</kbd> Koi Leap</span><span id="roomKeys" hidden><kbd data-prompt="[B]">B</kbd> Leave</span><span><kbd data-prompt="[G]">G</kbd> Map · pause</span></footer>
 </div>
+<div id="said" class="unseen" role="status"></div>
 <div id="overlay" role="dialog" aria-modal="true" aria-labelledby="storyName" hidden><article><section>
 <small id="storyStep">Nyx &amp; Luna: The Borrowed Sky</small><h2 id="storyName">The Wandering Inn</h2>
 <p id="storyBrief" data-ink="caps">Luna missed the midnight train. Without her light, Orla’s inn is wandering the salt lake. Talk to Pip by the pond, lead the fry to the bells and echo the inn’s call. Choose a berth and show the inn the way.</p>
@@ -276,11 +282,11 @@ footer{position:absolute;bottom:3%;text-align:center;width:100%;font-size:calc(v
 </div>
 <div id="settingsPage" hidden>
 <fieldset><legend>Camera</legend>
-<label for="lookSpeed">Mouse sensitivity <output id="lookPercent" for="lookSpeed">100%</output></label>
+<label for="lookSpeed">Mouse sensitivity <output id="lookPercent" for="lookSpeed" aria-live="off">100%</output></label>
 <input type="range" id="lookSpeed" min="35" max="200" step="5" value="100">
 <label id="invertRow"><input type="checkbox" id="invertLook"> Invert vertical mouse movement</label>
-<button id="steady">Camera · Flow</button>
-<p>Steady softens camera motion.</p>
+<button id="steady" aria-describedby="steadyHelp">Camera · Flow</button>
+<p id="steadyHelp">Steady stops the camera moving by itself and calms the wind, sparks and sky.</p>
 </fieldset>
 <fieldset><legend>Reading</legend>
 <button id="textSize" aria-pressed="false">Text · Normal</button>
@@ -302,7 +308,7 @@ footer{position:absolute;bottom:3%;text-align:center;width:100%;font-size:calc(v
 </fieldset>
 <fieldset id="padSettings" hidden><legend>Controller</legend>
 <p id="padNotice" hidden>Unrecognized layout. Only the sticks and four face buttons are available.</p>
-<label for="padSpeed">Stick sensitivity <output id="padPercent" for="padSpeed">100%</output></label>
+<label for="padSpeed">Stick sensitivity <output id="padPercent" for="padSpeed" aria-live="off">100%</output></label>
 <input type="range" id="padSpeed" min="35" max="200" step="5" value="100">
 <label><input type="checkbox" id="padInvert"> Invert vertical stick movement</label>
 <label for="padLabels">Button labels</label>
@@ -317,7 +323,7 @@ footer{position:absolute;bottom:3%;text-align:center;width:100%;font-size:calc(v
 </div>
 </section>
 <section id="overview"><small id="mapTitle">Vesper · Next stop</small><div id="destination"></div>
-<div id="mapFrame"><canvas tabindex="-1" id="atlas" width="920" height="900" aria-label="Local map with Nyx, the current objective, streets and shops"></canvas><canvas id="atlasLive" width="920" height="900" aria-hidden="true"></canvas><i id="mapCursor" hidden></i></div>
+<div id="mapFrame"><canvas tabindex="-1" id="atlas" role="img" width="920" height="900" aria-label="Local map with Nyx, the current objective, streets and shops"></canvas><canvas id="atlasLive" width="920" height="900" aria-hidden="true"></canvas><i id="mapCursor" hidden></i></div>
 <div id="mapInfo"><div id="shopKey"><span><i class="gem"></i>Shop</span><span><i class="gem"></i>Started</span><span><i class="gem"></i>Served</span><span><i class="mailmark"></i>Letter sent</span></div><div id="mapKey"></div></div>
 <div id="ledger"></div>
 <label for="route"><small id="mapHelp">Select a map marker or choose below</small></label>
@@ -345,7 +351,7 @@ footer{position:absolute;bottom:3%;text-align:center;width:100%;font-size:calc(v
           <div id="rankNext"></div>
         </div>
       </div>
-      <div id="chapters" aria-label="Journal chapters"></div>
+      <div id="chapters" role="group" aria-label="Journal chapters"></div>
       <div id="wholeNight"><span id="wholeRing" aria-hidden="true"></span><div><b id="wholeCount"></b><small>of the night explored</small></div></div>
     </aside>
     <section id="chapter">
@@ -364,7 +370,7 @@ footer{position:absolute;bottom:3%;text-align:center;width:100%;font-size:calc(v
 </div>
 </div>
 <!-- The title and photo mode. Their style is in photo.css. -->
-<div id="title" hidden>
+<div id="title" role="dialog" aria-modal="true" aria-labelledby="titleArt" aria-describedby="titleStory titlePrompt" tabindex="-1" hidden>
 <div id="titleArt" class="lunaIcon" role="img" aria-label="Nyx &amp; Luna: The Borrowed Sky"></div>
 <div id="titleCard">
 <div id="titleStory" hidden>
@@ -377,15 +383,15 @@ footer{position:absolute;bottom:3%;text-align:center;width:100%;font-size:calc(v
 <p id="titlePrompt"></p>
 </div>
 </div>
-<div id="photo" role="dialog" aria-label="Photo mode" hidden>
+<div id="photo" role="dialog" aria-modal="true" aria-label="Photo mode" tabindex="-1" hidden>
 <canvas id="photoFrame" aria-hidden="true"></canvas><i id="photoGlint"></i>
 <div id="photoReply" role="status"></div>
 <div id="photoBar">
 <div class="photoRow">
 <div class="photoPick"><small>Colours</small><button id="photoLookBack" aria-label="Previous colours">‹</button><output id="photoLook"></output><button id="photoLookNext" aria-label="Next colours">›</button></div>
 <div class="photoPick"><small>Frame</small><button id="photoEdgeBack" aria-label="Previous frame">‹</button><output id="photoEdge"></output><button id="photoEdgeNext" aria-label="Next frame">›</button></div>
-<label class="photoDial"><span>Lens <output id="photoMm"></output></span><input type="range" id="photoLens" step="1"></label>
-<label class="photoDial"><span>Tilt <output id="photoDegrees"></output></span><input type="range" id="photoRoll" min="-45" max="45" step="1"></label>
+<label class="photoDial"><span>Lens <output id="photoMm" aria-live="off"></output></span><input type="range" id="photoLens" step="1"></label>
+<label class="photoDial"><span>Tilt <output id="photoDegrees" aria-live="off"></output></span><input type="range" id="photoRoll" min="-45" max="45" step="1"></label>
 <div class="photoCast" role="group" aria-label="In the picture"><button id="photoNyx" aria-pressed="true">Nyx</button><button id="photoLuna" aria-pressed="true">Luna</button></div>
 </div>
 <div class="photoRow">

@@ -101,5 +101,13 @@ export function adventureUI(el,{storage,flush,reload}){
   yes.onclick=()=>change(startOver)
   back.onclick=()=>{flush();change(bringBack)}
   refresh()
-  return {refresh}
+  // Escape answers an open question with no. True when there was one.
+  function answer(){
+    if(ask.hidden)return false
+    const seen=!el('settingsPage').hidden&&!el('overlay').hidden
+    refresh()
+    if(seen)start.focus()
+    return seen
+  }
+  return {refresh,back:answer}
 }

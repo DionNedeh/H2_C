@@ -33,13 +33,17 @@ export function wipeFrames(x,y,width,height,opening,rim=0){
 }
 
 export const pace={door:[190,430],travel:[210,470],rescue:[150,380]}
+// The whole picture goes dark and comes back with every cut. Somebody hammering
+// the door key could have that eight times a second. Three is the most that is
+// safe for eyes that cannot bear flashes, and this allows two.
+export const rest=500
 export function createWipe(veil,{plain=()=>false,now=()=>performance.now()}={}){
   const layers=['rim','night'].map(name=>{
     const layer=veil.ownerDocument.createElement('i')
     layer.className=name;veil.append(layer)
     return layer
   })
-  let until=0,pending=null,running=[]
+  let until=0,pending=null,running=[],last=-Infinity
   const able=typeof veil.animate==='function'
   function stop(){
     for(const a of running)a.cancel()
@@ -59,6 +63,7 @@ export function createWipe(veil,{plain=()=>false,now=()=>performance.now()}={}){
   // Call it when the place has changed but nothing of it has been drawn. The
   // screen still shows the last picture. Hold the next one while `covering`.
   function cut(kind,at){
+    last=now()
     if(!able||plain()){pending=null;fade();return}
     const [shut,opens]=pace[kind]
     pending=opens;until=now()+shut
@@ -67,6 +72,8 @@ export function createWipe(veil,{plain=()=>false,now=()=>performance.now()}={}){
   return {cut,fade,
     get covering(){return pending!==null&&now()<until},
     get busy(){return pending!==null},
+    // Too soon after a cut for the next one.
+    get fresh(){return now()-last<rest},
     // The new place is on the canvas behind the closed star.
     reveal(at){
       if(pending===null||now()<until)return

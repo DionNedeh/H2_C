@@ -13,6 +13,7 @@ import {printCard} from './postcards.js'
 import {peoplePage,chapterCrops,crop} from './people-page.js'
 import {peopleTotals,completion} from './whos-who.js'
 import {flyHome} from './hud-ui.js'
+import {lessMotion} from './comfort.js'
 
 const paths={
   moon:'M16 3A9.5 9.5 0 1 0 21 17A8.5 8.5 0 0 1 16 3ZM18 6L19 9L22 10L19 11L18 14L17 11L14 10L17 9Z',
@@ -190,13 +191,14 @@ export function journalUI(el,s,{track,travel,save,celebrate,panorama,warn}){
   // Turning to another chapter lifts a blank leaf across the page. The new
   // text is already underneath, so a quick reader never waits for the paper.
   function turnLeaf(){
-    if(matchMedia('(prefers-reduced-motion: reduce)').matches)return
+    // The page only clears where nothing may turn.
+    body.animate([{opacity:.25},{opacity:1}],{duration:360,easing:'ease-out'})
+    if(lessMotion())return
     el('leaf').animate([
       {visibility:'visible',transform:'rotateY(0deg)',opacity:1},
       {visibility:'visible',transform:'rotateY(-74deg)',opacity:1,offset:.6},
       {visibility:'visible',transform:'rotateY(-112deg)',opacity:0}
     ],{duration:460,easing:'cubic-bezier(.4,.1,.3,1)'})
-    body.animate([{opacity:.25},{opacity:1}],{duration:360,easing:'ease-out'})
   }
   function meters(li,rows){
     const box=document.createElement('div')
@@ -356,7 +358,18 @@ export function journalUI(el,s,{track,travel,save,celebrate,panorama,warn}){
     }
   }
   let citiesOnly=false
-  function renderList(preserve=false){
+  // The pressed button goes away with the old list. Its row takes the focus
+  // over when it is still there, or else the new list itself.
+  function keepPlace(rebuild){
+    const held=document.activeElement,entry=held&&held!==body&&body.contains(held)?held.closest('li'):null
+    if(!entry&&held!==el('allShores')){rebuild();return}
+    const name=entry?.querySelector('h4,h3')?.textContent
+    rebuild()
+    const again=name&&[...body.children].find(li=>li.querySelector('h4,h3')?.textContent===name)?.querySelector('button:not(:disabled)')
+    if(entry||held.hidden)(again||body).focus({preventScroll:true})
+  }
+  const renderList=preserve=>keepPlace(()=>list(preserve))
+  function list(preserve=false){
     const scroll=body.scrollTop
     body.replaceChildren()
     body.classList.toggle('people',tab==='people')
@@ -469,7 +482,7 @@ export function journalUI(el,s,{track,travel,save,celebrate,panorama,warn}){
     const card=el('award')
     card.classList.toggle('moonlit',lunar)
     card.hidden=false
-    if(matchMedia('(prefers-reduced-motion: reduce)').matches)return
+    if(lessMotion()){card.animate([{opacity:0},{opacity:1}],{duration:460,easing:'ease-out'});return}
     card.animate([{opacity:0,transform:'translateX(28px) scale(.97)'},{opacity:1,transform:'none'}],{duration:460,easing:'cubic-bezier(.22,.8,.26,1)'})
     el('awardStar').animate([{transform:'rotate(-140deg) scale(.2)'},{transform:'none'}],{duration:760,easing:'cubic-bezier(.22,.8,.26,1)'})
   }
@@ -477,8 +490,7 @@ export function journalUI(el,s,{track,travel,save,celebrate,panorama,warn}){
   function dismiss(){
     const card=el('award')
     flyHome(el,el('awardStar'),fill)
-    if(matchMedia('(prefers-reduced-motion: reduce)').matches){card.hidden=true;return}
-    card.animate([{opacity:1},{opacity:0,transform:'translateX(18px)'}],{duration:260,easing:'ease-in',fill:'forwards'}).onfinish=e=>{
+    card.animate([{opacity:1},lessMotion()?{opacity:0}:{opacity:0,transform:'translateX(18px)'}],{duration:260,easing:'ease-in',fill:'forwards'}).onfinish=e=>{
       e.target.cancel()
       if(noticeTime<=0)card.hidden=true
     }

@@ -1,11 +1,11 @@
-import {writePrompt,showDevice,usingPad} from './prompts.js'
+import {promptText,writePrompt,showDevice,usingPad} from './prompts.js'
 import * as T from 'three'
 import {prepareDraws,checkFixed,releaseDraws} from './rendering.js'
 import {paving} from './grove.js'
 import {createPlayer, v, angleDiff, heading, clamp, obstacles} from './motion.js'
 import {createPad} from './gamepad.js'
 import {buttons} from './bindings.js'
-import {focusable,padMenu} from './pad-menu.js'
+import {holdTab,padMenu} from './pad-menu.js'
 import {buttonKey,takeInput,padActions,puzzleOpen} from './controls.js'
 import {cameraRange,roomRange,stepRoom} from './sight.js'
 import {createDirector} from './director.js'
@@ -37,13 +37,14 @@ import {installSave} from './save.js'
 import {journalUI} from './journal.js'
 import {travelTo} from './progress.js'
 import {fieldUI,routeTask} from './field-ui.js'
-import {hudUI,markTag} from './hud-ui.js'
+import {footOver,hudUI,markTag} from './hud-ui.js'
 import {fieldPrompt} from './voyage.js'
 import panorama from '../assets/vesper.png'
 import {lookControls} from './look.js'
 import {soundscape,soundSettings} from './sound.js'
 import {settingsUI,viewSettings,controllerSettings,controllerUI} from './settings.js'
 import {blackouts} from './blackout.js'
+import {calm,follow,lessMotion} from './comfort.js'
 
 const elements=new Map()
 function el(id){
@@ -53,6 +54,7 @@ function el(id){
 const key=new Set(),pressed=new Set()
 let pause=false,t=0,messageUntil=0,hidden=false
 const settings=viewSettings(()=>window.localStorage),{view}=settings
+follow(view)
 let renderer,photo=null
 // A context that was lost comes back empty. Three has forgotten the clear
 // colour as well, so set it again and prepare everything as after a switch.
@@ -75,7 +77,11 @@ function createRenderer({high,opaque}){
   const next=new T.WebGLRenderer({canvas,context})
   next.setClearColor(night)
   blackout.watch(canvas)
-  canvas.setAttribute('aria-label','Nyx & Luna: The Borrowed Sky — 3D game')
+  // The keys belong to the game while the picture has the focus, so a screen
+  // reader passes them on. The name says what is here and how to begin.
+  canvas.tabIndex=-1;canvas.setAttribute('role','application')
+  canvas.dataset.aria='Nyx & Luna: The Borrowed Sky. A town at night in 3D. [WASD] to move, [E] to talk and use, [L] for Luna, [J] for the journal, [G] for the map and the menu.'
+  canvas.setAttribute('aria-label',promptText(canvas.dataset.aria))
   return next
 }
 let detail=view.high,opaqueEdges=view.opaque,compiling=false,resizePending=false
@@ -85,7 +91,8 @@ try{
   el('loading').firstElementChild.textContent='This game needs WebGL 2. Enable hardware acceleration in your browser and reopen the game.'
   throw error
 }
-document.body.append(renderer.domElement)
+// First on the page, so that Tab goes from the picture to the corner buttons.
+document.body.prepend(renderer.domElement)
 const scene=new T.Scene(),camera=new T.PerspectiveCamera(56,1,.075,418)
 scene.fog=new T.FogExp2(0x67558d,.0073)
 const lights=lighting(scene)
@@ -101,9 +108,8 @@ const audio=soundscape(levels,garden.roadAt),{unlock,sound}=audio
 const companion=moon(scene,nyx),pod=whales(outside),rooms=interiors(scene,outside.userData.firmament)
 const player=createPlayer(event),visits=installVisits(player,event)
 const saves=installSave(player)
-const motion=matchMedia('(prefers-reduced-motion: reduce)'),reduced=()=>motion.matches
-const wipe=createWipe(el('veil'),{plain:reduced}),walkers=outside.userData.movingFacades
-const shot=createDirector({camera,player,view,obstacles,walkers,reduced,clock:()=>t,fade:()=>wipe.fade(520,.94,'ease-out')})
+const wipe=createWipe(el('veil'),{plain:calm}),walkers=outside.userData.movingFacades
+const shot=createDirector({camera,player,view,obstacles,walkers,reduced:lessMotion,clock:()=>t,fade:()=>wipe.fade(520,.94,'ease-out')})
 const luna=lunaUI(el,player,fx,sound,message)
 const book=journalUI(el,player,{
   save:saves.flush,panorama,
@@ -366,11 +372,11 @@ function togglePause(value=!pause,journal=false){
     el('faceMarker').hidden=!canFaceMarker()
     el('photoButton').disabled=!photoReady(player)
     if(journal){book.show();focusBook()}
-    else{refreshMap();el('resume').focus()}
+    else{refreshMap();adventure.back();el('resume').focus()}
   }else{
     el('padLost').hidden=true
     unlock()
-    document.activeElement?.blur()
+    renderer.domElement.focus({preventScroll:true})
     saves.flush()
   }
 }
@@ -419,12 +425,13 @@ el('settingsTab').addEventListener('click',adventure.refresh)
 // The night waits for a first key, click or button. `greeting` lasts until
 // the title is up, so a key pressed over the painting is not lost on it.
 let greeting=true
-const title=createTitle(el,{player,plain:reduced,begin:start,settings(){
-  togglePause(true);el('settingsTab').click()
+const title=createTitle(el,{player,plain:lessMotion,begin:start,settings(){
+  togglePause(true);el('settingsTab').click();el('settingsTab').focus()
 }})
 function start(){
   if(!title.close())return
   shot.begin();unlock()
+  if(!pause)renderer.domElement.focus({preventScroll:true})
   hintsUntil=t+7
   ;[587,880,1175].forEach((n,i)=>sound(n,.9,i*.085,.024))
 }
@@ -433,7 +440,7 @@ function start(){
 // the pause menu and returns to where it was opened.
 let menuBehind=false
 const eye=v()
-photo=photoMode({el,camera,player,sound,plain:reduced,canvas:()=>renderer.domElement,
+photo=photoMode({el,camera,player,sound,plain:calm,canvas:()=>renderer.domElement,
   parts:()=>[nyx.root,scene.getObjectByName('Crescent')],
   world:{
     floor:(x,z)=>player.room?0:terrainY(x,z),
@@ -491,14 +498,9 @@ window.addEventListener('keydown',e=>{
   if(e.metaKey||e.altKey||e.ctrlKey)return
   if(photo.open){photo.key(e);return}
   if(buttonKey(e))return
+  if(title.open&&!pause&&e.code==='Tab'){holdTab(el('title'),e);return}
   if(pause&&e.code==='Tab'){
-    const page=el('journal').hidden?el('overlay'):el('journal')
-    const stops=focusable(page)
-    const end=e.shiftKey?0:stops.length-1
-    if(stops.length&&(!stops.includes(e.target)||e.target===stops[end])){
-      e.preventDefault()
-      stops[e.shiftKey?stops.length-1:0].focus()
-    }
+    holdTab(el('journal').hidden?el('overlay'):el('journal'),e)
     return
   }
   // A focused native list uses letters to find districts and routes.
@@ -508,6 +510,8 @@ window.addEventListener('keydown',e=>{
 function keyDown(code,repeat,fromPad=false){
   if(greeting)return code==='Space'||code.startsWith('Arrow')
   if(title.open&&!pause&&title.key(code))return code==='Space'
+  // A question inside the settings is answered before the menu closes.
+  if(code==='Escape'&&pause&&!repeat&&adventure.back())return true
   if(pause&&code==='KeyT'&&!repeat){faceMarker();return}
   if(pause&&code==='KeyV'&&!repeat&&!el('overlay').hidden){photograph();return true}
   if(code==='KeyM'){if(!repeat)toggleAudio();return}
@@ -519,6 +523,8 @@ function keyDown(code,repeat,fromPad=false){
     return true
   }
   if(pause)return
+  // These keys go through doors or back to safety. See `rest` in wipe.js.
+  if(wipe.fresh&&['KeyB','KeyR','KeyE','Enter','NumpadEnter'].includes(code))return
   shot.stargazing=false
   const prevent=code.startsWith('Arrow')||code==='Space'
   if(repeat)return prevent
@@ -573,7 +579,7 @@ function pollPad(now,dt){
     }
   }
   if(greeting||title.open){
-    if(s.used&&!pause){start();clearKeys()}
+    if(s.used&&!pause&&!title.pad(s)){start();clearKeys()}
     if(!pause)return
   }
   if(photo.open){photo.pad(s,dt);return}
@@ -738,7 +744,12 @@ function ui(){
     const across=clamp(.5+x*.5,pad,1-pad)
     const edge=T.MathUtils.smoothstep(Math.abs(across-.5),.115,.25)
     const y=back?46:50-dest.y*50
-    const top=clamp(y,17+edge*(s.luna.voice||!el('award').hidden?19:8),28+40*edge)
+    // In a small window or with large text a notice or a won star reaches
+    // farther down than its usual place.
+    const starred=!el('award').hidden,at=across*innerWidth,half=tagWidth/2
+    const foot=Math.max(notice?footOver(el('note'),at,half):0,starred?footOver(el('award'),at,half):0)
+    const least=foot?(foot+7+tagHeight/2)/innerHeight*100:0
+    const top=Math.max(least,clamp(y,17+edge*(s.luna.voice||starred?19:8),28+40*edge))
     if(changed||across!==tagX||top!==tagY){
       tagX=across;tagY=top
       placeTag()
@@ -837,7 +848,6 @@ function draw(now){
     scene.userData.lanterns=player.room?lamps:outside.userData.lanterns
     scene.userData.reflect=player.room?null:outside.userData.reflect
     dress(time)
-    fx.steady=view.steady
     if(outside.visible){fx.update(time,dt,scenePose);pod(time,renderPose)}
     if(player.room)fx.indoors(time,dt,renderPose)
     companion(time,dt,renderPose,camera,player.luna.guide?visitGoal(player).p:null)
@@ -848,7 +858,7 @@ function draw(now){
     if(!cover.hidden&&!cover.dataset.ready){
       cover.dataset.ready='1'
       if(greeting){greeting=false;title.show(returning)}
-      if(reduced())cover.hidden=true
+      if(lessMotion())cover.hidden=true
       else cover.animate([{opacity:1},{opacity:0}],{duration:640,easing:'ease-in-out'}).onfinish=()=>{cover.hidden=true}
     }
   }else if(stale&&!compiling&&t>0&&!wipe.busy){
@@ -860,7 +870,7 @@ function draw(now){
 function arrive(){greeting=false;title.close(true);shot.title=false}
 if(__QA__)window.debugNyx={
   player,visits,addresses,obstacles,look,camera,scene,get renderer(){return renderer},keys:key,press:pressed,time:()=>t,
-  shot,photo,title,wipe,photograph,start,pip,
+  shot,photo,title,wipe,photograph,start,pip,event,message,
   warp:(x,y,z,a)=>{arrive();player.p.set(x,y,z);player.vel.set(0,0,0);shot.cut(a,shot.pitch)},
   orbit:(a,b,d)=>{arrive();shot.cut(a,b);shot.skip();shot.zoomTo(d)}
 }

@@ -4,6 +4,7 @@ import {allDistricts} from './land.js'
 import {cityOf} from './isles.js'
 import {storyBrief} from './service-ui.js'
 import {writePrompt} from './prompts.js'
+import {buttons} from './bindings.js'
 
 // Where a returning player left off and how far the two of them have come.
 export function whereabouts(s){
@@ -57,7 +58,9 @@ export function createTitle(el,{player,plain=()=>false,begin,settings}){
     fill(returning)
     root.hidden=false;root.classList.remove('leaving')
     document.body.classList.add('titled')
-    if(returning)el('titleStart').focus({preventScroll:true})
+    // A new player has no button here. The dialog itself then says its name
+    // and that any key will do.
+    ;(returning?el('titleStart'):root).focus({preventScroll:true})
     if(plain()||!lettering.animate)return
     const {scale,x,y}=letterFrom(innerWidth,innerHeight,lettering.getBoundingClientRect())
     const at='translate('+x+'px,'+y+'px) scale('+scale+')'
@@ -80,7 +83,18 @@ export function createTitle(el,{player,plain=()=>false,begin,settings}){
     begin()
     return answers.includes(code)
   }
+  // A controller walks between the two buttons and presses one of them. Any
+  // other button begins. True when there is nothing left for the game to do.
+  function pad({pressed,direction}){
+    if(!open||el('titleButtons').hidden)return false
+    const settings=document.activeElement===el('titleSettings')
+    if(direction>=0)el(settings?'titleStart':'titleSettings').focus({preventScroll:true})
+    else if(!pressed)return true
+    else if(settings&&pressed&buttons.confirm)el('titleSettings').click()
+    else return false
+    return true
+  }
   el('titleStart').onclick=begin
   el('titleSettings').onclick=()=>{begin();settings()}
-  return {show,close,key,get open(){return open}}
+  return {show,close,key,pad,get open(){return open}}
 }

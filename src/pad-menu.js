@@ -5,9 +5,18 @@ export function focusable(page){
     .filter(x=>!x.disabled&&x.tabIndex>=0&&x.getClientRects().length)
 }
 
+// Tab goes round inside the open panel. From anywhere else it comes in.
+export function holdTab(page,e){
+  const stops=focusable(page),end=e.shiftKey?0:stops.length-1
+  if(!stops.length||stops.includes(e.target)&&e.target!==stops[end])return
+  e.preventDefault()
+  stops[e.shiftKey?stops.length-1:0].focus()
+}
+
 // Score distance along the requested direction, with a preference for
 // overlapping rows/columns. Include scrolled-off controls so focus can
-// bring the next setting or journal entry into view.
+// bring the next setting or journal entry into view. Left and Right keep to
+// their own row while it has anything to offer.
 export function nearest(rects,index,dir){
   const from=rects[index]
   if(!from)return rects.length?0:-1
@@ -22,10 +31,19 @@ export function nearest(rects,index,dir){
     if(along<2)continue
     const cross=Math.abs(horizontal?dy:dx)
     const gap=Math.max(0,cross-(horizontal?r.height+from.height:r.width+from.width)/2)
-    const score=along+cross*.08+gap*3
+    const score=along+cross*.08+gap*3+(horizontal&&gap?1e4:0)
     if(score<best){result=i;best=score}
   }
   return result
+}
+
+// A row that has scrolled out of a list waits just past the edge it left by, in
+// its order. Where it really lies could be a whole page beyond the panel, and
+// Down would step over the list to the buttons under it.
+export function waiting(rect,box){
+  const {left,width,height}=rect,over=box.top-rect.top-height,under=rect.top-box.top-box.height
+  if(over<0&&under<0)return rect
+  return {left,width,height,top:over>=0?box.top-height-over*.001:box.top+box.height-height*.5+under*.001}
 }
 
 export function adjust(control,delta){
@@ -88,7 +106,8 @@ export function padMenu(el,map){
       // The whole checkbox label is a click target. The tiny box at the
       // left edge alone would make Down skip it after a wide slider.
       const target=node.type==='checkbox'?node.closest('label'):node
-      return target.getBoundingClientRect()
+      const rect=target.getBoundingClientRect()
+      return node!==records&&records.contains(node)?waiting(rect,records.getBoundingClientRect()):rect
     })
     let index=stops.indexOf(target)
     if(target===canvas){index=rects.length;rects.push(canvas.getBoundingClientRect())}
