@@ -4,7 +4,7 @@ import {rgb,texture,mesh} from './art.js'
 import {fixed} from './rendering.js'
 import {sculptor} from './roomware.js'
 import {sleeper} from './roomlife.js'
-import {homeOf} from './dwellings.js'
+import {homeOf} from './households.js'
 import {paintHome,caption} from './roomcloth.js'
 
 // Small things that somebody kept. Each stands about a hand high on y = 0
