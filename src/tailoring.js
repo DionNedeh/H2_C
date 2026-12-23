@@ -46,11 +46,16 @@ export function skyClasp(chest){
 }
 // Turn a skirt, a cuff or the collar over and it is violet silk, watered like
 // the brocade it backs and sewn with a few pale stars. Every cut of the coat
-// has its good side out, so the back of a face is always the lining.
-function silkLining(shader){
-  shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
+// has its good side out, so the back of a face is always the lining. Hardly
+// any light finds its way down inside a collar: `deep` is how high the cloth
+// stands there, and nought for the cuts that open to the evening.
+function silkLining(shader,deep){
+  shader.uniforms.deep={value:deep}
+  shader.fragmentShader='uniform float deep;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
     #include <map_fragment>
+    float hollow=1.;
     if(!gl_FrontFacing){
+      if(deep>0.)hollow=mix(.05,.62,smoothstep(.3,1.,vMapUv.y/deep));
       float weave=smoothstep(.015,.2,sampledDiffuseColor.r);
       diffuseColor.rgb=mix(vec3(.085,.018,.27),vec3(.36,.1,.78),weave*.75);
       vec2 cell=vMapUv*7.,home=floor(cell),off=fract(cell)-.5;
@@ -63,6 +68,9 @@ function silkLining(shader){
   `).replace('#include <roughnessmap_fragment>',`
     #include <roughnessmap_fragment>
     if(!gl_FrontFacing)roughnessFactor=.4;
+  `).replace('#include <opaque_fragment>',`
+    #include <opaque_fragment>
+    gl_FragColor.rgb*=hollow;
   `)
 }
 function brocade(){
@@ -118,13 +126,13 @@ function brocade(){
     }
   })
   map.wrapS=map.wrapT=T.RepeatWrapping;map.anisotropy=4
-  function panel(x,y){
+  function panel(x,y,deep=0){
     const m=map.clone();m.repeat.set(x,y)
     const cloth=new T.MeshStandardMaterial({map:m,roughness:.76,side:T.DoubleSide,bumpMap:m,bumpScale:.0028})
-    cloth.onBeforeCompile=silkLining
+    cloth.onBeforeCompile=shader=>silkLining(shader,deep)
     return cloth
   }
-  return {upper:panel(1.11,1.16),skirt:panel(1.81,1.23),sleeve:panel(.97,.57),collar:panel(2.26,.42)}
+  return {upper:panel(1.11,1.16),skirt:panel(1.81,1.23),sleeve:panel(.97,.57),collar:panel(2.26,.42,.42)}
 }
 // The left of the coat is cut in a mirror. Sew it the other way round, so that
 // the good side of the cloth faces out on both.
