@@ -41,7 +41,7 @@ const vertex=`
     gl_Position=projectionMatrix*mv;
     st=vec2(run,position.y);
     // A ribbon that streams past the lens must never veil the view.
-    tint=vec4(mix(a2.rgb,b2.rgb,x),mix(a1.z,b1.z,x)*(1.-smoothstep(.25,1.,u))*smoothstep(1.3,4.6,-mv.z)*(.25+.75*smoothstep(0.,.07,now-mix(a0.w,b0.w,x))));
+    tint=vec4(mix(a2.rgb,b2.rgb,x),mix(a1.z,b1.z,x)*(1.-smoothstep(.25,1.,u))*smoothstep(.8,3.,-mv.z)*(.25+.75*smoothstep(0.,.07,now-mix(a0.w,b0.w,x))));
     edge=mix(a3.rgb,b3.rgb,x);note=vec3(style,u,now);
   }`
 const fragment=`
@@ -52,9 +52,10 @@ const fragment=`
     float rim=1.-h*h;
     vec3 c=mix(tint.rgb,edge,smoothstep(.1,.95,h));
     if(style==0.){
-      // Lilac satin with a lit selvedge.
-      float sheen=.5+.5*sin(y*2.4+s*2.3-t*1.4);
-      a=rim*(.16+.5*sheen*sheen)+.55*thread(h,.84,.09)+.3*thread(y,.4*sin(s*2.1+t),.08);
+      // Three strands of lilac silk in a loose plait.
+      float w=s*2.3-t*1.1;
+      a=.8*thread(y,.56*sin(w),.12)+.62*thread(y,.56*sin(w+2.1),.1)+.5*thread(y,.56*sin(w+4.2),.09)+.12*rim;
+      c=mix(tint.rgb,edge,.5+.5*sin(w*.5+y*2.));
     }else if(style==1.){
       // An ember line that breaks up as it cools.
       float burn=.5+.27*sin(s*9.3+3.*sin(s*2.7+y*3.))+.23*sin(s*17.-y*5.);
@@ -75,7 +76,9 @@ const fragment=`
       // Rays of a curtain, bright along the hem and lost towards the top.
       float up=y*.5+.5,ray=.55+.28*sin(s*8.+t*1.3)+.17*sin(s*19.-t*2.1);
       a=smoothstep(0.,.1,up)*pow(1.-up,1.35)*ray*1.05+.42*thread(up,.1,.055);
-      c=mix(tint.rgb,edge,smoothstep(.08,.8,up+.18*sin(s*1.9+t)));
+      // Teal and rose make grey halfway, so keep the seam short and vivid.
+      c=mix(tint.rgb,edge,smoothstep(.22,.5,up+.1*sin(s*1.9+t)));
+      c=max(vec3(0.),mix(vec3(dot(c,vec3(.3333))),c,1.55));
     }else if(style==6.){
       // Breath on cold air.
       a=.5*rim*rim*(.72+.28*sin(s*5.+y*2.));glow=.7;
@@ -179,7 +182,7 @@ export function ribbonSet(parent,count=6,length=48){
 // way of moving and its own ribbon, in the colours the journal shows.
 const looks=[
   // Lilac dusk: wisteria petals turning over in a warm haze.
-  {style:silk.satin,width:.085,life:.62,alpha:.6,kinds:[[recipes.petal,.52],[recipes.mote,1]]},
+  {style:silk.satin,width:.1,life:.62,alpha:.72,kinds:[[recipes.petal,.52],[recipes.mote,1]]},
   // Lantern gold: sparks that climb out of the footprints like a stirred fire.
   {style:silk.ember,width:.07,life:.55,alpha:.8,kinds:[[recipes.ember,.62],[recipes.comet,.76],[recipes.mote,1]]},
   // Tideglass: pearls of air and quick drops.
@@ -189,7 +192,7 @@ const looks=[
   // Winter moon: snow and slivers of moon that hang where she passed.
   {style:silk.frost,width:.1,life:.7,alpha:.72,kinds:[[recipes.flake,.56],[recipes.sliver,.68],[recipes.mote,1]]},
   // Aurora: a curtain of every colour, scattered with cut light.
-  {style:silk.aurora,width:.3,life:.74,alpha:.5,kinds:[[recipes.shard,.34],[recipes.glint,.62],[recipes.bubble,.74],[recipes.mote,1]]}
+  {style:silk.aurora,width:.26,life:.74,alpha:.72,kinds:[[recipes.shard,.34],[recipes.glint,.62],[recipes.bubble,.74],[recipes.mote,1]]}
 ].map((o,i)=>({...o,colors:ranks[i].colors.map(c=>rgb(c)),from:rgb(0),to:rgb(0)}))
 
 export const trailOf=s=>looks[s.journal?.trail??0]??looks[0]
@@ -207,9 +210,10 @@ export function shed(pool,look,x,y,z,vx,vy,vz){
 export function dye(look,t,alpha=1,scale=1,out=ribbon){
   // Two colours keep to the middle and the hem. Halfway they would be grey.
   const {colors}=look,n=colors.length,turn=n>2?t*.42:0
-  const i=Math.floor(turn)%n
-  out.from.copy(colors[i]).lerp(colors[(i+1)%n],turn-Math.floor(turn))
-  out.to.copy(colors[(i+1)%n]).lerp(colors[(i+2)%n],turn-Math.floor(turn))
+  // A palette of four rests on each pair and passes quickly to the next.
+  const i=Math.floor(turn)%n,k=Math.min(1,Math.max(0,(turn-Math.floor(turn)-.35)/.3)),on=k*k*(3-2*k)
+  out.from.copy(colors[i]).lerp(colors[(i+1)%n],on)
+  out.to.copy(colors[(i+1)%n]).lerp(colors[(i+2)%n],on)
   out.style=look.style;out.width=look.width*scale;out.life=look.life;out.alpha=look.alpha*alpha
   return out
 }

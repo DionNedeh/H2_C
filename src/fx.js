@@ -62,15 +62,20 @@ const painters={
     c.lineWidth=.022;c.strokeStyle=grey(.55,.4)
     for(const x of [-.32,-.15,0,.15,.32]){c.beginPath();c.moveTo(0,-.84);c.quadraticCurveTo(x*1.5,-.1,x,.6);c.stroke()}
   },
-  // A folded swallow seen from above, one half of the paper in shade. The
-  // shader beats the two wings about the crease.
+  // A swallow folded from one sheet, seen from above: crescent wings, a small
+  // body and two long streamers. One side of the crease lies in shade, and the
+  // shader beats the wings about it.
   bird(c){
     for(const s of [-1,1]){
-      shape(c,[[0,.34],[s*.98,-.1],[s*.86,-.24],[s*.3,-.12],[0,-.3]],grey(s<0?1:.8))
-      shape(c,[[0,.34],[s*.98,-.1],[s*.4,.02]],grey(s<0?.86:.67))
-      shape(c,[[0,-.2],[s*.27,-.92],[0,-.66]],grey(s<0?.92:.7))
+      const l=s<0?1:.84
+      shape(c,[[0,-.12],[s*.1,-.5,s*.3,-.98],[s*.08,-.66,0,-.42]],grey(l*.86))
+      shape(c,[[0,.5],[s*.3,.66,s*.56,.44],[s*.86,.2,s*.99,-.42],[s*.7,-.02,s*.4,.02],[s*.2,.04,0,-.16]],grey(l*.9))
+      // The leading panel is turned up and catches the light.
+      shape(c,[[0,.5],[s*.3,.66,s*.56,.44],[s*.86,.2,s*.99,-.42],[s*.72,.12,s*.46,.24],[s*.24,.3,0,.2]],grey(l))
+      c.lineWidth=.014;c.strokeStyle=grey(.42,.42)
+      c.beginPath();c.moveTo(s*.05,.2);c.lineTo(s*.52,.05);c.moveTo(s*.05,.24);c.lineTo(s*.74,.02);c.stroke()
     }
-    shape(c,[[0,.97],[.13,.36],[0,-.3],[-.13,.36]],shaded(c,-.12,0,.12,0,1,1,.6,.72))
+    shape(c,[[0,.94],[.05,.8,.115,.66],[.13,.2,0,-.36],[-.13,.2,-.115,.66],[-.05,.8,0,.94]],shaded(c,-.12,0,.12,0,1,1,.66,.76))
   },
   paw(c){
     for(const s of [-1,1]){
@@ -166,8 +171,8 @@ export const recipes={
   blade:recipe('leaf',tumble,{life:[.5,.85],size:[.045,.034],alpha:.9,glow:0,gravity:5.4,drag:1.5,spin:9,fade:[.02,.6],stretch:.5}),
   print:recipe('paw',ground,{life:[1.3,1.75],size:[.13,.13],alpha:.5,glow:.75,drag:0,fade:[.05,.25]}),
   spark:recipe('ray',streak,{life:[.22,.42],size:[.012,.004],alpha:.95,glow:1,gravity:7,drag:1.2,fade:[0,.45],stretch:.035,lift:1.35}),
-  drop:recipe('ray',streak,{life:[.36,.62],size:[.014,.007],alpha:.62,glow:.5,gravity:9.6,drag:.55,fade:[0,.7],stretch:.026}),
-  spray:recipe('puff',facing,{life:[.3,.5],size:[.05,.2],alpha:.2,glow:.35,gravity:2.6,drag:2.4,spin:1,fade:[.05,.2]}),
+  drop:recipe('ray',streak,{life:[.38,.68],size:[.028,.014],alpha:.85,glow:.5,gravity:9.6,drag:.55,fade:[0,.7],stretch:.026}),
+  spray:recipe('puff',facing,{life:[.34,.6],size:[.07,.32],alpha:.36,glow:.35,gravity:2.6,drag:2.4,spin:1,fade:[.05,.2]}),
   ripple:recipe('ripple',ground,{life:[.8,1.15],size:[.07,.62],alpha:.42,glow:.55,drag:0,fade:[.04,.18]}),
   // rings and light on the ground
   ring:recipe('ring',ground,{life:[.5,.5],size:[.18,1],alpha:.55,glow:.85,drag:0,fade:[.03,.12]}),
@@ -190,9 +195,9 @@ export const recipes={
   sliver:recipe('moon',facing,{life:[1,1.7],size:[.072,.06],alpha:.92,glow:.7,gravity:.2,drag:2.3,drift:.28,spin:1.2,fade:[.1,.6],lift:1.15}),
   shard:recipe('gem',tumble,{life:[.7,1.25],size:[.066,.026],alpha:.9,glow:.72,gravity:.85,drag:2.1,drift:.2,spin:5.4,fade:[.03,.5],lift:1.2}),
   cog:recipe('cog',tumble,{life:[.6,1],size:[.032,.026],alpha:.95,glow:.3,gravity:4.6,drag:1.3,spin:7,fade:[.02,.66]}),
-  bird:recipe('bird',flier,{life:[1.8,2.8],size:[.13,.21],alpha:.95,glow:.24,gravity:-1.35,drag:.62,drift:.42,fade:[.07,.7],stretch:.85}),
+  bird:recipe('bird',flier,{life:[2,3],size:[.12,.2],alpha:.96,glow:.2,gravity:-1.35,drag:.62,drift:.42,fade:[.07,.7],stretch:.85}),
   letter:recipe('letter',tumble,{life:[1.5,2.3],size:[.07,.08],alpha:.95,glow:.12,gravity:.4,drag:1.6,drift:.35,spin:2.6,fade:[.06,.72],stretch:.1}),
-  pearl:recipe('glow',facing,{life:[1.6,1.6],size:[.035,.085],alpha:.95,glow:1,drag:0,fade:[.12,.62],lift:1.3}),
+  pearl:recipe('bubble',facing,{life:[1.6,1.6],size:[.03,.062],alpha:1,glow:.7,drag:0,fade:[.12,.62],lift:1.15}),
   thread:recipe('thread',line,{life:[2.4,2.4],size:[.02,.014],alpha:.9,glow:1,drag:0,fade:[.16,.68],lift:1.25}),
   node:recipe('star',facing,{life:[2.4,2.4],size:[.25,.19],alpha:.95,glow:1,drag:0,spin:.35,fade:[.06,.68],lift:1.2})
 }

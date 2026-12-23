@@ -74,16 +74,17 @@ export function signatures(pool){
   function helix(s,a,b,{count=22,radius=.72,rise=.105,delay=0,kind=r.pearl,turns=.52}={}){
     const y=floorOf(s)-s.p.y
     for(const side of [0,1])for(let i=0;i<count;i++){
-      const w=i*turns+side*Math.PI,wide=radius*(1-.35*i/count),brush=plain(side?a:b,cream)
-      brush.tether=1;brush.delay=delay+i*.034;brush.scale=1.25
-      put(kind,wide*Math.sin(w),y+.12+i*rise,wide*Math.cos(w))
+      const w=i*turns+side*Math.PI,wide=radius*(1-.35*i/count),brush=plain(side?a:b,side?b:a)
+      brush.tether=1;brush.delay=delay+i*.034
+      brush.scale=1.1+.35*(i%3===0)
+      put(i%4===2?r.glint:kind,wide*Math.sin(w),y+.12+i*rise,wide*Math.cos(w))
     }
   }
-  function fountain(s,kinds,colors,count,{height=1,out=1.3,lift=2.4,delay=0,over=.25}={}){
+  function fountain(s,kinds,colors,count,{height=1,out=1.3,lift=2.4,delay=0,over=.25,scale=1}={}){
     const {x,y,z}=s.p
     for(let i=0;i<count;i++){
       const a=(i+rand())*tau/count*3,h=.45+.65*rand(),c=colors[i%colors.length],b=plain(c,colors[(i+1)%colors.length])
-      b.floor=floorOf(s);b.delay=delay+over*rand()
+      b.floor=floorOf(s);b.delay=delay+over*rand();b.scale=scale
       put(kinds[i%kinds.length],x+.18*Math.sin(a),y+height+.2*rand(),z+.18*Math.cos(a),out*h*Math.sin(a),lift*(.5+.6*rand()),out*h*Math.cos(a))
     }
   }
@@ -111,7 +112,7 @@ export function signatures(pool){
       // The page unfolds into swallows that climb in a widening turn.
       const {x,y,z}=s.p,x0=face(eye)
       pooled(s,cream,rose,1.1,1,delay)
-      for(let i=0;i<9;i++){
+      for(let i=0;i<11;i++){
         const a=i*2.4,b=plain(i%3?snow:cream,i%3===1?rose:cream)
         b.delay=delay+i*.075;b.scale=1+.35*rand()
         put(r.bird,x+.24*Math.sin(a),y+1.1,z+.24*Math.cos(a),1.5*Math.sin(a+.9)+x0.x*.4,1.2+.9*rand(),1.5*Math.cos(a+.9)+x0.z*.4)
@@ -140,7 +141,7 @@ export function signatures(pool){
     order(s,eye,delay=0){
       // Flowers open and pearls of air go up between them.
       pooled(s,rose,gold,.95,.9,delay)
-      fountain(s,[r.bloom,r.bubble,r.petal],[rose,cream,lilac,coral],26,{height:.75,out:1.25,lift:1.9,delay,over:.35})
+      fountain(s,[r.bloom,r.bubble,r.petal],[rose,cream,lilac,coral],34,{height:1.25,out:1.9,lift:2.5,delay,over:.4,scale:1.35})
       constellation(figures[3],eye,{delay:delay+.15,height:2.28,size:.42,from:cream,to:rose})
     },
     craft(s){
@@ -213,17 +214,20 @@ export function signatures(pool){
     if(!ready){ready=true;return}
     // More than a few at once is a saved game being opened, not an evening's work.
     if(next.stars-old.stars>4||next.lights-old.lights>4)return
+    // What her own hands have just done is answered at once. The stars and the
+    // lights that come of it wait their turn.
+    const answer=(name,length)=>{play[name](s,eye);busy=Math.max(busy,length)}
     const queue=(name,length)=>{play[name](s,eye,busy);busy=Math.min(4.5,busy+length)}
     if(next.rings>old.rings)play.ring(s)
     if(next.chime>old.chime&&old.chime>=0||next.run>old.run&&old.run>=0)play.chime(s)
     if(next.job&&next.job===old.job&&next.stage>old.stage)play.craft(s)
     if(next.flare>old.flare+4)play.aurora(s,eye)
     if(next.docked!==null&&old.docked===null&&s.quest?.stage==='open')play.festival(s,eye)
-    if(next.posted!==old.posted&&next.posted)queue('letter',1.1)
-    if(next.memories>old.memories)queue('memory',1.4)
-    if(next.postcards>old.postcards)queue('postcard',1.2)
-    if(next.done>old.done)queue('order',1.2)
-    if(next.link!==old.link&&next.links>1&&next.links>=old.links&&next.link)queue('weave',1.1)
+    if(next.posted!==old.posted&&next.posted)answer('letter',1.1)
+    if(next.memories>old.memories)answer('memory',1.4)
+    if(next.postcards>old.postcards)answer('postcard',1.2)
+    if(next.done>old.done)answer('order',1.2)
+    if(next.link!==old.link&&next.links>1&&next.links>=old.links&&next.link)answer('weave',1.1)
     const raised=rankAt(next.stars)>rankAt(old.stars)&&next.stars>old.stars
     if(raised)queue('level',.7)
     // A delivery, an order and a weave have just been celebrated above.

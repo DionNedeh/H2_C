@@ -104,9 +104,9 @@ function contactShade(scene){
     fragmentShader:`uniform vec4 paws;uniform vec2 tread;uniform float lift,weight;uniform vec3 ink;varying vec2 st;
     float blot(vec2 q){return exp(-dot(q,q));}
     void main(){
-      float wide=1.+.42*lift;
-      float body=blot(st/vec2(.41,.37)/wide),brush=blot((st+vec2(0.,.45*(1.-.35*min(1.,lift))))/vec2(.27,.34)/wide);
-      float a=max(body*.74,brush*.5)+.26*body*brush;
+      float wide=1.+.3*lift;
+      float body=blot(st/vec2(.55,.5)/wide),brush=blot((st+vec2(0.,.45*(1.-.35*min(1.,lift))))/vec2(.27,.34)/wide);
+      float a=max(body*.8,brush*.55)+.26*body*brush;
       a+=.5*tread.x*blot((st-paws.xy)/vec2(.105,.15))+.5*tread.y*blot((st-paws.zw)/vec2(.105,.15));
       a=min(a,.92)*weight*(1.-smoothstep(1.3,1.68,length(st)));
       if(a<.004)discard;
@@ -125,7 +125,7 @@ function contactShade(scene){
     if(roof||floor.p.y<-.12)n.copy(level);else groundNormal(p.x,p.z,n)
     shade.quaternion.setFromUnitVectors(level,n).multiply(turn.setFromAxisAngle(level,s.yaw))
     uniforms.lift.value=Math.min(4,high)
-    uniforms.weight.value=roof?.78:.86*Math.exp(-high*.36)*(1-T.MathUtils.smoothstep(high,4.5,8))
+    uniforms.weight.value=roof?.78:.94*Math.exp(-high*.24)*(1-T.MathUtils.smoothstep(high,4.5,8))
     const feet=s.stride?.feet
     if(!feet||roof||s.ride){uniforms.tread.value.set(0,0);return}
     for(let i=0;i<2;i++){

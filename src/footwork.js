@@ -12,7 +12,7 @@ import {clamp,natural,tau} from './motion.js'
 const {smoothstep,damp}=MathUtils
 
 // Every steady stream in sparks a second, at full strength.
-export const rates={ride:160,leap:148,sprint:64,wind:15,rush:24,skid:64,fall:22,mist:9}
+export const rates={ride:160,leap:148,sprint:64,wind:15,rush:24,fall:22,mist:9}
 
 // Colours of the dust, of what the lawn throws up and of a dewy footprint on
 // each of the three islands.
@@ -58,10 +58,10 @@ export function groundNormal(x,z,out=normal){
 
 export function footwork(pool,ribbons){
   const spot=new Vector3(),fore=new Vector3(),across=new Vector3(),place=new Vector3(),up=new Vector3(0,1,0)
-  const last=new Vector3(),moved=new Vector3()
-  const flecks=drip(),wind=drip(),spume=drip(),skid=drip(),fall=drip(),mist=drip(),twine=drip()
+  const last=new Vector3(),moved=new Vector3(),course=new Vector3()
+  const flecks=drip(),wind=drip(),spume=drip(),fall=drip(),mist=drip(),twine=drip()
   const planted=[false,false]
-  let airborne=false,airTime=0,plunge=0,somersault=1,jumped=false,riding=null,wet=0,kicked=false,ready=false,line=null
+  let airborne=false,airTime=0,plunge=0,somersault=1,jumped=false,riding=null,wet=0,pace=0,halted=true,kicked=false,ready=false,line=null
   const {rand,plain,put}=pool,spread=k=>(rand()-.5)*2*k
   const ring=(kind,x,y,z,from,to,scale=1,strength=1,flat=false,delay=0)=>{
     const b=plain(from,to),n=flat?up:groundNormal(x,z)
@@ -74,7 +74,7 @@ export function footwork(pool,ribbons){
     const y=waterLevel(x,z)+.02
     ring(r.ripple,x,y,z,foam,water,.55+.75*power,.55+.45*power,true)
     if(power>.55)ring(r.ripple,x,y,z,foam,water,1+power,.7,true,.13)
-    const n=Math.round(3+11*power),b=plain(foam,water)
+    const n=Math.round(4+13*power),b=plain(foam,water)
     b.floor=y-.02;b.scale=.8+.5*power
     for(let i=0;i<n;i++){
       const a=(i+rand())*tau/n,h=.35+.65*rand()
@@ -109,7 +109,7 @@ export function footwork(pool,ribbons){
   function contact(s,foot,side){
     const {x,z}=s.p,yaw=s.yaw
     if(Number.isFinite(foot.x)&&Math.hypot(foot.x-x,foot.z-z)<1)return spot.set(foot.x,0,foot.z)
-    return spot.set(x-side*.13*Math.cos(yaw)+.2*Math.sin(yaw),0,z+side*.13*Math.sin(yaw)+.2*Math.cos(yaw))
+    return spot.set(x+side*.15*Math.cos(yaw)+.1*Math.sin(yaw),0,z-side*.15*Math.sin(yaw)+.1*Math.cos(yaw))
   }
   function paw(s,foot,side){
     const at=contact(s,foot,side),y=elevation(at.x,at.z),kind=footing(at.x,y,at.z)
@@ -123,6 +123,33 @@ export function footwork(pool,ribbons){
     if(power>.08)scuff(s,at.x,at.z,y,power,s.vel.x,s.vel.z,kind)
   }
 
+  function skid(s,power){
+    const {p}=s,y=elevation(p.x,p.z),kind=footing(p.x,y,p.z),land=landOf(s)
+    const reach=course.length(),dx=course.x/reach,dz=course.z/reach
+    if(kind==='water'){
+      splash(p.x+dx*.3,p.z+dz*.3,.75+.4*power,course.x*.7,course.z*.7)
+      return
+    }
+    const n=Math.round(16+20*power)
+    for(let i=0;i<n;i++){
+      // Two furrows, one from each paw, thrown forwards and to the sides.
+      const side=i%2?1:-1,k=i/n,d=.12+.55*k,x=p.x+dx*d+dz*.13*side,z=p.z+dz*d-dx*.13*side
+      const roll=rand(),out=side*(.3+1.1*rand())*(.5+power),on=(2.2+2.6*power)*(.4+.6*rand())
+      const vx=dx*on+dz*out,vz=dz*on-dx*out
+      let b
+      if(kind==='stone'&&roll<.42){
+        b=plain(pale,gold);b.floor=y;b.delay=.1*k;b.scale=1.15
+        put(cityOf(s.last)===brass&&roll<.08?r.cog:r.spark,x,y+.03,z,vx*1.15,.7+1.9*rand(),vz*1.15)
+      }else if(kind==='turf'&&roll<.4){
+        b=plain(roll<.1?land.flowers[i%3]:land.blade);b.floor=y;b.delay=.1*k
+        put(roll<.1?r.petal:r.blade,x,y+.05,z,vx*.8,1.2+1.5*rand(),vz*.8)
+      }else{
+        b=plain(land.dust);if(kind==='turf')b.from.lerp(land.blade,.5)
+        b.floor=y;b.delay=.13*k;b.strength=.8+.45*power;b.scale=1+.6*power
+        put(roll>.8?r.haze:r.dust,x,y+.05,z,vx*.75,.3+.7*rand(),vz*.75)
+      }
+    }
+  }
   function launch(s,look){
     const {x,z}=s.p,y=elevation(x,z),kind=footing(x,y,z)
     if(kind==='water'){splash(x,z,.7,s.vel.x*.5,s.vel.z*.5);return}
@@ -202,7 +229,7 @@ export function footwork(pool,ribbons){
     fore.set(Math.sin(s.yaw),0,Math.cos(s.yaw));across.set(fore.z,0,-fore.x)
     if(jump){
       // A rescue, a journey or a door. Nothing connects the two places.
-      ready=true;airborne=!s.ground;airTime=0;plunge=0;jumped=!!s.airJumped;somersault=1;riding=s.ride
+      ready=true;airborne=!s.ground;airTime=plunge=pace=0;jumped=!!s.airJumped;somersault=1;riding=s.ride
       for(let i=0;i<ribbons.count;i++)ribbons.rest(i)
       planted[0]=planted[1]=true
       return
@@ -216,26 +243,6 @@ export function footwork(pool,ribbons){
       planted[i]=down
     }
     if(walking&&m){
-      const at=skid.take(m.brake>.3&&speed>2.2?rates.skid*m.brake*(speed/9):0,dt)
-      if(at){
-        const y=elevation(p.x,p.z),kind=footing(p.x,y,p.z)
-        for(let i=0;i<at;i++){
-          const side=rand()<.5?-1:1,back=skid.lag(i)
-          const x=p.x-vel.x*back+fore.x*.2+across.x*.12*side,z=p.z-vel.z*back+fore.z*.2+across.z*.12*side
-          if(kind==='water'){if(i%5===0)splash(x,z,.32,vel.x,vel.z);continue}
-          const land=landOf(s),roll=rand()
-          if(kind==='stone'&&roll<.55){
-            plain(pale,gold);pool.brush.floor=y
-            put(cityOf(s.last)===brass&&roll<.09?r.cog:r.spark,x,y+.03,z,vel.x*.42+spread(1),.7+1.5*rand(),vel.z*.42+spread(1))
-          }else if(kind==='turf'&&roll<.4){
-            plain(land.blade);pool.brush.floor=y
-            put(r.blade,x,y+.05,z,vel.x*.3+spread(.8),1+1.4*rand(),vel.z*.3+spread(.8))
-          }else{
-            plain(land.dust);pool.brush.floor=y;pool.brush.strength=.9
-            put(roll>.86?r.haze:r.dust,x,y+.05,z,vel.x*.36+spread(.5),.2+.5*rand(),vel.z*.36+spread(.5))
-          }
-        }
-      }
       // The first stride out of a stand kicks something up behind it.
       if(m.push>.55&&!kicked&&speed>2){
         kicked=true
@@ -244,6 +251,15 @@ export function footwork(pool,ribbons){
         else for(let i=0;i<3;i++)scuff(s,x+spread(.1),z+spread(.1),y,.75,-fore.x*11,-fore.z*11,kind)
       }else if(m.push<.2)kicked=false
     }
+    // She pulls up within a tenth of a second, too soon to be followed frame by
+    // frame. Watch for the pace falling away and throw the whole slide at once,
+    // each grain with its own moment and its own place along the way.
+    if(walking&&speed>7){
+      if(speed>=pace*.85)halted=false
+      if(speed>=pace){pace=speed;course.copy(vel).setY(0)}
+    }
+    if(walking&&!halted&&pace>7.5&&speed<pace*.62){halted=true;skid(s,smoothstep(pace,7.5,12.2))}
+    pace*=Math.exp(-3.4*dt)
     // --- into the air and back
     const flying=!s.ground&&!s.ride&&!trip
     if(flying){
@@ -290,8 +306,8 @@ export function footwork(pool,ribbons){
     }else if(gliding){
       for(const side of [-1,1]){
         place.copy(p).addScaledVector(across,side*.88).addScaledVector(fore,.08)
-        place.y+=1.04+.26*side*(s.bank||0)+.05*Math.sin(t*5.2)
-        const dyed=dye(look,t,.62,.62)
+        place.y+=1.04-.15*side*(s.bank||0)+.05*Math.sin(t*5.2)
+        const dyed=dye(look,t,1.05,.7)
         dyed.style=silk.vapour;dyed.life=.78;dyed.from.lerp(pale,.7);dyed.to.lerp(foam,.5)
         ribbons.draw(side<0?1:2,place,dt,dyed)
       }
@@ -308,7 +324,10 @@ export function footwork(pool,ribbons){
     if(flow>.02){
       if(tail&&tail.distanceToSquared(p)<6)place.copy(tail)
       else{place.copy(p).addScaledVector(fore,-.62);place.y+=1.02+.08*Math.sin(t*9)}
-      ribbons.draw(0,place,dt,dye(look,t,flow,s.ride?1.25:1))
+      // On foot it is spent before it can reach the camera behind her.
+      const dyed=dye(look,t,flow,s.ride?1.25:1)
+      if(!s.ride)dyed.life*=.56
+      ribbons.draw(0,place,dt,dyed)
     }else ribbons.rest(0)
     const fast=calm||trip?0:s.ride?rates.rush:s.ground&&speed>9.5?rates.wind*smoothstep(s.sprint||0,.55,.95):0
     const gusts=wind.take(fast,dt)
@@ -337,8 +356,8 @@ export function footwork(pool,ribbons){
       }
     }else{
       if(riding)dismount(s)
-      const pace=s.ground&&s.sprint>.13&&vel.lengthSq()>48?rates.sprint*s.sprint:0
-      const n=flecks.take(pace,dt)
+      const shedding=s.ground&&s.sprint>.13&&vel.lengthSq()>48?rates.sprint*s.sprint:0
+      const n=flecks.take(shedding,dt)
       if(n){
         const y=trip?p.y:elevation(p.x,p.z)
         for(let i=0;i<n;i++){

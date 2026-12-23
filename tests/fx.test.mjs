@@ -34,14 +34,14 @@ const begin=()=>{
 function play(rate,seconds,script){
   const {fx,s,scene}=begin(),stride=strideController(),frames=[]
   let steps=0
-  const keys={move:v(),aim:v(0,0,-1)}
+  const keys={move:v(),aim:v(0,0,-1)},born=[]
   for(let i=0;i<seconds*rate;i++){
     while(steps<(i+1)*120/rate){script(s,keys,steps/120);s.step(1/120,keys);keys.jump=false;steps++}
     s.stride=stride(1/rate,s)
     fx.update((i+1)/rate,1/rate,s)
-    frames.push(fx.sparks.count)
+    frames.push(fx.sparks.count);born.push(fx.sparks.born)
   }
-  return {fx,s,scene,frames}
+  return {fx,s,scene,frames,born}
 }
 
 test('the pool never grows, keeps the newest sparks and forgets each one when its time is up',()=>{
@@ -140,6 +140,18 @@ test('a run, a stop, a somersault and a landing throw the same sparks on every s
   }
   assert.ok(born[1]>120,'only '+born[1])
   for(const n of born)assert.ok(Math.abs(n/born[1]-1)<.12,born.join(' / '))
+})
+
+test('a hard stop out of a sprint throws one slide, a stroll throws none',()=>{
+  const slide=(rate,sprint)=>{
+    const {fx,born}=play(rate,1.5,(s,k,time)=>{k.move.set(0,0,time<.9?-1:0);k.sprint=sprint&&time<.9})
+    return fx.sparks.born-born[Math.floor(.9*rate)-1]
+  }
+  for(const rate of [30,60,144]){
+    const n=slide(rate,true)
+    assert.ok(n>=28&&n<=48,rate+' Hz: '+n)
+    assert.ok(slide(rate,false)<8,rate+' Hz: '+slide(rate,false))
+  }
 })
 
 test('standing still throws nothing, and a steady view keeps the wind out of the picture',()=>{
@@ -282,4 +294,25 @@ test('a leap that was never woven comes undone, and one that was stays',()=>{
   run(90);assert.equal(paths(),1)
   s.ride={line,cast:true,u:.9,length:20};run(5)
   s.ride=null;s.links.push(line);run(120);assert.equal(paths(),2)
+})
+
+test('the preview of a leap tells free, caught and blocked apart by colour and by shape',()=>{
+  const {scene,fx,s}=begin(),find=name=>{let found;scene.traverse(o=>{if(o.name===name)found=o});return found}
+  const line=find('Leap line'),rose=find('Leap landing')
+  s.restore(0,14,Math.PI);s.unlocked=true;s.step(1/120,{move:v(),aim:v(0,0,-1),bend:0,cast:true,catch:true,hold:true})
+  const arc=s.aim,shown={};s.aim=null;fx.update(0,1/60,s)
+  assert.ok(arc.curve)
+  assert.equal(line.visible||rose.visible,false)
+  // Between the press and the next step an aim has no curve yet.
+  s.aim={};fx.update(0,1/60,s);assert.equal(line.visible,false)
+  for(const [state,change] of [['free',{b:-1,hoop:null}],['caught',{b:1,hoop:null}],['blocked',{b:1,hoop:null,blocked:{point:v(0,2,4),t:.4}}]]){
+    s.aim={...arc,aligned:false,blocked:null,...change}
+    for(let i=0;i<120;i++)fx.update(i/60,1/60,s)
+    const {hue,stop}=line.material.uniforms
+    shown[state]=hue.value.clone()
+    assert.equal(line.visible,true);assert.equal(rose.visible,state!=='blocked')
+    assert.equal(stop.value,state==='blocked'?.4:1)
+  }
+  assert.ok(shown.free.b>shown.free.r&&shown.caught.r>shown.caught.b&&shown.blocked.r>2*shown.blocked.g)
+  s.aim=null;fx.update(3,1/60,s);assert.equal(line.visible||rose.visible,false)
 })

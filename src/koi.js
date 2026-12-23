@@ -267,7 +267,7 @@ export function stream(scene,curve,first){
       }else{a=.34+.66*surge;a*=1.-h*h;c=mix(glow,core,.4+.5*surge);}
       float front=grow-s,front2=s-pulse;
       float drawn=smoothstep(0.,1.6,front),spark=exp(-front*front*.5)+1.2*exp(-front2*front2*.16);
-      a=a*(1.+.7*wake)+spark*(1.-h)*(made==2.?.12:.5);
+      a=a*(1.+.7*wake)+spark*(1.-h)*(made==2.?.07:.3);
       c=mix(c,core,clamp(spark,0.,1.));
       a*=drawn*near*fade*smoothstep(0.,.5,s)*smoothstep(0.,.5,span-s);
       a=min(a,1.);
