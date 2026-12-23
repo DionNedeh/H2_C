@@ -57,7 +57,7 @@ function silkLining(shader){
       float chance=fract(sin(dot(home,vec2(12.989,78.233)))*43758.545);
       off+=.44*vec2(chance-.5,fract(chance*7.31)-.5);
       vec2 ray=abs(off);
-      float star=smoothstep(.030,.004,ray.x*ray.y*26.+.09*dot(ray,ray)*3.)*smoothstep(.17,.05,length(off))*step(.55,chance);
+      float star=(1.-smoothstep(.004,.030,ray.x*ray.y*26.+.09*dot(ray,ray)*3.))*(1.-smoothstep(.05,.17,length(off)))*step(.55,chance);
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.92,.74,.95),.8*star);
     }
   `).replace('#include <roughnessmap_fragment>',`

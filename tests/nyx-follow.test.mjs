@@ -250,6 +250,8 @@ test('every shader of his is put together from whole lines',t=>{
       assert.equal(count('{'),count('}'),o.name+' '+part)
       assert.equal(count('('),count(')'),o.name+' '+part)
       assert.ok(!/undefined|NaN|\[object/.test(text),o.name+' '+part)
+      // Backwards edges are undefined, and some drivers do take offence.
+      for(const [all,from,to] of text.matchAll(/smoothstep\(\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*,/g))assert.ok(+from<+to,o.name+' '+all)
     }
   }})
   assert.ok(checked>8,'only '+checked+' shaders seen')

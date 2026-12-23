@@ -213,7 +213,7 @@ function makeEyes(head){
         float rise=clamp((y-line(u)+.031*h)/(.097*h+1e-5),0.,1.);
         vec3 white=mix(${lin(0xfff4f8)},${lin(0xc9a5c4)},smoothstep(.35,1.,rise));
         white=mix(white,${lin(0x9d7fa6)},pow(abs(u),3.)*.75);
-        white=mix(white,${lin(0xc4748a)},smoothstep(-.86,-.985,u)*.8);
+        white=mix(white,${lin(0xc4748a)},(1.-smoothstep(-.985,-.86,u))*.8);
         white*=mix(.5,1.,smoothstep(.98,1.24,r));
         vec3 gem=texture2D(iris,p*.47+.5).rgb;
         gem*=mix(1.,.2,smoothstep(.8,.99,r));
@@ -232,7 +232,7 @@ function makeEyes(head){
         picture*=mix(vec3(.26,.17,.36),vec3(1.),shade);
         // Reflections stay on the wet surface and hardly follow the gaze.
         vec2 g=(q-look.xy*.45)/.0565;
-        float sky=smoothstep(.98,.5,length((g-vec2(-.04,.5))/vec2(1.,.44)))*step(r,1.);
+        float sky=(1.-smoothstep(.5,.98,length((g-vec2(-.04,.5))/vec2(1.,.44))))*step(r,1.);
         picture+=sky*vec3(.05,.055,.15)*shade;
         float sharp=fwidth(g.x)+.01;
         float window=1.-smoothstep(.165-sharp,.165+sharp,length((g-vec2(-.34,.27))*vec2(1.,.86)));
@@ -244,7 +244,7 @@ function makeEyes(head){
         picture=mix(picture,vec3(1.,.84,.68),moon*.85);
         // Tears lie along the lower lid.
         float wet=(y-low-.0021)/.0013;
-        picture+=exp(-wet*wet)*h*vec3(.42,.38,.46)*smoothstep(1.,.2,abs(u-.18));
+        picture+=exp(-wet*wet)*h*vec3(.42,.38,.46)*(1.-smoothstep(.2,1.,abs(u-.18)));
         float open=smoothstep(-soft,soft,top-y)*smoothstep(-soft,soft,y-low);
         // Skin. Dusky violet by the lashes, charcoal where it meets the mask.
         float above=y-top,fold=(above-.0125*h-.001)/(.0021+.001*h);
@@ -260,7 +260,7 @@ function makeEyes(head){
         picture=mix(picture,ink,dark);
         picture=mix(picture,mix(${lin(0xe0a3b6)},${lin(0x5b3954)},smoothstep(.3,1.,abs(u))),rim*.9);
         paint=max(open,max(dark,rim*.9));
-        paint*=smoothstep(1.02,.99,abs(u));
+        paint*=1.-smoothstep(.99,1.02,abs(u));
       }`).replace('#include <opaque_fragment>',`
       #include <opaque_fragment>
       gl_FragColor.rgb=mix(gl_FragColor.rgb,picture,paint);`)
