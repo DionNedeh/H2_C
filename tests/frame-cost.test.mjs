@@ -298,16 +298,18 @@ test('a resident who was out of sight comes back exactly as one who never was',t
   let spared=0
   for(const [kind,trade] of [['cat',''],['rabbit','bakery'],['moth',''],['otter',''],['mouse','clockworks']]){
     const play=blink=>{
-      const scene=new T.Group(),animate=resident(scene,kind,0,0,0,1,{trade,variant:2}),root=animate(0,true),poses=[]
+      const scene=new T.Group(),animate=resident(scene,kind,0,0,0,1,{trade,variant:2}),root=animate(0,true),poses=[],fore=root.getObjectByName('fore1')
       for(let i=1;i<260;i++){
         const hidden=blink&&(i>40&&i<90||i>120&&i<230)
         lookOut(hidden?away:near,null)
         root.position.x=i>150?.012*(i-150):0
-        const before=JSON.stringify(root.getObjectByName('fore1').rotation)
+        // Behind the back of the lens he also goes too far away for a face.
+        p.z=i>200?48:5
+        const before=JSON.stringify(fore.rotation)
         animate(i/60,{p},.3*Math.sin(i*.02),false,i>150?.7:0)
-        if(hidden){spared+=before===JSON.stringify(root.getObjectByName('fore1').rotation);continue}
+        if(hidden){spared+=before===JSON.stringify(fore.rotation);continue}
         const pose=[]
-        root.traverse(o=>pose.push(...o.position,...o.quaternion,...o.scale,+o.visible,...o.morphTargetInfluences??[]))
+        root.traverseVisible(o=>pose.push(...o.position,...o.quaternion,...o.scale,+o.visible,...o.morphTargetInfluences??[]))
         poses[i]=pose
       }
       return poses

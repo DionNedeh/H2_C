@@ -1826,6 +1826,8 @@ export function resident(parent,kind,x,y,z,size=1,{trade='',variant=0,detail=tru
     outside(tip.set(0,.34,-.3).applyQuaternion(body.quaternion).add(body.position))
     late(behind(dt,tip,arrived),spot)
     const tx=spot.x,ty=spot.y,tz=spot.z
+    // Its shadow stays as it is while the distant figure stands in.
+    if(shade)shade.scale.setScalar(T.MathUtils.clamp(1-1.5*hopping-(moth?.35*(lift-.34):0),.6,1.1))
     // What follows only shows on the outside and starts afresh each time, so it
     // can wait until somebody looks. But a lamp on a staff swings on.
     if(!shaft&&!owl&&!arrived&&p?.p&&!p.room&&!p.portrait&&!noticed(root.position,size,.5+2.8*size)){
@@ -1968,7 +1970,6 @@ export function resident(parent,kind,x,y,z,size=1,{trade='',variant=0,detail=tru
         prop.quaternion.multiply(grip.setFromEuler(pose.set(-.62*drink,0,0)))
       }
     }
-    if(shade)shade.scale.setScalar(T.MathUtils.clamp(1-1.5*hopping-(moth?.35*(lift-.34):0),.6,1.1))
     if(!aboard)fade(dt,p,talking,arrived)
     return root
   }
