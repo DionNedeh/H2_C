@@ -393,7 +393,7 @@ export function gait(o,m){
   // The walk rides up over a straight leg. Both runs sink onto a bent one and
   // are thrown clear.
   const bob=spring(2*phase-.3)
-  o.hips.y+=.021*walk*Math.cos(2*phase-.25)-(.06*jog+.066*dash)*bob
+  o.hips.y+=.021*walk*Math.cos(2*phase-.25)-(.06*jog+.058*dash)*bob
   o.hips.stretch+=.006*walk*Math.cos(2*phase-.5)-(.02*jog+.026*dash)*bob
   o.hips.x-=(.05*walk+.024*jog+.012*dash)*Math.cos(phase-.12)
   o.hips.roll-=(.14*walk+.08*jog+.06*dash)*Math.cos(phase-.1)

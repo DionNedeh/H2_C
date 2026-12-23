@@ -40,10 +40,10 @@ function landingTime({p,vel,room}){
 const gaits=[
   {duty:.565,split:[.14,.25,.24,.37],roll:.92,heel:.33,span:.8,
     swing:[[.27,-.27,.15,.98],[.56,.06,.1,.22],[.82,.31,.075,-.4]]},
-  {duty:.2,split:[0,.33,.33,.34],roll:1.02,heel:0,span:.632,
+  {duty:.21,split:[0,.3,.31,.39],roll:1.1,heel:0,span:.664,
     swing:[[.24,-.4,.25,1.5],[.55,.06,.19,.6],[.8,.31,.14,-.22]]},
-  {duty:.155,split:[0,.39,.28,.33],roll:1.12,heel:0,span:.77,
-    swing:[[.2,-.46,.31,1.8],[.5,.05,.2,1],[.77,.42,.26,-.1]]}
+  {duty:.175,split:[0,.39,.2,.41],roll:1.25,heel:0,span:.87,
+    swing:[[.2,-.5,.31,1.8],[.5,.05,.2,1],[.77,.42,.26,-.1]]}
 ]
 const ankle=.078,ball=.185,heel=.075
 // Radians of stride per metre, longer with speed. A straight line in pace, so
@@ -326,7 +326,9 @@ export function strideController(){
     m.sway=m.phase+coast
     const blend=(key,target,rate)=>m[key]=reset?target:damp(m[key],target,rate,dt)
     blend('run',grounded?smoothstep(speed,.15,3.2):0,grounded?19:15)
-    blend('step',grounded?smoothstep(speed,.05,.9):0,grounded?24:15)
+    // Turning back on his heel passes through a standstill for a moment. The
+    // stride must not collapse and spring open again for that.
+    blend('step',grounded?smoothstep(Math.max(speed,pace),.05,.9):0,grounded?24:15)
     const carry=jumping&&!trip ? .35*m.pace : 0
     blend('lean',(state.sprint||0)*Math.max(m.run,carry),12)
     blend('skate',state.ride?1:0,12)
