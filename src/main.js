@@ -11,7 +11,7 @@ import {cameraRange,roomRange,stepRoom} from './sight.js'
 import {createDirector} from './director.js'
 import {createWipe} from './wipe.js'
 import {createTitle} from './title.js'
-import {adventureUI} from './adventure.js'
+import {adventureUI,settle} from './adventure.js'
 import {photoMode,photoReady} from './photo.js'
 import {createNyx} from './nyx.js'
 import {createGarden} from './garden.js'
@@ -107,6 +107,8 @@ const preferences=soundSettings(()=>window.localStorage),{levels}=preferences
 const audio=soundscape(levels,garden.roadAt),{unlock,sound}=audio
 const companion=moon(scene,nyx),pod=whales(outside),rooms=interiors(scene,outside.userData.firmament)
 const player=createPlayer(event),visits=installVisits(player,event)
+// Finish an exchange of two nights that the page was closed in.
+try{settle(window.localStorage)}catch{}
 const saves=installSave(player)
 const wipe=createWipe(el('veil'),{plain:calm}),walkers=outside.userData.movingFacades
 const shot=createDirector({camera,player,view,obstacles,walkers,reduced:lessMotion,clock:()=>t,fade:()=>wipe.fade(520,.94,'ease-out')})
@@ -370,7 +372,7 @@ function togglePause(value=!pause,journal=false){
     look.release()
     saves.flush()
     el('faceMarker').hidden=!canFaceMarker()
-    el('photoButton').disabled=!photoReady(player)
+    offerPhoto()
     if(journal){book.show();focusBook()}
     else{refreshMap();adventure.back();el('resume').focus()}
   }else{
@@ -461,7 +463,15 @@ photo=photoMode({el,camera,player,sound,plain:calm,canvas:()=>renderer.domElemen
     last=performance.now();stale=true
     if(menuBehind&&pause){el('overlay').hidden=false;el('photoButton').focus()}
   }})
-const canPhotograph=()=>!photo.open&&!title.open&&!greeting&&!wipe.busy&&!compiling&&photoReady(player)
+const canPhotograph=()=>!photo.open&&!title.open&&!greeting&&!wipe.busy&&!compiling&&!blackout.dark&&photoReady(player)
+// The menu can stay open while the picture comes and goes, so its button
+// follows from frame to frame. It never takes the focus away with it.
+function offerPhoto(){
+  const button=el('photoButton'),off=!canPhotograph()
+  if(photo.open||button.disabled===off)return
+  if(off&&document.activeElement===button)el('resume').focus()
+  button.disabled=off
+}
 function photograph(){
   if(canPhotograph()){unlock();photo.enter()}
   else if(!pause&&!title.open&&!greeting)message('The camera has to wait a moment',1.6)
@@ -806,6 +816,10 @@ function draw(now){
   if(recount)resize()
   // Never play on unseen. While loading there is only the cover to look at.
   if(blackout.dark&&!pause&&t>0){photo.leave();togglePause(true)}
+  // The camera may have come out of the menu. A photograph of a lost picture
+  // would be an empty sheet.
+  if(blackout.dark)photo.leave()
+  if(pause)offerPhoto()
   // Nothing moves while the star closes. The old picture stays behind it.
   if(photo.open){if(!compiling)photo.step(dt)}
   else if(!pause&&!wipe.covering){
