@@ -20,7 +20,8 @@
 #hud.quiet #companion:not(.chatting):not(.talk){opacity:.86}
 #encounter.ending{background:radial-gradient(120% 160% at 10% 0,#1c5a5e8a,transparent 62%),linear-gradient(125deg,#14233ef7,#23224ef7);border-color:#a4fbeca6}
 #encounter.ending #speaker{color:#baffed}
-#hud.cinema #encounter{bottom:7%}
+/* The last words take the foot of the picture, just above their one key. */
+#hud.cinema #encounter{bottom:max(13%,84px)}
 
 /* Pause: a dark leaf of controls beside a paper map. */
 #overlay article{margin:auto;width:min(95%,1080px);max-height:94vh;overflow:auto;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.06fr);gap:0;align-items:stretch;border:1px solid #e0b47c8f;border-radius:20px 9px;scrollbar-color:#856081 #211832;scrollbar-width:thin;background:linear-gradient(128deg,#261938fa,#110f29fd);box-shadow:0 28px 100px #070218b8,inset 0 0 0 5px #140e29,inset 0 0 0 6px #c09e7640}
@@ -56,12 +57,12 @@ legend{padding:0 8px;color:#ffd9a4;font:650 calc(var(--k)*11px)/1.4 var(--sans);
 #settingsPage input{accent-color:#ffcf9b;cursor:pointer;margin:0}
 #settingsPage input[type=checkbox]{width:16px;height:16px;flex:none}
 #settingsPage input[type=range]{flex:1 1 100%;width:100%}
-#overlay #settingsPage p{margin:0;font-size:calc(var(--k)*13px);flex:1 1 40%}
+#overlay #settingsPage p{margin:0;font-size:calc(var(--k)*13px);flex:1 1 max(40%,13em)}
 #mix{display:grid;grid-template-columns:1fr 1fr auto;gap:14px;align-items:center;width:100%}
 #mix label{display:grid;gap:5px}
 .settingsFoot{display:flex;align-items:center;justify-content:space-between}
 .settingsFoot small{letter-spacing:.08em;color:#cdbad8;text-transform:none}
-#padLabels{background:#221833;color:#ffe3b5;border:1px solid #c8a77c82;border-radius:7px;font:14px var(--serif);padding:4px 8px}
+#padLabels{background:#221833;color:#ffe3b5;border:1px solid #c8a77c82;border-radius:7px;font:calc(var(--k)*14px) var(--serif);padding:4px 8px}
 .colophon{text-align:center;max-width:390px;margin:26px auto 0}
 .colophon small{letter-spacing:.28em}
 .colophon strong{display:block;font:400 calc(var(--k)*30px)/1.2 var(--serif);color:#fff0d6;margin:4px 0}
@@ -99,9 +100,11 @@ body.pad #overview :focus,body.pad #chapter :focus{outline-color:#8a3472}
 body.pad #controlsPage dl{grid-template-columns:auto auto}
 #overlay .padHelp{font-size:calc(var(--k)*13px);color:#5d3247;text-align:center;margin:6px 0 0}
 #padStatus{position:fixed;z-index:8;left:50%;transform:translateX(-50%);top:8px;text-align:center;pointer-events:none}
-#padStatus span{background:#241935;color:#ffe3af;display:block;font:14px/1.5 var(--sans);border:1px solid #cfac83;border-radius:12px;padding:6px 14px}
+#padStatus span{background:#241935;color:#ffe3af;display:block;font:calc(var(--k)*14px)/1.5 var(--sans);border:1px solid #cfac83;border-radius:12px;padding:6px 14px}
 body.pad #items,body.pad #phraseKeys{gap:7px}
 body.pad #phraseKeys>span{white-space:nowrap}
+/* The answers to a riddle are words and need their second line. */
+body.pad [data-kind=riddle] #phraseKeys>span{white-space:normal}
 body.pad footer{gap:5px 14px}
 
 /* Smaller windows and 200% zoom. The text keeps its size, the frame gives. */
@@ -147,14 +150,18 @@ body.pad footer{gap:5px 14px}
   nav{gap:5px}#hud nav button{height:38px}
   #crest{width:38px}header{gap:9px}
   footer>span:nth-last-child(-n+2){display:none}
-  #note.spoken{max-width:calc(100vw - 416px)}
+  /* Between the crest and the buttons, which are not in the middle here. */
+  #note.spoken{left:calc(3.2% + 48px);right:calc(3.2% + 200px + var(--k)*45px);transform:none;width:fit-content;max-width:none;margin-inline:auto}
   #encounter#encounter,#service#service{left:50%;right:auto;transform:translateX(-50%);width:min(560px,94vw)}
 }
+/* The names of buttons and sticks are long and take a second row. */
+@media(max-width:850px) and (min-height:431px){body.pad #guide{bottom:max(9.6%,var(--k)*68px)}}
+@media(max-height:580px){#fieldArt svg,#serviceArt svg{max-height:27vh}}
 @media(max-width:790px){
   #overlay article{display:block;width:min(96%,520px)}
   #overview{margin:0 6px 6px;border-radius:7px}
 }
-@media(max-width:740px){#note.spoken{top:calc(4.2% + 50px);max-width:86vw}}
+@media(max-width:740px){#note.spoken{top:calc(4.2% + 50px);left:7vw;right:7vw}}
 @media(max-height:430px){
   footer{flex-wrap:nowrap}footer>span:nth-child(n+7){display:none}
   #guide{bottom:46px}#hud.quiet #guide{transform:translateY(18px)}
@@ -172,9 +179,22 @@ body.pad footer{gap:5px 14px}
 .highContrast #hud{text-shadow:0 0 3px #000,0 0 5px #000,0 1px 9px #000}
 .highContrast footer{background:#07040fd9;padding-block:6px;bottom:2.2%}
 .highContrast #folio{--ink:#1c0c22;--soft:#371f38}
+.highContrast #records li:not(.moonChart) :is(h4,p,.where,.role){color:var(--ink)!important}
 .highContrast #chapter,.highContrast #overview{background:#fbf0d8}
+.highContrast #overlay article{background:#07040f}
+.highContrast :is(#overlay p:not(.padHelp),#optionsTabs button,#controlsPage dt,#controlsPage dd,#settingsPage label,.settingsFoot small,#home){color:#fff!important}
+.highContrast fieldset{background:none;border-color:#ffe2a88c}
+.highContrast #folio{background:#0b0616}
+.highContrast :is(#chapters button:not([aria-pressed=true]),#chapters button:not([aria-pressed=true]) em,#rankNext,#wholeNight small,.bookFoot){color:#fff}
+.highContrast #titleStory,.highContrast #photoBar,.highContrast #photoReply,.highContrast #padStatus span{background:#07040f;border-color:#ffe2a8}
+.highContrast :is(#titleChapter,#titleRank,.titleGauge,#titlePrompt,#photoBar p,.photoDial,#padStatus span){color:#fff}
+.highContrast #titlePrompt{background:#07040f;padding:4px 14px}
 
+/* Less motion, as comfort.js defines it. Nothing travels, turns or grows by
+   itself. What used to move fades where it stands. */
+@keyframes appear{from{opacity:0}}
 @media(prefers-reduced-motion:reduce){
-  *,*:before,*:after{animation:none!important;transition:none!important}
+  *,*:before,*:after{animation:none!important;transition-property:opacity,color,background-color,border-color,fill,stroke!important}
+  .word{animation:appear .28s ease-out both!important}
   #workDone{opacity:1}
 }
