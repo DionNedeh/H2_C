@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {fixed} from './rendering.js'
-import {localLights} from './lamplight.js'
+import {groundLights} from './lamplight.js'
 import {brass,cityRoutes,nearestStreet,quaySurvey,terrace,wards} from './isles.js'
 import {guestHouses} from './places.js'
 import {clock,shell,keepers,wildlife,doors,prisms,chase,floats,chapter} from './almanac.js'
@@ -82,7 +82,9 @@ export function quays(ctx){
   const {deep,pale,shaded,sunlit}=lawns[c.id-1]
   const sward=[rgb(deep),rgb(pale),new T.Vector3(...shaded),new T.Vector3(...sunlit)]
   floor.onBeforeCompile=shader=>{
-    localLights(shader)
+    // As on Vesper's ground: polished slate would mirror the low sun as one
+    // pale sheet, from the lens to the foot of the houses.
+    groundLights(shader)
     inlaidStone(shader)
     // The relief of grass comes from its tufts instead of the joints of the
     // slate beneath. The inlay is smoothed and bevelled over either.

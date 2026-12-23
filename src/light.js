@@ -41,7 +41,11 @@ export function lighting(scene){
   sun.shadow.getFrustum=()=>receivers
   const rim=new T.DirectionalLight(0x758aff,.76)
   rim.position.set(6,5,9);scene.add(rim)
-  const aura=new T.PointLight(0xffdbbd,4.1,4.2),back=new T.PointLight(0xc865ff,6.7,4.2)
+  // The light behind Nyx stands in the street, where an awning or a post can
+  // come within a hand's breadth of it. A true lantern would burn such cloth
+  // to white. This one hardly gains by closeness, so whatever it touches is
+  // lit about as much as Nyx is.
+  const aura=new T.PointLight(0xffdbbd,4.1,4.2),back=new T.PointLight(0xc865ff,3.7,3.3,.4)
   scene.add(aura,back)
   // Limit local lights to a small pool. Fade at the edge of their coverage.
   const lamps=Array.from({length:6},()=>{
@@ -227,7 +231,7 @@ export function lighting(scene){
     behind.normalize()
     back.position.copy(p).addScaledVector(behind,1.42).addScaledVector(side.set(-behind.z,0,behind.x),-.55)
     back.position.y+=2.05
-    back.intensity=inside?5.9:8.6
+    back.intensity=player.portrait?3.1:inside?2.54:3.7
     back.color.copy(dusky).lerp(skylit,inside?.12:.42).lerp(shallows,.4*reef)
     skyRim.value.copy(skylit).lerp(shallows,.6*reef).lerp(dusky,.35*copper).lerp(hearth,inside?.6:0)
       .multiplyScalar(player.portrait?0:inside?.22:.6)
