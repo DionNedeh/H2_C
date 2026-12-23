@@ -8,7 +8,7 @@ import {berths} from './journey.js'
 import {postalRun} from './post.js'
 import {newJournal,observeProgress,awardKeys,destinations,rankAt} from './progress.js'
 
-const saveKey='nyx.borrowedSky.vesper.v1'
+export const saveKey='nyx.borrowedSky.vesper.v1'
 const phases=['intro','shoal','arrival','lead','docking','open']
 const roomById=new Map(addresses.map(r=>[r.id,r]))
 const integer=(x,limit)=>Number.isInteger(x)&&x>=0&&x<limit

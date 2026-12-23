@@ -2,12 +2,17 @@ import {writePrompt,showDevice,usingPad} from './prompts.js'
 import * as T from 'three'
 import {prepareDraws,checkFixed,releaseDraws} from './rendering.js'
 import {paving} from './grove.js'
-import {createPlayer, v, forward, angleDiff, heading, clamp, damp, obstacles} from './motion.js'
+import {createPlayer, v, angleDiff, heading, clamp, obstacles} from './motion.js'
 import {createPad} from './gamepad.js'
 import {buttons} from './bindings.js'
 import {focusable,padMenu} from './pad-menu.js'
 import {buttonKey,takeInput,padActions,puzzleOpen} from './controls.js'
-import {cameraBoom,lensHeight,roomRange,roomShoulder} from './sight.js'
+import {cameraRange,roomRange,stepRoom} from './sight.js'
+import {createDirector} from './director.js'
+import {createWipe} from './wipe.js'
+import {createTitle} from './title.js'
+import {adventureUI} from './adventure.js'
+import {photoEntry,photoMode,photoReady} from './photo.js'
 import {createNyx} from './nyx.js'
 import {createGarden} from './garden.js'
 import {lighting} from './light.js'
@@ -15,7 +20,7 @@ import {magic} from './magic.js'
 import {moon,whales} from './creatures.js'
 import {lunaStep,nearMemory} from './luna.js'
 import {lunaUI} from './luna-ui.js'
-import {notes,phrases,berths,landing} from './journey.js'
+import {notes,phrases,berths,landing,pip} from './journey.js'
 import {seatPassenger} from './express.js'
 import {sceneBlend} from './blend.js'
 import {resolution} from './resolution.js'
@@ -24,7 +29,6 @@ import {guideways} from './railway.js'
 import {elevation as terrainY} from './land.js'
 import {atlas} from './atlas.js'
 import {allAddresses as addresses,inn} from './places.js'
-import {framePortrait} from './resident-framing.js'
 import {installVisits,visitGoal,outsidePrompt,roomTask} from './visits.js'
 import {interiors} from './interiors.js'
 import {dressCast} from './citizens.js'
@@ -36,7 +40,7 @@ import {fieldUI,routeTask} from './field-ui.js'
 import {hudUI,markTag} from './hud-ui.js'
 import {fieldPrompt} from './voyage.js'
 import panorama from '../assets/vesper.png'
-import {lookControls,createOrbit,orbitAngle} from './look.js'
+import {lookControls} from './look.js'
 import {soundscape,soundSettings} from './sound.js'
 import {settingsUI,viewSettings,controllerSettings,controllerUI} from './settings.js'
 import {blackouts} from './blackout.js'
@@ -49,8 +53,7 @@ function el(id){
 const key=new Set(),pressed=new Set()
 let pause=false,t=0,messageUntil=0,hidden=false
 const settings=viewSettings(()=>window.localStorage),{view}=settings
-let viewYaw=Math.PI,viewPitch=.245,distance=5.37,turnTime=-10,intro=1,framing=1
-let renderer,stargazing=false,skyTilt=0
+let renderer,photo=null
 // A context that was lost comes back empty. Three has forgotten the clear
 // colour as well, so set it again and prepare everything as after a switch.
 const night=0x150f2a
@@ -93,26 +96,26 @@ const garden=createGarden(outside),fx=magic(outside),nyx=createNyx(scene)
 fx.tail=nyx.tailTip;fx.eye=camera
 const preferences=soundSettings(()=>window.localStorage),{levels}=preferences
 const audio=soundscape(levels,garden.roadAt),{unlock,sound}=audio
-const boom=cameraBoom({obstacles,walkers:outside.userData.movingFacades})
-const roomBoom=cameraBoom({range:roomRange})
 const companion=moon(scene,nyx),pod=whales(outside),rooms=interiors(scene,outside.userData.firmament)
 const player=createPlayer(event),visits=installVisits(player,event)
 const saves=installSave(player)
+const motion=matchMedia('(prefers-reduced-motion: reduce)'),reduced=()=>motion.matches
+const wipe=createWipe(el('veil'),{plain:reduced}),walkers=outside.userData.movingFacades
+const shot=createDirector({camera,player,view,obstacles,walkers,reduced,clock:()=>t,fade:()=>wipe.fade(520,.94,'ease-out')})
 const luna=lunaUI(el,player,fx,sound,message)
 const book=journalUI(el,player,{
   save:saves.flush,panorama,
   // Progress is at stake, so this shows even to a player who hid the HUD.
   warn(text){hidden=false;message(text,9)},
   travel(area){
+    const from=onScreen()
     if(!travelTo(player,area))return
     player.yaw=heading(visitGoal(player).p.clone().sub(player.p))
-    cutView(player.yaw,.245)
-    intro=framing=vista=track=boost=station=previewLift=0
-    zoom=distance;turnTime=t;previous.copy(player.p);priorYaw=player.yaw
-    boom.reset()
+    shot.cut(player.yaw,.245);shot.skip();shot.settle()
+    previous.copy(player.p);priorYaw=player.yaw
     el('region').textContent=player.floor.name
     togglePause(false)
-    el('veil').animate([{opacity:1},{opacity:0}],{duration:540,easing:'ease-in'})
+    wipe.cut('travel',from)
     fx.burst(player.p.clone().add(v(0,1,0)),42,0x82fff1,3)
     sound(523,.5);sound(784,.44,.09);sound(1047,.39,.18)
     message(player.floor.name,2.2)
@@ -120,16 +123,17 @@ const book=journalUI(el,player,{
   track(pin){
     player.visits.pin=pin
     player.luna.guide=0;player.luna.chat=null;player.luna.voice=0
-    intro=0
+    shot.intro=0
     togglePause(false)
     if(!player.room&&!player.quest.trip){
-      face(heading(visitGoal(player).p.clone().sub(player.p)),.24)
+      shot.face(heading(visitGoal(player).p.clone().sub(player.p)),.24)
     }
     message(pin?'Tracking '+pin.name+(player.room?' outside':''):'Following the story',2.2)
   },
   celebrate(level){
     player.luna.cheer=level?1.25:.82
     audio.cue(level?'rank':'award',player)
+    shot.marvel()
     if(level&&!player.room)fx.burst(player.p.clone().add(v(0,1,0)),60,0xffdc85,4)
     ;(level?[523,659,784,1047]:[740,988]).forEach((f,i)=>sound(f,.46,i*.103,.026))
   }
@@ -144,9 +148,10 @@ const context={menu:false,room:false,puzzle:false,aiming:false}
 let sticks,checkedAudio=false
 window.addEventListener('gamepadconnected',pad.wake)
 window.addEventListener('gamepaddisconnected',pad.wake)
-const refreshMap=()=>showMap(viewYaw)
-if(player.journal.restored&&(player.journal.earned.size>1||player.p.distanceToSquared(v(0,0,10))>.01)){
-  intro=framing=0;viewYaw=player.yaw
+const refreshMap=()=>showMap(shot.shown)
+const returning=player.journal.restored&&(player.journal.earned.size>1||player.p.distanceToSquared(v(0,0,10))>.01)
+if(returning){
+  shot.skip();shot.cut(player.yaw,.245)
   el('region').textContent=player.floor.name
 }else player.yaw=.477
 let tagWidth=0,tagHeight=0,tagX,tagY,measured=false
@@ -234,6 +239,7 @@ function resize(){
   lights.resize(renderer,high,view.dither,picture.scale)
   camera.aspect=Math.max(1,w)/Math.max(1,h);camera.updateProjectionMatrix()
   stale=true
+  photo?.refresh()
   // A new context has no shaders or textures. Prepare them behind the menu.
   // Indoors the town is detached and needs its own pass, and so do the
   // streets of a city that is out of range.
@@ -241,6 +247,7 @@ function resize(){
 }
 resize()
 window.addEventListener('resize',resize)
+shot.present(returning)
 function message(text,hold=2){
   messageUntil=t+hold;writePrompt(el('note'),text)
 }
@@ -253,7 +260,7 @@ function event(kind,data){
       sound(392,.85);sound(523,.87,.25)
       break
     case 'arrive':
-      if(!manualRide&&!view.steady)face(player.yaw,.19)
+      if(!shot.steered&&!view.steady)shot.face(player.yaw,.19)
       message(data,3.8)
       ;[392,493,659,784].forEach((n,i)=>sound(n,.8,i*.13))
       break
@@ -271,15 +278,13 @@ function event(kind,data){
       break
     case 'land':if(!player.room)fx.burst(at,13,0xffc289,1.5);break
     case 'door':{
-      if(data)savedView={yaw:viewYaw,pitch:viewPitch,region:el('region').textContent}
+      if(data)savedView={yaw:shot.shown,pitch:shot.pitch,region:el('region').textContent}
       el('region').textContent=data?data.name:savedView?.region||player.floor.name
-      cutView(data?Math.PI:savedView?savedView.yaw+Math.PI:player.yaw,data ? .19 : savedView?.pitch??.245)
+      shot.cut(data?Math.PI:savedView?savedView.yaw+Math.PI:player.yaw,data ? .19 : savedView?.pitch??.245)
+      shot.skip();shot.settle(data?4.66:3.16)
       previous.copy(player.p);priorYaw=player.yaw
-      intro=framing=vista=track=boost=previewLift=0
-      zoom=data?4.66:3.16
-      boom.reset();roomBoom.reset()
-      messageUntil=0;turnTime=t
-      el('veil').animate([{opacity:1},{opacity:0}],{duration:510,easing:'ease-in'})
+      messageUntil=0
+      wipe.cut('door',onScreen())
       ;(data?[330,494,659]:[659,494,330]).forEach((n,i)=>sound(n,.66,.055+.085*i,.03))
       break
     }
@@ -308,10 +313,11 @@ function event(kind,data){
     case 'weave':message('A new shortcut shimmers',1.75);break
     case 'ring':
       message('Sky ring  ✦  '+player.rings,1.4)
+      shot.rush()
       fx.burst(at,74,0x8efbff,5)
       ;[739,987,1479].forEach((n,i)=>sound(n,.56,.056*i))
       break
-    case 'say':message(data,6);player.heard={text:data};break
+    case 'say':message(data,6);player.heard={text:data};shot.heard(data);break
     case 'note':{
       const hz=[392,493.88,587.33][data]
       sound(hz,1);sound(hz*2,.75,.04,.029);sound(hz*3.01,.37,.024,.011)
@@ -319,20 +325,19 @@ function event(kind,data){
     }
     case 'summon':
       message('The inn heard you. Look west across the water.',4)
-      face(heading(player.quest.inn.clone().sub(player.p)),.13)
+      shot.face(heading(player.quest.inn.clone().sub(player.p)),.13)
       ;[196,246.94,293.66].forEach((hz,i)=>sound(hz,1.4,.145*i))
       break
     case 'rescue':
       // Keep the displayed heading, but leave the train's height and
       // camera lead behind. A short rescue also needs a clean pose cut.
-      cutView(viewYaw+rideAngle,viewPitch)
+      wipe.cut('rescue',onScreen())
+      shot.cut(shot.shown,shot.pitch);shot.settle()
       previous.copy(player.p);priorYaw=player.yaw
-      station=vista=track=boost=previewLift=0
-      zoom=distance;boom.reset();turnTime=t
       fx.burst(at,36,0xb784ff);break
     case 'complete':
       fx.burst(at.add(v(0,1,0)),150,0xffd76b,7)
-      message(data,6)
+      message(data,6);shot.marvel()
       ;[330,440,554,659,880,1109,1318].forEach((n,i)=>sound(n,1.5,.13*i))
   }
 }
@@ -341,7 +346,7 @@ function clearKeys(){
   pad.flush();menu.reset()
 }
 function togglePause(value=!pause,journal=false){
-  pause=value;clearKeys();stargazing=false
+  pause=value;clearKeys();shot.stargazing=false
   audio.pause(pause||document.hidden)
   el('overlay').hidden=!pause||journal
   el('journal').hidden=!pause||!journal
@@ -350,6 +355,7 @@ function togglePause(value=!pause,journal=false){
     look.release()
     saves.flush()
     el('faceMarker').hidden=!canFaceMarker()
+    el('photoButton').disabled=!photoReady(player)
     if(journal){book.show();focusBook()}
     else{refreshMap();el('resume').focus()}
   }else{
@@ -386,27 +392,75 @@ el('journalMap').onclick=()=>togglePause(true)
 el('resume').onclick=()=>togglePause(false)
 el('viewStars').onclick=()=>{
   togglePause(false)
-  intro=0;face(Math.PI,.245)
-  stargazing=true
+  shot.intro=0;shot.face(Math.PI,.245)
+  shot.stargazing=true
   message(player.voyage.marks.size?'Nyx & Luna   ✦   Move to return':'The Astral Fox   ✦   Move to return',3)
 }
 el('home').onclick=()=>{
   visits.exit();player.rescue(true);previous.copy(player.p);priorYaw=player.yaw
-  cutView(player.yaw,.245)
+  shot.cut(player.yaw,.245)
   el('region').textContent=player.floor.name
   togglePause(false)
 }
 el('sound').onclick=()=>{toggleAudio();el('sound').blur()}
 settingsUI(el,settings,preferences,resize,()=>{audio.refresh();showAudio()})
+const adventure=adventureUI(el,{storage:()=>window.localStorage,flush:saves.flush,reload:()=>location.reload()})
+el('settingsTab').addEventListener('click',adventure.refresh)
+
+// The night waits for a first key, click or button. `greeting` lasts until
+// the title is up, so a key pressed over the painting is not lost on it.
+let greeting=true
+const title=createTitle(el,{player,plain:reduced,begin:start,settings(){
+  togglePause(true);el('settingsTab').click()
+}})
+function start(){
+  if(!title.close())return
+  shot.begin();unlock()
+  hintsUntil=t+7
+  ;[587,880,1175].forEach((n,i)=>sound(n,.9,i*.085,.024))
+}
+
+// A photograph borrows the frozen picture. It opens from the street or from
+// the pause menu and returns to where it was opened.
+let menuBehind=false
+photoEntry(el)
+const eye=v()
+photo=photoMode({el,camera,player,sound,plain:reduced,canvas:()=>renderer.domElement,
+  parts:()=>[nyx.root,scene.getObjectByName('Crescent')],
+  world:{
+    floor:(x,z)=>player.room?0:terrainY(x,z),
+    room:()=>player.room?{wide:5.55,high:5.3}:null,
+    clear:(p,way,length)=>player.room?length:stepRoom(p,way,length,obstacles,walkers),
+    range:(p,way,length)=>player.room?roomRange(p,way,length):cameraRange(p,way,length,obstacles,walkers),
+    subject:()=>eye.copy(renderPose.p).setY(renderPose.p.y+1.05)
+  },
+  redraw,changed(on){
+    look.release();clearKeys()
+    el('hud').inert=on||pause
+    if(on){
+      menuBehind=pause
+      el('overlay').hidden=true
+      return
+    }
+    // The town goes on from the very frame that it stopped in.
+    last=performance.now();stale=true
+    if(menuBehind&&pause){el('overlay').hidden=false;el('photoButton').focus()}
+  }})
+const canPhotograph=()=>!photo.open&&!title.open&&!greeting&&!wipe.busy&&!compiling&&photoReady(player)
+function photograph(){
+  if(canPhotograph()){unlock();photo.enter()}
+  else if(!pause&&!title.open&&!greeting)message('The camera has to wait a moment',1.6)
+}
+el('photoButton').onclick=photograph
 function canFaceMarker(){
   return !(player.visits.dialog||player.voyage.panel||player.quest.trip||['music','choose'].includes(player.quest.stage))
 }
 function faceMarker(){
   if(!canFaceMarker())return
   if(pause)togglePause(false)
-  intro=0
+  shot.intro=0
   const goal=visitGoal(player)
-  face(heading((goal.aim||goal.p).clone().sub(player.p)),.253)
+  shot.face(heading((goal.aim||goal.p).clone().sub(player.p)),.253)
 }
 el('faceMarker').onclick=faceMarker
 function focusBook(){
@@ -426,7 +480,9 @@ window.addEventListener('pointerdown',useKeys)
 window.addEventListener('wheel',useKeys,{passive:true})
 window.addEventListener('keydown',e=>{
   useKeys(e)
-  if(e.metaKey||e.altKey||e.ctrlKey||buttonKey(e))return
+  if(e.metaKey||e.altKey||e.ctrlKey)return
+  if(photo.open){photo.key(e);return}
+  if(buttonKey(e))return
   if(pause&&e.code==='Tab'){
     const page=el('journal').hidden?el('overlay'):el('journal')
     const stops=focusable(page)
@@ -442,7 +498,10 @@ window.addEventListener('keydown',e=>{
   if(keyDown(e.code,e.repeat))e.preventDefault()
 })
 function keyDown(code,repeat,fromPad=false){
+  if(greeting)return code==='Space'||code.startsWith('Arrow')
+  if(title.open&&!pause&&title.key(code))return code==='Space'
   if(pause&&code==='KeyT'&&!repeat){faceMarker();return}
+  if(pause&&code==='KeyV'&&!repeat&&!el('overlay').hidden){photograph();return true}
   if(code==='KeyM'){if(!repeat)toggleAudio();return}
   if(code==='Escape'&&!pause&&look.escape())return true
   if(!repeat&&['Escape','KeyG','KeyJ'].includes(code)){
@@ -452,14 +511,15 @@ function keyDown(code,repeat,fromPad=false){
     return true
   }
   if(pause)return
-  stargazing=false
+  shot.stargazing=false
   const prevent=code.startsWith('Arrow')||code==='Space'
   if(repeat)return prevent
-  intro=0
+  shot.intro=0;shot.touch()
   unlock()
   if(code==='KeyH')hidden=!hidden
   if(code==='KeyT')faceMarker()
-  if(code==='KeyF'&&!player.visits.dialog)face(player.yaw,.245)
+  if(code==='KeyF'&&!player.visits.dialog)shot.face(player.yaw,.245)
+  if(code==='KeyV'){photograph();return true}
   // Discrete alternatives never enter the held movement set. Choosing
   // a note as a puzzle closes cannot start Nyx walking into the counter.
   if(code==='Enter'||code==='NumpadEnter'){pressed.add('KeyE');return true}
@@ -478,6 +538,7 @@ function relabel(){
 function pollPad(now,dt){
   const s=pad.poll(now,!document.hidden&&document.hasFocus())
   if(s.disconnected){
+    if(photo.open)photo.leave()
     if(!pause)togglePause(true)
     else clearKeys()
     el('padLost').hidden=false
@@ -503,8 +564,13 @@ function pollPad(now,dt){
       setTimeout(()=>{el('soundHint').hidden=!audio.suspended||levels.muted},700)
     }
   }
+  if(greeting||title.open){
+    if(s.used&&!pause){start();clearKeys()}
+    if(!pause)return
+  }
+  if(photo.open){photo.pad(s,dt);return}
   if(s.used||s.moveX||s.moveY||s.lookX||s.lookY){
-    intro=0;stargazing=false
+    shot.intro=0;shot.stargazing=false;shot.touch()
   }
   context.menu=pause
   context.room=!!player.room
@@ -522,7 +588,8 @@ window.addEventListener('contextmenu',()=>{if(!document.pointerLockElement)clear
 function suspend(){
   // There may be no animation frame between losing and regaining focus.
   pad.poll(0,false)
-  if(!pause&&(!intro||t>1))togglePause(true)
+  if(photo.open){photo.clear();clearKeys();saves.flush()}
+  else if(!pause&&!title.open&&!greeting&&(!shot.intro||t>1))togglePause(true)
   else{clearKeys();saves.flush()}
 }
 window.addEventListener('blur',suspend)
@@ -532,150 +599,31 @@ document.addEventListener('visibilitychange',()=>{
   else last=performance.now()
   audio.pause(pause||document.hidden)
 })
-const orbit=createOrbit(viewYaw,viewPitch)
-let rideAngle=0,manualRide=null
-function cutView(angle,tilt){
-  viewYaw=angle;viewPitch=tilt;focusY=player.p.y+1.22
-  orbit.reset(angle,tilt)
-  rideAngle=0;manualRide=null
-}
-function takeControl(){
-  // Take over from the last displayed frame, including the Koi arc. The
-  // simulation can already be up to a tick ahead of this pose.
-  if(orbit.automatic||rideAngle){
-    viewYaw+=rideAngle;rideAngle=0
-    orbit.reset(viewYaw,viewPitch)
-  }
-  manualRide=player.ride||player.quest.trip
-  turnTime=t
-}
-function face(angle,tilt){
-  takeControl()
-  orbit.face(angle,tilt)
-}
-const look=lookControls(renderer.domElement,()=>pause,()=>{intro=0;unlock()},(dx,dy)=>{
+const look=lookControls(renderer.domElement,()=>pause||photo.open,()=>{start();shot.intro=0;unlock()},(dx,dy)=>{
   if(player.visits.dialog)return
-  stargazing=false
-  takeControl()
+  shot.stargazing=false
   const scale=view.sensitivity/100
-  orbit.turn(-dx*.00345*scale,dy*.0031*scale*(view.invert?-1:1))
-},()=>orbit.reset(viewYaw,viewPitch))
-renderer.domElement.onwheel=e=>{intro=0;distance=clamp(distance+e.deltaY*.004,2.94,9.4)}
+  shot.turn(-dx*.00345*scale,dy*.0031*scale*(view.invert?-1:1))
+},()=>shot.orbit.reset(shot.yaw,shot.pitch))
+renderer.domElement.onwheel=e=>{
+  if(photo.open){photo.wheel(e);return}
+  start();shot.intro=0
+  shot.zoomBy(e.deltaY*.004)
+}
 const axis=(a,b)=>Number(key.has(a))-Number(key.has(b))
 const input={move:v(),aim:v()},right=v()
 function keys(dt,remaining){
   const turn=axis('ArrowLeft','ArrowRight'),tilt=axis('ArrowDown','ArrowUp')
   const s=pad.state
   if(!player.visits.dialog&&(turn||tilt||s.lookX||s.lookY)){
-    takeControl()
     const speed=sticks?sticks.sensitivity/100:1
-    orbit.turn(turn*dt*2.58-s.lookX*dt*3.2*speed,tilt*dt*1.39+s.lookY*dt*1.7*speed*(sticks?.invert?-1:1))
+    shot.turn(turn*dt*2.58-s.lookX*dt*3.2*speed,tilt*dt*1.39+s.lookY*dt*1.7*speed*(sticks?.invert?-1:1))
   }
-  if(s.zoom)distance=clamp(distance+s.zoom*dt*4,2.94,9.4)
-  orbit.advance(dt,remaining)
-  return takeInput(key,pressed,orbit.yaw,!!player.aim,s.connected?s:null,input,right)
+  if(s.zoom)shot.zoomBy(s.zoom*dt*4)
+  shot.orbit.advance(dt,remaining)
+  return takeInput(key,pressed,shot.orbit.yaw,!!player.aim,s.connected?s:null,input,right)
 }
-const facing=v(),focus=v(),boomOffset=v(),lateral=v(),marker=v()
-// Indoor cameras orbit between the trim and the ceiling. At a wall the
-// view rises a little, preserving the line of sight down to Nyx's feet.
-function indoorCamera(dt,s){
-  if(s.portrait)return framePortrait(camera,s)
-  const p=s.p
-  focusY=damp(focusY,p.y+1.14,s.ground?17:8.7,dt)
-  const f=forward(viewYaw,facing),center=focus.set(p.x,focusY,p.z)
-  const extent=clamp(distance*.94,2.75,5.76)
-  // Offset the shoulder line so Nyx never masks a keeper directly ahead.
-  const across=forward(viewYaw-Math.PI/2,lateral)
-  center.addScaledVector(across,roomShoulder(p))
-  const incline=clamp(viewPitch,-.079,1.004)
-  const offset=boomOffset.copy(f).multiplyScalar(-Math.cos(incline)).setY(Math.sin(incline))
-  zoom=roomBoom.step(dt,center,viewYaw,incline,extent,zoom)
-  camera.position.copy(center).addScaledVector(offset,zoom)
-  camera.position.y=clamp(camera.position.y+Math.max(0,2.97-zoom)*1.05,.85,5.44)
-  camera.lookAt(center.addScaledVector(f,clamp(zoom*.235,.25,1.15)))
-  camera.fov=62+Math.max(0,2.54-zoom)*5
-  camera.updateProjectionMatrix();camera.updateMatrixWorld()
-}
-const raise=lensHeight(obstacles,terrainY)
-let vista=0,station=0
-let focusY=player.p.y+1.25,zoom=distance,boost=0,track=0,previewLift=0
-let finalShot=false
-function follow(dt,player){
-  const {steady}=view
-  const panel=player.voyage.panel
-  const reveal=panel?.kind==='finale'&&panel.index>=3
-  if(reveal!==finalShot){
-    finalShot=reveal
-    boom.reset()
-    el('veil').animate([{opacity:.94},{opacity:0}],{duration:520,easing:'ease-out'})
-  }
-  if(reveal){
-    const rise=steady?1:T.MathUtils.smootherstep(9-player.voyage.flare,0,6)
-    camera.position.set(9.5,6.11+rise*1.3,4.76+rise*1.8)
-    camera.lookAt(6.9,7.51+rise*2.64,-8.4)
-    camera.fov=58;camera.updateProjectionMatrix();camera.updateMatrixWorld()
-    return
-  }
-  skyTilt=damp(skyTilt,stargazing?1:0,stargazing?4:9,dt)
-  framing=damp(framing,steady?0:intro,3.32,dt)
-  if(player.room){indoorCamera(dt,player);return}
-  const trip=player.quest.trip
-  // Once the player pans on a ride, leave them in control through the exit.
-  const vehicle=player.ride||trip
-  if(!vehicle)manualRide=null
-  const tracking=vehicle&&vehicle!==manualRide&&!steady
-  const direct=trip&&tracking&&t-turnTime>1.2
-  const crossing=direct&&trip.phase!=='cruise'
-  station=damp(station,crossing?1:0,4,dt)
-  if(direct){
-    const remote=trip.line&&(trip.returning?trip.phase!=='exit':trip.phase==='exit')
-    const shot=crossing?(remote?(trip.line.city.id===1?1.97:2.78):1.02):player.yaw
-    orbit.follow(dt,shot,crossing?.18:.296)
-  }else if(player.ride&&tracking&&t-turnTime>1.2){
-    orbit.follow(dt,player.yaw,.31)
-  }else orbit.endFollow()
-  const speed=steady?0:player.ride ? .71:Math.min(.35,player.vel.length()/23)+.26*player.sprint
-  boost=damp(boost,speed,5.2,dt)
-  const p=player.p
-  focusY=damp(focusY,p.y+1.22,player.ride||player.ground?18:8.7,dt)
-  // Bank out to a tracking shot mid-flight, then look into the landing.
-  const cinematic=player.ride&&tracking&&t-turnTime>.3
-  track=damp(track,cinematic?Math.sin(Math.PI*player.ride.u)**2:0,10,dt)
-  previewLift=damp(previewLift,player.aim?.hoop ? .165 : 0,9,dt)
-  const side=cinematic?(1.53+clamp(Math.sin(player.yaw-viewYaw),-.56,.56))*track:0
-  rideAngle=orbitAngle(rideAngle,side,dt,14,3.6)
-  if(rideAngle<.0001)rideAngle=0
-  const angle=viewYaw+.105*framing+rideAngle
-  const f=forward(angle,facing)
-  const q=player.quest
-  const dx=q.inn.x-p.x,dz=q.inn.z-p.z
-  const range=Math.hypot(dx,dz)
-  const viewing=T.MathUtils.smoothstep((dx*f.x+dz*f.z)/Math.max(1,range),.31,.83)
-  const shoreView=(1-T.MathUtils.smoothstep(range,11,34))*viewing
-  const idle=T.MathUtils.smoothstep(t-turnTime,.75,1.65)*(1-T.MathUtils.smoothstep(player.vel.lengthSq(),.04,2.25))
-  vista=damp(vista,steady||stargazing||player.ride||q.trip?0:shoreView*idle,3.7,dt)
-  const target=focus.set(p.x,focusY-.094*framing+vista*1.73,p.z)
-  const elevation=viewPitch-.186*track-previewLift-.165*framing-.272*vista
-  const offset=boomOffset.copy(f).multiplyScalar(-Math.cos(elevation)).setY(Math.sin(elevation))
-  const desired=distance+boost*1.12+station*1.58+(player.aim ? .78 : 0)-1.55*framing+.49*track+3.24*vista
-  zoom=boom.step(dt,target,angle,elevation,desired,zoom)
-  // Start rising earlier so the last metre against a wall isn't a pitch kick.
-  const close=1.5*(1-T.MathUtils.smoothstep(zoom,.35,3.3))
-  camera.position.copy(target).addScaledVector(offset,zoom)
-  camera.position.y=raise(dt,camera.position,close*1.13,p,player.ground)
-  // When a wall pins the lens above the ears, keep a strip of the street
-  // ahead in frame. Ease out of the wider lens before normal orbit resumes.
-  const tight=1-T.MathUtils.smoothstep(zoom,.51,2.52)
-  const sight=target.addScaledVector(forward(viewYaw+rideAngle,lateral),(1.61-.97*framing+.11*track)*(1-.56*close)+.88*tight)
-  // Tilt from the collision-checked camera, keeping the lens above ground.
-  if(skyTilt>.001){
-    const rise=Math.hypot(camera.position.x-sight.x,camera.position.z-sight.z)*.53
-    sight.y=T.MathUtils.lerp(sight.y,camera.position.y+rise,skyTilt)
-  }
-  camera.lookAt(sight)
-  camera.fov=56+boost*8+previewLift*18-5*framing+9.5*vista+11*tight;camera.updateProjectionMatrix();camera.updateMatrixWorld()
-
-}
+const marker=v()
 let hintsUntil=0,lastRoom
 const hud=el('hud'),hudFlags={}
 function hudClass(name,on){
@@ -687,7 +635,8 @@ function ui(){
   const s=player,tag=el('tag'),q=s.quest
   const {panel,run}=s.voyage
   const action=fieldPrompt(s)
-  if(framing>.15||s.room!==lastRoom){hintsUntil=t+(s.room?5:7);lastRoom=s.room}
+  const {framing,stargazing}=shot
+  if(framing>.15||title.open||s.room!==lastRoom){hintsUntil=t+(s.room?5:7);lastRoom=s.room}
   const busy=!!(panel||s.visits.dialog||q.stage==='choose'||q.stage==='music')
   const notice=!busy&&t<messageUntil
   // H hides ordinary guidance, never the controls of an open puzzle.
@@ -697,6 +646,7 @@ function ui(){
   hudClass('cinema',stargazing||panel?.kind==='finale')
   hudClass('announcing',notice)
   hudClass('speaking',s.luna.voice>0)
+  hudClass('dreaming',shot.drifting&&!busy&&!notice)
   luna.update(stargazing||busy||!!run,notice)
   const opacity=notice?'1':'0'
   if(el('note').style.opacity!==opacity)el('note').style.opacity=opacity
@@ -795,6 +745,13 @@ renderPose.deckUp=v(0,1,0)
 // the player has taken over, so it keeps the plain pose, as do Nyx and Luna.
 const between=sceneBlend(player,renderPose),scenePose=between.view
 let priorYaw=player.yaw
+// Where Nyx stands on the screen in the last picture that was drawn.
+const spot=v()
+function onScreen(){
+  spot.copy(renderPose.p).setY(renderPose.p.y+.8).project(camera)
+  if(!(Math.abs(spot.z)<1))return null
+  return {x:(spot.x*.5+.5)*innerWidth,y:(.5-spot.y*.5)*innerHeight}
+}
 // Fit the scenery to this view. A redraw behind the menu needs it as well,
 // because a change of detail leaves the old selection in the batches.
 function dress(time){
@@ -802,30 +759,39 @@ function dress(time){
   const sun=lights.prepareSun(renderPose.p,!!player.room,detail,camera)
   if(outside.visible)garden(time,camera,scenePose,sun)
 }
+// Draw the frozen town again, for a menu over another window or a photograph.
+function redraw(){
+  // A wider window shows shelves that the old view had left out.
+  if(player.room)rooms(t+debt,0,renderPose,camera)
+  dress(t+debt)
+  lights.render(renderer,camera,renderPose,detail)
+}
 function frame(now){
   const dt=Math.max(.001,Math.min((now-last)*.001,.085));last=now
   pollPad(now,dt)
   if(recount)resize()
   // Never play on unseen. While loading there is only the cover to look at.
   if(blackout.dark&&!pause&&t>0)togglePause(true)
-  if(!pause){
+  // Nothing moves while the star closes. The old picture stays behind it.
+  if(photo.open){if(!compiling)photo.step(dt)}
+  else if(!pause&&!wipe.covering){
     stale=false
     debt+=dt
-    while(debt>=1/120){
+    while(debt>=1/120&&!wipe.covering){
       const step=1/120
       previous.copy(player.p);priorYaw=player.yaw
       between.hold()
       const input=keys(step,Math.max(1,Math.floor(debt*120+1e-8)))
       visits.step(step,input)
-      if(!intro)lunaStep(player,step,input,luna.signal)
+      if(!shot.intro&&!title.open)lunaStep(player,step,input,luna.signal)
       saves.step(step);t+=step;debt-=step
     }
     book.step(dt,t<messageUntil||player.visits.dialog||player.voyage.panel||player.voyage.run||
-      player.quest.trip||player.luna.voice>0||stargazing)
+      player.quest.trip||player.luna.voice>0||shot.stargazing||title.open)
+    if(wipe.covering){requestAnimationFrame(frame);return}
     // Blend the two simulation poses for displays above or below 120 Hz.
     const f=previous.distanceToSquared(player.p)>4?1:debt*120
-    viewYaw=T.MathUtils.lerp(orbit.previousYaw,orbit.yaw,f)
-    viewPitch=T.MathUtils.lerp(orbit.previousPitch,orbit.pitch,f)
+    shot.blend(f)
     renderPose.p.lerpVectors(previous,player.p,f)
     renderPose.yaw=priorYaw+angleDiff(priorYaw,player.yaw)*f
     between.blend(f)
@@ -840,13 +806,12 @@ function frame(now){
     outside.visible=!player.room
     if(player.room&&outside.parent)scene.remove(outside)
     if(!player.room&&!outside.parent)scene.add(outside)
-    renderPose.portrait=['host','guest'].includes(player.visits.dialog?.target)
+    shot.update(dt,renderPose)
     nyx.root.visible=!renderPose.portrait
-    follow(dt,renderPose)
-    renderPose.title=framing<.001?0:framing
+    renderPose.title=shot.framing<.001?0:shot.framing
     const stride=nyx.animate(dt,time,renderPose)
     renderPose.stride=stride
-    audio.update(renderPose,stride,viewYaw+rideAngle)
+    audio.update(renderPose,stride,shot.shown)
     const lamps=rooms(time,dt,renderPose,camera)
     scene.userData.lanterns=player.room?lamps:outside.userData.lanterns
     scene.userData.reflect=player.room?null:outside.userData.reflect
@@ -857,25 +822,27 @@ function frame(now){
     companion(time,dt,renderPose,camera,player.luna.guide?visitGoal(player).p:null)
     if(__QA__)checkFixed(scene)
     ui();lights.render(renderer,camera,renderPose,high)
+    wipe.reveal(onScreen)
     const cover=el('loading')
     if(!cover.hidden&&!cover.dataset.ready){
       cover.dataset.ready='1'
-      if(matchMedia('(prefers-reduced-motion: reduce)').matches)cover.hidden=true
+      if(greeting){greeting=false;title.show(returning)}
+      if(reduced())cover.hidden=true
       else cover.animate([{opacity:1},{opacity:0}],{duration:640,easing:'ease-in-out'}).onfinish=()=>{cover.hidden=true}
     }
-  }else if(stale&&!compiling&&t>0){
+  }else if(stale&&!compiling&&t>0&&!wipe.busy){
     stale=false
-    // A wider window shows shelves that the old view had left out.
-    if(player.room)rooms(t+debt,0,renderPose,camera)
-    dress(t+debt)
-    lights.render(renderer,camera,renderPose,detail)
+    redraw()
   }
   requestAnimationFrame(frame)
 }
+// Tools that move Nyx have no use for the title.
+function arrive(){greeting=false;title.close(true);shot.title=false}
 if(__QA__)window.debugNyx={
   player,visits,addresses,obstacles,look,camera,scene,get renderer(){return renderer},keys:key,press:pressed,time:()=>t,
-  warp:(x,y,z,a)=>{player.p.set(x,y,z);player.vel.set(0,0,0);cutView(a,viewPitch)},
-  orbit:(a,b,d)=>{cutView(a,b);distance=zoom=d;intro=framing=0;turnTime=t}
+  shot,photo,title,wipe,photograph,start,pip,
+  warp:(x,y,z,a)=>{arrive();player.p.set(x,y,z);player.vel.set(0,0,0);shot.cut(a,shot.pitch)},
+  orbit:(a,b,d)=>{arrive();shot.cut(a,b);shot.skip();shot.zoomTo(d)}
 }
 // Three uploads a texture when it is first drawn. Do that ahead of time too.
 function uploadTextures(root){

@@ -361,6 +361,38 @@ footer{position:absolute;bottom:3%;text-align:center;width:100%;font-size:calc(v
   <div class="bookFoot"><span id="saveState"></span><button id="viewStars" title="Face the constellations">✦ &nbsp; Look north</button><button id="faceMarker"><kbd data-prompt="[T]">T</kbd> Face marker</button><span class="keysOnly"><kbd data-prompt="[J]">J</kbd> Resume</span><span class="padOnly" data-prompt="[C] / [B] tabs · [Enter] select · [X] resume"></span></div>
 </div>
 </div>
+<!-- The title and photo mode. Their style is in photo.css. -->
+<div id="title" hidden>
+<div id="titleArt" class="lunaIcon" role="img" aria-label="Nyx &amp; Luna: The Borrowed Sky"></div>
+<div id="titleCard">
+<div id="titleStory" hidden>
+<small id="titleCity"></small><strong id="titlePlace"></strong><span id="titleChapter"></span>
+<div class="titleGauge"><span>Nyx’s stars</span><i><b id="titleStarsBar"></b></i><span id="titleStars"></span></div>
+<div class="titleGauge moon"><span>Luna’s lights</span><i><b id="titleLightsBar"></b></i><span id="titleLights"></span></div>
+<span id="titleRank"></span>
+</div>
+<div id="titleButtons" hidden><button id="titleStart">Continue</button><button id="titleSettings">Settings</button></div>
+<p id="titlePrompt"></p>
+</div>
+</div>
+<div id="photo" role="dialog" aria-label="Photo mode" hidden>
+<canvas id="photoFrame" aria-hidden="true"></canvas><i id="photoGlint"></i>
+<div id="photoReply" role="status"></div>
+<div id="photoBar">
+<div class="photoRow">
+<div class="photoPick"><small>Colours</small><button id="photoLookBack" aria-label="Previous colours">‹</button><output id="photoLook"></output><button id="photoLookNext" aria-label="Next colours">›</button></div>
+<div class="photoPick"><small>Frame</small><button id="photoEdgeBack" aria-label="Previous frame">‹</button><output id="photoEdge"></output><button id="photoEdgeNext" aria-label="Next frame">›</button></div>
+<label class="photoDial"><span>Lens <output id="photoMm"></output></span><input type="range" id="photoLens" step="1"></label>
+<label class="photoDial"><span>Tilt <output id="photoDegrees"></output></span><input type="range" id="photoRoll" min="-45" max="45" step="1"></label>
+<div class="photoCast" role="group" aria-label="In the picture"><button id="photoNyx" aria-pressed="true">Nyx</button><button id="photoLuna" aria-pressed="true">Luna</button></div>
+</div>
+<div class="photoRow">
+<p class="keysOnly"><span><kbd>Drag</kbd> turn</span><span><kbd>W A S D</kbd> move</span><span><kbd>R</kbd><kbd>C</kbd> up, down</span><span><kbd>Wheel</kbd> closer</span><span><kbd>Q</kbd><kbd>E</kbd> tilt</span></p>
+<p class="padOnly"><span data-prompt="Right stick turn"></span><span data-prompt="Left stick move"></span><span data-prompt="[C] + sticks rise, tilt"></span><span data-prompt="[Q] / [Shift] distance"></span><span data-prompt="D-pad ↕ lens · ↔ colours"></span><span data-prompt="[E] frame"></span><span data-prompt="[L] cast"></span></p>
+<div class="photoActs"><button id="photoReset">Reset</button><button id="photoHide"><kbd class="keysOnly">H</kbd><kbd class="padOnly" data-prompt="[B]"></kbd>Hide panel</button><button id="photoSave"><kbd class="keysOnly">P</kbd><kbd class="padOnly" data-prompt="[Space]"></kbd>Save picture</button><button id="photoClose"><kbd class="keysOnly">V</kbd><kbd class="padOnly" data-prompt="[X]"></kbd>Done</button></div>
+</div>
+</div>
+</div>
 <div id="padStatus" role="status"><span id="pictureLost" hidden>The picture was interrupted. If it does not return, reload the page.</span><span id="padLost" hidden>Controller disconnected</span><span id="soundHint" hidden>Press any key or click once for sound</span></div>
 <!--game-->
 </body></html>
