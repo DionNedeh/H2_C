@@ -177,17 +177,21 @@ export function hearthSmoke(parent,pots,lamps=[],{puffs=11,embers=4,rise=3.1,see
         if(d>.5)discard;
         if(ember>1.5){
           float halo=1.-d*2.;
-          gl_FragColor=vec4(tone.rgb*(halo*halo*.5+pow(halo,6.)),0.);
+          gl_FragColor=vec4(tone.rgb,1.);
           #include <colorspace_fragment>
+          gl_FragColor=vec4(gl_FragColor.rgb*(halo*halo*.5+pow(halo,6.)),0.);
           return;
         }
         vec2 r=mat2(cos(roll),-sin(roll),sin(roll),cos(roll))*q;
         float wisp=.62+.38*sin(r.x*9.+2.*sin(r.y*7.+roll))*sin(r.y*8.+roll);
         float body=pow(1.-smoothstep(.0,.5,d),1.35);
         float a=tone.a*mix(body*wisp,1.-smoothstep(.1,.5,d),ember);
-        // Embers add their light, smoke covers what is behind it.
-        gl_FragColor=vec4(tone.rgb*a,a*(1.-ember));
+        // Embers add their light, smoke covers what is behind it. Light encodes
+        // the colour here, and must do so before it is weighed: a thin puff
+        // encoded afterwards is many times too bright, and ten of them white.
+        gl_FragColor=vec4(tone.rgb,1.);
         #include <colorspace_fragment>
+        gl_FragColor=vec4(gl_FragColor.rgb*a,a*(1.-ember));
       }`
   }))
   smoke.name='Vesper · chimney smoke'

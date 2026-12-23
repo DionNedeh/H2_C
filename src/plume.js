@@ -53,11 +53,12 @@ export function plume(parent,count=220){
         vec2 r=mat2(cos(look.y),-sin(look.y),sin(look.y),cos(look.y))*q;
         float wisp=.66+.34*sin(r.x*9.+2.*sin(r.y*7.+look.y))*sin(r.y*8.+look.y);
         float cloud=pow(1.-smoothstep(0.,.5,d),1.3)*wisp;
-        if(look.x>.5){
-          float a=tone.a*cloud;
-          gl_FragColor=vec4(tone.rgb*a,a);
-        }else gl_FragColor=tone*(1.-smoothstep(.2,.5,d));
+        // Encode the colour first and weigh it afterwards, or thin steam turns
+        // into a solid white column in Light.
+        vec2 weight=look.x>.5?vec2(tone.a*cloud):vec2(1.,tone.a)*(1.-smoothstep(.2,.5,d));
+        gl_FragColor=vec4(tone.rgb,1.);
         #include <colorspace_fragment>
+        gl_FragColor=vec4(gl_FragColor.rgb*weight.x,weight.y);
       }`
   }))
   points.name='Vesper · steam, sparks and splashes'
