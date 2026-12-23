@@ -79,6 +79,7 @@
 .bookFoot{border-top:1px solid #e7bd8e33;padding:12px 23px;font-size:12px;color:#d5c7e3;justify-content:space-between;gap:6px}
 #folio #viewStars{padding:4px 13px;font-size:13px;color:var(--gold);white-space:nowrap}
 #saveState:before{content:'✧';color:#a7efe0;margin-right:8px}
+#openBook.unsaved:after{content:'Not saved';color:#ffbd8e;font-size:12px;white-space:nowrap}
 #saveState.temporary{color:#ffbd8e}
 #journal .bookFoot kbd{margin:0 4px 0 9px}
 @media(max-width:950px),(max-height:670px){

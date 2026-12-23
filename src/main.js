@@ -88,6 +88,8 @@ const saves=installSave(player)
 const luna=lunaUI(el,player,fx,sound,message)
 const book=journalUI(el,player,{
   save:saves.flush,panorama,
+  // Progress is at stake, so this shows even to a player who hid the HUD.
+  warn(text){hidden=false;message(text,9)},
   travel(area){
     if(!travelTo(player,area))return
     player.yaw=heading(visitGoal(player).p.clone().sub(player.p))

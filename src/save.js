@@ -159,8 +159,30 @@ function restore(s,d){
   }
 }
 
+// The journal footer names the reason. These tell a player who never opens
+// it what the reason means for the night so far.
+const notices={
+  'storage unavailable':'This browser is not keeping saves. Progress lasts until you close this page.',
+  'unreadable save protected':'Your saved adventure could not be read and was left untouched. New progress lasts until you close this page.',
+  'save changed in another tab':'Another tab has saved this adventure, so saving stopped here. Reload this page to continue from that save.',
+  'save failed':'Your progress could not be saved just now. Keep this page open while the journal tries again.'
+}
+const removed='The saved adventure was removed from this browser. Progress lasts until you close this page.'
+// Say once that saving has stopped, or works again, and leave a mark on the
+// journal button for as long as it lasts.
+export function saveNotice(j,book,say){
+  let told=''
+  return ()=>{
+    if(told===j.notice)return
+    told=j.notice
+    book.classList.toggle('unsaved',!!told)
+    say(told||'The journal is saving again. Your progress is safe.')
+  }
+}
+
 export function installSave(s,storage){
   const j=s.journal=newJournal(),a=s.visits,q=s.quest
+  const unsaved=(reason,notice=notices[reason])=>{j.status='Session only · '+reason;j.notice=notice}
   let last=null,delay=0,file,checkpoint=[s.p.x,s.p.z,s.yaw]
   try{
     file=storage??globalThis.localStorage
@@ -171,7 +193,7 @@ export function installSave(s,storage){
       checkpoint=data.checkpoint
     }
   }catch{
-    j.status=last===null?'Session only · storage unavailable':'Session only · unreadable save protected'
+    unsaved(last===null?'storage unavailable':'unreadable save protected')
     file=null
   }
   observeProgress(s)
@@ -189,17 +211,20 @@ export function installSave(s,storage){
     try{
       const next=encode(s,checkpoint)
       // An idle tab can still open the journal after another tab has saved.
-      if(file.getItem(saveKey)!==last){
-        file=null;j.status='Session only · save changed in another tab'
+      const found=file.getItem(saveKey)
+      if(found!==last){
+        file=null
+        unsaved('save changed in another tab',found===null?removed:undefined)
         return
       }
       if(last!==next){
         file.setItem(saveKey,next);last=next
       }
-      j.status='Saved in this browser'
+      j.status='Saved in this browser';j.notice=''
     }catch{
-      j.status='Session only · save failed'
-      file=null
+      // Other pages share this storage and can fill it for a moment. Keep the
+      // file, so that the next save tries again.
+      unsaved('save failed')
     }
   }
   let previousStage=q.stage,previousPost=a.post,previousIndex=a.post?.index,previousOrders=a.orders.size,previousStep=a.active?.progress

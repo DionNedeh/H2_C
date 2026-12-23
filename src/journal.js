@@ -5,6 +5,7 @@ import {letters} from './letters.js'
 import {chapter,wardPins,doors,wildlife,entryById,entryPlace,lockedPort,prisms,landmarks} from './almanac.js'
 import {activity} from './visits.js'
 import {berths} from './journey.js'
+import {saveNotice} from './save.js'
 import {feats,ranks,rankAt,totalStars,describeStar,districtPins,nextFestival,placeOf,sourceOf,chooseTrail,stops,travelStatus} from './progress.js'
 import {engraving} from './fox-chart.js'
 import {memories,postcards,conversations,heard,duet} from './luna.js'
@@ -110,7 +111,7 @@ export function atlasGroups(s){
   ].filter(([, ,left])=>left)
 }
 
-export function journalUI(el,s,{track,travel,save,celebrate,panorama}){
+export function journalUI(el,s,{track,travel,save,celebrate,panorama,warn}){
   const j=s.journal,a=s.visits,body=el('records'),count=()=>j.earned.size
   let tab='story',filter='all',region='',noticeTime=0
   const tabButtons=tabs.map(([id,name,icon])=>{
@@ -401,7 +402,7 @@ export function journalUI(el,s,{track,travel,save,celebrate,panorama}){
     el('byDistrict').options[0].textContent=onlyCities?'Both cities':'All districts'
     head();renderList()
   }
-  const pending=[],lights=[]
+  const pending=[],lights=[],tellSaving=saveNotice(j,el('openBook'),warn)
   s.voyage.onMark=entry=>lights.push(entry)
   j.onAward=(key,where,i,levelUp)=>{
     hud()
@@ -431,6 +432,7 @@ export function journalUI(el,s,{track,travel,save,celebrate,panorama}){
       return
     }
     if(noticeTime>0&&el('award').hidden)el('award').hidden=false
+    tellSaving()
     if(pending.length)announce()
     else if(lights.length&&noticeTime<=0){
       const next=lights.at(-1),n=s.voyage.marks.size
