@@ -118,6 +118,9 @@ function answer(s,dt,k,signal){
     if(++d.index<d.lines.length){
       d.time=0
       if(kind==='finale'&&d.index===3){a.flare=9;signal('aurora')}
+      // The story is over once the end card is on screen. Save its light now,
+      // because the player may close the tab or go home from the map here.
+      if(kind==='finale'&&d.index===d.lines.length-1)mark(s,chapter[11].id)
       signal('note',d.index%3);return
     }
     close(s)
@@ -213,7 +216,10 @@ function runStep(s,dt,k,signal){
     r.rest=gap>3?r.rest+dt:0
     if(gap>2.4)return
   }
-  if(!near(s.p,p,2.34))return
+  // The gold arches and the lanterns stand above the road, so a jump through
+  // them counts at any height up to the top of the ring. The pools lie flat.
+  const reached=r.kind==='nursery'?near(s.p,p,2.34):Math.hypot(s.p.x-p.x,s.p.z-p.z)<2.34&&Math.abs(s.p.y-p.y)<4.3
+  if(!reached)return
   signal('chime',++r.index)
   if(r.index<r.path.length)return
   a.run=null
@@ -233,6 +239,8 @@ export function stepVoyage(s,dt,k,signal){
   a.wait=s.vel.lengthSq()<.2&&s.ground?(a.wait||0)+dt:0
   a.still=a.wait>.44
   if(a.panel){answer(s,dt,k,signal);return true}
+  // Going home from the map closes the end card without a key press.
+  if(a.stage===11&&a.marks.has(chapter[11].id))finishStep(s)
   if(a.run){
     runStep(s,dt,k,signal)
     s.step(dt,{...k,catch:false,cast:false})

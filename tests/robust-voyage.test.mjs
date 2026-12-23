@@ -5,7 +5,7 @@ import {berths,conductor} from '../src/journey.js'
 import {guestHouses} from '../src/places.js'
 import {installVisits} from '../src/visits.js'
 import {installSave} from '../src/save.js'
-import {chapter,prisms} from '../src/almanac.js'
+import {chapter,chase,clock,lens,prisms,vigil} from '../src/almanac.js'
 import {lunaStep,memories} from '../src/luna.js'
 
 // A session with the inn at home, a full circuit behind it and the first
@@ -110,5 +110,90 @@ test('falling or gliding with no ground in reach still brings Nyx back',()=>{
     step({up},8.3*120)
     assert.equal(count(g,'rescue'),1)
     assert.ok(s.ground)
+  }
+})
+
+test('the ending is recorded with its last card, however the player leaves it',()=>{
+  const ways={
+    continue:g=>g.E(),
+    leave:g=>g.step({cancel:true}),
+    reset:g=>g.step({reset:true}),
+    'back to garden':g=>{g.visits.exit();g.s.rescue(true);g.step()},
+    'close the tab':()=>{}
+  }
+  for(const [name,leave] of Object.entries(ways)){
+    const g=fixture(11),{s,E}=g
+    g.at(lens);E()
+    const {lines}=s.voyage.panel
+    for(let i=1;i<lines.length;i++){
+      assert.equal(s.voyage.stage,11)
+      assert.ok(!g.reload().voyage.marks.has('chapter/11'))
+      E()
+    }
+    assert.match(lines[s.voyage.panel.index][1],/^The end/)
+    leave(g)
+    assert.equal(!!s.voyage.panel,name==='close the tab')
+    if(!s.voyage.panel)assert.equal(s.voyage.stage,chapter.length,name)
+    const back=g.reload().voyage
+    assert.equal(back.stage,chapter.length,name)
+    assert.ok(back.marks.has('chapter/11'),name)
+  }
+})
+test('the end card adds one light, and its closing chime and first lights play once',()=>{
+  const g=fixture(11),{s,E,step}=g,before=s.voyage.marks.size
+  g.at(lens)
+  for(const first of [true,false]){
+    E()
+    while(s.voyage.panel.index<s.voyage.panel.lines.length-1)E()
+    assert.equal(s.voyage.marks.size,before+1)
+    g.events.length=0
+    step({},14*120)
+    assert.equal(count(g,'chime'),0)
+    E()
+    assert.equal(s.voyage.panel,null)
+    assert.equal(count(g,'chime'),Number(first))
+    assert.equal(s.voyage.firstLight,first?12:0)
+    step({},13*120)
+    assert.equal(s.voyage.firstLight,0)
+  }
+  assert.equal(s.voyage.marks.size,before+1)
+  assert.equal(s.voyage.stage,chapter.length)
+})
+
+// Pass a checkpoint in the air at a given height and distance to one side.
+function crosses(stage,start,index,height,side=0){
+  const g=fixture(stage),{s,step}=g
+  g.at(start);g.E();g.E()
+  const {run}=s.voyage
+  run.index=index;run.fish.copy(run.path[index])
+  s.p.copy(run.path[index]);s.p.x+=side;s.p.y+=height
+  s.vel.set(0,0,0);s.ground=false
+  step()
+  return s.voyage.run!==run||run.index>index
+}
+test('a jump through any part of a gold arch counts, a leap over it or beside it does not',()=>{
+  for(const i of chase.keys()){
+    for(const height of [.1,1.2,2.44,2.7,4.1])assert.ok(crosses(3,clock,i,height),'arch '+(i+1)+' at '+height)
+    assert.ok(crosses(3,clock,i,2.44,1.2))
+    assert.ok(!crosses(3,clock,i,4.8));assert.ok(!crosses(3,clock,i,1.2,2.6))
+  }
+  for(const i of vigil.slice(1).keys())assert.ok(crosses(10,vigil[0],i,2.6),'lantern '+(i+1))
+  // The ray pools lie in the water. A leap across the top is not a stop.
+  assert.ok(crosses(8,chapter[8].p,0,.2));assert.ok(!crosses(8,chapter[8].p,0,2.6))
+})
+test('sprinting and jumping through the first arch advances the chase at every timing',()=>{
+  for(let lead=1;lead<8.5;lead+=.5){
+    const g=fixture(3),{s,step}=g
+    g.at(clock);g.E();g.E()
+    const {run}=s.voyage,[p,next]=run.path
+    const dir=next.clone().sub(p).setY(0).normalize()
+    s.restore(p.x-dir.x*11,p.z-dir.z*11,0)
+    const along=()=>dir.x*(s.p.x-p.x)+dir.z*(s.p.z-p.z)
+    let jumped=false
+    while(along()<3){
+      const jump=!jumped&&along()>-lead
+      step({move:dir.clone(),sprint:true,up:true,jump});jumped||=jump
+    }
+    assert.ok(jumped&&run.index===1,'jumping '+lead+' m before the arch')
   }
 })
