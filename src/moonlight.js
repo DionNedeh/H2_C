@@ -74,7 +74,7 @@ function aura(){
 // broad and soft behind her, a thread from each horn, and one from the tip
 // of each wing. A single draw holds all five.
 const marks=30,beat=1/60
-const strands=[{width:.105,length:2.7,life:.46,hue:0},{width:.021,length:1.9,life:.4,hue:.35},{width:.021,length:1.9,life:.4,hue:.35},
+const strands=[{width:.105,length:2.7,life:.46,hue:0},{width:.032,length:1.9,life:.4,hue:.35},{width:.032,length:1.9,life:.4,hue:.35},
   {width:.05,length:2.5,life:.42,hue:.2},{width:.05,length:2.5,life:.42,hue:.2}]
 export function ribbons(scene){
   const rows=marks+1,vertices=strands.length*rows*2
@@ -101,7 +101,11 @@ export function ribbons(scene){
         vec3 warm=mix(vec3(.72,.3,1.),mix(vec3(1.,.36,.44),vec3(1.,.66,.26),smoothstep(.4,.95,power)),smoothstep(.0,.5,power));
         vec3 cool=mix(vec3(.55,.3,1.),mix(vec3(1.,.42,.75),vec3(.3,1.,.82),smoothstep(.45,.9,power)),smoothstep(.0,.5,power));
         vec3 c=mix(warm,cool,smoothstep(.75,1.,hue));
-        gl_FragColor=vec4(c+.35*exp(-60.*h*h)*power,core*power*mix(.34,.62,smoothstep(.1,.3,hue)));
+        c+=.35*exp(-60.*h*h)*power;
+        float shine=core*power*mix(.34,.5,smoothstep(.1,.3,hue));
+        // As with the wings, light added before the grade needs more of it.
+        if(linearToOutputTexel(vec4(.5)).r<.6){c=pow(c,vec3(1.5));shine*=1.7;}
+        gl_FragColor=vec4(c,shine);
         #include <colorspace_fragment>
       }`
   }))

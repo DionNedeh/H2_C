@@ -74,7 +74,7 @@ export function lightWings(scene,chest){
         // The aurora hangs in folds that drift outwards along every feather.
         float drift=u*4.2-time*1.25+kind.x*2.2+.8*sin(time*.55+u*5.+st.y*1.3);
         vec3 sky=mix(vec3(.05,.92,.62),vec3(.4,.2,1.),.5+.5*sin(drift));
-        sky=mix(sky,vec3(1.,.2,.56),smoothstep(.35,1.,sin(drift*.62+2.1)));
+        sky=mix(sky,vec3(1.,.2,.56),smoothstep(.5,1.,sin(drift*.62+2.1)));
         sky=mix(sky,vec3(1.,.85,.5),.75*shaft);
         float folds=pow(.5+.5*sin(st.y*5.5+u*17.-time*2.1+3.*kind.x),3.);
         vec2 cell=vec2(floor(u*17.),floor(st.y*2.5+3.)+7.*floor(kind.x*6.5+.5)+50.*kind.y);
@@ -92,7 +92,12 @@ export function lightWings(scene,chest){
         // The feathers crowd together along the arm. Thin them there, or six
         // layers of light add up to plain white.
         float crowd=smoothstep(.0,.42,u)*(1.-.35*kind.y*u);
-        gl_FragColor=vec4(hue+.16*beam+.35*inlay+.5*aurora*stars,amount*body*mix(.16,1.,crowd)*(1.-smoothstep(.93,1.,u)*.5));
+        vec3 c=hue+.16*beam+.35*inlay+.5*aurora*stars;
+        float power=amount*body*mix(.16,1.,crowd)*(1.-smoothstep(.93,1.,u)*.5);
+        // High adds light before it is graded, where the same amount shows far
+        // less against a bright sky. Deepen the hue and give it more there.
+        if(linearToOutputTexel(vec4(.5)).r<.6){c=pow(c,vec3(1.9));power*=mix(2.5,2.9,aurora);}
+        gl_FragColor=vec4(c,power);
         #include <colorspace_fragment>
       }`
   }))

@@ -596,19 +596,23 @@ export function lunaFlight({gentle=false,walls=obstacles,walkers=()=>[],head=nul
   }
   const here0=v()
 
-  // A high swish can otherwise cover her face. Compare the two at the same
-  // depth and let her rise gently over it.
-  const tipView=v(),aimView=v()
+  // A high swish can otherwise cover her face. Compare her with the upper
+  // half of the tail at the same depth and let her rise gently over it.
+  const tipView=v(),aimView=v(),rootView=v()
   function clearTail(camera,p){
     if(room||!tailTip)return 0
     tipView.copy(tailTip).applyMatrix4(camera.matrixWorldInverse)
     aimView.copy(p).add(target);aimView.y-=lift
     aimView.applyMatrix4(camera.matrixWorldInverse)
     if(tipView.z>=-.25||aimView.z>=tipView.z)return 0
-    const depth=aimView.z/tipView.z
-    const dx=aimView.x-.132-tipView.x*depth,dy=aimView.y-tipView.y*depth
-    const near=(1-smooth(Math.abs(dx),.24,.8))*(1-smooth(Math.abs(dy),.5,1))
-    return near*clamp(.66-dy,0,.74)
+    rootView.copy(p);rootView.y+=.8;rootView.applyMatrix4(camera.matrixWorldInverse)
+    let rise=0
+    for(let i=0;i<4;i++){
+      const k=.17*i,depth=aimView.z/lerp(tipView.z,Math.min(-.25,rootView.z),k)
+      const dx=aimView.x-.132-lerp(tipView.x,rootView.x,k)*depth,dy=aimView.y-lerp(tipView.y,rootView.y,k)*depth
+      rise=Math.max(rise,(1-smooth(Math.abs(dx),.24,.8))*(1-smooth(Math.abs(dy),.5,1))*clamp(.66-dy,0,.74))
+    }
+    return rise
   }
 
   function pose(dt,p,camera,goal,panel,actor,riding,hand){
