@@ -168,6 +168,12 @@ export function flatScene(scene){
         const at=i*10,{position:p,quaternion:q,scale:s}=o,{x,y,z}=p,a=q._x,b=q._y,c=q._z,d=q._w,u=s.x,v=s.y,w=s.z
         if(o.matrixWorldNeedsUpdate||x!==stood[at]||y!==stood[at+1]||z!==stood[at+2]||a!==stood[at+3]||b!==stood[at+4]||
           c!==stood[at+5]||d!==stood[at+6]||u!==stood[at+7]||v!==stood[at+8]||w!==stood[at+9]){
+          // A branch that grows reaches farther by as much. One that was next to
+          // nothing, or is pulled more one way than another, is measured again.
+          if(reach[i]>=0&&(u!==stood[at+7]||v!==stood[at+8]||w!==stood[at+9])){
+            const was=stood[at+7],even=was>1e-6&&was===stood[at+8]&&was===stood[at+9]&&u===v&&v===w
+            reach[i]=even?reach[i]*u/was:-1
+          }
           stood[at]=x;stood[at+1]=y;stood[at+2]=z;stood[at+3]=a;stood[at+4]=b
           stood[at+5]=c;stood[at+6]=d;stood[at+7]=u;stood[at+8]=v;stood[at+9]=w
           o.matrix.compose(p,q,s)
