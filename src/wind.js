@@ -1,5 +1,6 @@
 import {MathUtils,Vector3,Vector4} from 'three'
 import {spring} from './springs.js'
+import {breath} from './comfort.js'
 
 // One wind for everything that grows or hangs. Fronts some fifteen metres
 // apart travel over the island, so a gust can be watched crossing the lawn
@@ -104,12 +105,11 @@ export function footpath(){
   const marks=treads.value.slice(1).map(slot=>({slot,swing:spring(9.4,.2),held:0}))
   const last=new Vector3(1e4,0,0)
   let at=0,fall=0,airborne=false,before=0,body=0,first=true
-  const calm=typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion: reduce)').matches?.45:1
   return (t,camera,s)=>{
     const {p}=s,dt=Math.min(.1,Math.max(0,t-before));before=t
     const vx=s.vel?.x??0,vy=s.vel?.y??0,vz=s.vel?.z??0,speed=Math.hypot(vx,vz)
-    const down=s.ground!==false
-    gale.value.set(t,calm,p.x,p.z)
+    const down=s.ground!==false,push=breath()
+    gale.value.set(t,push,p.x,p.z)
     // A cut to another place leaves no trail between the two.
     if(first||p.distanceToSquared(last)>36){
       for(const m of marks){m.swing(0,0,true);m.slot.w=0;m.held=0}
@@ -133,7 +133,7 @@ export function footpath(){
     else{
       if(airborne&&fall<-3){
         thump.value.set(p.x,p.y,p.z,0)
-        stirred.value.x=calm*Math.min(.62,-fall*.045)
+        stirred.value.x=push*Math.min(.62,-fall*.045)
       }
       airborne=false;fall=0
     }

@@ -7,6 +7,7 @@ import {wards,cityOf,cityRoutes,nearestStreet,postRuns,brass,cities} from './isl
 import {roadPaths,rail,shore,districts,elevation} from './land.js'
 import {pip,conductor,nursery,chimes,berths} from './journey.js'
 import {routeBetween} from './map-route.js'
+import {lessMotion} from './comfort.js'
 
 const ink='#4a2a3f',sepia='#8a5a3c',cream='#fff6df'
 export const gems={open:'#2bb3b8',started:'#e06cb4',served:'#f5bd45'}
@@ -441,7 +442,7 @@ export function liveAtlas(canvas,page){
   }
   return next=>{
     view=next
-    if(matchMedia('(prefers-reduced-motion: reduce)').matches){clear();return}
+    if(lessMotion()){clear();return}
     if(!frame)frame=requestAnimationFrame(tick)
   }
 }

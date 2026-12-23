@@ -7,6 +7,7 @@ import {dusk} from './firmament.js'
 import {richness} from './atmosphere.js'
 import {mesh,random} from './art.js'
 import {chapter} from './almanac.js'
+import {calm} from './comfort.js'
 import {foxStars,foxLines,moonStars,moonLines} from './fox-chart.js'
 import skyURL from '../assets/vesper.png'
 
@@ -185,8 +186,10 @@ vec3 deepSky(vec3 ray,vec3 space){
 // Now and then a star falls, one long scratch of light that is over in about
 // a second. The clock alone decides when and where, so there is nothing to
 // keep but the plan of the last one, and nothing to draw between two of them.
+// In a calm picture it takes three times as long for less than half the way,
+// which makes a glimmer that sinks and not a streak that darts.
 const pause=43
-const fall={night:-1,start:0,length:1,reach:0,age:0,from:new T.Vector3(),course:new T.Vector3()}
+const fall={night:-1,start:0,length:1,reach:0,way:0,power:1,age:0,from:new T.Vector3(),course:new T.Vector3()}
 export function shootingStar(t){
   const night=Math.floor(t/pause)
   if(fall.night!==night){
@@ -199,7 +202,9 @@ export function shootingStar(t){
     fall.course.set(Math.cos(a)*turn,-.34-.4*rnd(),-Math.sin(a)*turn).normalize()
     fall.reach=.34+.22*rnd()
   }
-  fall.age=(t-night*pause-fall.start)/fall.length
+  const mild=calm()
+  fall.age=(t-night*pause-fall.start)/(mild?3*fall.length:fall.length)
+  fall.way=mild?.42*fall.reach:fall.reach;fall.power=mild?.6:1
   return fall.age<0||fall.age>1?null:fall
 }
 function fallingStar(root){
@@ -227,10 +232,10 @@ function fallingStar(root){
     const now=shootingStar(t)
     streak.visible=!!now
     if(!now)return
-    const {age,from,course,reach}=now,gone=1-(1-age)*(1-age)
-    uniforms.head.value.copy(from).addScaledVector(course,reach*gone).normalize()
-    uniforms.tail.value.copy(from).addScaledVector(course,reach*Math.max(0,gone-.42*Math.min(1,age*3))).normalize()
-    uniforms.power.value=Math.min(1,age*9)*(1-age*age)
+    const {age,from,course,way,power}=now,gone=1-(1-age)*(1-age)
+    uniforms.head.value.copy(from).addScaledVector(course,way*gone).normalize()
+    uniforms.tail.value.copy(from).addScaledVector(course,way*Math.max(0,gone-.42*Math.min(1,age*3))).normalize()
+    uniforms.power.value=Math.min(1,age*9)*(1-age*age)*power
   }
 }
 // The north is never quite dark. What the windows light in the last chapter

@@ -3,6 +3,7 @@ import {localLights} from './lamplight.js'
 import {pointScale} from './rendering.js'
 import {rgb} from './art.js'
 import {tau} from './motion.js'
+import {breath} from './comfort.js'
 
 // Everything small in town that the evening air moves: bunting, lantern
 // strings, washing, hanging signs, a cat's tail, the vanes on the roofs.
@@ -17,12 +18,12 @@ import {tau} from './motion.js'
 // level axle whose heading is the phase, at a rate of minus three less pace.
 export function breezeField(parent,cell=20){
   const meshes=[]
-  const clock={value:0},pieces=[],dummy=new T.Object3D(),at=new T.Vector3(),tint=new T.Color()
+  const clock={value:0},push={value:1},pieces=[],dummy=new T.Object3D(),at=new T.Vector3(),tint=new T.Color()
   const finish=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.72})
   finish.onBeforeCompile=shader=>{
     localLights(shader)
-    shader.uniforms.breezeTime=clock
-    shader.vertexShader=`uniform float breezeTime;attribute vec3 sway;attribute vec3 beat;varying float glowing;
+    shader.uniforms.breezeTime=clock;shader.uniforms.breezePush=push
+    shader.vertexShader=`uniform float breezeTime,breezePush;attribute vec3 sway;attribute vec3 beat;varying float glowing;
       vec2 veer(vec2 p,float a){float c=cos(a),s=sin(a);return vec2(c*p.x+s*p.y,c*p.y-s*p.x);}
       float gust(float t,float phase){return .72*sin(t+phase)+.28*sin(t*1.93+phase*1.7+1.3);}
       vec3 wind(vec3 p,float h,float a){vec3 k=vec3(sin(h),0.,cos(h));return p*cos(a)+cross(k,p)*sin(a)+k*dot(k,p)*(1.-cos(a));}
@@ -35,7 +36,7 @@ export function breezeField(parent,cell=20){
         glowing=beat.z;
         if(beat.x<-2.)transformed=sway+wind(transformed-sway,beat.y,-(beat.x+3.)*breezeTime);
         else if(beat.x<0.)transformed.xz=sway.xz+veer(transformed.xz-sway.xz,bearing());
-        else transformed+=sway*gust(breezeTime*beat.x,beat.y);`)
+        else transformed+=sway*breezePush*gust(breezeTime*beat.x,beat.y);`)
     shader.fragmentShader='varying float glowing;\n'+shader.fragmentShader.replace('#include <emissivemap_fragment>',`
       #include <emissivemap_fragment>
       totalEmissiveRadiance+=diffuseColor.rgb*glowing;`)
@@ -104,7 +105,7 @@ export function breezeField(parent,cell=20){
   // The far side of town is a glow and an outline. A quarter goes to sleep
   // out there, with a little slack so that it cannot flicker on the line.
   function update(t,camera){
-    clock.value=t
+    clock.value=t;push.value=breath()
     if(camera)for(const m of meshes){
       const {center,radius}=m.geometry.boundingSphere
       m.visible=center.distanceTo(camera.position)-radius<(m.visible?43:40)

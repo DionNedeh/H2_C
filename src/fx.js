@@ -2,6 +2,7 @@ import * as T from 'three'
 import {pointScale} from './rendering.js'
 import {random,rgb,texture} from './art.js'
 import {tau} from './motion.js'
+import {calm} from './comfort.js'
 
 // Everything that flies off Nyx, the koi and her rewards is one of these. A
 // spark is written to the card once, when it is born. The shader works out
@@ -346,15 +347,17 @@ export function sparkPool(parent,size=1024){
   function put(kind,x,y,z,vx=0,vy=0,vz=0){
     // A full pool gives up its oldest places in turn and never grows.
     const slot=count<size?count++:rover++%size
-    const vary=.78+.44*rand(),life=(kind.life[0]+(kind.life[1]-kind.life[0])*rand())*brush.slow
+    // In a calm picture the same sparks open slowly, stay near and glow softly.
+    const mild=calm(),slow=brush.slow*(mild?1.35:1),k=mild&&kind.mode!==line?.55:1
+    const vary=.78+.44*rand(),life=(kind.life[0]+(kind.life[1]-kind.life[0])*rand())*slow
     const start=clock+brush.delay,scale=(kind.mode===ground||kind.mode===line?1:vary)*brush.scale
     const {from,to}=brush
     let i=slot*width
     data[i++]=x;data[i++]=y;data[i++]=z;data[i++]=start
-    data[i++]=vx;data[i++]=vy;data[i++]=vz;data[i++]=life
+    data[i++]=vx*k;data[i++]=vy*k;data[i++]=vz*k;data[i++]=life
     data[i++]=kind.size[0]*scale;data[i++]=kind.size[1]*scale
-    data[i++]=brush.angle??rand()*tau;data[i++]=kind.spin*(kind.mode===ground?1:2*rand()-1)
-    data[i++]=from.r*kind.lift;data[i++]=from.g*kind.lift;data[i++]=from.b*kind.lift;data[i++]=kind.alpha*brush.strength
+    data[i++]=brush.angle??rand()*tau;data[i++]=kind.spin*k*(kind.mode===ground?1:2*rand()-1)
+    data[i++]=from.r*kind.lift;data[i++]=from.g*kind.lift;data[i++]=from.b*kind.lift;data[i++]=kind.alpha*brush.strength*(mild?.7:1)
     data[i++]=to.r*kind.lift;data[i++]=to.g*kind.lift;data[i++]=to.b*kind.lift;data[i++]=kind.glow
     data[i++]=kind.gravity;data[i++]=kind.drag;data[i++]=kind.drift;data[i++]=rand()*tau
     data[i++]=kind.tile;data[i++]=kind.mode;data[i++]=brush.floor;data[i++]=kind.stretch

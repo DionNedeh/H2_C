@@ -1,9 +1,9 @@
 import {defaultLevels} from './sound.js'
+import {lessMotion} from './comfort.js'
 
 const defaults={high:true,steady:false,sensitivity:100,invert:false,opaque:false,dither:true,sharp:false}
 const key='nyx.borrowedSky.view.v1'
 // Someone who asked the system for less motion starts with the Steady camera.
-const lessMotion=()=>!!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 export function viewSettings(storage,steady=lessMotion()){
   const initial={...defaults,steady},view={...initial}
   try{

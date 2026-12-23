@@ -2,6 +2,7 @@ import {promptText,usingPad,inkWith,writePrompt} from './prompts.js'
 import {cameo,hostCameo} from './emblems.js'
 import {allAddresses} from './places.js'
 import {people,strollers} from './whos-who.js'
+import {lessMotion} from './comfort.js'
 
 // How the page sets a line of text: keys become caps, a spoken line gets the
 // name and face of whoever is talking, and words arrive one after another.
@@ -112,8 +113,9 @@ export function setTokens(host,list){
   })
 }
 // A wrong answer shrugs once. It never flashes and never hides the text.
+// Where nothing may move, the panel dims a little and comes back.
 export function shrug(node){
-  if(matchMedia('(prefers-reduced-motion: reduce)').matches)return
+  if(lessMotion()){node.animate([{opacity:1},{opacity:.72,offset:.3},{opacity:1}],{duration:700,easing:'ease-in-out'});return}
   node.animate([0,-5,4,-3,2,0].map(x=>({translate:x+'px 0'})),{duration:380,easing:'ease-out'})
 }
 const styles={caps:paintCaps,words:reveal,notice}
