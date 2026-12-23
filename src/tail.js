@@ -229,7 +229,12 @@ export function makeTail(body){
     }
   }
   function update(dt,t,origin,frame,{reset=false,solids,floor,wind,plump,tense=0,hold=.25}){
-    if(reset)chain.reset(origin,frame)
+    if(reset){
+      // Droop to where it will hang before anyone sees it.
+      chain.reset(origin,frame)
+      for(let i=0;i<5;i++)chain.step(origin,frame,.1,{solids,floor,tense})
+      for(const s of chain.speed)s.set(0,0,0)
+    }
     chain.step(origin,frame,dt,{wind,solids,floor,tense,hold})
     root.updateWorldMatrix(false,false)
     inverse.copy(root.matrixWorld).invert()

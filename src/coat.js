@@ -2,7 +2,7 @@ import * as T from 'three'
 import {v} from './motion.js'
 import {clear,substeps} from './tethers.js'
 
-const {smoothstep:smooth}=T.MathUtils
+const {smoothstep:smooth,clamp}=T.MathUtils
 
 // Batch first so cloth, piping and buttons all get their weights from
 // the same bind-space height. The shadow pass uses the same skeleton.
@@ -80,8 +80,11 @@ export function bindHem(panel){
 }
 
 const pull=[0,420,270,180,130],air=[0,.8,1.6,2.4,3.1],leash=[0,.12,.26,.4,.52]
-const flap=[0,.15,.45,.8,1]
+const quick=34,flap=[0,.12,.4,.75,1],lean=[0,.6,.85,1,1]
 // Sixteen points of cloth in the world, held together by their threads.
+//   stream  the air going past him, m/s, whichever way he faces
+//   core    the middle of his hips, which that air has to go round
+//   ripple  how much of a flutter this moment allows
 function drape(panel,swing,hem,bones,rest,side){
   const cells=[],at=(c,r)=>cells[r*across+c]
   for(let r=0;r<=deep;r++)for(let c=0;c<across;c++)cells.push({c,r,rest:rest[c][r],
@@ -100,9 +103,59 @@ function drape(panel,swing,hem,bones,rest,side){
   }
   const still=(c,r)=>at(c,r).rest,moved=(c,r)=>at(c,r).local
   for(const cell of cells)if(cell.r)facing(cell.c,cell.r,still,cell.home).invert()
-  const shift=new T.Matrix4(),inverse=new T.Matrix4(),d=v(),out=v(),outward=v(),gust=v(),held=v()
-  let ready=false
-  function step(dt,t,{reset=false,solids=[],floor=null,wind=null,rush=0}={}){
+  const shift=new T.Matrix4(),inverse=new T.Matrix4(),d=v(),out=v(),outward=v(),held=v(),still0=v()
+  const upward=v(),ahead=v(),flow=v(),hang=v(),before=v(),line=v(),off=v()
+  let ready=false,beat=0
+  // Where the skirts would hang in this much air. Each line of the cloth is
+  // led down from the waist the way a thread would stream: straight down in
+  // still air, back at a run, nearly level in a sprint. The air parts before
+  // his hips and hurries round them, so the front edges are carried out past
+  // his thighs, not in between them, and no two lines ever cross.
+  function billow(stream,core){
+    const blow=stream.lengthSq(),speed=Math.sqrt(blow)
+    if(speed<.05)return
+    const swept=blow/(blow+6)
+    for(let c=0;c<across;c++){
+      before.copy(at(c,0).goal);line.copy(before)
+      for(let r=1;r<=deep;r++){
+        const {goal}=at(c,r),w=lean[r]*swept
+        d.subVectors(goal,before);before.copy(goal)
+        const long=d.length()
+        // Out from the axis of his hips to the end of the last thread.
+        out.subVectors(line,core).addScaledVector(d,.5);out.addScaledVector(upward,-out.dot(upward))
+        const far=Math.max(.05,out.length()),near=Math.min(1,.05/(far*far))
+        out.multiplyScalar(1/far)
+        const lee=stream.dot(out)/speed
+        flow.copy(stream).multiplyScalar(1/speed)
+        if(lee<0)flow.multiplyScalar(1+near).addScaledVector(out,-2*near*lee)
+        const rush=Math.min(1,flow.length())
+        // Its weight, the wind, and the air that keeps the coat a bell. Right
+        // in the wind the cloth lies against him, in his lee it flies free.
+        hang.copy(flow).multiplyScalar(.18*blow*rush).addScaledVector(out,1.5+.09*blow*clamp(lee+.35,0,.6))
+        hang.y-=9
+        hang.normalize()
+        d.multiplyScalar((1-w)/long).addScaledVector(hang,w).normalize()
+        if(d.y>.1){d.y=.1;d.normalize()}
+        line.addScaledVector(d,long)
+        out.subVectors(line,core);out.addScaledVector(upward,-out.dot(upward))
+        const inside=.21-out.length()
+        if(inside>0)line.addScaledVector(out.normalize(),inside)
+        goal.copy(line)
+      }
+    }
+  }
+  // Below the belt he is an oval post, wider than he is deep.
+  function hull(p,core,room){
+    off.subVectors(p,core)
+    const up=off.dot(upward)
+    if(up<-.25)return
+    const x=off.dot(outward),z=off.dot(ahead),grow=smooth(up,-.25,-.1)
+    const inside=Math.hypot(x/(.27+room),z/(.22+room))
+    if(inside>=grow||inside<1e-3)return
+    const out=grow/inside-1
+    p.addScaledVector(outward,x*out).addScaledVector(ahead,z*out)
+  }
+  function step(dt,t,{reset=false,solids=[],floor=null,wind=null,stream=still0,core=null,ripple=1}={}){
     swing.updateMatrix();hem.updateMatrix()
     shift.multiplyMatrices(swing.matrix,hem.matrix).multiply(basis.makeTranslation(0,.32,0))
     for(const cell of cells){
@@ -112,13 +165,23 @@ function drape(panel,swing,hem,bones,rest,side){
       if(a)goal.addScaledVector(d.copy(rest).applyMatrix4(swing.matrix),a-b)
       if(b)goal.addScaledVector(d.copy(rest).applyMatrix4(shift),b)
       goal.applyMatrix4(panel.matrixWorld)
-      if(reset||!ready){was.copy(goal);cell.p.copy(goal);cell.s.set(0,0,0)}
     }
-    ready=true
     outward.set(side,0,0).transformDirection(panel.matrixWorld)
-    const steps=substeps(dt),h=Math.min(dt,.1)/steps
-    for(let q=1;q<=steps&&h>0;q++){
-      const k=q/steps,now=t-dt+dt*k
+    upward.set(0,1,0).transformDirection(panel.matrixWorld)
+    ahead.set(0,0,1).transformDirection(panel.matrixWorld)
+    if(core)billow(stream,core)
+    // Wherever he appears, the cloth has already come to rest before the first
+    // picture of him.
+    const fresh=reset||!ready,settle=fresh?72:0
+    if(fresh)for(const {was,goal,p,s,carry} of cells){was.copy(goal);p.copy(goal);s.set(0,0,0);carry.identity()}
+    ready=true
+    const blow=stream.length(),rate=2.2*blow,wave=fresh?0:ripple*rate*rate*.0045*blow/(1+.06*blow)
+    const steps=substeps(dt),pace=Math.min(dt,.1)/steps
+    for(let q=1-settle;q<=steps;q++){
+      const k=Math.max(0,q/steps),h=q>0?pace:1/288
+      if(!(h>0))break
+      if(!q)for(const {s} of cells)s.set(0,0,0)
+      beat=(beat+rate*h)%(200*Math.PI)
       for(const s of solids)s.sweep(k)
       for(const cell of cells){
         const {c,r,p,s,old,want}=cell
@@ -126,21 +189,23 @@ function drape(panel,swing,hem,bones,rest,side){
         want.lerpVectors(cell.was,cell.goal,k)
         if(!r){p.copy(want);s.subVectors(p,old).divideScalar(h);cell.carry.identity();continue}
         // The front edges carry the buttons and hang heavier than the rest.
-        const above=at(c,r-1),pace=pull[r]*(c?1:1.4),calm=.8*Math.sqrt(pace)
+        const above=at(c,r-1),firm=pull[r]*(c?1:1.4),calm=.8*Math.sqrt(firm)
         // Hang where the coat is told to, but bend on from the fold above.
         d.subVectors(want,above.want)
         out.copy(d).applyQuaternion(above.carry).add(above.p)
         held.copy(want).lerp(out,.5).sub(p)
-        s.addScaledVector(held,pace*h)
+        s.addScaledVector(held,firm*h)
         // The air inside holds the skirts apart, so they stream as a bell.
-        s.addScaledVector(outward,held.dot(outward)*pace*1.6*h)
+        s.addScaledVector(outward,held.dot(outward)*firm*1.6*h)
         s.y-=9*h
         s.addScaledVector(above.s,calm*h)
         if(wind)s.addScaledVector(wind,air[r]*h)
-        // Cloth in fast air ripples from the seam to the hem.
-        if(rush>.01){
-          gust.subVectors(p,at(1,0).p).normalize().lerp(outward,.4)
-          s.addScaledVector(gust,h*rush*flap[r]*(17*Math.sin(now*19-r*1.5+c*1.9+side)+8*Math.sin(now*31.7-r*2.1-c*2.6)))
+        // A flag has waves running down it, faster the harder it blows.
+        if(wave>.01){
+          x.subVectors(at(Math.min(c+1,across-1),r).p,at(Math.max(c-1,0),r).p)
+          y.subVectors(above.p,at(c,Math.min(r+1,deep)).p)
+          s.addScaledVector(z.crossVectors(x,y).normalize(),h*wave*flap[r]*
+            (Math.sin(beat-1.9*r+1.1*c+side)+.5*Math.sin(1.63*beat-2.7*r-1.7*c+2*side)))
         }
         s.multiplyScalar(1/(1+(calm+air[r])*h))
         p.addScaledVector(s,h)
@@ -170,17 +235,20 @@ function drape(panel,swing,hem,bones,rest,side){
           if(far>leash[r])p.lerp(cell.want,1-leash[r]/far)
           // The brush only ever comes between the vent and the side seam.
           for(const solid of solids)if(c||!solid.part)clear(p,.03+.012*r,solid,out,solid.part?outward:null)
+          if(core)hull(p,core,.004*r)
           if(floor)p.y=Math.max(p.y,floor(p.x,p.z)+.05)
           cell.push.add(held.subVectors(p,held))
         }
         // A thigh is narrow enough to come up between two lines and show
-        // through the cloth, so it also meets the middle of every span.
+        // through the cloth, and so is the brush, so both also meet the middle
+        // of every span.
         if(pass)for(const cell of cells){
           const {c,r,p}=cell
           if(!r||c===across-1)continue
           const other=at(c+1,r)
           held.addVectors(p,other.p).multiplyScalar(.5);d.copy(held)
-          for(const solid of solids)if(!solid.part)clear(held,.032+.004*r,solid,out)
+          for(const solid of solids)if(c||!solid.part)clear(held,.032+.004*r,solid,out,solid.part?outward:null)
+          if(core)hull(held,core,0)
           held.sub(d)
           if(held.lengthSq()<1e-10)continue
           p.add(held);cell.push.add(held);other.p.add(held);other.push.add(held)
@@ -191,15 +259,23 @@ function drape(panel,swing,hem,bones,rest,side){
         if(!r)continue
         const above=at(c,r-1)
         // A knee may win against a thread, but only by a finger's width.
-        const taut=d.subVectors(p,above.p).length()/cell.drop
-        if(taut>1.06)p.copy(above.p).addScaledVector(d,1.06/taut)
-        cell.carry.setFromUnitVectors(held.subVectors(cell.want,above.want).normalize(),d.subVectors(p,above.p).normalize())
+        d.subVectors(p,above.p)
+        const far=d.length(),long=Math.min(far,1.06*cell.drop)
+        d.multiplyScalar(1/Math.max(far,1e-6))
+        // Caught between a knee and the brush the cloth may have to come out
+        // on the other side. It slips round there, it never appears there.
+        held.subVectors(old,above.old).normalize()
+        const turned=Math.acos(clamp(d.dot(held),-1,1)),most=quick*h
+        if(turned>most)d.lerp(held,1-most/turned).normalize()
+        p.copy(above.p).addScaledVector(d,long)
+        cell.carry.setFromUnitVectors(held.subVectors(cell.want,above.want).normalize(),d)
         s.subVectors(p,old).divideScalar(h)
         const l=push.length()
-        if(l<1e-7)continue
-        push.multiplyScalar(1/l)
-        const away=d.subVectors(s,at(c,0).s).dot(push)
-        if(away>.5)s.addScaledVector(push,.5-away)
+        if(l>1e-7){
+          push.multiplyScalar(1/l)
+          const away=d.subVectors(s,at(c,0).s).dot(push)
+          if(away>.5)s.addScaledVector(push,.5-away)
+        }
       }
     }
     inverse.copy(panel.matrixWorld).invert()

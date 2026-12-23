@@ -117,6 +117,11 @@ export function strand(lengths,{firm,calm,air,heavy,loose,bend,radius=()=>0}){
         s.addScaledVector(speed[i],ease*d)
         if(wind)s.addScaledVector(wind,ca[i]*d)
         s.multiplyScalar(1/(1+(ease+ca[i])*d))
+        // Fur parts for a slow swing and catches the air in a quick one. The
+        // links pull only outwards along the chain, so without this a kick at
+        // the root would leave the tip like the crack of a whip.
+        rel.subVectors(s,speed[i])
+        s.copy(speed[i]).addScaledVector(rel,1/(1+5*rel.length()*d))
         p.addScaledVector(s,d)
         dir.subVectors(p,root).normalize()
         within(dir,before,cos[i],sin[i])
@@ -133,7 +138,7 @@ export function strand(lengths,{firm,calm,air,heavy,loose,bend,radius=()=>0}){
             if(depth){deep+=depth;push.addScaledVector(out,depth)}
           }
           if(floor){
-            const low=floor(p.x,p.z)+r*.82-p.y
+            const low=floor(p.x,p.z)+r*.98-p.y
             if(low>0){p.y+=low;push.y+=low;deep+=low}
           }
           if(!deep)break

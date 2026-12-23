@@ -252,7 +252,7 @@ export function strideController(){
   return (dt,state)=>{
     const {p,yaw,vel}=state,trip=state.quest?.trip
     const dx=p.x-previous.x,dz=p.z-previous.z,travel=Math.hypot(dx,dz),climbed=p.y-previous.y
-    const reset=m.heading===null||state.room!==room||travel>Math.max(2.8,dt*40)||Math.abs(previous.y-p.y)>3.6
+    const reset=m.heading===null||state.room!==room||travel>.35+dt*40||Math.abs(climbed)>.6+dt*70
     const rooftop=trip?.phase==='cruise',grounded=state.ground&&!rooftop&&!state.ride
     m.reset=reset;m.grounded=grounded
     previous.copy(p);room=state.room
