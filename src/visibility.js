@@ -177,8 +177,9 @@ export function tileGround(mesh,columns,{span=20,mask,height}){
         const [start,count]=cells[i].ranges[2*k+sunk]
         if(level[i]!==k+1){
           // A few patches out of sight cost less than another draw, once
-          // they are down to a handful of triangles each.
-          if((gap+=count)>(k?6000:1500))run=null
+          // they are down to a handful of triangles each. One that is laid
+          // at another level must not show through its neighbour.
+          if(level[i]||(gap+=count)>(k?6000:2600))run=null
           continue
         }
         if(!count)continue

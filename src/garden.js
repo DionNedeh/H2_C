@@ -33,7 +33,7 @@ import {footpath} from './breeze.js'
 import {beds,leafBlades} from './flora.js'
 import {plantings} from './plantings.js'
 import {treefolk} from './treefolk.js'
-import {vignettes} from './vignettes.js'
+import {vignettes,spread} from './vignettes.js'
 import {towers,stalls,pathLights,parkTrees,ribs,pavilionCrown,display} from './vesper.js'
 const warm=0xffce92,trim=0xcf8866
 const choose=(r,items)=>items[Math.floor(r()*items.length)]
@@ -272,7 +272,7 @@ export function createGarden(scene){
   weatherStone(scene);leafBlades(scene)
   roadAt.groundContacts()
   roadAt.lamplight(lanterns)
-  const grass=roadAt.turf(woods)
+  const grass=roadAt.turf(woods,spread)
   updates.push((t,camera)=>grass(t,camera,scene.userData.reduced))
   updates.push(lamps.finish(),prepareScenery(scene,{roomy:true}))
   const update=(t,camera,s,sun)=>updates.forEach(draw=>draw(t,camera,s,sun))

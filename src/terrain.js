@@ -466,9 +466,9 @@ export function terrain(context){
   }
   // Last of all, note where grass may grow and what has fallen, and lay the
   // lawn. It takes its height, shade and lamplight from the finished ground.
-  roadAt.turf=trees=>{
+  roadAt.turf=(trees,laid=[])=>{
     survey.value=groundSurvey({height:(x,z)=>between(p.array,3,1,x,z),still:waterLevel,paths:roadAt.fine,stones,trees,
-      solids:obstacles.filter(founded),puddles:hollows(roadAt)})
+      solids:obstacles.filter(founded).concat(laid),puddles:hollows(roadAt)})
     const relief=groundRelief(p,land.getAttribute('edge'),land.getAttribute('lamp'),wear,341)
     return carpet(scene,{relief,survey:survey.value,tones:[shade,blade,heather],height:elevation})
   }

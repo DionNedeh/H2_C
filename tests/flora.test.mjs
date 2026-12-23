@@ -7,7 +7,9 @@ import {elevation,plazas,tide,waterLevel} from '../src/land.js'
 import {shops} from '../src/places.js'
 import {moorings,parkTrees} from '../src/vesper.js'
 import {air,treads,thump,stirred,glade,footpath,gustSource,stirSource,gustAt,lensFade} from '../src/breeze.js'
-import {flowerKinds,shapeOf,living,beds} from '../src/flora.js'
+import {flowerKinds,shapeOf,living,beds,leafBlades} from '../src/flora.js'
+import {batcher,geo} from '../src/art.js'
+import {prepareScenery} from '../src/distance.js'
 import {patchFaces,tileGround,tileSurface,groundSteps} from '../src/visibility.js'
 import {plot,tile,groundSurvey,fallen,clover} from '../src/turf.js'
 
@@ -269,6 +271,14 @@ test('the ground is drawn whole near the eye, coarser beyond, and never twice',(
       if(Math.hypot(p.getX(index[i])-eye.position.x,p.getZ(index[i])-eye.position.z)<3)near++
     }
     if(k===0)assert.ok(near>20,near)
+    // No square metre is laid at both levels, or the two would show through
+    // each other.
+    const laid=[new Set(),new Set()]
+    for(const [start,count] of runs)for(let i=start;i<start+count;i+=3){
+      const x=(p.getX(index[i])+p.getX(index[i+1])+p.getX(index[i+2]))/3+40,z=(p.getZ(index[i])+p.getZ(index[i+1])+p.getZ(index[i+2]))/3+40
+      laid[+(start>=full)].add(Math.floor(x/8)*100+Math.floor(z/8))
+    }
+    for(const patch of laid[0])assert.ok(!laid[1].has(patch),'patch '+patch+' is laid twice')
   }
   assert.ok(fewest<30000)
   // Above the water the bed is left out, below it nothing is.
@@ -364,4 +374,29 @@ test('a sward thins out with distance, keeps whole blades and never loses a patc
     const x=i%side+.5,z=Math.floor(i/side)+.5
     if(Math.abs(x-12)<3&&(z<7||i%2===0))assert.ok(low.get(i)>=9,x+' '+z)
   }
+})
+
+test('the broad blades of a bed get veins, wind and a soft end at the lens, and nothing else does',()=>{
+  const yard=new T.Group(),{put,flush}=batcher(yard)
+  for(let i=0;i<90;i++){
+    put('leaf',0x305771,i%10,.3,-Math.floor(i/10),.1,.4,.025);put('leaf',0xffffff,i%10,.3,-i,.1,.4,.025,0,0,0,true)
+    put('shard',0x305771,i%10,.3,-i,.1,.4,.025);put('rock',0x305771,i%10,.3,-i,.4)
+  }
+  flush()
+  const before=new Map(yard.children.map(o=>[o,o.material]))
+  leafBlades(yard)
+  for(const [o,material] of before)assert.equal(o.material!==material,o.geometry===geo.leaf&&!!material.isMeshLambertMaterial)
+  const blades=yard.children.find(o=>o.material!==before.get(o)),{vertexShader,fragmentShader}=T.ShaderLib.lambert
+  const shader={vertexShader,fragmentShader,uniforms:{}}
+  blades.material.onBeforeCompile(shader)
+  // Leaves on the ground never part for the view of Nyx, only for the lens.
+  assert.ok(shader.uniforms.air&&shader.uniforms.localVolume&&!shader.uniforms.branchView)
+  for(const seam of [/blade=vec3\(/,/transformed\+=intoLeaf\(/])assert.match(shader.vertexShader,seam)
+  for(const seam of [/if\(melt<=/,/float rib=/,/outgoingLight\+=diffuseColor\.rgb\*vec3/])assert.match(shader.fragmentShader,seam)
+  // They swing, so a bed is kept until the whole of its sway has left view.
+  const camera=new T.PerspectiveCamera(20,1,.1,60),count=()=>yard.children.filter(o=>o.visible&&o.material===blades.material).reduce((n,o)=>n+o.count,0)
+  const update=prepareScenery(yard)
+  camera.position.set(4.5,.5,9);camera.lookAt(4.5,.3,-4);camera.updateMatrixWorld()
+  update(0,camera)
+  assert.ok(count()>0&&count()<=90)
 })
