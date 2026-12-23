@@ -5,22 +5,24 @@ import {v, tau} from './motion.js'
 
 // A surface made of elliptical rings. Use a smooth cross section even at the seam.
 export function latitudes(rows,sides,sample){
-  const positions=[],colors=[],indices=[],uv=[]
+  const count=sides*(rows+1),[positions,colors,uv]=[3,3,2].map(n=>new Float32Array(n*count))
+  const indices=new (count>65535?Uint32Array:Uint16Array)(6*sides*rows)
   for(let i=0;i<=rows;i++)for(let j=0;j<sides;j++){
-    const [p,c]=sample(i/rows,j*tau/sides)
-    positions.push(p.x,p.y,p.z)
-    colors.push(c.r,c.g,c.b)
-    uv.push(j/sides,i/rows)
+    const [p,c]=sample(i/rows,j*tau/sides),a=i*sides+j,o=3*a
+    positions[o]=p.x;positions[o+1]=p.y;positions[o+2]=p.z
+    colors[o]=c.r;colors[o+1]=c.g;colors[o+2]=c.b
+    uv[2*a]=j/sides;uv[2*a+1]=i/rows
     if(i){
-      const a=i*sides+j,b=i*sides+(j+1)%sides
-      indices.push(a-sides,b-sides,a,b-sides,b,a)
+      const b=i*sides+(j+1)%sides,k=6*(a-sides)
+      indices[k]=a-sides;indices[k+1]=b-sides;indices[k+2]=a
+      indices[k+3]=b-sides;indices[k+4]=b;indices[k+5]=a
     }
   }
   const g=new T.BufferGeometry()
-  g.setIndex(indices)
-  g.setAttribute('position',new T.Float32BufferAttribute(positions,3))
-  g.setAttribute('color',new T.Float32BufferAttribute(colors,3))
-  g.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
+  g.setIndex(new T.BufferAttribute(indices,1))
+  g.setAttribute('position',new T.BufferAttribute(positions,3))
+  g.setAttribute('color',new T.BufferAttribute(colors,3))
+  g.setAttribute('uv',new T.BufferAttribute(uv,2))
   g.computeVertexNormals()
   return g
 }

@@ -6,7 +6,7 @@ import {elevation,waterLevel,here,tide,roadPaths,lotusPool} from './land.js'
 import {cityRoutes} from './isles.js'
 import {localLights} from './lamplight.js'
 import {strays} from './strays.js'
-import {v,tau,angleDiff} from './motion.js'
+import {v,tau,angleDiff,flat} from './motion.js'
 import {wander} from './springs.js'
 import {calm} from './comfort.js'
 
@@ -480,7 +480,7 @@ export function critters(context){
     for(const b of flies){
       const d=b.at.distanceToSquared(s.p)
       if(d>25**2)continue
-      const close=Math.hypot(b.at.x-s.p.x,b.at.z-s.p.z)
+      const close=flat(b.at,s.p)
       if(b.landed){
         b.rest-=dt
         // It opens its wings to the light and closes them again, slowly.
@@ -491,7 +491,7 @@ export function critters(context){
         }
       }else{
         b.rest-=dt
-        const home=b.home,far=Math.hypot(home.x-b.at.x,home.z-b.at.z),settle=b.rest<0
+        const home=b.home,far=flat(home,b.at),settle=b.rest<0
         q.set(home.x+(settle?0:1.5*wander(t*.7,b.seed)),home.y+(settle?clamp(far*.5,0,1):.7+.55*wander(t*.9,b.seed+5)),home.z+(settle?0:1.5*wander(t*.7,b.seed+9)))
         // A butterfly never flies straight. Each beat lifts it, then it drops.
         const erratic=settle?Math.min(1,far):1
@@ -526,7 +526,7 @@ export function critters(context){
       if(m.at.distanceToSquared(p)>9)m.at.copy(p)
       // Moving toward the mark rather than sitting on it keeps the path soft.
       m.at.lerp(p,1-Math.exp(-(visit?2.4:7)*dt))
-      const gap=Math.hypot(m.at.x-s.p.x,m.at.z-s.p.z),push=(1-smooth(gap,.25,.8))*(visit?0:.7)
+      const gap=flat(m.at,s.p),push=(1-smooth(gap,.25,.8))*(visit?0:.7)
       w.copy(m.at);w.x+=(m.at.x-s.p.x)*push;w.z+=(m.at.z-s.p.z)*push
       const beat=t*(26+3*(i%3))+m.seed
       wing.put(w,a+(i%2?1.57:-1.57),-.3,.4*wander(t*2,m.seed+1),m.size*m.grown*1.4,m.tint,0,.2+.95*Math.sin(beat),.3,-.4*Math.cos(beat-.8))
@@ -536,7 +536,7 @@ export function critters(context){
     // --- birds ---
     bird.begin(camera)
     for(const flock of flocks){
-      const site=flock.sites[flock.here],d=Math.hypot(site.x-s.p.x,site.z-s.p.z)
+      const site=flock.sites[flock.here],d=flat(site,s.p)
       const flying=flock.birds.some(b=>b.phase<1)
       if(d>46&&!flying)continue
       if(!flying&&(d<3.2||d<6.8&&pace>6)){
@@ -573,11 +573,11 @@ export function critters(context){
         const side=Math.sin(Math.PI*ease)*span*b.bend,l=span||1
         b.at.x+=(b.to.z-b.from.z)/l*side;b.at.z-=(b.to.x-b.from.x)/l*side
         if(dt>0){
-          const dx=b.at.x-w.x,dy=b.at.y-w.y,dz=b.at.z-w.z,flat=Math.hypot(dx,dz)
-          if(flat>1e-5){
+          const dx=b.at.x-w.x,dy=b.at.y-w.y,dz=b.at.z-w.z,level=Math.sqrt(dx*dx+dz*dz)
+          if(level>1e-5){
             const turn=angleDiff(b.yaw,Math.atan2(dx,dz))
             b.roll=lerp(b.roll??0,clamp(-turn*3,-.8,.8),1-Math.exp(-8*dt))
-            b.yaw+=turn*(1-Math.exp(-12*dt));b.climb=clamp(Math.atan2(dy,flat),-.7,.9)
+            b.yaw+=turn*(1-Math.exp(-12*dt));b.climb=clamp(Math.atan2(dy,level),-.7,.9)
           }
         }
         if(f>=1){b.at.copy(b.to);b.hop=.5+rnd();b.want=b.yaw;b.roll=0}

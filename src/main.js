@@ -33,6 +33,8 @@ import {allAddresses as addresses,inn} from './places.js'
 import {installVisits,visitGoal,outsidePrompt,roomTask} from './visits.js'
 import {interiors} from './interiors.js'
 import {dressCast} from './citizens.js'
+import {chores,later,meanwhile,spareTime} from './chores.js'
+import {cities} from './isles.js'
 import {mapChoices,serviceUI} from './service-ui.js'
 import {installSave} from './save.js'
 import {journalUI} from './journal.js'
@@ -954,20 +956,40 @@ async function warm(...roots){
     if(resizePending)resize()
   }
 }
+// The streets of a city sleep until Nyx is less than ninety metres away. Unless
+// he starts close to that, their own shaders can wait for the title.
+function besidesStreets(){
+  const far=outside.userData.streets.filter((_,i)=>Math.hypot(player.p.x-cities[i].x,player.p.z-cities[i].z)>100)
+  const near=[],others=[]
+  function walk(o,list){
+    if(far.includes(o))list=others
+    if(o.material)list.push(o)
+    for(const child of o.children)walk(child,list)
+  }
+  walk(scene,near)
+  // Three only asks what there is to draw. It takes the lamps from the scene.
+  const only=draws=>({traverse:visit=>draws.forEach(visit),traverseVisible(){}})
+  for(let i=0;i<others.length;i+=24)later(()=>warm(only(others.slice(i,i+24))))
+  return only(near)
+}
 T.DefaultLoadingManager.onLoad=async()=>{
   T.DefaultLoadingManager.onLoad=undefined
-  dressCast()
+  dressCast(meanwhile,later)
   prepareDraws(scene)
-  // All of this takes a moment, so do it under the cover.
-  await warm(scene)
+  // All of this takes a moment, so do it under the cover. The driver compiles
+  // on threads of its own, which leaves time for the rest.
+  const shaders=warm(besidesStreets())
+  await chores()
+  await shaders
   last=performance.now()
   requestAnimationFrame(frame)
   // Have one nearby shop ready too. Other addresses keep their lazy
   // construction. Nobody can reach a door before the title has opened, so
   // the first picture does not wait for it.
-  requestAnimationFrame(()=>setTimeout(()=>{
+  requestAnimationFrame(()=>setTimeout(async()=>{
     const distance=r=>(r.door??player.quest.inn).distanceToSquared(player.p)
     const shop=rooms.preload(addresses.reduce((a,b)=>distance(a)<=distance(b)?a:b))
-    if(shop)warm(shop)
+    if(shop)await warm(shop)
+    spareTime(()=>compiling)
   }))
 }

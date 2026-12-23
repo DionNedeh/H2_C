@@ -8,6 +8,8 @@ import {flame,flicker} from './lanterns.js'
 import {roomState} from './roomlight.js'
 import {roomCast} from './resident-framing.js'
 import {SunView} from './sun-view.js'
+import {flatScene} from './flat-scene.js'
+import {uniformFeed} from './uniform-feed.js'
 import {FullScreenQuad} from 'three/addons/postprocessing/Pass.js'
 
 // How far the shadow map can slide along one level axis, across the light,
@@ -28,6 +30,7 @@ export function viewSlide(camera,p,axis,span,depth=60){
 }
 
 export function lighting(scene){
+  const flat=flatScene(scene),feed=uniformFeed()
   const hemi=new T.HemisphereLight(0xbad3ff,0x825097,.63)
   scene.add(hemi)
   const sun=new T.DirectionalLight(0xffc6ae,2.46)
@@ -116,7 +119,11 @@ export function lighting(scene){
   }
   const amber=new T.Color(0xffac71),lagoon=new T.Color(0x83ecff),peach=new T.Color(0xffb4af)
   const away=new T.Vector3(),ax=new T.Vector3(),ay=new T.Vector3(),az=new T.Vector3()
-  let lastRoom=false
+  let lastRoom=false,lake=false
+  // Whether the light box of this picture is known before it is drawn. Without
+  // it anything may cast a shadow into the view.
+  let aimed=false
+  const everywhere={intersectsSphere:()=>true}
   // Pass the actual directional-light frustum to the scenery before
   // packing the depth instances. The mirror pass never casts shadows.
   function prepareSun(p,inside,high,camera){
@@ -141,12 +148,13 @@ export function lighting(scene){
     sun.position.copy(sun.target.position).add(away)
     // The western shallows have a second, reflected view which can see
     // past the main camera. Keep its full shadow map on both approaches.
-    const mirror=!inside&&p.x<4&&p.z<5&&p.z> -59
-    receivers.aim(camera,sun,high&&!mirror)
+    lake=!inside&&p.x<4&&p.z<5&&p.z> -59
+    receivers.aim(camera,sun,high&&!lake)
     if(!inside&&high){
       sun.target.updateMatrixWorld()
       sun.updateMatrixWorld()
       sun.shadow.updateMatrices(sun)
+      aimed=true
       return sun.shadow.getFrustum()
     }
   }
@@ -244,15 +252,18 @@ export function lighting(scene){
       back.position.lerpVectors(camera.position,subject,1.43).addScaledVector(side,.64)
       back.position.y+=.76
     }
-    if(high)enableShadowLayer(renderer.shadowMap)
+    if(high)enableShadowLayer(renderer.shadowMap,flat)
     const automatic=scene.matrixWorldAutoUpdate
+    feed(renderer)
+    flat.look(camera,!high?null:aimed?receivers:everywhere,lake)
+    aimed=false
     scene.updateMatrixWorld()
     scene.matrixWorldAutoUpdate=false
     try{
       reflect(renderer,camera,p,high)
       boundLights(locals,p,camera.matrixWorldInverse)
       if(high)renderer.setRenderTarget(target)
-      renderer.render(scene,camera)
+      flat.render(renderer,camera)
       held.copy(sun.shadow.matrix);drawn=high
     }finally{scene.matrixWorldAutoUpdate=automatic}
     if(!high)return

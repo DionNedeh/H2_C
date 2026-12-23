@@ -10,6 +10,7 @@ import {botany,weatherStone} from './herbarium.js'
 import {weather,lichen,reads} from './noise.js'
 import {lanternField} from './lanterns.js'
 import {prepareScenery} from './distance.js'
+import {lookOut} from './visibility.js'
 import {terrain} from './terrain.js'
 import {beam} from './structure.js'
 import {meadow} from './meadow.js'
@@ -288,7 +289,10 @@ export function createGarden(scene){
   const grass=roadAt.turf(woods,spread)
   updates.push((t,camera)=>grass(t,camera,scene.userData.reduced))
   updates.push(lamps.finish(),prepareScenery(scene,{roomy:true}))
-  const update=(t,camera,s,sun)=>updates.forEach(draw=>draw(t,camera,s,sun))
+  const update=(t,camera,s,sun)=>{
+    lookOut(camera,sun)
+    for(const draw of updates)draw(t,camera,s,sun)
+  }
   return Object.assign(update,{roadAt})
 }
 function architecture(context){

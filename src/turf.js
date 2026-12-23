@@ -2,6 +2,7 @@ import * as T from 'three'
 import {tau} from './motion.js'
 import {random} from './art.js'
 import {localLights} from './lamplight.js'
+import {planesOf} from './visibility.js'
 import {stirSource,intoLeaf,windy,lensFade,windHeading} from './wind.js'
 
 // What lies on the ground of the isles and what grows out of it close to the
@@ -15,9 +16,14 @@ const across=Math.round(plot.w/plot.step),down=Math.round(plot.d/plot.step)
 // Two pages of small things strewn flat. Each petal or leaf has a shade and a
 // place in the order in which they fall, so that a thin scatter and a deep
 // drift are the same page read at another depth. Both pages tile.
+// A page for a lawn that is out of sight can be painted by somebody else, at a
+// time that suits. Until then nothing has come down there.
 const pages={}
-function strew(name,size,sow){
-  if(pages[name])return pages[name]
+function strew(name,size,when,sow){
+  if(pages[name]){
+    if(!when)pages[name].userData.paint?.()
+    return pages[name]
+  }
   const data=new Uint8Array(size*size*4)
   for(let i=0;i<data.length;i+=4)data[i+1]=data[i+3]=255
   // Stamp a shape by its own outline, in a frame turned to its heading.
@@ -31,15 +37,20 @@ function strew(name,size,sow){
       data[at]=255*Math.min(1,light);data[at+1]=255*order
     }
   }
-  sow(stamp,size)
   const page=pages[name]=new T.DataTexture(data,size,size,T.RGBAFormat)
   page.magFilter=T.LinearFilter;page.minFilter=T.LinearMipMapLinearFilter
   page.wrapS=page.wrapT=T.RepeatWrapping;page.anisotropy=4
   page.generateMipmaps=page.needsUpdate=true
+  page.userData.paint=()=>{
+    page.userData.paint=null
+    sow(stamp,size)
+    page.needsUpdate=true
+  }
+  if(when)when(()=>page.userData.paint?.());else page.userData.paint()
   return page
 }
 // Wisteria petals in red and green, last autumn's leaves in blue and alpha.
-export const fallen=()=>strew('fallen',512,(stamp,size)=>{
+export const fallen=when=>strew('fallen',512,when,(stamp,size)=>{
   const rnd=random(61417)
   for(let i=0;i<900;i++){
     const wide=.52+.2*rnd(),lit=.62+.36*rnd(),notch=.1+.16*rnd()
@@ -61,7 +72,7 @@ export const fallen=()=>strew('fallen',512,(stamp,size)=>{
   }
 })
 // Clover in red and green, star-flowers in blue and alpha.
-export const clover=()=>strew('clover',512,(stamp,size)=>{
+export const clover=when=>strew('clover',512,when,(stamp,size)=>{
   const rnd=random(61418)
   for(let i=0;i<360;i++){
     const lit=.5+.45*rnd(),x=rnd()*size,y=rnd()*size,r=11+6*rnd(),turn=rnd()*tau,order=.03+.94*(1-i/360)
@@ -88,7 +99,7 @@ export const clover=()=>strew('clover',512,(stamp,size)=>{
 })
 // What the maples of Brasswick let go: leaves in red and green, their winged
 // keys in blue and alpha.
-export const mast=()=>strew('mast',512,(stamp,size)=>{
+export const mast=when=>strew('mast',512,when,(stamp,size)=>{
   const rnd=random(61431)
   for(let i=0;i<240;i++){
     const lit=.56+.4*rnd()
@@ -115,7 +126,7 @@ export const mast=()=>strew('mast',512,(stamp,size)=>{
 })
 // What the tide of air leaves on the lawns of Pearlveil: ribbed shells and
 // moon snails in red and green, loose pearls in blue and alpha.
-export const wrack=()=>strew('wrack',512,(stamp,size)=>{
+export const wrack=when=>strew('wrack',512,when,(stamp,size)=>{
   const rnd=random(61432)
   for(let i=0;i<250;i++){
     const lit=.62+.36*rnd(),snail=i%3===2
@@ -143,7 +154,7 @@ export const wrack=()=>strew('wrack',512,(stamp,size)=>{
 })
 // The round leaves that creep between sea-grass, in red and green, and the
 // heads of sea-pinks seen from above in blue and alpha.
-export const coins=()=>strew('coins',512,(stamp,size)=>{
+export const coins=when=>strew('coins',512,when,(stamp,size)=>{
   const rnd=random(61433)
   for(let i=0;i<640;i++){
     const lit=.5+.42*rnd()
@@ -397,7 +408,7 @@ function blade(far,relief,survey,tones,stand,voice){
 // laid. One with a mere fringe of grass gets it only close to the eye.
 export function carpet(parent,{relief,survey,tones,height,field=plot,span=tile,name='Vesper',voice,
   weaves=[[weave(47,61421,true),64],[weave(18,61422,false),132]],reach=[[6.4,17],[4.8,11.5]]}){
-  const columns=Math.floor(field.w/span),rows=Math.floor(field.d/span),seen=new T.Sphere(new T.Vector3(),.9*span)
+  const columns=Math.floor(field.w/span),rows=Math.floor(field.d/span)
   const lie=new Float32Array(columns*rows).fill(-Infinity),lush=new Uint8Array(columns*rows),{data,width}=survey.image,n=Math.round(span/field.step)
   for(let j=0;j<rows;j++)for(let i=0;i<columns;i++){
     let grass=0
@@ -415,7 +426,7 @@ export function carpet(parent,{relief,survey,tones,height,field=plot,span=tile,n
     parent.add(m)
     return Object.assign(m,{laid:Float64Array.from({length:most},()=>-1)})
   })
-  const frustum=new T.Frustum(),clip=new T.Matrix4(),c=[1,0,-1,0]
+  const c=[1,0,-1,0]
   function lay(m,k,id,i,j){
     if(m.laid[k]===id)return 0
     m.laid[k]=id
@@ -428,8 +439,7 @@ export function carpet(parent,{relief,survey,tones,height,field=plot,span=tile,n
   return (t,camera,light)=>{
     const {x,y,z}=camera.position
     stand.set(...reach[+!!light])
-    frustum.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
-    const end=stand.y+1,i0=Math.max(0,Math.floor((x-field.x-end)/span)),i1=Math.min(columns-1,Math.floor((x-field.x+end)/span))
+    const planes=planesOf(camera),end=stand.y+1,i0=Math.max(0,Math.floor((x-field.x-end)/span)),i1=Math.min(columns-1,Math.floor((x-field.x+end)/span))
     const j0=Math.max(0,Math.floor((z-field.z-end)/span)),j1=Math.min(rows-1,Math.floor((z-field.z+end)/span))
     // A blade of the near band may stand two metres past its end, and one of
     // the far band as much before it. A tile reaches further by its corner.
@@ -438,9 +448,12 @@ export function carpet(parent,{relief,survey,tones,height,field=plot,span=tile,n
     for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++){
       const id=j*columns+i,h=lie[id]
       if(h===-Infinity)continue
-      seen.center.set(field.x+(i+.5)*span,h,field.z+(j+.5)*span)
-      const d=Math.hypot(seen.center.x-x,h-y,seen.center.z-z)
-      if(d>end+.4*span||!frustum.intersectsSphere(seen))continue
+      const u=field.x+(i+.5)*span,w=field.z+(j+.5)*span
+      const d=Math.sqrt((u-x)*(u-x)+(h-y)*(h-y)+(w-z)*(w-z))
+      if(d>end+.4*span)continue
+      let seen=true
+      for(let p=0;p<24&&seen;p+=4)seen=planes[p]*u+planes[p+1]*h+planes[p+2]*w+planes[p+3]>=-.9*span
+      if(!seen)continue
       if(d<inner&&near<bands[0].laid.length)moved|=lay(bands[0],near++,id,i,j)
       if(lush[id]&&d>outer&&far<bands[1].laid.length)moved|=2*lay(bands[1],far++,id,i,j)
     }

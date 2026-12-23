@@ -428,7 +428,7 @@ export function footwork(){
     f.wy=yaw+f.s*.05
   }
   return Object.assign((dt,x,z,yaw,size)=>{
-    const jump=Math.hypot(x-px,z-pz)
+    const jump=Math.sqrt((x-px)*(x-px)+(z-pz)*(z-pz))
     if(!ready||jump>.9||dt>.25){
       for(const f of feet){rest(f,x,z,yaw,size);f.swing=-1;f.lift=f.pitch=f.heel=0}
       vx=vz=gait.pace=gait.turn=gait.bob=gait.roll=gait.stride=gait.push=gait.lively=0
@@ -439,7 +439,7 @@ export function footwork(){
       const was=gait.pace
       vx=damp(vx,(x-px)/dt,16,dt);vz=damp(vz,(z-pz)/dt,16,dt)
       gait.turn=damp(gait.turn,between(py,yaw)/dt,12,dt)
-      gait.pace=Math.hypot(vx,vz)/size
+      gait.pace=Math.sqrt(vx*vx+vz*vz)/size
       gait.push=damp(gait.push,clamp((gait.pace-was)/dt,-6,6),9,dt)
     }
     px=x;pz=z;py=yaw
@@ -454,7 +454,7 @@ export function footwork(){
     gait.landed=0
     for(const f of feet){
       rest(goal,x,z,yaw,size,goal.s=f.s)
-      const dx=goal.wx-f.wx,dz=goal.wz-f.wz,off=Math.hypot(dx,dz)/size,twist=between(f.wy,goal.wy)
+      const dx=goal.wx-f.wx,dz=goal.wz-f.wz,off=Math.sqrt(dx*dx+dz*dz)/size,twist=between(f.wy,goal.wy)
       if(f.swing>=0){
         f.swing+=dt/stepTime
         const w=Math.min(1,f.swing),left=(1-w)*stepTime

@@ -7,8 +7,11 @@ const {smoothstep:fade,lerp}=MathUtils
 export const tide=-.12
 export const lotusPool={x:27,y:.934,z:-11,r:3.94}
 export const waterLevel=(x,z)=>(x-lotusPool.x)**2+(z-lotusPool.z)**2<lotusPool.r**2?lotusPool.y:tide
+// Everything that walks asks for the ground beneath it several times a picture.
+// Math.hypot answers each time with a number of its own on the heap.
+const far=(x,z)=>Math.sqrt(x*x+z*z)
 export function shore(x,z){
-  return Math.hypot((x+2)/59,(z+29)/55)+.022*Math.sin(.27*x+.08*z)+.019*Math.cos(.3*z-.09*x)
+  return far((x+2)/59,(z+29)/55)+.022*Math.sin(.27*x+.08*z)+.019*Math.cos(.3*z-.09*x)
 }
 function hillside(x,z){
   const west=-x+.99*Math.sin(.31*z)+.43*Math.sin(.65*z)
@@ -18,10 +21,10 @@ function hillside(x,z){
   const salt=fade(west,6,17)*(1-fade(north,40,50))
   const wade=-.241+.019*Math.sin(.27*x+.38*z)
   h=lerp(h,wade,salt)
-  h=lerp(h,.21,1-fade(Math.hypot(x+36,z+10),3,7.5))
-  h=lerp(h,.13,1-fade(Math.hypot(x+26,z+44),3,6))
-  h=lerp(h,-.24,1-fade(Math.hypot(x+4.5,z-2),3.16,3.68))
-  h=lerp(h,.71,1-fade(Math.hypot(x-27,z+11),3.3,4.1))
+  h=lerp(h,.21,1-fade(far(x+36,z+10),3,7.5))
+  h=lerp(h,.13,1-fade(far(x+26,z+44),3,6))
+  h=lerp(h,-.24,1-fade(far(x+4.5,z-2),3.16,3.68))
+  h=lerp(h,.71,1-fade(far(x-27,z+11),3.3,4.1))
   const fringe=fade(shore(x,z),.82,1.055)
   const hills=fade(x,34,53)*(1-fade(z,1,16))+fade(-z,66,83)
   h+=hills*(2.84+.77*Math.sin(x*.46)+1.18*Math.cos(z*.31))

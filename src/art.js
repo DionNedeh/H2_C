@@ -3,6 +3,7 @@ import {solidColor} from './rig-batches.js'
 import {fixed} from './rendering.js'
 import {localLights} from './lamplight.js'
 import {v,tau} from './motion.js'
+import {spline} from './forms.js'
 // Loading asks for the same few colours hundreds of thousands of times.
 // Convert each one once, and hand out copies that callers may change.
 const swatches=new Map()
@@ -164,8 +165,10 @@ export function staticShadow(g,x,y,z,a,b,opacity,col){
 // Sweep an elliptical section over a 3D spine. Per-ring widths give tapered, curved silhouettes.
 export function sweep(points,radii,aspect=1,sides=12,steps=20,gradient=null){
   // Hundreds of these are drawn out at the start, so no vertex makes a vector.
-  const curve=new T.CatmullRomCurve3(points)
-  const positions=[],indices=[],colors=[],uv=[],center=v(),normal=v(),side=v(),axis=v(1,0,0)
+  const curve=spline(points),count=sides*(steps+1)
+  const [positions,uv,colors]=[3,2,gradient?3:0].map(n=>new Float32Array(n*count))
+  const indices=new (count>65535?Uint32Array:Uint16Array)(6*sides*steps)
+  const center=v(),normal=v(),side=v(),axis=v(1,0,0)
   if(Math.abs(curve.getTangent(0).x)>.9)axis.set(0,0,1)
   for(let i=0;i<=steps;i++){
     const t=i/steps,f=t*(radii.length-1),k=Math.floor(f)
@@ -175,20 +178,22 @@ export function sweep(points,radii,aspect=1,sides=12,steps=20,gradient=null){
     axis.crossVectors(side,normal).normalize()
     for(let j=0;j<sides;j++){
       const a=tau*j/sides,p=radius*Math.cos(a),q=radius*aspect*Math.sin(a)
-      positions.push(center.x+axis.x*p+side.x*q,center.y+axis.y*p+side.y*q,center.z+axis.z*p+side.z*q)
-      uv.push(j/sides,t)
-      if(gradient){const {r,g,b}=gradient(t,a);colors.push(r,g,b)}
+      const l=i*sides+j,o=3*l
+      positions[o]=center.x+axis.x*p+side.x*q;positions[o+1]=center.y+axis.y*p+side.y*q;positions[o+2]=center.z+axis.z*p+side.z*q
+      uv[2*l]=j/sides;uv[2*l+1]=t
+      if(gradient){const {r,g,b}=gradient(t,a);colors[o]=r;colors[o+1]=g;colors[o+2]=b}
       if(i){
-        const l=i*sides+j,m=i*sides+(j+1)%sides
-        indices.push(l-sides,m-sides,l,m-sides,m,l)
+        const m=i*sides+(j+1)%sides,k=6*(l-sides)
+        indices[k]=l-sides;indices[k+1]=m-sides;indices[k+2]=l
+        indices[k+3]=m-sides;indices[k+4]=m;indices[k+5]=l
       }
     }
   }
   const geo=new T.BufferGeometry()
-  geo.setAttribute('position',new T.Float32BufferAttribute(positions,3))
-  geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
-  if(gradient)geo.setAttribute('color',new T.Float32BufferAttribute(colors,3))
-  geo.setIndex(indices);geo.computeVertexNormals();return geo
+  geo.setAttribute('position',new T.BufferAttribute(positions,3))
+  geo.setAttribute('uv',new T.BufferAttribute(uv,2))
+  if(gradient)geo.setAttribute('color',new T.BufferAttribute(colors,3))
+  geo.setIndex(new T.BufferAttribute(indices,1));geo.computeVertexNormals();return geo
 }
 // Batch thousands of plant and architectural parts into a small set of draw calls.
 export function batcher(g){

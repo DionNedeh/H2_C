@@ -1,5 +1,34 @@
 import * as T from 'three'
 import {fixed} from './rendering.js'
+import {flatten,layPlanes,meets} from './sun-view.js'
+
+// The planes of a view, worked out once for all surfaces that ask about it.
+const frustum=new T.Frustum(),clip=new T.Matrix4(),lastClip=new T.Matrix4().makeScale(0,0,0),planes=new Float64Array(24)
+export function planesOf(camera){
+  clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)
+  if(!clip.equals(lastClip)){
+    lastClip.copy(clip)
+    layPlanes(frustum.setFromProjectionMatrix(clip),planes)
+  }
+  return planes
+}
+// Who can be noticed in the coming picture: in the view itself, or by a shadow
+// that falls into it. The rest go on living, but need no face and no paws.
+const outlook=new Float64Array(24),ball=new T.Sphere()
+let daylight=null
+export function lookOut(camera,sun){outlook.set(planesOf(camera));daylight=sun}
+export function noticed({x,y,z},rise,r){
+  ball.center.set(x,y+rise,z);ball.radius=r
+  let shown=true
+  for(let k=0;k<24&&shown;k+=4)shown=outlook[k]*x+outlook[k+1]*(y+rise)+outlook[k+2]*z+outlook[k+3]>=-r
+  return shown||!!daylight&&daylight.intersectsSphere(ball)
+}
+// As Box3.distanceToPoint has it.
+function away(boxes,i,p){
+  const b=6*i,x=Math.max(boxes[b],Math.min(boxes[b+3],p.x))-p.x
+  const y=Math.max(boxes[b+1],Math.min(boxes[b+4],p.y))-p.y,z=Math.max(boxes[b+2],Math.min(boxes[b+5],p.z))-p.z
+  return Math.sqrt(x*x+y*y+z*z)
+}
 
 // Static, indexed surfaces in world space. Share all vertex attributes,
 // including smoothed normals at the seams. Sort just the triangles into
@@ -8,26 +37,41 @@ import {fixed} from './rendering.js'
 // out the patches that lie wholly beyond it. One made of many small pieces
 // may thin out: past `thin.from` only the faces that `thin.keep` picks are
 // drawn.
+const enclose=(position,ids)=>{
+  const p=position.array,n=position.itemSize,box=new T.Box3(),{min,max}=box
+  let a=Infinity,b=Infinity,c=Infinity,d=-Infinity,e=-Infinity,f=-Infinity
+  for(let i=0;i<ids.length;i++){
+    const k=n*ids[i],x=p[k],y=p[k+1],z=p[k+2]
+    if(x<a)a=x
+    if(y<b)b=y
+    if(z<c)c=z
+    if(x>d)d=x
+    if(y>e)e=y
+    if(z>f)f=z
+  }
+  min.set(a,b,c);max.set(d,e,f)
+  return box
+}
 export function tileSurface(mesh,size,wind=0,cover=null,reach=null,thin=null){
   const {geometry:g,parent}=mesh,position=g.attributes.position
-  const groups=new Map(),index=g.index.array,sparse=[]
+  const groups=new Map(),index=g.index.array,sparse=[],places=position.array,wide=position.itemSize
   for(let i=0;i<index.length;i+=3){
     const u=index[i]
     // Snake through adjacent columns so a visible edge continues into
     // the next column instead of breaking the draw at every boundary.
-    const x=Math.floor(position.getX(u)/size),z=Math.floor(position.getZ(u)/size)
+    const x=Math.floor(places[wide*u]/size),z=Math.floor(places[wide*u+2]/size)
     let key=x*65536+(x%2?-z:z)
     // Keep the covered part contiguous at the end of the same index buffer.
     if(cover&&cover.mask[u]&&cover.mask[index[i+1]]&&cover.mask[index[i+2]])key+=2**32
-    if(!groups.has(key))groups.set(key,[])
-    groups.get(key).push(u,index[i+1],index[i+2])
+    let ids=groups.get(key)
+    if(!ids)groups.set(key,ids=[])
+    ids.push(u,index[i+1],index[i+2])
   }
-  const p=new T.Vector3(),cells=[],draws=[]
+  const cells=[],draws=[]
   let cursor=0
   for(const key of [...groups.keys()].sort((a,b)=>a-b)){
-    const ids=groups.get(key),box=new T.Box3()
+    const ids=groups.get(key),box=enclose(position,ids)
     index.set(ids,cursor)
-    for(const id of ids)box.expandByPoint(p.fromBufferAttribute(position,id))
     const cell={box:box.expandByScalar(wind),start:cursor,count:ids.length,covered:key>=2**31}
     cells.push(cell)
     cursor+=ids.length
@@ -66,7 +110,7 @@ export function tileSurface(mesh,size,wind=0,cover=null,reach=null,thin=null){
     }
     return
   }
-  const frustum=new T.Frustum(),clip=new T.Matrix4()
+  const boxes=flatten(cells.map(c=>c.box))
   // Make the surface available to shader compilation before the first cull.
   addDraw().visible=false
   if(few)addDraw(fewDraws,few).visible=false
@@ -80,12 +124,13 @@ export function tileSurface(mesh,size,wind=0,cover=null,reach=null,thin=null){
     return draw.geometry.drawRange
   }
   return (t,camera)=>{
-    frustum.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
+    const view=planesOf(camera),eye=camera.position
     let n=0,m=0,run=null,thinRun=null
-    for(const cell of cells){
-      if(cover&&cell.covered&&camera.position.y>cover.height)break
-      const d=reach||thin?cell.box.distanceToPoint(camera.position):0
-      if(!frustum.intersectsBox(cell.box)||reach&&d>reach.value){
+    for(let i=0;i<cells.length;i++){
+      const cell=cells[i]
+      if(cover&&cell.covered&&eye.y>cover.height)break
+      const seen=meets(view,boxes,i),d=seen&&(reach||thin)?away(boxes,i,eye):0
+      if(!seen||reach&&d>reach.value){
         if(!thin)run=null
         continue
       }
@@ -114,6 +159,14 @@ export function patchFaces(columns,x,z,w,d,step,visit){
   const at=(i,j)=>(z+Math.min(j,d))*columns+x+Math.min(i,w)
   for(let j=0;j<d;j+=step)for(let i=0;i<w;i+=step){
     const r=Math.min(w,i+step),b=Math.min(d,j+step),near=j===0,far=b===d,left=i===0,right=r===w
+    if(step===1||!(near||far||left||right)){
+      // Nearly all of them are a plain square with four corners.
+      const p=at(i,j),q=at(i,b),s=at(r,b),t=at(r,j)
+      if(left)if(near){visit(s,t,p);visit(s,p,q)}else{visit(t,p,q);visit(t,q,s)}
+      else if(near){visit(q,s,t);visit(q,t,p)}
+      else{visit(p,q,s);visit(p,s,t)}
+      continue
+    }
     // Walk round the square, with every corner of the grid along an outer
     // side, and fan out from one that lies on no such side if there is one.
     const loop=[]
@@ -127,12 +180,13 @@ export function patchFaces(columns,x,z,w,d,step,visit){
 }
 export function tileGround(mesh,columns,{span=20,mask,height}){
   const {geometry:g,parent}=mesh,position=g.attributes.position,rows=position.count/columns
-  const cells=[],p=new T.Vector3(),index=[]
+  const cells=[],index=[]
   for(let cx=0,x=0;x<columns-1;cx++,x+=span){
     const line=[]
     for(let z=0;z<rows-1;z+=span){
-      const w=Math.min(span,columns-1-x),d=Math.min(span,rows-1-z),box=new T.Box3()
-      for(let j=z;j<=z+d;j++)for(let i=x;i<=x+w;i++)box.expandByPoint(p.fromBufferAttribute(position,j*columns+i))
+      const w=Math.min(span,columns-1-x),d=Math.min(span,rows-1-z),ids=[]
+      for(let j=z;j<=z+d;j++)for(let i=x;i<=x+w;i++)ids.push(j*columns+i)
+      const box=enclose(position,ids)
       line.push({x,z,w,d,box,ranges:[]})
     }
     // Go up one column and down the next, so that runs carry on.
@@ -148,7 +202,7 @@ export function tileGround(mesh,columns,{span=20,mask,height}){
   }
   g.setIndex(new T.BufferAttribute(new Uint32Array(index),1))
   g.computeBoundingSphere()
-  const frustum=new T.Frustum(),clip=new T.Matrix4(),draws=[],level=new Uint8Array(cells.length)
+  const boxes=flatten(cells.map(c=>c.box)),draws=[],level=new Uint8Array(cells.length)
   function addDraw(){
     const part=new T.BufferGeometry()
     for(const [name,attr] of Object.entries(g.attributes))part.setAttribute(name,attr)
@@ -163,13 +217,14 @@ export function tileGround(mesh,columns,{span=20,mask,height}){
   addDraw().visible=false
   let used=0
   return (t,camera)=>{
-    const eye=camera.position,under=eye.y<=height
-    frustum.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
+    const eye=camera.position,under=eye.y<=height,view=planesOf(camera)
     for(let i=0;i<cells.length;i++){
       // One spare metre keeps a patch on the line from changing its mind.
-      const {box}=cells[i],d=box.distanceToPoint(eye)-(level[i]?1:0)
       let k=0
-      if(frustum.intersectsBox(box))for(k=1;k<groundSteps.length&&d>=groundSteps[k-1][1];)k++
+      if(meets(view,boxes,i)){
+        const d=away(boxes,i,eye)-(level[i]?1:0)
+        for(k=1;k<groundSteps.length&&d>=groundSteps[k-1][1];)k++
+      }
       level[i]=k
     }
     let n=0
