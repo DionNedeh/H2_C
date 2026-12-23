@@ -64,7 +64,8 @@ test('the clock gardens leave every road, door, post and meeting place free',()=
 
 test('nothing that stood on the lawns before is inside a clock garden',()=>{
   const first=obstacles.filter(o=>!o.ornament&&gap(o,brass)<brass.r)
-  assert.equal(first.length,65)
+  // The 65 trees, beds and houses, and the seat of the stray cat.
+  assert.equal(first.length,66)
   for(const {kind,x,z,r} of sites)for(const o of first)
     assert.ok(gap(o,{x,z})>(o.facade?1.6:o.r)+r-.12,`${kind} at ${(x-brass.x).toFixed(1)}, ${(z-brass.z).toFixed(1)} meets ${(o.x-brass.x).toFixed(1)}, ${(o.z-brass.z).toFixed(1)}`)
 })
