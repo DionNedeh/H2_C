@@ -568,7 +568,7 @@ export function familiar(scene,kind,size=1){
   // the head and the tail behind the body.
   const follow={yaw:spring(9,.78),pitch:spring(9,.78),tilt:spring(6,.6),perk:spring(13,.5),flat:spring(9,.62),
     wag:spring(9,.35),drop:spring(12,.32),back:spring(8,.42),roll:spring(8,.42),squash:spring(17,.42),
-    smile:spring(12,.8),glance:spring(20,.8),brow:spring(20,.8),light:spring(4,1),twist:spring(7,.36)}
+    smile:spring(12,.8),joy:spring(15,1),glance:spring(20,.8),brow:spring(20,.8),light:spring(4,1),twist:spring(7,.36)}
   const seed=size*17+kind.length
   // `m` carries what the creature is doing and may be left out for a still
   // portrait: dt, look {yaw,pitch} to whatever it watches, shy, joy, hop
@@ -576,7 +576,7 @@ export function familiar(scene,kind,size=1){
   return {root,hairs,seed,startle(k=1){follow.squash.kick(2.6*k);follow.perk.kick(5*k)},
     pose(t,attention,known,m=null){
       const still=!m,dt=m?.dt??0,at=(name,goal)=>follow[name](goal,dt,still)
-      const shy=m?.shy??0,joy=m?.joy??0,look=m?.look,calm=1-Math.max(attention,shy)
+      const shy=m?.shy??0,joy=at('joy',m?.joy??0),look=m?.look,calm=1-Math.max(attention,shy)
       const idle=.055*Math.sin(t*2.91),breath=Math.sin(t*(2.1+1.5*shy))
       const hop=m?m.hop??0:.173*Math.max(0,Math.sin(t*5.31))**2*(1-attention)
       const lift=mammal?.326+hop:m?m.hop??0:.178*Math.sin(t*2.62)
