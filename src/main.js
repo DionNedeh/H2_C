@@ -33,6 +33,7 @@ import {installSave} from './save.js'
 import {journalUI} from './journal.js'
 import {travelTo} from './progress.js'
 import {fieldUI,routeTask} from './field-ui.js'
+import {hudUI,markTag} from './hud-ui.js'
 import {fieldPrompt} from './voyage.js'
 import panorama from '../assets/vesper.png'
 import {lookControls,createOrbit,orbitAngle} from './look.js'
@@ -134,6 +135,7 @@ const book=journalUI(el,player,{
 })
 const service=serviceUI(el,player)
 const instrument=fieldUI(el,player)
+const dressHud=hudUI(el,player)
 let savedView
 const showMap=mapChoices(el,player,atlas(el('atlas')))
 const pad=createPad(),menu=padMenu(el,showMap)
@@ -715,7 +717,7 @@ function ui(){
   if(s.visits.pin&&!nearby)task=next.hint||'Follow the marker to '+s.visits.pin.name+'   ·   [G] to change destination'
   if(nearMemory(s)&&s.visits.pin?.region!=null)task='[L]  ·  Talk to Luna here'
   if(option)task=nearby?nearby+'   ·   [B]  '+option.action:(option.place===inn?'[B]':'[E]')+'  ·  '+option.action
-  if(s.visits.post&&!s.room)task='Night Post   ·   '+s.visits.post.elapsed.toFixed(1)+' s   ·   '+(s.visits.post.index===s.visits.post.route.length-1?'Reach the postbox':'Run through the chimes')+'   ·   [X] to stop'
+  if(s.visits.post&&!s.room)task=(s.visits.post.index===s.visits.post.route.length-1?'Reach the postbox':'Run through the chimes')+'     [X]  ·  Stop'
   if(q.trip)task={approach:'Cato is calling the train to the belfry…',board:'All aboard the midnight express',cruise:'Midnight express  ·  [Space] to leap off  ·  Stay aboard to return',exit:'Arriving at the High Belfry'}[q.trip.phase]
   if(q.trip?.line){
     const dest=q.trip.returning?'Vesper':q.trip.line.city.name
@@ -750,7 +752,7 @@ function ui(){
       modal.dataset.active=signature
       el('speaker').textContent=title;writePrompt(el('phrase'),detail)
       el('phraseKeys').replaceChildren(...shown.map((txt,i)=>{
-        const span=document.createElement('span');writePrompt(span,txt)
+        const span=document.createElement('span');span.dataset.ink='caps';writePrompt(span,txt)
         span.className=(playing?(q.playing?i===Math.floor(q.callTime/.61):i<q.progress):i===q.berth)?'lit':''
         if(playing&&s.luna.echo>=0&&i===q.progress)span.classList.add('echo')
         return span
@@ -759,6 +761,7 @@ function ui(){
     task=playing?'[A] / [S] / [D] to play  ·  [L] for a hint  ·  [E] to listen again  ·  [X] to leave':'[A] or [D] to choose  ·  [E] to lead  ·  [X] to leave'
   }
   writePrompt(el('task'),task)
+  dressHud()
   const hideMarker=!!(stargazing||action||panel||s.luna.chat||framing>.23||q.trip||playing||choosing||s.ride||s.aim||(!s.room&&!s.visits.post&&!run&&(nearby||option||q.stage==='docking'))||s.visits.dialog||s.room&&task.startsWith('[E]  ·'))
   if(tag.hidden!==hideMarker)tag.hidden=hideMarker
   if(!hideMarker&&!hidden){
@@ -769,7 +772,7 @@ function ui(){
     const x=clamp(back?(dest.x>0?-1:1):dest.x,-.81,.81)
     const text=(x<=-.81?'‹  ':'')+label+'  ·  '+Math.round(goal.distanceTo(s.p))+' m'+(x>=.81?'  ›':'')
     const changed=!measured||tag.textContent!==text
-    if(changed){tag.textContent=text;measureTag()}
+    if(changed){markTag(tag,text);measureTag()}
     // Keep long place names on screen. When looking along the route,
     // lift the marker above Nyx's ears and clear both corner panels.
     const pad=Math.min(.41,(tagWidth*.5+14)/innerWidth)
