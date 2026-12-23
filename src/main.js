@@ -7,7 +7,7 @@ import {createPad} from './gamepad.js'
 import {buttons} from './bindings.js'
 import {focusable,padMenu} from './pad-menu.js'
 import {buttonKey,takeInput,padActions,puzzleOpen} from './controls.js'
-import {cameraBoom,roomRange,roomShoulder} from './sight.js'
+import {cameraBoom,lensHeight,roomRange,roomShoulder} from './sight.js'
 import {createNyx} from './nyx.js'
 import {createGarden} from './garden.js'
 import {lighting} from './light.js'
@@ -574,6 +574,7 @@ function indoorCamera(dt,s){
   camera.fov=62+Math.max(0,2.54-zoom)*5
   camera.updateProjectionMatrix();camera.updateMatrixWorld()
 }
+const raise=lensHeight(obstacles,terrainY)
 let vista=0,station=0
 let focusY=player.p.y+1.25,zoom=distance,boost=0,track=0,previewLift=0
 let finalShot=false
@@ -639,8 +640,7 @@ function follow(dt,player){
   // Start rising earlier so the last metre against a wall isn't a pitch kick.
   const close=1.5*(1-T.MathUtils.smoothstep(zoom,.35,3.3))
   camera.position.copy(target).addScaledVector(offset,zoom)
-  camera.position.y+=close*1.13
-  if(player.ground)camera.position.y=Math.max(p.y+.49,camera.position.y,terrainY(camera.position.x,camera.position.z)+.51)
+  camera.position.y=raise(dt,camera.position,close*1.13,p,player.ground)
   // When a wall pins the lens above the ears, keep a strip of the street
   // ahead in frame. Ease out of the wider lens before normal orbit resumes.
   const tight=1-T.MathUtils.smoothstep(zoom,.51,2.52)

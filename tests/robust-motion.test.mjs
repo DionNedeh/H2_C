@@ -7,6 +7,7 @@ import {brass,pearl} from '../src/isles.js'
 import {allShops} from '../src/places.js'
 import {shopContact} from '../src/plots.js'
 import {installVisits} from '../src/visits.js'
+import {cameraRange,facadeDistance,headroom,lensHeight} from '../src/sight.js'
 
 const dt=1/120,rest={move:v(),aim:v(0,0,1),bend:0}
 // Everything learned, the inn moored and the trains running.
@@ -212,4 +213,70 @@ test('a shortcut drawn beside a post can be ridden back to it',t=>{
     assert.ok(flat(s.p,s.links.at(-1).curve.points[0])<.4)
   }
   assert.ok(returned>5)
+})
+
+// The lens at the end of a boom that a shop front has pinned, as main.js
+// places it: `close` is how far it wants to rise over Nyx.
+function pinned(shop,ahead,pitch=.245){
+  const solid=[building(shop)],p=at(shop,0,flat(shop,shop.door)+ahead)
+  p.y=elevation(p.x,p.z)
+  const target=p.clone().setY(p.y+1.22)
+  const back=v(-Math.sin(shop.angle)*Math.cos(pitch),Math.sin(pitch),-Math.cos(shop.angle)*Math.cos(pitch))
+  const zoom=cameraRange(target,back,5.37,solid,[]),f=Math.min(1,Math.max(0,(zoom-.35)/2.95))
+  return {solid,p,target,lens:target.clone().addScaledVector(back,zoom),rise:1.13*1.5*(1-f*f*(3-2*f)),facade:solid[0].facade}
+}
+test('on every doorstep the lens stays under the awning and sees Nyx',()=>{
+  let raised=0
+  for(const shop of allShops)for(let ahead=0;ahead<3;ahead+=.25){
+    const {solid,p,target,lens,rise,facade}=pinned(shop,ahead)
+    if(!ahead)assert.ok(rise>1)
+    lens.y=lensHeight(solid,elevation)(1/60,lens,rise,p,true)
+    const sight=lens.clone().sub(target)
+    assert.ok(facadeDistance(target,sight,facade)>=1,`${shop.name} hides Nyx ${ahead} m from the door`)
+    assert.ok(lens.y>=p.y+1.2)
+    // Beside a plain wall there is nothing to keep below.
+    assert.equal(headroom(lens,rise,[{x:lens.x,z:lens.z,r:1,h:9}]),rise)
+    if(headroom(lens,rise,solid)===rise)raised++
+  }
+  assert.ok(raised>20)
+})
+test('walking backwards to a shop lowers the lens without a jolt',()=>{
+  for(const hz of [30,60,144]){
+    const solid=[building(allShops[4])],raise=lensHeight(solid,()=>-9)
+    let last
+    for(let ahead=4;ahead>=0;ahead-=7.8/hz){
+      const {p,lens,rise}=pinned(allShops[4],ahead)
+      const y=raise(1/hz,lens,rise,p,true)
+      if(last!==undefined)assert.ok(Math.abs(y-last)*hz<13,((y-last)*hz).toFixed(1)+' m/s at '+hz+' Hz')
+      last=y
+    }
+  }
+})
+test('a jump with the view raised keeps the lens over the hill behind Nyx',()=>{
+  // On a height with the lens out over lower ground, nothing drops either.
+  const edge=lensHeight([],()=>-9),low=v(0,-.3,8)
+  for(let i=0;i<60;i++)edge(1/60,low,0,v(),true)
+  let y=edge(1/60,low,0,v(),true)
+  assert.ok(Math.abs(y-.49)<1e-6)
+  for(let i=0;i<60;i++){
+    const next=edge(1/60,low,0,v(0,1,0),false)
+    assert.ok(y-next<.12&&next<=y);y=next
+  }
+  assert.ok(Math.abs(y-low.y)<.01)
+  for(const [x,z,yaw] of [[48.04,-47.75,2.58],[49.47,-45.09,2.06],[37.25,-40.83,5.61]])for(const [pitch,range] of [[-.16,5.37],[-.16,9.4],[0,5.37]]){
+    const p=v(x,elevation(x,z),z),raise=lensHeight([],elevation)
+    const lens=y=>v(x-Math.sin(yaw)*Math.cos(pitch)*range,y+1.22+Math.sin(pitch)*range,z-Math.cos(yaw)*Math.cos(pitch)*range)
+    for(let i=0;i<30;i++)raise(1/60,lens(p.y),0,p,true)
+    const still=raise(1/60,lens(p.y),0,p,true)
+    assert.ok(still>=p.y+.49-1e-6)
+    const first=raise(1/60,lens(p.y),0,p,false)
+    assert.ok(still-first<.12,'dropped '+(still-first).toFixed(2)+' m on takeoff')
+    let sank=0
+    for(let i=0;i<60;i++){
+      const c=lens(p.y-.2),y=raise(1/60,c,0,p,false)
+      assert.ok(y>=elevation(c.x,c.z)+.51-1e-9)
+      if(c.y<elevation(c.x,c.z))sank++
+    }
+    if(range<9&&pitch)assert.ok(sank,'the end of this boom is inside the hill')
+  }
 })
