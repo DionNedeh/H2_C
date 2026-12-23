@@ -248,7 +248,7 @@ export function strideController(){
   const mixGait=gaitMixer()
   let room,facing=0,pace=0,cruise=0,wasGrounded=false,wasJumping=false
   let launchSide=1,second=false,rotation=1,cadence=0,coast=0
-  let fastX=0,fastZ=0,slowX=0,slowZ=0,rise=0,trend=0,falling=0,kneel=0
+  let fastX=0,fastZ=0,slowX=0,slowZ=0,rise=0,trend=0,falling=0,kneel=0,sliding=0
   return (dt,state)=>{
     const {p,yaw,vel}=state,trip=state.quest?.trip
     const dx=p.x-previous.x,dz=p.z-previous.z,travel=Math.hypot(dx,dz),climbed=p.y-previous.y
@@ -274,7 +274,9 @@ export function strideController(){
     const accel=!reset&&grounded&&wasGrounded?clamp((pace-cruise)/3.7,-1,1):0
     cruise=reset||!moving?0:damp(cruise,pace,6.5,dt)
     const force=drive(accel,dt,reset)
-    if(m.brake<.05&&force<=-.05)m.brace=Math.sin(m.phase)>=0?1:-1
+    // One leg takes the whole skid. Choosing again halfway through would throw
+    // the paws past each other.
+    if(m.brake<.05&&force<=-.05&&m.skid<.02&&m.crouch<.02)m.brace=Math.sin(m.phase)>=0?1:-1
     m.push=clamp(force,0,1);m.brake=clamp(-force,0,1)
     // The same two filters on the velocity itself. Their difference is the
     // push he has to lean into, whichever way it points: ahead on a start,
@@ -287,7 +289,10 @@ export function strideController(){
     const worldX=pullX(accelX*much,dt,reset),worldZ=pullZ(accelZ*much,dt,reset)
     const sn=Math.sin(m.heading),cs=Math.cos(m.heading)
     m.pullX=clamp(cs*worldX-sn*worldZ,-1,1);m.pullZ=clamp(sn*worldX+cs*worldZ,-1,1)
-    if(slow>.6)m.slip=angleDiff(m.heading,Math.atan2(slowX,slowZ))
+    // Turning back, he is soon faster the new way than he still slides the
+    // old. Let him finish the slide he began, it must not swing round with him.
+    if(slow>.6&&(slow>fast||m.skid<.02))sliding=Math.atan2(slowX,slowZ)
+    m.slip=angleDiff(m.heading,sliding)
     m.skid=clamp(slide(reset||!grounded||!wasGrounded?0:clamp((slow-fast-2)/3,0,1),dt,reset),0,1)
     m.recoil=clamp(rock(Math.max(m.skid,.5*m.brake),dt,reset),-1,1)
     m.turn=clamp(bank(reset?0:clamp(.84*delta+.74*state.bank,-1,1),dt,reset),-1,1)
