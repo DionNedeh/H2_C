@@ -6,15 +6,17 @@ import {weather} from '../src/noise.js'
 import {doors} from '../src/almanac.js'
 import {cityRoutes,pearl,spot} from '../src/isles.js'
 import {elevation} from '../src/land.js'
-import {tau} from '../src/motion.js'
+import {tau,createPlayer} from '../src/motion.js'
+import {createDirector} from '../src/director.js'
+import {installVisits} from '../src/visits.js'
 
 // What a tour of the whole game turned up, as far as it can be measured
 // without a picture.
 const pictures=registerHooks({load(url,context,next){
   return url.endsWith('.png')?{format:'module',source:'export default ""',shortCircuit:true}:next(url,context)
 }})
-const [{tongues},{masonry},{harborAtlas,tile,columns,rows,awning,straps,fronts},{slope,knoll},{keepsakes},{tidepools},{geo},{reefCity},{terrain}]=await Promise.all(
-  ['strand','harbor-mesh','harbor-atlas','burrows','keepsakes','tidepools','art','pearl-details','terrain'].map(name=>import('../src/'+name+'.js')))
+const [{tongues},{masonry},{harborAtlas,tile,columns,rows,awning,straps,fronts},{slope,knoll},{keepsakes},{tidepools},{geo},{reefCity},{terrain},{createGarden},{clearing,parted,aimThroughBranches},{hearthSmoke},{plume}]=await Promise.all(
+  ['strand','harbor-mesh','harbor-atlas','burrows','keepsakes','tidepools','art','pearl-details','terrain','garden','canopy','breeze','plume'].map(name=>import('../src/'+name+'.js')))
 pictures.deregister()
 T.TextureLoader.prototype.load=()=>new T.Texture()
 function canvas(t,context){
@@ -182,4 +184,72 @@ test('no boulder reaches from the bank over the kerb of a path',()=>{
     assert.ok(room>-.15,'A stone at '+[x,z]+' by '+room)
   }
   assert.ok(over<=2,over)
+})
+
+test('the tree by the pavilion gives way to the last scene of the story',t=>{
+  canvas(t,idle)
+  const garden=new T.Group(),draw=createGarden(garden),s=createPlayer(),eye=new T.PerspectiveCamera(56,16/9,.075,418)
+  installVisits(s)
+  const director=createDirector({camera:eye,player:s,view:{steady:false},obstacles:[]})
+  s.p.set(7.6,.9,-3.9)
+  const opens=new Map(),wears=material=>{
+    if(!opens.has(material)){
+      const stage=T.ShaderLib[material.isMeshStandardMaterial?'standard':'lambert'],shader={uniforms:{},vertexShader:stage.vertexShader,fragmentShader:stage.fragmentShader}
+      material.onBeforeCompile(shader)
+      opens.set(material,shader.uniforms.parted===parted)
+    }
+    return opens.get(material)
+  }
+  const p=new T.Vector3(),m=new T.Matrix4(),own=new T.Matrix4()
+  for(const flare of [9,6,3]){
+    s.voyage.panel={kind:'finale',index:3};s.voyage.flare=flare
+    director.update(1/60,s)
+    eye.updateProjectionMatrix();eye.updateMatrixWorld()
+    draw(4,eye,s);garden.updateMatrixWorld(true)
+    assert.equal(parted.value,1)
+    // Whatever stands in the frame, by how far it is and whether it gives way.
+    let leaves=0,fringe=0,solid=0
+    garden.traverseVisible(o=>{
+      if(!o.isMesh||!(o.material.isMeshLambertMaterial||o.material.isMeshStandardMaterial))return
+      const {position}=o.geometry.attributes,gives=wears(o.material)
+      for(let k=0;k<(o.isInstancedMesh?o.count:1);k++){
+        m.copy(o.matrixWorld)
+        if(o.isInstancedMesh){
+          o.getMatrixAt(k,own);m.multiply(own)
+          if(p.setFromMatrixPosition(m).distanceTo(eye.position)>12)continue
+        }
+        for(let i=0;i<position.count;i++){
+          const far=p.fromBufferAttribute(position,i).applyMatrix4(m).distanceTo(eye.position)
+          if(far>clearing.far)continue
+          p.project(eye)
+          if(Math.abs(p.x)>1||Math.abs(p.y)>1||p.z>1)continue
+          if(!gives)solid+=far<3
+          else if(far<clearing.near)leaves++
+          else fringe++
+        }
+      }
+    })
+    assert.ok(leaves>1000,'The crown the lens stands in: '+leaves)
+    assert.ok(fringe<leaves*.12,fringe+' half cleared beside '+leaves)
+    assert.equal(solid,0,'Nothing else is in the way')
+  }
+  // Every other view keeps its trees.
+  for(const panel of [null,{kind:'finale',index:2},{kind:'story',index:3}]){
+    s.voyage.panel=panel;aimThroughBranches(5,eye,s)
+    assert.equal(parted.value,0)
+  }
+})
+
+test('thin smoke and steam keep their colour where Light encodes them',()=>{
+  const {points}=plume(new T.Group(),8),smoke=hearthSmoke(new T.Group(),[{x:0,y:3,z:0}],[{x:0,y:2,z:0}])
+  for(const {material} of [points,smoke]){
+    assert.ok(material.premultipliedAlpha&&material.blendSrc===T.OneFactor)
+    const parts=material.fragmentShader.split('#include <colorspace_fragment>')
+    assert.ok(parts.length>1)
+    parts.forEach((part,i)=>{
+      // The bare colour is encoded, and only then weighed by its cover.
+      if(i<parts.length-1)assert.match(part,/gl_FragColor=vec4\(tone\.rgb,1\.\);\s*$/)
+      if(i)assert.match(part,/^\s*gl_FragColor=vec4\(gl_FragColor\.rgb\*/)
+    })
+  }
 })
