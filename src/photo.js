@@ -241,7 +241,7 @@ export function photoMode({el,camera,player,canvas,parts,world,redraw,sound,plai
       },'image/png')
     }catch{say('This picture could not be saved');return}
     sound(1319,.09,0,.03);sound(1760,.22,.05,.02)
-    if(!plain())el('photoGlint').animate([{opacity:0},{opacity:.42,offset:.3},{opacity:0}],{duration:520,easing:'ease-out'})
+    if(!plain())el('photoGlint').animate([{opacity:0},{opacity:.2,offset:.35},{opacity:0}],{duration:700,easing:'ease-out'})
   }
   // One frame. The town stands still, so draw it again only if the view did.
   function step(dt){

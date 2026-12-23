@@ -1,18 +1,19 @@
 // Doors, the Skytrain map and rescues change the picture at once. A star of
 // night closes on Nyx, the new place is drawn behind it and the star opens
 // again. The veil is two layers of plain CSS, so it costs the scene nothing.
-const tau=Math.PI*2,count=96
+const count=96
 const mix=(a,b,t)=>a+(b-a)*t
 
-// A hole in a sheet. Small it is the four-pointed star of the crest, and it
-// blooms into a circle as it grows, so the corners of the screen clear early.
+// A hole in a sheet. Small it is the four-pointed star of the crest. As it
+// grows its sides fill out, through a diamond to a circle, so the corners of
+// the screen clear early. One exponent describes the whole way.
 export function hole(x,y,radius,width,height,span=Math.hypot(width,height)){
-  const round=Math.min(1,Math.max(0,radius/(span*.62)-.2)),points=[]
+  const round=Math.min(1,Math.max(0,radius/(span*.62)-.2)),p=mix(.52,2,round),points=[]
   for(let i=0;i<=count;i++){
-    const a=i/count*tau,along=Math.abs(Math.cos(2*a))
-    const star=.24+.76*along**3.4
-    const r=radius*mix(star,1,round**.7)
-    points.push((x+Math.sin(a)*r).toFixed(1)+'px '+(y-Math.cos(a)*r).toFixed(1)+'px')
+    // More corners near the points, where the outline turns fastest.
+    const quarter=i*4/count,a=(Math.floor(quarter)+.5-.5*Math.cos(Math.PI*(quarter%1)))*Math.PI/2
+    const s=Math.sin(a),c=Math.cos(a),r=radius*(Math.abs(s)**p+Math.abs(c)**p)**(-1/p)
+    points.push((x+s*r).toFixed(1)+'px '+(y-c*r).toFixed(1)+'px')
   }
   const sheet='0px 0px,'+width+'px 0px,'+width+'px '+height+'px,0px '+height+'px,0px 0px'
   return 'polygon(evenodd,'+sheet+','+points.join()+',0px 0px)'
