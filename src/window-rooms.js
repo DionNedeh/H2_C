@@ -1,5 +1,6 @@
 import {texture,random} from './art.js'
 import {tau} from './motion.js'
+import {reads} from './noise.js'
 
 // One sheet holds everything that can be seen through a lit window. The
 // first eight cells are back walls. The next four are neighbours, painted as
@@ -315,7 +316,7 @@ export const roomVaryings='varying vec3 pane, gaze; flat varying float lodger;\n
 // Fragment half: a box behind the glass, a lamp hung in it, whoever is home,
 // whatever stands on the sill and the curtains. All of it is worked out from
 // one ray, with three reads of the sheet at most.
-export const roomFragment=`
+export const roomFragment=reads+`
 uniform sampler2D recess;
 uniform float hearth;
 vec2 cellAt(float n,vec2 w){
@@ -352,7 +353,7 @@ vec3 roomLight(vec3 tint,vec3 sky,float along,float away,vec4 paneTo,vec4 slantT
   vec2 far=pane.xy+ray.xy*stepIn.z;
   float cell=coach?14.:floor(dice.z*7.999);
   vec4 farTo=(paneTo+slantTo*deep)*.25/vec2(left+right,2.12).xyxy;
-  vec3 wall=textureGrad(recess,cellAt(cell,vec2((far.x+left)/(left+right),1.-(top-far.y)/2.12)),farTo.xy,farTo.zw).rgb;
+  vec3 wall=readAt(recess,cellAt(cell,vec2((far.x+left)/(left+right),1.-(top-far.y)/2.12)),farTo.xy,farTo.zw).rgb;
   vec3 paper=mix(vec3(.5,.23,.24),vec3(.32,.3,.35),dice.w);
   float s=min(stepIn.x,min(stepIn.y,stepIn.z));
   vec3 hit=vec3(pane.xy,0.)+ray*s;
@@ -385,7 +386,7 @@ vec3 roomLight(vec3 tint,vec3 sky,float along,float away,vec4 paneTo,vec4 slantT
     if(q.x>0.&&q.x<1.&&q.y>0.&&q.y<1.){
       vec4 to=(paneTo+slantTo*deep*.4)*.25/(coach?.92:1.18);
       to.xz/=max(.12,abs(turn));
-      shade=textureGrad(recess,cellAt(8.+floor(fract(lodger*57.)*3.999),q),to.xy,to.zw).a;
+      shade=readAt(recess,cellAt(8.+floor(fract(lodger*57.)*3.999),q),to.xy,to.zw).a;
     }
   }
   // Curtains hang just behind the glass. A few are drawn, and then only a
@@ -412,7 +413,7 @@ vec3 roomLight(vec3 tint,vec3 sky,float along,float away,vec4 paneTo,vec4 slantT
     if(q.x>0.&&q.x<1.&&q.y>0.&&q.y<1.){
       float pick=fract(lodger*61.3),thing=pick<.5?12.:pick<.78?13.:15.;
       vec4 to=(paneTo+slantTo*.1)*.25/.52;
-      float a=textureGrad(recess,cellAt(thing,q),to.xy,to.zw).a;
+      float a=readAt(recess,cellAt(thing,q),to.xy,to.zw).a;
       room=mix(room,vec3(.07,.05,.075)*(.5+.6*home),a*.9);
     }
   }
