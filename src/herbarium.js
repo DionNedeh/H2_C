@@ -303,7 +303,8 @@ stone.onBeforeCompile=s=>{
     float bed=texture2D(field,vec2(granite.y*1.27+.21*crag.r,.37)).r;
     diffuseColor.rgb*=1.+boulder*(.5*(bed-.5)*(1.-abs(upward))+.55*(tuft.r-.5)*clarity);
     diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(1.42,1.36,1.32)+.018,arris*(.35+.65*fleck.g)*(1.-moss));
-    float coin=lichen(tile*4.3,.6*(tuft.g-.5))*clarity*dry*(1.-moss);
+    float coin=0.;
+    if(clarity>0.)coin=lichen(tile*4.3,.6*(tuft.g-.5))*clarity*dry*(1.-moss);
     diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.26,.34,.32),vec3(.42,.36,.26),fleck.b),.46*coin);
     vec3 velvet=mix(vec3(.03,.085,.06),vec3(.15,.24,.1),clamp(1.6*tuft.r-.4+.3*fleck.b,0.,1.));
     diffuseColor.rgb=mix(diffuseColor.rgb,velvet*(.62+.7*fleck.g),moss*.8);

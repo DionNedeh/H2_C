@@ -171,12 +171,14 @@ export function installFinishes(){
             // Two short stones share a berth here and there.
             if(speck(id+31.)>.72){f.x=fract(f.x*2.);tone=fract(tone*7.3+step(.5,fract(q.x))*.37);}
             vec2 edge=min(f,1.-f)*vec2(faceSize.x*6.283/count,faceSize.y/rows);
-            float joint=1.-smoothstep(.006,.026,min(edge.x,edge.y)-.006*patchy(q*5.));
+            float joint=0.,gap=min(edge.x,edge.y);
+            if(gap<.032)joint=1.-smoothstep(.006,.026,gap-.006*patchy(q*5.));
             float seen=1.-smoothstep(16.,42.,away);
             multiplier=vec3(.94)+(grain-vec3(.795,.62,.463))*.9;
             multiplier*=1.+seen*((tone-.5)*.46-.5*joint+.13*smoothstep(.72,.97,f.y)*(1.-joint));
             multiplier*=mix(vec3(1.),tone>.5?vec3(1.09,.97,.93):vec3(.93,.97,1.1),seen*.8);
-            float damp=1.-smoothstep(.1,1.5,localUV.y*faceSize.y+.7*patchy(vec2(q.x*1.1,3.)));
+            float damp=0.,up=localUV.y*faceSize.y;
+            if(up<1.5)damp=1.-smoothstep(.1,1.5,up+.7*patchy(vec2(q.x*1.1,3.)));
             multiplier*=mix(vec3(1.),vec3(.54,.7,.62),damp*.8);
             multiplier*=.72+.28*smoothstep(0.,.5,localUV.y);
           }else if(surfaceKind==14.){
@@ -188,22 +190,27 @@ export function installFinishes(){
             vec2 m=localUV*faceSize;
             float seen=1.-smoothstep(14.,40.,away),turn=min(m.x,faceSize.x-m.x);
             vec2 where=m+vec2(lodger*70.,faceSize.x*31.+gaze.x*9.);
-            float worn=.62*patchy(where*1.35)+.27*patchy(where*4.1)+.11*patchy(where*12.);
-            float age=worn+.23*exp(-turn*2.7)+.2*exp(-m.y*1.5)-.12*smoothstep(.45,1.5,turn);
+            float age=.62*patchy(where*1.35)+.23*exp(-turn*2.7)+.2*exp(-m.y*1.5)-.12*smoothstep(.45,1.5,turn);
+            // The two finer patches add .38 at most. Where that cannot reach
+            // the first crack at .66, the wash is whole.
+            if(age>.28)age+=.27*patchy(where*4.1)+.11*patchy(where*12.);
             float bare=smoothstep(.735,.752,age),lip=smoothstep(.69,.735,age)*(1.-bare);
-            vec2 b=vec2(m.x/.235,m.y/.093);b.x+=.5*mod(floor(b.y),2.);
-            vec2 f=fract(b),cut=min(f,1.-f)*vec2(.235,.093);
-            float joint=1.-smoothstep(.004,.013,min(cut.x,cut.y));
-            vec3 brick=mix(vec3(.36,.15,.13),vec3(.5,.24,.17),speck(floor(b)))*(.82+.3*speck(floor(b)+3.));
-            brick=mix(brick,vec3(.44,.36,.36),joint);
+            vec3 brick=vec3(0.);
+            if(bare>0.){
+              vec2 b=vec2(m.x/.235,m.y/.093);b.x+=.5*mod(floor(b.y),2.);
+              vec2 f=fract(b),cut=min(f,1.-f)*vec2(.235,.093);
+              float joint=1.-smoothstep(.004,.013,min(cut.x,cut.y));
+              brick=mix(vec3(.36,.15,.13),vec3(.5,.24,.17),speck(floor(b)))*(.82+.3*speck(floor(b)+3.));
+              brick=mix(brick,vec3(.44,.36,.36),joint);
+            }
             vec3 wash=diffuseColor.rgb*multiplier;
             // Rain below the eaves and damp above the street.
-            float rain=patchy(vec2(where.x*6.5,m.y*.42))*smoothstep(1.4,4.9,m.y);
+            float rain=m.y>1.4?patchy(vec2(where.x*6.5,m.y*.42))*smoothstep(1.4,4.9,m.y):0.;
             wash*=1.-.27*rain*rain;
             wash*=1.+.09*(patchy(where*.62)-.5);
             wash*=1.-.24*lip+.1*smoothstep(.66,.69,age)*(1.-lip)*(1.-bare);
             wash=mix(wash,brick*(.58+.42*smoothstep(.75,.79,age)),bare*mix(.62,1.,seen));
-            float damp=1.-smoothstep(.02,.62,m.y+.4*patchy(vec2(where.x*2.3,1.)));
+            float damp=m.y<.62?1.-smoothstep(.02,.62,m.y+.4*patchy(vec2(where.x*2.3,1.))):0.;
             wash=mix(wash,wash*vec3(.45,.62,.5)+vec3(.006,.014,.009),damp*.75);
             // A frieze of the moon's eight ages runs under the eaves, in
             // round tiles a painter set into the wash.
