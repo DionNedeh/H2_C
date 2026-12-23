@@ -193,7 +193,7 @@ export function lunaFlight({gentle=false,walls=obstacles,walkers=()=>[],head=nul
     ride(c){
       // Carve across his wake on an edge, like a surfer beside a boat.
       const carve=Math.sin(2.05*c+.4)
-      beside(1.02+.2*carve,.34+.16*Math.cos(2.05*c),1.62+.16*Math.sin(4.1*c+.9))
+      beside(1.12+.14*carve,.34+.16*Math.cos(2.05*c),1.62+.16*Math.sin(4.1*c+.9))
       wish.w=12;wish.rate=11
       wish.roll=.34*Math.cos(2.05*c+.4)*side;wish.pitch=.12
       wish.curl=.45*carve;wish.look=c%2.9>2?'viewer':'ahead'
@@ -261,7 +261,7 @@ export function lunaFlight({gentle=false,walls=obstacles,walkers=()=>[],head=nul
       wish.look=c%3.7<2?'far':'viewer';wish.turn=.9
     }
   }
-  let stride=0,ringing=-1,close=false,forward=.958,floor=0,perch=-1,screen=1
+  let stride=0,ringing=-1,shelter=1,close=false,forward=.958,floor=0,perch=-1,screen=1
   // The line the runaway spark takes, as an angle, a distance and a height.
   function runaway(c,to){
     c=clamp(c,0,2.75)
@@ -401,6 +401,13 @@ export function lunaFlight({gentle=false,walls=obstacles,walkers=()=>[],head=nul
     const r=Math.min(radius,reach),climb=wish.snug?0:Math.max(0,(1-smooth(r,.5,.98))*(2.5-height))
     extra.set(wish.x+blends[0].step(h),wish.h+blends[1].step(h),wish.z+blends[2].step(h))
     target.set(Math.sin(phi)*r,height+climb+lift,Math.cos(phi)*r).add(extra).addScaledVector(windward,-.17*coil)
+    // Behind his head from where the player sits, slide out to one side of it.
+    if(!wish.snug){
+      const c=Math.cos(azimuth),n=Math.sin(azimuth),across=target.x*c-target.z*n,back=-target.x*n-target.z*c
+      if(Math.abs(across)>.2)shelter=across>0?1:-1
+      const short=.94-shelter*across,slide=.5*(short+Math.sqrt(short*short+.012))*smooth(back,-.05,.35)*(1-smooth(target.y,2.35,2.75))
+      target.x+=shelter*slide*c;target.z-=shelter*slide*n
+    }
     const w=wish.w,damping=2*wish.drag*w,feed=.8/h
     let ax=w*w*(target.x-off.x)-damping*(vel.x-feed*(target.x-lastTarget.x))
     let ay=w*w*(target.y-off.y)-damping*(vel.y-feed*(target.y-lastTarget.y))
@@ -644,7 +651,7 @@ export function lunaFlight({gentle=false,walls=obstacles,walkers=()=>[],head=nul
     local.divideScalar(Math.max(far,.001)).applyQuaternion(inverse)
     const keen=(1-.7*mood.sleep)*wish.turn
     const viewer=wish.look==='viewer'&&!opening
-    const wantYaw=viewer?0:clamp(local.x*.86*keen,-.4,.68),wantPitch=viewer?0:clamp(-local.y*.62*keen,-.5,.5)
+    const wantYaw=viewer?0:clamp(local.x*.86*keen,-.34,.52),wantPitch=viewer?0:clamp(-local.y*.62*keen,-.5,.5)
     look.copy(velocity).applyQuaternion(inverse)
     wish3.copy(accel).applyQuaternion(inverse)
     // Lean into the way she is going, and harder into a change of it.

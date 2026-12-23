@@ -2,6 +2,7 @@ import * as T from 'three'
 import {v,tau} from './motion.js'
 import {joint,mesh,halo,rgb,batcher} from './art.js'
 import {latitudes} from './groom.js'
+import {localLights} from './lamplight.js'
 
 const smooth=T.MathUtils.smoothstep
 // Two circular arcs share their endpoints. Roll an elliptical section
@@ -80,6 +81,7 @@ export function flexible(material,key,paint){
           bendMoon(transformed,moonUp);
         #endif
         #include <project_vertex>`)
+    if(!material.isMeshBasicMaterial)localLights(shader)
     paint?.(shader)
   }
   material.customProgramCacheKey=()=>'luna-'+key
@@ -208,6 +210,7 @@ export function diadem(body){
       bendMoon(set.xyz,upward);
       vec4 mvPosition=modelViewMatrix*inverse(crownFrame)*set;
       gl_Position=projectionMatrix*mvPosition;`)
+    localLights(shader)
     shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>',`
       #include <emissivemap_fragment>
       float gleam=pow(1.-max(0.,dot(normalize(vViewPosition),normal)),2.4);

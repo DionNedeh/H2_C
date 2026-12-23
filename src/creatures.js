@@ -34,7 +34,7 @@ export function moon(scene,nyx){
   const crown=diadem(body),halo=starGlow(body)
   // Every joint above goes into one vertex buffer with two draws, skin and
   // ink. The bend then runs on finished positions in her own frame.
-  queueRig(body)
+  queueRig(body,{height:0,radius:.8})
   const head=nyx?.root.getObjectByName('Nyx head')
   const gentle=!!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches
   // The walking houses may be built after her, so look for them until found.

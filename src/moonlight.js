@@ -54,7 +54,7 @@ function aura(){
         float width=.408+.006*sin(3.*a+time*.7)+.012*sin(time*1.3);
         float d=r-width,line=exp(-d*d*8000.)*(.42+.58*pow(.5+.5*sin(a-time*.42),1.5))+.34*exp(-max(d,0.)*21.)*smoothstep(-.016,.006,d);
         vec3 c=mix(vec3(1.,.47,.13),vec3(1.,.56,.42),warm)*soft*fade;
-        c+=mix(vec3(.62,.5,1.),vec3(1.,.72,.42),.5+.5*sin(a+time*.31))*line*ring*.12*fade;
+        c+=mix(vec3(.62,.5,1.),vec3(1.,.72,.42),.5+.5*sin(a+time*.31))*line*ring*.095*fade;
         for(int i=0;i<5;i++){
           float n=float(i),turn=n*1.2566+time*(.42+.11*n);
           vec2 p=vec2(cos(turn),sin(turn)*(.88+.05*n))*(.335+.035*sin(time*(.9+.2*n)+n*2.));
@@ -75,7 +75,7 @@ function aura(){
 // of each wing. A single draw holds all five.
 const marks=30,beat=1/60
 const strands=[{width:.105,length:2.7,life:.46,hue:0},{width:.021,length:1.9,life:.4,hue:.35},{width:.021,length:1.9,life:.4,hue:.35},
-  {width:.03,length:3.4,life:.48,hue:.2},{width:.03,length:3.4,life:.48,hue:.2}]
+  {width:.05,length:2.5,life:.42,hue:.2},{width:.05,length:2.5,life:.42,hue:.2}]
 export function ribbons(scene){
   const rows=marks+1,vertices=strands.length*rows*2
   const place=new T.BufferAttribute(new Float32Array(vertices*3),3).setUsage(T.DynamicDrawUsage)
@@ -223,7 +223,7 @@ export function moonlight(scene,chest,g){
     points[0].copy(base);points[0].y-=.03
     for(let i=0;i<2;i++)body.localToWorld(bendMoon(points[i+1].copy(horns[i])))
     if(tipsOut>0){points[3].copy(wings.tips[0]);points[4].copy(wings.tips[1])}
-    power[0]=fast*.8;power[1]=power[2]=Math.max(fast*.62,.7*flight.arcing*flying);power[3]=power[4]=tipsOut*.95
+    power[0]=fast*.8;power[1]=power[2]=Math.max(fast*.62,.7*flight.arcing*flying);power[3]=power[4]=tipsOut*.8
     hues[3]=hues[4]=wings.aurora()?1:.2
     ribbon(t,dt,points,power,hues,camera.position,jumped)
     // Wake.

@@ -82,19 +82,19 @@ export function lunaFace(body,skin,gold,ink){
     }))
     const look=joint(ball)
     // Limbus, a jewelled iris lit from below, and a deep pupil.
-    patch(look,0,-.02,.735,.83,.012,solid(0x25103a))
-    patch(look,0,-.02,.69,.785,.024,(r,up,a)=>{
+    patch(look,0,-.02,.735,.83,.008,solid(0x25103a))
+    patch(look,0,-.02,.69,.785,.016,(r,up,a)=>{
       const fleck=.5+.5*Math.sin(17*a+4*Math.sin(5*a))
       return rgb(0x3a1764).lerp(rgb(0xc67cf2),smooth(-up*r,-.35,.72)).lerp(rgb(0xffb7e4),.75*smooth(-up*r,.42,.95))
         .lerp(rgb(0xf3c4ff),.22*fleck*smooth(r,.45,.8)).multiplyScalar(1-.35*smooth(r,.86,1))
     },9,44)
     const pupil=joint(look)
-    patch(pupil,0,.05,.42,.52,.05,(r,up)=>rgb(0x12061c).lerp(rgb(0x3d1550),.6*smooth(-up*r,.2,.95)))
+    patch(pupil,0,.05,.42,.52,.025,(r,up)=>rgb(0x12061c).lerp(rgb(0x3d1550),.6*smooth(-up*r,.2,.95)))
     // The lamps stay put while the eye turns under them.
     const shine=joint(ball)
-    patch(shine,-.2,.36,.22,.215,.085,solid(0xffffff),4,18)
-    patch(shine,.28,-.38,.115,.1,.08,solid(0xffe4ff),3,14)
-    patch(shine,.1,.5,.06,.055,.085,solid(0xfff4e0),2,10)
+    patch(shine,-.2,.36,.22,.215,.036,solid(0xffffff),4,18)
+    patch(shine,.28,-.38,.115,.1,.036,solid(0xffe4ff),3,14)
+    patch(shine,.1,.5,.06,.055,.036,solid(0xfff4e0),2,10)
     // Four-pointed stars for the moments that deserve them.
     const twinkle=joint(ball,-.02,-.02,1.1)
     for(const turn of [0,Math.PI/2])paint(twinkle,latitudes(6,6,(t,a)=>{
@@ -106,7 +106,7 @@ export function lunaFace(body,skin,gold,ink){
     // as a straight line and hangs under it, the way a real lid does.
     function lid(way,lash){
       const hinge=joint(ball),shell=latitudes(10,30,(t,a)=>{
-        const r=Math.sin(Math.PI*.5*t),p=v(1.055*r*Math.sin(a),1.055*r*Math.cos(a),-1.055*Math.cos(Math.PI*.5*t))
+        const r=Math.sin(Math.PI*.5*t),p=v(1.075*r*Math.sin(a),1.075*r*Math.cos(a),-1.075*Math.cos(Math.PI*.5*t))
         return [p,skinTone(eye.position.x,eye.position.y+.03).lerp(rgb(0xf0905a),.34*smooth(t,.72,1))]
       })
       shell.attributes.uv.array.fill(-1)
@@ -114,7 +114,7 @@ export function lunaFace(body,skin,gold,ink){
       const rim=[],width=[]
       for(let i=0;i<=12;i++){
         const a=(i/6-1)*Math.PI*.5
-        rim.push(v(1.075*Math.sin(a),way*1.075*Math.cos(a),.02));width.push(lash*(.32+.68*Math.cos(a)**.6)*(1+.45*sign*Math.sin(a)))
+        rim.push(v(1.085*Math.sin(a),way*1.085*Math.cos(a),.02));width.push(lash*(.32+.68*Math.cos(a)**.6)*(1+.45*sign*Math.sin(a)))
       }
       paint(hinge,sweep(rim,width,2.2,6,26,()=>rgb(way>0?0x2b0f2a:0x93463f)))
       if(way>0)for(let i=0;i<3;i++){
@@ -190,7 +190,7 @@ export function lunaFace(body,skin,gold,ink){
     const closing=blink<1?smooth(blink,0,.32)*(1-smooth(blink,.46,1)):0
     // One cheeky wink at the end of every celebration, and now and then on
     // the palm.
-    const cue=l.cheer>0&&l.cheer<.62&&joy>.5||opening>.9&&clock%8.6>6.2
+    const cue=l.cheer>0&&l.cheer<.17&&joy>.5||opening>.9&&clock%8.6>6.2
     if(cue&&!winked)wink=0
     winked=cue;wink=Math.min(1,wink+dt/.55)
     const winking=smooth(wink,.05,.2)*(1-smooth(wink,.7,.95))
@@ -212,7 +212,7 @@ export function lunaFace(body,skin,gold,ink){
       const dilate=1+.13*awe+.1*joy-.1*effort+.035*wander(.7*clock,3)
       e.pupil.scale.set(dilate,dilate,1)
       e.shine.position.set(.03*gx,.03*gy,0)
-      const star=Math.max(.0001,smooth(Math.max(joy*(1-beam),awe*.8),.45,.95)*(.72+.16*Math.sin(9*clock+e.sign)))
+      const star=Math.max(.0001,smooth(Math.max(joy*(1-beam),awe*.8),.45,.95)*(.72+.16*Math.sin(9*clock+e.sign))*smooth(e.open-e.shut,.95,1.45))
       e.twinkle.scale.setScalar(star);e.twinkle.rotation.z=.35*Math.sin(2.2*clock)
     }
     const beat=speaking?Math.max(0,Math.sin(5.1*age))*Math.exp(-.28*age):0
@@ -230,7 +230,7 @@ export function lunaFace(body,skin,gold,ink){
     const said=speaking?mouthAt(text,age):null
     const breath=.5+.5*Math.sin(clock*1.32)
     let w=1+.1*joy-.42*sleep-.24*shy-.16*think+.1*effort-.14*sly
-    let h=.12+.5*joy+.3*awe+.72*opening-.05*shy+.06*effort+.12*flight.glide+.24*flight.flight-.06*sly
+    let h=.12+.68*joy+.3*awe+.72*opening-.05*shy+.06*effort+.12*flight.glide+.24*flight.flight-.06*sly
     let o=.75*awe+.12*sleep,smile=1+.25*joy-.55*sleep-.75*shy-1.1*effort-.35*think
     if(sleep>.05){h=lerp(h,.1+.14*breath,sleep);o=lerp(o,.75,sleep)}
     if(yawn>0){h=lerp(h,1.05,yawn);w=lerp(w,.66,yawn);o=lerp(o,.95,yawn)}

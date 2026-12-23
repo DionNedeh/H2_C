@@ -73,8 +73,8 @@ export function lightWings(scene,chest){
         pearl=mix(pearl,vec3(.86,.66,1.),.55*smoothstep(.55,1.,u)*h);
         // The aurora hangs in folds that drift outwards along every feather.
         float drift=u*4.2-time*1.25+kind.x*2.2+.8*sin(time*.55+u*5.+st.y*1.3);
-        vec3 sky=mix(vec3(.16,.95,.72),vec3(.5,.3,1.),.5+.5*sin(drift));
-        sky=mix(sky,vec3(1.,.36,.68),smoothstep(.35,1.,sin(drift*.62+2.1)));
+        vec3 sky=mix(vec3(.05,.92,.62),vec3(.4,.2,1.),.5+.5*sin(drift));
+        sky=mix(sky,vec3(1.,.2,.56),smoothstep(.35,1.,sin(drift*.62+2.1)));
         sky=mix(sky,vec3(1.,.85,.5),.75*shaft);
         float folds=pow(.5+.5*sin(st.y*5.5+u*17.-time*2.1+3.*kind.x),3.);
         vec2 cell=vec2(floor(u*17.),floor(st.y*2.5+3.)+7.*floor(kind.x*6.5+.5)+50.*kind.y);
@@ -87,7 +87,7 @@ export function lightWings(scene,chest){
         float inlay=(1.-smoothstep(.36,.42,length(q)))*smoothstep(.36,.42,length(q-vec2(.2,.12)))*(1.-kind.y);
         float d=length(q)-.62,ring=exp(-54.*d*d)*(1.-kind.y);
         shaft*=1.-smoothstep(.74,.8,u)*(1.-kind.y);
-        float film=.085+.055*barb+aurora*.15*folds;
+        float film=.085+.055*barb+aurora*.13*folds;
         float body=film+.2*edge+.34*shaft*(1.-.45*u)+.14*beam+.62*inlay+.1*ring+aurora*.62*stars;
         // The feathers crowd together along the arm. Thin them there, or six
         // layers of light add up to plain white.
@@ -107,7 +107,7 @@ export function lightWings(scene,chest){
   // The upper feathers lead, and each one follows its neighbour.
   const springs=Array.from({length:long},(_,i)=>spring(17-i*.9,.44)),arch=spring(12,.34),roll=spring(9,.5)
   const tips=[v(),v()],tip=v()
-  let open=0,shut=9,amount=0,fall=0
+  let open=0,shut=9,amount=0,fall=0,glint=0
   function step(t,dt,p,gliding){
     const usable=!p.room&&!p.quest.trip&&!p.ride
     if(gliding&&!open)arch.kick(7)
@@ -117,9 +117,11 @@ export function lightWings(scene,chest){
     wings.visible=amount>.02&&usable
     if(!wings.visible){
       for(let i=0;i<long;i++)springs[i](0,dt,true)
-      arch(0,dt,true);roll(0,dt,true)
+      arch(0,dt,true);roll(0,dt,true);glint=0
       return
     }
+    // The tips draw their light once the fan is out, not while it opens.
+    glint=damp(glint,gliding&&open>.45?1:0,gliding?4:12,dt)
     // One flick up and out before they close.
     const flick=gliding?0:Math.sin(Math.min(1,shut/.16)*Math.PI)*.16
     for(let i=0;i<long;i++)spread[i]=Math.max(-.05,springs[i]((gliding?Number(open>i*.034):Number(shut<.05+(long-1-i)*.018))+flick,dt))
@@ -147,5 +149,5 @@ export function lightWings(scene,chest){
     }
   }
   // How brightly the tips draw their light, and whether it is the aurora's.
-  return Object.assign(step,{wings,tips,shine:()=>wings.visible?amount*clamp(2.5*spread[1]-1.5,0,1):0,aurora:()=>uniforms.aurora.value})
+  return Object.assign(step,{wings,tips,shine:()=>wings.visible?amount*glint:0,aurora:()=>uniforms.aurora.value})
 }
