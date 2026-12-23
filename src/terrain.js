@@ -113,7 +113,7 @@ export function terrain(context){
     groundLights(shader)
     inlaidStone(shader)
     // The slate's joints stop at the grass.
-    pavingRelief(shader,{over:'slope*=1.-turf;slope*=1.-.94*puddle;',shown:'slate'})
+    pavingRelief(shader,{over:'slope*=1.-turf;slope*=1.-.94*puddle;'})
     windy(shader)
     Object.assign(shader.uniforms,vault?.common,{survey,fallen:{value:fallen()},clover:{value:clover()}})
     shader.uniforms.loam={value:weather()}
@@ -133,8 +133,8 @@ export function terrain(context){
     `)
     shader.fragmentShader=(vault?.dusk??reads)+'uniform sampler2D loam,survey,fallen,clover;uniform vec4 gale;varying vec3 verge,lawn;varying vec2 site;varying float lampGlow;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
       vec4 tint=diffuseColor;
-      // Every slope is measured before anything branches.
-      vec2 slabX=dFdx(vMapUv),slabY=dFdy(vMapUv),pageX=dFdx(site),pageY=dFdy(site);
+      #include <map_fragment>
+      vec2 pageX=dFdx(site),pageY=dFdy(site);
       vec4 motes=texture2D(loam,site*.27);
       vec4 loamMap=texture2D(loam,site*.067+.031*motes.gb);
       float range=length(vViewPosition);
@@ -156,12 +156,6 @@ export function terrain(context){
       float lipWidth=.035+min(.6*fwidth(verge.x),.12);
       float turf=smoothstep(-lipWidth,lipWidth,lip);
       float eave=smoothstep(-lipWidth-.07,-lipWidth,lip)*(1.-turf);
-      // A closed lawn hides the slate, so read that only where it shows, or
-      // where the pebbles below may push the grass aside.
-      bool slate=turf<1.||verge.x<.42&&range<15.;
-      vec4 sampledDiffuseColor=vec4(.5,.5,.5,1.);
-      if(slate)sampledDiffuseColor=textureGrad(map,vMapUv,slabX,slabY);
-      diffuseColor*=sampledDiffuseColor;
       // The kerb dulls toward the grass, and never mirrors the sky as the
       // paving does.
       float matte=max(turf,smoothstep(-.16,.29,verge.x));

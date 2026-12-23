@@ -91,7 +91,7 @@ export function quays(ctx){
     inlaidStone(shader)
     // The relief of grass comes from its tufts instead of the joints of the
     // slate beneath. The inlay is smoothed and bevelled over either.
-    pavingRelief(shader,{under:'slope=mix(slope,clarity*vec2(dFdx(nap),dFdy(nap)),herb);',shown:'herb<1.'})
+    pavingRelief(shader,{under:'slope=mix(slope,clarity*vec2(dFdx(nap),dFdy(nap)),herb);'})
     shader.uniforms.quayInk={value:weather()}
     shader.uniforms.threadColor={value:rgb(accent)}
     shader.uniforms.court={value:new T.Vector3(yard.x,yard.z,warm?1:0)}
@@ -105,8 +105,8 @@ export function quays(ctx){
       lampGlow=lamp;
     `)
     shader.fragmentShader='uniform sampler2D quayInk,survey,cover,litter;uniform vec3 threadColor,court,ward,sward[4];uniform float courtHour; varying float margin,drift,lampGlow; varying vec2 lane;\n'+reads+mowing+shader.fragmentShader.replace('#include <map_fragment>',`
-      // Every slope is measured before anything branches.
-      vec2 slabX=dFdx(vMapUv),slabY=dFdy(vMapUv),pageX=dFdx(lane),pageY=dFdy(lane);
+      #include <map_fragment>
+      vec2 pageX=dFdx(lane),pageY=dFdy(lane);
       vec4 grain=texture2D(quayInk,lane*.21);
       vec4 fleck=texture2D(quayInk,lane*.56+.054*grain.rg);
       float range=length(vViewPosition),close=1.-smoothstep(9.,24.,range),brassy=court.z;
@@ -120,12 +120,6 @@ export function quays(ctx){
       float lipWidth=.035+min(.6*fwidth(margin),.12);
       float herb=smoothstep(-lipWidth,lipWidth,lip);
       float eave=smoothstep(-lipWidth-.07,-lipWidth,lip)*(1.-herb);
-      // A closed lawn hides the slate, and the slate hides what a lawn is made
-      // of. Each is worked out only where it shows. The lawn begins a little
-      // early, so that no slope is taken across its first pixel.
-      vec4 sampledDiffuseColor=vec4(.5,.5,.5,1.);
-      if(herb<1.)sampledDiffuseColor=textureGrad(map,vMapUv,slabX,slabY);
-      diffuseColor*=sampledDiffuseColor;
       float clarity=1.-smoothstep(6.,22.,range);
       // The survey knows how high the grass may stand, where the copper beds
       // or the sand pockets lie, and what has come down.
@@ -133,6 +127,8 @@ export function quays(ctx){
       float nap=.5,plot=0.,copper=0.,sand=0.,band=1.;
       vec3 dirt=vec3(0.);
       vec2 lean=vec2(0.);
+      // What a lawn is made of is worked out only where one shows. It begins
+      // a little early, so that no slope is taken across its first pixel.
       if(lip>-2.*lipWidth-.1){
         // The finest grain is drawn out one way, like the nap of a mown lawn.
         const mat2 mow=mat2(3.83,-.95,2.09,1.74);
