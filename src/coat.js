@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {v} from './motion.js'
-import {clear,substeps} from './strand.js'
+import {clear,substeps} from './tethers.js'
 
 const {smoothstep:smooth}=T.MathUtils
 

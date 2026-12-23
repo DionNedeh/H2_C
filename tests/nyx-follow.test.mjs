@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import * as T from 'three'
 import {createNyx} from '../src/nyx.js'
 import {createPlayer,v,damp,angleDiff,clamp} from '../src/motion.js'
-import {strand,trail,capsule,clear} from '../src/strand.js'
+import {strand,trail,capsule,clear} from '../src/tethers.js'
 import {along,links} from '../src/tail.js'
 import {visage,surface} from '../src/visage.js'
 

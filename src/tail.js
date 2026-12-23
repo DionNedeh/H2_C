@@ -3,7 +3,7 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {mesh,joint,sweep,halo,rgb,random} from './art.js'
 import {v,tau} from './motion.js'
 import {comb} from './groom.js'
-import {strand} from './strand.js'
+import {strand} from './tethers.js'
 
 const {clamp,smoothstep:smooth,lerp}=T.MathUtils
 export const links=10

@@ -2,7 +2,7 @@ import * as T from 'three'
 import {elevation} from './land.js'
 import {v,damp} from './motion.js'
 import {spring,wander} from './springs.js'
-import {capsule,trail} from './strand.js'
+import {capsule,trail} from './tethers.js'
 import {makeTail,links} from './tail.js'
 import {bindHem,skinPart} from './coat.js'
 export {makeTail,bindHem,skinPart}
