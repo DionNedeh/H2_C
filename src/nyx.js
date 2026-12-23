@@ -189,7 +189,7 @@ export function createNyx(scene){
     smile:0,wonder:0,effort:0,sleepy:0,wince:0,gazeX:0,gazeY:0}
   const trailing={breath:0,drift:0,bounce:0,drive:0,beat:0,working:0,listen:0,lookUp:0,attend:0,
     perk:0,droop:0,wag:0,hush:0,act:''}
-  let toolAngle=0,lookUp=0,joy=0,upset=0
+  let toolAngle=0,lookUp=0,joy=0
   // How far the drawn arc bows to one side, as a share of the most it can.
   function bow(aim){
     const points=aim?.curve?.points

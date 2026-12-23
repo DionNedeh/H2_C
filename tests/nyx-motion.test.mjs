@@ -52,17 +52,16 @@ function steady({s},speed,sprint=0){
 test('a sprint leaves the ground between strides, a walk never does, and neither digs in',()=>{
   const measure=(speed,sprint)=>{
     const a=actor(),move=steady(a,speed,sprint),dt=1/120,height=[]
-    let air=0,low=1,n=0,swing=0,strides=0,last=0
+    let air=0,low=1,n=0,swing=0
     for(let i=0;i<360;i++){
       move(dt)
-      const m=a.animate(dt,i*dt)
+      a.animate(dt,i*dt)
       if(i<120)continue
       const right=a.sole('right'),left=a.sole('left')
       n++;air+=Math.min(right,left)>.02;low=Math.min(low,right,left)
       height.push(a.at('hips',0,.6,0).y);swing=Math.max(swing,a.at('right paw').z-a.at('left paw').z)
-      strides+=m.phase<last;last=m.phase
     }
-    return {air:air/n,low,bob:Math.max(...height)-Math.min(...height),lean:a.at('head').z-a.at('hips',0,.6,0).z,swing,strides}
+    return {air:air/n,low,bob:Math.max(...height)-Math.min(...height),lean:a.at('head').z-a.at('hips',0,.6,0).z,swing}
   }
   const walk=measure(3.25,0),jog=measure(7.8,0),dash=measure(12.5,1)
   assert.equal(walk.air,0)

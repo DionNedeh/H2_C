@@ -111,8 +111,8 @@ function dangle(l,w,thigh,spread,knee,point){
 // lasted. The follower above turns these into motion. `c` carries what the
 // stride controller does not know: who is talking, the opening shot, work.
 export function posture(o,m,t,c){
-  const {run,turn,lean,fly,skate,focus,glide,lift,aboard,push,brake,reach,lead,extend,
-    apex,pullX,pullZ,skid,crouch,grade,climb,heave,settle}=m
+  const {run,turn,fly,skate,focus,glide,lift,aboard,push,reach,lead,
+    pullX,pullZ,skid,crouch,grade,climb,heave,settle}=m
   const walk=run*m.walk,jog=run*m.jog,dash=run*m.dash
   const {pose,working,attend,reply,syllable,stance,calm}=c
   const breath=Math.sin(t*1.9),slowBreath=Math.sin(t*1.9-.7),cue=o.cue
@@ -288,7 +288,7 @@ export function posture(o,m,t,c){
     turnTo(o.look,air*(1-glide),-.24*up-.04*top+.36*down,.06*lead*top,.07*lead*top)
     o.neck.y+=.018*up*air;cue.gazeY+=air*(.55*up-.7*down);cue.wonder+=.35*top*air
     for(let i=0;i<2;i++){
-      const s=i*2-1,front=.5+.5*s*lead,rear=1-front,a=o.arms[i],l=o.legs[i],w=air*(1-glide)
+      const s=i*2-1,front=.5+.5*s*lead,a=o.arms[i],l=o.legs[i],w=air*(1-glide)
       // The opposite arm goes up with the leading knee. At the top both
       // float out, and on the way down they are left above him.
       const float=.05*Math.sin(t*5.1+2*i)
@@ -389,7 +389,7 @@ const spring=x=>Math.cos(x)+.2*Math.cos(2*x)
 export function gait(o,m){
   const phase=m.sway,[walk,jog,dash]=m.beat
   if(walk+jog+dash<1e-4)return
-  const on=Math.cos(phase),hip=Math.sin(phase-.1)
+  const hip=Math.sin(phase-.1)
   // The walk rides up over a straight leg. Both runs sink onto a bent one and
   // are thrown clear.
   const bob=spring(2*phase-.3)
