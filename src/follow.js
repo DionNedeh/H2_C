@@ -54,23 +54,28 @@ export function followThrough({tail,ears,locks,tails}){
   const solids=[capsule(.235,{far:.25,from:1,reach:.55}),capsule(.13,{far:.115,from:1,reach:.62}),capsule(.13,{far:.115,from:1,reach:.62}),
     capsule(.105,{far:.12,from:1,reach:.62}),capsule(.105,{far:.12,from:1,reach:.62}),capsule(.36,{from:2,reach:.5})]
   const from=v(),to=v(),origin=v(),lean=new T.Quaternion(),upright=new T.Quaternion(),frame=new T.Quaternion(),air=v(),flow=v()
-  const ground={x:0,z:0,y:0,dx:0,dz:0,real:false}
+  const ground={x:0,z:0,y:0,dx:0,dz:0,real:0}
   const floor=(x,z)=>ground.y+(x-ground.x)*ground.dx+(z-ground.z)*ground.dz
   // He knows where the ground is when he turns over, and lifts his tail clear.
+  // It comes down again after he has opened up, not while he does.
   let spare=0
   const clearance=(x,z)=>floor(x,z)+spare
   // The road under his tail, as a tilted plane. Indoors and on decks there is
-  // no terrain to ask, so trust the paws: he stands on the floor he left.
-  function survey(m){
+  // no terrain to ask, so trust the paws: he stands on the floor he left. The
+  // land under a room may cross its floor by chance, so it has to agree with
+  // his paws for a moment before it counts as the ground.
+  function survey(dt,m){
     const p=roll.parent.position
     if(m.floor!==undefined||m.aboard>.5){
       ground.y=m.floor??p.y;ground.x=p.x;ground.z=p.z;ground.dx=ground.dz=0
       return
     }
     const height=elevation(p.x,p.z)
-    if(m.grounded||m.reset)ground.real=Math.abs(height-p.y)<.004
-    if(ground.real){
-      ground.x=p.x;ground.z=p.z;ground.y=height
+    if(m.reset||m.grounded&&Math.abs(height-p.y)>=.004)ground.real=0
+    if(m.grounded&&Math.abs(height-p.y)<.004)ground.real+=dt
+    if(ground.real>.12){
+      // He is never under it.
+      ground.x=p.x;ground.z=p.z;ground.y=Math.min(height,p.y)
       ground.dx=(elevation(p.x+.8,p.z)-elevation(p.x-.8,p.z))/1.6
       ground.dz=(elevation(p.x,p.z+.8)-elevation(p.x,p.z-.8))/1.6
     }else{
@@ -159,8 +164,8 @@ export function followThrough({tail,ears,locks,tails}){
     if(reset)flow.set(0,0,0)
     flow.lerp(speed[0],1-Math.exp(-6*dt))
     air.set(.5*wander(t*.31,11),.12*wander(t*.43,12),.5*wander(t*.27,13)).addScaledVector(flow,.9)
-    survey(m)
-    spare=.6*Math.min(1,1.7*ball)
+    survey(dt,m)
+    spare=reset?0:Math.max(.6*Math.min(1,1.7*ball),damp(spare,0,7,dt))
     puff=damp(puff,.05*Math.abs(settle)+.1*wag-.05*sprint+.02*breath*relax,10,dt)
     strands.reset=reset;strands.plump=plump;strands.tense=3600*ball+60*hush;strands.hold=.2+.8*ball
     tail.update(dt,t,origin,frame,strands)
@@ -270,6 +275,6 @@ export function followThrough({tail,ears,locks,tails}){
     hang(dt,t,m)
   }
   // For the tests, which ask the simulation itself rather than its shader.
-  tail.root.userData.loose={chain:tail.chain,uniforms:tail.uniforms,panels:tails,solids,floor,ears}
+  tail.root.userData.loose={chain:tail.chain,uniforms:tail.uniforms,panels:tails,solids,floor,ears,follow,cue:now}
   return Object.assign(follow,{tip:tail.tip})
 }

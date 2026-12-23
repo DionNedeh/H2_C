@@ -175,7 +175,7 @@ function drape(panel,swing,hem,bones,rest,side){
         }
         // A thigh is narrow enough to come up between two lines and show
         // through the cloth, so it also meets the middle of every span.
-        for(const cell of cells){
+        if(pass)for(const cell of cells){
           const {c,r,p}=cell
           if(!r||c===across-1)continue
           const other=at(c+1,r)

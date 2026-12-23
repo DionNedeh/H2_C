@@ -4,7 +4,9 @@ import {spring} from './springs.js'
 // Everything loose on Nyx is a strand, a cloth or a sprung joint, simulated in
 // the world from where his bones really went. The helpers here know nothing
 // about foxes: they take world positions in and hand world positions back.
-const pace=1/240
+// The step is short enough that every usual frame rate divides into steps of
+// nearly the same length, so they all see the same whip of the tail.
+const pace=1/288
 export const substeps=dt=>Math.max(1,Math.round(Math.min(dt,.1)/pace))
 const X=new Vector3(1,0,0),a=new Vector3(),b=new Vector3(),c=new Vector3()
 
@@ -27,18 +29,19 @@ export function capsule(r,{far=r,from=0,reach=1}={}){
 // Push a ball of radius r out of a capsule. Returns how deep it was, and
 // leaves the way out in `out`. Lean that way with `aside` near the axis.
 export function clear(p,r,solid,out,aside){
-  a.subVectors(solid.b,solid.a)
-  const length=a.lengthSq(),f=length>1e-9?Math.min(1,Math.max(0,b.subVectors(p,solid.a).dot(a)/length)):0
-  b.copy(solid.a).addScaledVector(a,f)
+  // Nearly every question is about something out of reach, so answer those
+  // in plain numbers first.
+  const o=solid.a,e=solid.b,ax=e.x-o.x,ay=e.y-o.y,az=e.z-o.z,length=ax*ax+ay*ay+az*az
+  const f=length>1e-9?Math.min(1,Math.max(0,((p.x-o.x)*ax+(p.y-o.y)*ay+(p.z-o.z)*az)/length)):0
   const wide=r+solid.r+(solid.far-solid.r)*f
-  out.subVectors(p,b)
+  out.set(p.x-o.x-ax*f,p.y-o.y-ay*f,p.z-o.z-az*f)
+  if(out.lengthSq()>=wide*wide)return 0
   const far=out.length()
-  if(far>=wide)return 0
+  b.copy(out)
   if(aside)out.addScaledVector(aside,wide-far)
   if(out.lengthSq()<1e-10)out.copy(X)
   out.normalize()
   // Along the new way out, how far is it to the surface?
-  b.subVectors(p,b)
   const along=b.dot(out),deep=Math.sqrt(Math.max(0,along*along+wide*wide-b.lengthSq()))-along
   p.addScaledVector(out,deep)
   return deep
@@ -122,7 +125,7 @@ export function strand(lengths,{firm,calm,air,heavy,loose,bend,radius=()=>0}){
         push.set(0,0,0)
         let hit=false
         const r=size[i]
-        for(let pass=0;pass<2;pass++){
+        for(let pass=0;pass<4;pass++){
           let deep=0
           if(solids)for(const solid of solids){
             if(i<solid.from)continue

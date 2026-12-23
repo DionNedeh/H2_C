@@ -21,7 +21,7 @@ function paintOnly(t){
 function perform(rate,watch,until=5.6){
   const scene=new T.Group(),nyx=createNyx(scene),s=createPlayer(),dt=1/rate
   s.room={};s.p.set(0,0,0);s.vel.set(0,0,0);s.yaw=0;s.ground=true
-  const head=nyx.root.getObjectByName('Nyx head'),{chain,uniforms,panels,solids,ears}=nyx.root.getObjectByName('Nyx tail').userData.loose
+  const head=nyx.root.getObjectByName('Nyx head'),{chain,uniforms,panels,solids,ears,cue}=nyx.root.getObjectByName('Nyx tail').userData.loose
   // Whatever happens at once happens on a sixth of a second, so that it falls
   // on a frame at every rate.
   const at=clock=>{
@@ -43,7 +43,7 @@ function perform(rate,watch,until=5.6){
     s.p.addScaledVector(dir,now.go*dt);s.p.y=now.height
     const m=nyx.animate(dt,t,s)
     old=now
-    watch({t,n,s,m,nyx,scene,head,chain,uniforms,panels,solids,ears})
+    watch({t,n,s,m,nyx,scene,head,chain,uniforms,panels,solids,ears,cue})
   }
   return nyx
 }
@@ -100,27 +100,57 @@ test('the brush and the skirts keep their length and stay out of his body and th
   assert.ok(calm<.35,'the skirts never settled: '+calm)
 })
 
+test('the same dance looks the same at 144, 72, 36 and 20 frames a second',t=>{
+  paintOnly(t)
+  // Film his hips, ribs, head and legs once, then hang everything loose from
+  // that film again at each rate. His steps come from the clock, and a frame
+  // more or less before a leap would otherwise be a different leap.
+  const film=[]
+  let joints=null
+  perform(144,({t:time,m,nyx,cue})=>{
+    joints??=[...function*walk(o){if(!o.isMesh)yield o;for(const child of o.children)yield* walk(child)}(nyx.root)]
+    film.push({time,m:{...m},cue:{...cue},at:joints.map(o=>[o.position.clone(),o.quaternion.clone(),o.scale.clone()])})
+  },5.67)
+  const replay=every=>{
+    const nyx=createNyx(new T.Group()),marks=[]
+    const {chain,panels,ears,follow}=nyx.root.getObjectByName('Nyx tail').userData.loose
+    const own=[...function*walk(o){if(!o.isMesh)yield o;for(const child of o.children)yield* walk(child)}(nyx.root)]
+    assert.equal(own.length,joints.length)
+    for(let n=0;n<film.length;n+=every){
+      const {time,m,cue,at}=film[n]
+      own.forEach((o,i)=>{o.position.copy(at[i][0]);o.quaternion.copy(at[i][1]);o.scale.copy(at[i][2])})
+      follow(every/144,time,m,cue)
+      if(n%28)continue
+      const hips=nyx.root.position
+      marks.push([...[chain.points[5],chain.points[links],panels[0].cells.at(-1).p,panels[1].cells.at(-2).p].map(p=>p.clone().sub(hips)),v(...ears[0].rotation.toArray().slice(0,3))])
+    }
+    return marks
+  }
+  const fast=replay(1)
+  // As a rule he looks the same to a few centimetres, and he always comes to
+  // rest in the same place. The mean is wider for one reason: out of a
+  // somersault the brush may unwind round either side of him.
+  for(const [every,rule,mean] of [[2,.012,.07],[4,.03,.13],[7,.06,.18]]){
+    const other=replay(every),off=other.flatMap((row,i)=>row.map((p,k)=>p.distanceTo(fast[i][k]))).sort((a,b)=>a-b)
+    const middle=off[off.length>>1],all=off.reduce((a,b)=>a+b)/off.length,rate=Math.round(144/every)+' Hz: '
+    assert.ok(middle<rule,rate+middle+' m apart as a rule')
+    assert.ok(all<mean,rate+all+' m apart on average')
+    other.at(-1).forEach((p,k)=>assert.ok(p.distanceTo(fast.at(-1)[k])<.02,rate+'part '+k+' came to rest '+p.distanceTo(fast.at(-1)[k])+' m away'))
+  }
+})
+
 test('he settles into the same pose at 30, 60 and 144 frames a second',t=>{
   paintOnly(t)
-  const traces=[30,60,144].map(rate=>{
-    const rows=[]
-    perform(rate,({n,s,chain,panels,ears})=>{
-      if(n*6%rate)return
-      const row=[chain.points[5],chain.points[links],panels[0].cells.at(-1).p,panels[1].cells.at(-2).p].map(p=>p.clone().sub(s.p))
-      row.push(v(...ears[0].rotation.toArray().slice(0,3)))
-      rows.push(row)
+  const rest=[30,60,144].map(rate=>{
+    let last
+    perform(rate,({s,chain,panels,ears})=>{
+      last=[chain.points[5],chain.points[links],panels[0].cells.at(-1).p,panels[1].cells.at(-2).p].map(p=>p.clone().sub(s.p))
+      last.push(v(...ears[0].rotation.toArray().slice(0,3)))
     },5.67)
-    return rows
+    return last
   })
-  const [slow,mid,fast]=traces
-  // A slow screen sees him swing round in two or three steps, so the whip of
-  // a turn or a flip may arrive a frame apart. In between he looks the same.
-  for(const other of [slow,fast]){
-    const off=other.flatMap((row,i)=>row.map((p,k)=>p.distanceTo(mid[i][k]))).sort((a,b)=>a-b)
-    const middle=off[off.length>>1],mean=off.reduce((a,b)=>a+b)/off.length
-    assert.ok(middle<.045&&mean<.125,middle+' m apart as a rule, '+mean+' on average')
-    other.at(-1).forEach((p,k)=>assert.ok(p.distanceTo(mid.at(-1)[k])<.06,'part '+k+' came to rest '+p.distanceTo(mid.at(-1)[k])+' m away'))
-  }
+  for(const other of [rest[0],rest[2]])other.forEach((p,k)=>
+    assert.ok(p.distanceTo(rest[1][k])<.06,'part '+k+' came to rest '+p.distanceTo(rest[1][k])+' m away'))
 })
 
 test('a strand led along a smooth path does not know the frame rate',()=>{
