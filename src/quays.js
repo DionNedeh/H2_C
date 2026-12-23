@@ -6,6 +6,7 @@ import {guestHouses} from './places.js'
 import {clock,shell,keepers,wildlife,doors,prisms,chase,floats,chapter} from './almanac.js'
 import {courses} from './structure.js'
 import {quayArcades} from './quay-arcades.js'
+import {quayside} from './quayside.js'
 import {tileSurface} from './visibility.js'
 import {paving,pavingRelief} from './grove.js'
 import {inlaidStone} from './inlay.js'
@@ -202,6 +203,7 @@ export function quays(ctx){
   // Radius increases outwards, so the right-hand normal points inland.
   const rim=quaySurvey(c)
   quayArcades(ctx,rim)
+  quayside(ctx,rim)
   const masonry=courses(rim,[
     [roof,-.46,1.44,-.58,.038],[metal,-.46,1.5,-.629,-.545],
     [roof,0,.165,-.034,.194],[metal,0,.112,.169,.226],[metal,0,.083,.589,.664]

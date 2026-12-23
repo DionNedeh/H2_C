@@ -1,3 +1,4 @@
+import * as T from 'three'
 import {joint} from './art.js'
 import {masonry} from './harbor-mesh.js'
 import {harborMaterial,tile} from './harbor-atlas.js'
@@ -98,6 +99,54 @@ function tideglass(ctx,m,material,{x,y,z,h}){
   })
 }
 
+// What years at sea add to a light: a skirt of weed and barnacles, a keeper's
+// ladder from the water to the gallery, lit portholes and a fog bell.
+function weathered(ctx,m,{x,y,z,h,yaw},pearly){
+  const weed=pearly?0x1f5f66:0x2c5a4a,pale=pearly?0xb3f5ff:0xffd79a
+  const place=(a,r,u)=>[x+r*Math.sin(a),u,z+r*Math.cos(a)]
+  const climb=k=>.3+.1*Math.sin(k*1.9)+.08*Math.sin(k*4.3+x)
+  const n=24,foot=u=>2.246-.0683*(u+.74)+.02
+  for(let k=0;k<n;k++){
+    const a=yaw+k*tau/n,b=a+tau/n,p=climb(k),q=climb((k+1)%n)
+    m.face(place(a,foot(-.05),y-.05),place(b,foot(-.05),y-.05),place(b,foot(q),y+q),place(a,foot(p),y+p),0,weed,.45,k%3?.85:1.15)
+    if(k%3===1)for(let e=0;e<3;e++){
+      const [u,v,w]=place(a+.05*e,foot(p)+.01,y+p+.05+.05*((k*7+e*3)%5)/5),s=.03+.01*(e%3)
+      m.turn(u,v,w,[[s,-s],[s*1.2,0],[0,s]],4,0,0xc9b3b6,.8)
+    }
+  }
+  // The ladder stands on the side away from the channel.
+  const back=yaw+Math.PI,c=Math.cos(back),s=Math.sin(back),r=u=>u<1.4?2.33:T.MathUtils.mapLinear(u,1.4,h-1.4,1.8,1.62)
+  for(const side of [-.17,.17]){
+    let last
+    for(const u of [-.2,1.4,1.42,h-1.12]){
+      const p={x:x+r(u)*s+side*c,y:y+u,z:z+r(u)*c-side*s}
+      if(last)beam(ctx.put,'casing',bronze,last,p,.034,.04,.012)
+      last=p
+    }
+  }
+  for(let u=.06;u<h-1.2;u+=.3)m.block(x+r(u)*s,y+u,z+r(u)*c,.34,.03,.045,back,0,gold,undefined,1.1)
+  // Portholes climb the tower in a half turn, each with a warm pane.
+  for(let k=0;k<4;k++){
+    const u=2.15+k*(h-4.1)/3,a=yaw+.55+k*.72,wall=T.MathUtils.mapLinear(u,1.46,h-1.49,1.28,1.142)*Math.cos(Math.PI/16)
+    const ring=(rr,d)=>Array.from({length:10},(_,e)=>{
+      const v=e*tau/10,w=rr*Math.cos(v)
+      return [x+(wall+d)*Math.sin(a)+w*Math.cos(a),y+u+rr*Math.sin(v),z+(wall+d)*Math.cos(a)-w*Math.sin(a)]
+    })
+    const inner=ring(.155,.07),outer=ring(.215,.055),seat=ring(.225,-.03)
+    for(let e=0;e<10;e++){
+      const f=(e+1)%10
+      m.face(inner[e],inner[f],outer[f],outer[e],0,gold,1.3,.9)
+      m.face(outer[e],outer[f],seat[f],seat[e],0,bronze,1,.7)
+      m.face(inner[e],inner[f],[x+(wall+.07)*Math.sin(a),y+u,z+(wall+.07)*Math.cos(a)],null,0,pale,1.05,1.7)
+    }
+  }
+  // A bell hangs from the gallery on an iron arm, facing the channel.
+  const a=yaw-.5,arm=place(a,2.02,y+h-.62),bell=place(a,2.02,y+h-1.06)
+  beam(ctx.put,'casing',bronze,{x:x+1.5*Math.sin(a),y:y+h-.4,z:z+1.5*Math.cos(a)},{x:arm[0],y:arm[1]+.1,z:arm[2]},.05,.06,.015)
+  m.turn(...bell,[[.235,0],[.2,.05],[.15,.2],[.115,.33],[.05,.4],[.03,.5]],12,0,gold,1.45)
+  m.turn(bell[0],bell[1]-.09,bell[2],[[0,0],[.05,.04],[.045,.1],[.015,.2]],6,0,bronze,1.2)
+}
+
 export function leadingLights(ctx){
   // Reuse the waterfront texture atlas. One static draw per crossing and
   // a single moving part for each marker, with no additional point lights.
@@ -124,6 +173,7 @@ export function leadingLights(ctx){
         ctx.put('copper',bronze,x+1.355*dx,y+h-.743,z+1.355*dz,.043,1.138,.043)
         if(j%2===0)ctx.glow('bud',i?0x8cf2f7:0xffbe78,x+1.557*dx,y+h-.113,z+1.557*dz,.082,.076,.086)
       }
+      weathered(ctx,m,site,i)
       if(i)tideglass(ctx,m,material,site)
       else compass(ctx,m,material,site)
     }
