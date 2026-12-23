@@ -227,6 +227,39 @@ test('the cross sections of the brush turn smoothly from the root to the tip',t=
   },4)
 })
 
+test('every shader of his is put together from whole lines',t=>{
+  paintOnly(t)
+  // No driver here, so check what a driver would trip over first. Three puts
+  // its own defines right after a prefix, and one that does not end its last
+  // line takes the whole material with it. His eyes were lost that way once.
+  const nyx=createNyx(new T.Group()),seen=new Set(),chunks={MeshLambertMaterial:'lambert',MeshStandardMaterial:'standard',MeshPhysicalMaterial:'physical',MeshBasicMaterial:'basic',MeshDepthMaterial:'depth'}
+  let checked=0
+  nyx.root.traverse(o=>{for(const m of [o.material,o.customDepthMaterial].flat()){
+    const name=chunks[m?.type]
+    if(!name||seen.has(m)||m.onBeforeCompile===T.Material.prototype.onBeforeCompile)continue
+    seen.add(m)
+    const {vertexShader,fragmentShader,uniforms}=T.ShaderLib[name],shader={vertexShader,fragmentShader,uniforms:{...uniforms}}
+    m.onBeforeCompile(shader)
+    for(const [part,plain] of [['vertexShader',vertexShader],['fragmentShader',fragmentShader]]){
+      const text=shader[part]
+      if(text===plain)continue
+      checked++
+      for(const line of text.split('\n'))assert.ok(!line.includes('#')||/^\s*(#|\/\/)/.test(line),o.name+' '+part+': '+line)
+      assert.ok(text.startsWith('#')||/^[^#]*\n\s*#/.test(text),'the prefix of '+o.name+' runs into the next line')
+      const count=c=>text.split(c).length
+      assert.equal(count('{'),count('}'),o.name+' '+part)
+      assert.equal(count('('),count(')'),o.name+' '+part)
+      assert.ok(!/undefined|NaN|\[object/.test(text),o.name+' '+part)
+    }
+  }})
+  assert.ok(checked>8,'only '+checked+' shaders seen')
+  // What the eyes need from the chunks must really have been found there.
+  const eyes=nyx.root.getObjectByName('Nyx eyes').material,shader={vertexShader:T.ShaderLib.lambert.vertexShader,fragmentShader:T.ShaderLib.lambert.fragmentShader,uniforms:{}}
+  eyes.onBeforeCompile(shader)
+  for(const name of ['eyeAt=','eyeView='])assert.ok(shader.vertexShader.includes(name),name)
+  assert.ok(/texture2D\(iris/.test(shader.fragmentShader))
+})
+
 test('ears and eyelids keep within their reach and never move as a pair',t=>{
   paintOnly(t)
   let apart=0,frames=0

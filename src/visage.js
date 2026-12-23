@@ -122,7 +122,8 @@ const eyeCurves=`
   float under(float u,vec4 lid){return line(u)+almond(u)*(-.015-.016*lid.y);}
   float over(float u,vec4 lid){
     return max(line(u)+almond(u)*(-.015+.081*lid.x+.017*lid.z*u*min(1.,lid.x*2.)),under(u,lid)+.0002);
-  }`
+  }
+`
 const lin=hex=>{const c=rgb(hex);return `vec3(${[c.r,c.g,c.b].map(x=>x.toFixed(5))})`}
 
 // Both eyes, their lids and lashes as one sheet. The lids are drawn as skin
