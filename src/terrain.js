@@ -192,9 +192,12 @@ export function terrain(context){
       vec4 strewn=texture2D(survey,(site-vec2(${plot.x}.,${plot.z}.))/vec2(${plot.w}.,${plot.d}.));
       float close=1.-smoothstep(9.,24.,range);
       // The page knows a puddle to a hand's breadth. The slate decides the
-      // rest: fine noise frays the edge, and only the middle is deep.
-      float pool=strewn.a+(.42*(motes.r-.5)+.1*(motes.b-.5))*smoothstep(.04,.3,strewn.a);
-      float puddle=smoothstep(.45,.56,pool)*(1.-turf),brim=smoothstep(.5,.92,pool);
+      // rest: its hollows bend and fray the edge, which runs out to a film,
+      // and only the middle is deep.
+      vec2 bent=site+.42*(motes.rg-.5);
+      float pool=texture2D(survey,(bent-vec2(${plot.x}.,${plot.z}.))/vec2(${plot.w}.,${plot.d}.)).a;
+      pool+=(.36*(motes.r-.5)+.1*(motes.b-.5))*smoothstep(.04,.3,pool);
+      float puddle=smoothstep(.42,.64,pool)*(1.-turf),brim=smoothstep(.5,.92,pool);
       float damp=smoothstep(.1,.5,strewn.a)*(1.-turf);
       // Moss fills the joints that are seldom trodden, and swells out of
       // them toward the grass.
@@ -255,7 +258,7 @@ export function terrain(context){
       .replace('#include <color_fragment>',`
         diffuseColor.rgb*=paint;
         // Wet slate is darker, and more so under standing water.
-        diffuseColor.rgb*=1.-.3*damp-puddle*(.22+.3*brim);
+        diffuseColor.rgb*=1.-.3*damp-puddle*(.12+.26*brim);
         // What has fallen keeps its own colour, and only the shade it lies in.
         float dim=clamp(dot(paint,vec3(.7,1.,.6))/mix(1.02,.17,smoothstep(-.16,.29,verge.x)),.35,1.12);
         diffuseColor.rgb=mix(diffuseColor.rgb,sprig*dim*.8,sprigCover);
@@ -270,7 +273,9 @@ export function terrain(context){
         roughnessFactor=mix(clamp(roughnessFactor+.068*loamMap.g,.27,.65),.852,matte);
         roughnessFactor=mix(roughnessFactor,.33,wet*turf);
         roughnessFactor=mix(roughnessFactor,.3,.6*damp*(1.-dropCover));
-        roughnessFactor=mix(roughnessFactor,.07,puddle);
+        // A film takes its glint from the slate under it. A smooth mirror would
+        // cut a black hole into the glare of the low sun.
+        roughnessFactor=mix(roughnessFactor,mix(.24,.13,brim),puddle);
       `)
       .replace('#include <metalnessmap_fragment>',`
         #include <metalnessmap_fragment>

@@ -253,7 +253,9 @@ export function lighting(scene){
     if(!high)return
     gust.level=3.15*Math.max(copper,reef)-.1;gust.clock=clock
     if(inside)gust.level=p.y
-    gust.shafts=inside?.0008:(.0038-.0018*west)*(1-.45*reef);gust.mist=inside?0:.02;gust.haze=(inside?.0018:.0068)*(1-.35*reef)
+    // The copper city lies open to the low sun. At full strength its light
+    // veils the houses across the square instead of drawing beams.
+    gust.shafts=inside?.0008:(.0038-.0018*west)*(1-.45*reef-.4*copper);gust.mist=inside?0:.02;gust.haze=(inside?.0018:.0068)*(1-.35*reef)
     airlight.render(renderer,camera,target,sun,gust)
     bloom.render(renderer,target.texture)
     renderer.setRenderTarget(null)
