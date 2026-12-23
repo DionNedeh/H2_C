@@ -194,7 +194,7 @@ export function followThrough({tail,ears,locks,tails}){
     from.set(-.07,.66,.01).applyMatrix4(body.matrixWorld);to.set(.07,.66,.01).applyMatrix4(body.matrixWorld)
     hips.place(from,to,reset)
     for(let i=0;i<brush.length;i++){
-      brush[i].r=.97*tail.width((i+.35)/links);brush[i].far=.97*tail.width((i+1)/links)
+      brush[i].r=.86*tail.width((i+.35)/links);brush[i].far=.86*tail.width((i+1)/links)
       brush[i].place(tail.chain.points[i],tail.chain.points[i+1],reset)
     }
     cloth.reset=reset;cloth.solids=wraps;cloth.ripple=1-.55*glide

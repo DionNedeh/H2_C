@@ -104,16 +104,17 @@ function drape(panel,swing,hem,bones,rest,side){
   const still=(c,r)=>at(c,r).rest,moved=(c,r)=>at(c,r).local
   for(const cell of cells)if(cell.r)facing(cell.c,cell.r,still,cell.home).invert()
   const shift=new T.Matrix4(),inverse=new T.Matrix4(),d=v(),out=v(),outward=v(),held=v(),still0=v()
-  const upward=v(),ahead=v(),flow=v(),hang=v(),before=v(),line=v(),off=v()
+  const upward=v(),ahead=v(),flow=v(),hang=v(),before=v(),line=v(),off=v(),gale=v()
   let ready=false,beat=0
   // Where the skirts would hang in this much air. Each line of the cloth is
   // led down from the waist the way a thread would stream: straight down in
   // still air, back at a run, nearly level in a sprint. The air parts before
   // his hips and hurries round them, so the front edges are carried out past
   // his thighs, not in between them, and no two lines ever cross.
-  function billow(stream,core){
+  function billow(stream,core,solids){
     const blow=stream.lengthSq(),speed=Math.sqrt(blow)
     if(speed<.05)return
+    for(const solid of solids)if(solid.part)solid.sweep(1)
     const swept=blow/(blow+6)
     for(let c=0;c<across;c++){
       before.copy(at(c,0).goal);line.copy(before)
@@ -128,7 +129,7 @@ function drape(panel,swing,hem,bones,rest,side){
         const lee=stream.dot(out)/speed
         flow.copy(stream).multiplyScalar(1/speed)
         if(lee<0)flow.multiplyScalar(1+near).addScaledVector(out,-2*near*lee)
-        const rush=Math.min(1,flow.length())
+        const rush=Math.min(1,flow.length())*(1-.6*smooth(-lee,0,.8))
         // Its weight, the wind, and the air that keeps the coat a bell. Right
         // in the wind the cloth lies against him, in his lee it flies free.
         hang.copy(flow).multiplyScalar(.18*blow*rush).addScaledVector(out,1.5+.09*blow*clamp(lee+.35,0,.6))
@@ -139,7 +140,28 @@ function drape(panel,swing,hem,bones,rest,side){
         line.addScaledVector(d,long)
         out.subVectors(line,core);out.addScaledVector(upward,-out.dot(upward))
         const inside=.21-out.length()
-        if(inside>0)line.addScaledVector(out.normalize(),inside)
+        if(inside>0)line.addScaledVector(out.normalize(),inside*swept)
+        // His brush lies in the same wind. The front of the skirt is led
+        // along its flank and the vent up over its back, like a cloth laid
+        // over it, instead of asking for a place in the middle of the fur.
+        // All of it fades with the wind, so nothing stirs when that dies.
+        const root=at(c,r-1).goal
+        for(let pass=0;pass<3;pass++){
+          let hit=false
+          for(const solid of solids)if(solid.part){
+            const deep=clear(off.copy(line),.04+.012*r,solid,out,outward)
+            if(!deep)continue
+            hit=true
+            held.copy(out);held.y*=c/3
+            if(held.lengthSq()<.1)held.copy(outward)
+            held.normalize()
+            line.addScaledVector(held,swept*deep/Math.max(.45,held.dot(out)))
+          }
+          if(!hit)break
+          line.sub(root).normalize()
+          if(line.y>.35){line.y=.35;line.normalize()}
+          line.multiplyScalar(long).add(root)
+        }
         goal.copy(line)
       }
     }
@@ -169,13 +191,17 @@ function drape(panel,swing,hem,bones,rest,side){
     outward.set(side,0,0).transformDirection(panel.matrixWorld)
     upward.set(0,1,0).transformDirection(panel.matrixWorld)
     ahead.set(0,0,1).transformDirection(panel.matrixWorld)
-    if(core)billow(stream,core)
+    // Wind from his other side carries this panel out. Wind from its own side
+    // only presses it against his leg, and he cannot be on both sides of it.
+    const into=stream.dot(outward)
+    gale.copy(stream);if(into<0)gale.addScaledVector(outward,-.9*into)
+    if(core)billow(gale,core,solids)
     // Wherever he appears, the cloth has already come to rest before the first
     // picture of him.
     const fresh=reset||!ready,settle=fresh?72:0
     if(fresh)for(const {was,goal,p,s,carry} of cells){was.copy(goal);p.copy(goal);s.set(0,0,0);carry.identity()}
     ready=true
-    const blow=stream.length(),rate=2.2*blow,wave=fresh?0:ripple*rate*rate*.0045*blow/(1+.06*blow)
+    const blow=gale.length(),rate=2.2*blow,wave=fresh?0:ripple*rate*rate*.0045*blow/(1+.06*blow)
     const steps=substeps(dt),pace=Math.min(dt,.1)/steps
     for(let q=1-settle;q<=steps;q++){
       const k=Math.max(0,q/steps),h=q>0?pace:1/288
