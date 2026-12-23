@@ -257,7 +257,13 @@ const rugs={
     place(c,0,-22,0,1.02,()=>moth(c,'#9be0b4','#6fc0a8'))
   },
   library(c){
-    c.fillStyle='#1c1238';c.fillRect(-384,-384,768,768)
+    // Each corner outside the chart keeps a young moon and its two stars.
+    c.fillStyle='#2f1c5a';c.fillRect(-384,-384,768,768)
+    around(c,4,()=>{
+      line(c,'#e5b56b',7,-91,-458,91,-458);line(c,'#8a62b8',2,-84,-446,84,-446)
+      disc(c,0,-418,25,'#f7e6bf');disc(c,9,-424,22,'#2f1c5a')
+      for(const s of [-1,1]){place(c,s*52,-414,0,1,()=>star(c,13,4,.24,'#e5b56b'));place(c,s*92,-410,0,1,()=>star(c,8,4,.24,'#b79ae0'))}
+    },Math.PI/4)
     octagon(c,378,'#3a1f5c','#e5b56b',8)
     const rnd=random(4417)
     around(c,8,i=>{
@@ -450,6 +456,9 @@ export function vaultFor(trade){
   if(!ceilings.has(trade)){
     const map=texture(512,vaults[trade])
     map.wrapS=map.wrapT=T.MirroredRepeatWrapping;map.repeat.set(2,2)
+    // A canvas is stored upside down. Start one tile on, so that the corner
+    // everything is drawn around lands in the middle of the ceiling.
+    map.offset.set(0,1)
     ceilings.set(trade,map)
   }
   return ceilings.get(trade)

@@ -362,14 +362,18 @@ export function polish(material,strength,metal=0){
 export function burning(material){
   material.onBeforeCompile=shader=>{
     Object.assign(shader.uniforms,roomState)
-    shader.vertexShader='varying vec3 tongue;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\ntongue=position;')
+    shader.vertexShader='varying vec3 tongue;\nuniform float time;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+      #include <begin_vertex>
+      tongue=position;
+      float licked=position.y*position.y;
+      transformed.x+=licked*(.16*sin(time*5.1+position.x*9.)+.09*sin(time*11.3+position.x*17.));`)
     shader.fragmentShader='varying vec3 tongue;\nuniform float time,flame;\nuniform sampler2D clouds;\n'+shader.fragmentShader
       .replace('#include <color_fragment>',`
         #include <color_fragment>
         float lift=tongue.y/.62;
         float curl=texture2D(clouds,vec2(tongue.x*.5+.1*tongue.z,tongue.y*.42-time*.24)).r;
         float body=smoothstep(0.,.36,1.08-lift-1.15*(curl-.32));
-        diffuseColor.rgb*=(.42+.95*body)*mix(1.2,.8,lift)*flame;
+        diffuseColor.rgb*=(.34+.72*body)*mix(1.1,.8,lift)*flame;
         diffuseColor.a=body*.82;`)
   }
   material.customProgramCacheKey=()=>'burning'

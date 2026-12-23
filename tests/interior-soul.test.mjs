@@ -175,6 +175,12 @@ test('the benches answer a right and a wrong choice once each, and the parcel wa
   const {dialog}=s.visits
   assert.equal(dialog.kind,'pick')
   const table=root.getObjectByName('Craft · table')
+  const hung=v()
+  root.updateMatrixWorld(true)
+  table.traverseVisible(o=>{
+    hung.setFromMatrixPosition(o.matrixWorld)
+    assert.ok(o===table||hung.distanceTo(furniture.left)<2.9&&hung.y>1.8,o.name+' floats at '+hung.toArray())
+  })
   assert.ok(table.visible&&table.children.filter(g=>g.visible&&g.children.length&&g.children[0].isGroup).length===3)
   step({note:(dialog.answer+1)%3});watch()
   assert.equal(beat.wrongAt,'left');assert.equal(beat.miss,0)

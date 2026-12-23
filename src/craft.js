@@ -139,6 +139,10 @@ function sparkler(root){
   }
 }
 
+// Shaking the head at a mistake. The time since the last one is infinite
+// until there is one, and the sine of that is not a number.
+export const shake=(age,fade,rate)=>age<3?Math.exp(-fade*age)*Math.sin(age*rate):0
+
 // How long ago each bench was answered. The benches read this to play their
 // own part: a kettle pours, a page turns, a wheel spins up.
 export function rhythm(){
@@ -230,14 +234,14 @@ export function craftwork(root){
     else if((time||dialog?.kind==='trace')&&stationKeys.includes(key))axes(camera,key)
     if(dialog&&stationKeys.includes(key)){overhead(s,camera,dt,dialog!==facing);facing=dialog}
     let some=false
-    for(const [i,slot] of slots.entries()){
+    for(let i=0;i<slots.length;i++){
+      const slot=slots[i]
       // They come up one after another, a little too high, and settle.
       const open=slot.rise(pick&&delay>.08*i?1:0,dt)
       slot.g.visible=!!slot.ware&&open>.02
       if(!slot.g.visible){if(!pick)fill(slot,null);continue}
       some=true
-      const slip=pick&&pick.wrong===i&&pick.error?Math.exp(-3.4*beat.miss):0,no=slip*Math.sin(beat.miss*23)
-      const sulk=pick&&pick.wrong===i&&pick.error?1:0
+      const sulk=pick&&pick.wrong===i&&pick.error?1:0,slip=sulk*Math.exp(-3.4*beat.miss),no=sulk*shake(beat.miss,3.4,23)
       slot.at.copy(bench).addScaledVector(right,(i-1)*.58+.05*no).addScaledVector(toward,.34-.1*Math.abs(i-1))
       slot.at.y=1.02+(clear-1.02)*open+.028*Math.sin(t*1.9+i*2.1)-.075*sulk*(1-slip)
       slot.g.position.copy(slot.at)
@@ -263,7 +267,7 @@ export function craftwork(root){
     gauge.g.visible=gate>.02
     if(gauge.g.visible){
       if(time){gauge.set(time,glow(time.inBand?1:0,dt))}
-      const no=time?.error?Math.exp(-3.6*beat.miss)*Math.sin(beat.miss*24):0
+      const no=time?.error?shake(beat.miss,3.6,24):0
       gauge.g.position.copy(bench).addScaledVector(toward,.42).addScaledVector(right,.03*no)
       gauge.g.position.y=1.3+(clear-1.3)*gate+.02*Math.sin(t*1.7)
       gauge.g.rotation.set(-.06,Math.atan2(toward.x,toward.z),.07*no+.02*Math.sin(t*1.3))
@@ -274,7 +278,7 @@ export function craftwork(root){
     table.visible=some||thread.open()
 
     // The finished order. It pops out of the last bench, takes its place at
-    // Nyx's shoulder and offers itself when she speaks to the guest.
+    // Nyx's shoulder, on the side her tail leaves free, and offers itself when she speaks to the guest.
     const id=s.room.city?.id||0,ready=s.visits.target==='guest'&&!s.visits.done.has(s.room.id)
     if(ready&&held!==s.room){
       held=s.room
@@ -290,9 +294,9 @@ export function craftwork(root){
       if(offer){
         const p=roomCast.guest;toward.subVectors(camera.position,p).setY(0).normalize()
         goal.copy(p).addScaledVector(toward,.86).setY(.86);goal.x+=toward.z*.12;goal.z-=toward.x*.12
-      }else goal.set(s.p.x-Math.cos(s.yaw)*.78+Math.sin(s.yaw)*.1,s.p.y+1.86,s.p.z+Math.sin(s.yaw)*.78+Math.cos(s.yaw)*.1)
+      }else goal.set(s.p.x+Math.cos(s.yaw)*.82+Math.sin(s.yaw)*.1,s.p.y+1.8,s.p.z-Math.sin(s.yaw)*.82+Math.cos(s.yaw)*.1)
       goal.y+=.035*Math.sin(t*2.1)
-      ride(goal,dt);size(offer?.86:.72,dt)
+      ride(goal,dt);size(offer?.86:.8,dt)
     }else{
       // Taken. The guest already has it in both paws, so follow it down.
       handing+=dt
@@ -324,7 +328,7 @@ function stars(root){
     g.visible=k>.02
     if(!g.visible)return
     if(trace){path=trace.pattern;g.userData.index=trace.index}
-    const no=trace?.error?Math.exp(-3.6*beat.miss)*Math.sin(beat.miss*24):0
+    const no=trace?.error?shake(beat.miss,3.6,24):0
     g.position.copy(bench).addScaledVector(toward,.45);g.position.y=1.3+(clear+.05-1.3)*k
     g.rotation.set(0,Math.atan2(toward.x,toward.z),.06*no);g.scale.setScalar(Math.max(.001,k))
     for(let i=0;i<5;i++){

@@ -7,7 +7,8 @@ import {frame} from './parlour.js'
 import {cup,teapot,turned} from './porcelain.js'
 import {vapour} from './roomlife.js'
 import {sculptor} from './roomware.js'
-import {roomState} from './roomlight.js'
+import {shake} from './craft.js'
+import {burning,roomState} from './roomlight.js'
 import {spring} from './springs.js'
 export {cup}
 
@@ -156,6 +157,24 @@ function knead({put,g,tick}){
   put('bud',cream,-.526,.7,-.39,.197,.12,.11)
   for(let i=0;i<33;i++)put('leaf',cream,.61*Math.sin(i*6.86),.097,.371*Math.cos(i*2.97),.023,.013,.029)
 }
+// Tongues of fire standing in a row, each a soft drop that leans over at
+// the tip. One mesh, torn by the same draught as the fire in the hearth.
+function blaze(){
+  const drop=new T.LatheGeometry([[.02,0],[.075,.05],[.1,.16],[.088,.29],[.05,.45],[.002,.62]].map(p=>new T.Vector2(...p)),9)
+  const count=drop.attributes.position.count,position=[],color=[],index=[],low=new T.Color(0xffb440),high=new T.Color(0xf24a14),c=new T.Color()
+  for(let i=0;i<11;i++){
+    const x=(i-5)*.078,z=.05*Math.cos(i*2.4),tall=.62+.34*Math.sin(i*1.9+1)-.03*Math.abs(i-5),wide=.85+.25*Math.cos(i*3.1),from=position.length/3
+    for(let k=0;k<count;k++){
+      const y=drop.attributes.position.getY(k),u=y/.62
+      position.push(x+wide*drop.attributes.position.getX(k)+.07*Math.sin(i*2.7)*u*u,y*tall,z+wide*.7*drop.attributes.position.getZ(k))
+      c.copy(low).lerp(high,smoothstep(u,.15,1));color.push(c.r,c.g,c.b)
+    }
+    for(let k=0;k<drop.index.count;k++)index.push(from+drop.index.getX(k))
+  }
+  const g=new T.BufferGeometry()
+  g.setAttribute('position',new T.Float32BufferAttribute(position,3));g.setAttribute('color',new T.Float32BufferAttribute(color,3));g.setIndex(index)
+  return g
+}
 function oven({put,g,tick}){
   put('walnut',wood,0,.297,-.038,1.312,.594,.81)
   put('orb',wood,0,.563,-.038,.657,.585,.414)
@@ -171,11 +190,9 @@ function oven({put,g,tick}){
   put('gilt',brass,0,.105,.497,1,.147,.396)
   put('cube',0xff7f39,0,.198,.491,.938,.044,.227,0,0,0,true)
   const fire=halo(g,0,.472,.557,1.596,0xff7121,.53)
-  const flames=[]
-  for(let i=-3;i<=3;i++){
-    const m=mesh(g,'bud',lit(i%2?0xffd067:0xff7329),i*.112,.283,.497,.097,.19,.101)
-    flames.push(m)
-  }
+  const flames=joint(g,0,.215,.47),tongues=mesh(flames,blaze(),burning(new T.MeshBasicMaterial({vertexColors:true,
+    transparent:true,depthWrite:false,side:T.DoubleSide,blending:T.AdditiveBlending})))
+  tongues.name='Oven · flames'
   // A round loaf waits on the peel, deep in the arch.
   const peel=joint(g,0,.255,.32),tray=batcher(peel)
   tray.put('walnut',0xa86a42,0,-.024,.02,.34,.022,.36);tray.put('veneer',0xa86a42,0,-.024,.42,.022,.5,.026,pi/2)
@@ -189,7 +206,7 @@ function oven({put,g,tick}){
     peel.rotation.x=-.12*show
     fire.scale.setScalar(1.596*(1+.45*ready))
     fire.material.opacity=.61+.198*Math.sin(12*t)
-    flames.forEach((m,i)=>{m.scale.y=.199+.087*Math.sin(t*9+i*2);m.position.y=.191+m.scale.y*.8})
+    flames.scale.y=(1+.35*ready)*(1+.07*Math.sin(t*9)+.05*Math.sin(t*14.3+1))
   })
 }
 function sugar({put},icing){
@@ -364,7 +381,7 @@ function shard({put,g}){
     const x=(i-1)*.391,h=i%2?.761:.55
     put('giltPost',gold,x,.117,0,.178,.226,.178)
     clear('gem',glass[i],x,h,0,.19,h-.089,.156,0,.35+.8*i,0,.34)
-    ware('gem',glass[i],x,h-.03,0,.082,h-.24,.07,0,.9*i,0,.9)
+    ware('gem',glass[i],x,h-.03,0,.082,h-.24,.07,0,.9*i,0,.42)
     for(let k=0;k<4;k++){
       const a=k*tau/4+.7+i,tall=.11+.05*Math.cos(k*3+i)
       clear('gem',glass[(i+(k&1))%3],x+.13*Math.sin(a),.25+tall*.7,.13*Math.cos(a),.045,tall,.04,.34*Math.cos(a),a,-.34*Math.sin(a),.4)
@@ -590,7 +607,7 @@ export function workshops(root,trade){
       for(const update of ticks[i])update(t,mine.here?dialog:null,variant,mine)
       // The bench takes the weight of what lands on it, and shakes its head
       // at a mistake. Both die away within a second.
-      const land=mine.hit-.52,dip=land>0&&land<2?Math.exp(-6*land)*Math.cos(land*19):0,no=mine.miss<2?Math.exp(-4*mine.miss)*Math.sin(mine.miss*22):0
+      const land=mine.hit-.52,dip=land>0&&land<2?Math.exp(-6*land)*Math.cos(land*19):0,no=shake(mine.miss,4,22)
       stand.scale.set(1+.035*dip,1-.07*dip,1+.035*dip)
       stand.rotation.z=.04*no
       stand.visible=!occluded(stand.position,.899,2.47)
