@@ -301,7 +301,9 @@ export function createPlayer(signal=()=>{}){
       state.quest.parked=null
       if(state.voyage){
         state.voyage.panel=state.voyage.run=null
-        if(state.visits.post?.port)state.visits.post=null
+        // This skips the walk that a delivery times, and Vesper's postbox
+        // is nine metres from the landing. No letter comes along.
+        state.visits.post=null
       }
     }
     state.ride=null;state.sprint=state.transfer=0;state.aim=null;state.yaw=Math.PI

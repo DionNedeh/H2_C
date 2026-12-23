@@ -41,7 +41,8 @@ function direction(mask,x,y){
 export function createPad(read=()=>navigator.getGamepads?.()){
   const state={index:-1,connected:false,standard:true,family:'xbox',disconnected:false,
     buttons:0,pressed:0,used:false,moveX:0,moveY:0,lookX:0,lookY:0,
-    direction:-1,flick:-1,held:new Set(),bend:0,zoom:0}
+    direction:-1,flick:-1,held:new Set(),bend:0,zoom:0,
+    time:0,room:false,leaving:0,leftAt:-Infinity}
   const slots=[]
   let probe=0,repeatAt=0,lastDir=-1,focused=true,owned=false
   function wake(){probe=0}
@@ -72,6 +73,7 @@ export function createPad(read=()=>navigator.getGamepads?.()){
       return state
     }
     if(now<probe)return state
+    state.time=now
     let list
     try{list=read()}catch{/* Gamepad access may be disabled by the host. */}
     const active=state.index

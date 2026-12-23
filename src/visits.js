@@ -181,7 +181,8 @@ export function installVisits(s,signal=()=>{}){
         k==='host'?r.story:'I put in an order for '+r.item.toLowerCase()+'. '+r.host+' has the recipe at the counter.'
       a.dialog={target:k,kind,title:label(r,k)+'  ·  '+r.item,line}
     }else if(k===a.target)a.dialog=activity(r,a.active.progress)
-    else signal('hint','Try '+label(r,a.target)+' first')
+    else signal('hint',a.target!=='exit'?'Try '+label(r,a.target)+' first':
+      'Order served · [B] to '+(a.post?'continue your route':'leave or [P] to carry a letter'))
     if(a.dialog){s.vel.set(0,0,0);s.bank=s.sprint=0;signal('greet')}
   }
   function respond(dt,k){

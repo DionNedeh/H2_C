@@ -99,7 +99,7 @@ export function mapChoices(el,s,draw){
     writePrompt(el('abilityHelp'),s.room?'Serve a guest, then press [P] inside to carry their letter. [X] stops a delivery.':
       !memories?'Press [L] near a memory to talk. Finish the exchange to unlock Luna’s glide.':
       'Hold [Space] on the way down to glide. '+(memories>=3?'Tap [L] while aiming [Q] to line up a ring.':'Share three memories to unlock Ring tune.'))
-    el('home').textContent=a.post?.port?'Return letter & go home':'Back to garden'
+    el('home').textContent=a.post?'Return letter & go home':'Back to garden'
     const allowed=p=>!lockedPort(s,p.city)&&(voyage.stage>=7||!prisms.includes(p))
     menu.replaceChildren(item('Journey  ·  '+nextGoal(s).label,''),...districtPins.map(p=>
       item((s.journal.earned.has(p.id)?'✦  ':'')+'District  ·  '+p.name,p.id)),...stops.map(p=>item(p.name,p.id)),
@@ -114,7 +114,7 @@ export function mapChoices(el,s,draw){
     draw(s,yaw)
     const trip=s.quest.trip
     el('destination').textContent=trip?.line?'Skytrain to '+(trip.returning?'Vesper':trip.line.city.name):trip?'Riding the midnight express':
-      s.room&&a.pin?'Outside  ·  '+a.pin.name:(s.room?s.room.name+'  ·  ':'')+visitGoal(s).label
+      s.room&&a.pin&&!a.post?'Outside  ·  '+a.pin.name:(s.room?s.room.name+'  ·  ':'')+visitGoal(s).label
   }
   function pickAt(x,y,select=true){
     const place=hover(x,y)

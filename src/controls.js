@@ -5,6 +5,11 @@ export function puzzleOpen(s){
   return !!(s.visits.dialog||s.voyage.panel||s.quest.stage==='music'||s.quest.stage==='choose')
 }
 
+// B and the left trigger mean something else out of doors. For as long as
+// the street takes to fade in, a second tap of the one that led outside is
+// still the same request to leave. It must not return the letter or cast a
+// leap from the doorstep.
+const doorway=600,changing=bit.back|bit.aim
 // Never put virtual buttons in the keyboard's held set. A physical key
 // release cannot cancel a trigger, or vice versa.
 export function padActions(pad,context,send){
@@ -13,6 +18,10 @@ export function padActions(pad,context,send){
   s.bend=s.zoom=0
   if(s.puzzle&&!context.puzzle&&(s.moveX||s.moveY))pad.consumeStick()
   s.puzzle=context.puzzle
+  if(!context.room&&s.room)s.leftAt=s.time
+  if(context.room&&pressed)s.leaving=pressed&changing
+  s.room=context.room
+  const spent=s.time-s.leftAt<doorway&&!s.room?s.leaving:0
   if(pressed&bit.map){send(padKey(9,context));return}
   if(pressed&bit.journal){send(padKey(8,context));return}
   if(context.menu){
@@ -46,7 +55,7 @@ export function padActions(pad,context,send){
     const code=padKey(i,context)
     if(!code||code==='ZoomIn'||code==='ZoomOut')continue
     if(i===0||i===4||i===6||i===7)held.add(code)
-    if(pressed&(1<<i))send(code)
+    if(pressed&~spent&(1<<i))send(code)
   }
 }
 
