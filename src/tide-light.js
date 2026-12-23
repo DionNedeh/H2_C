@@ -8,7 +8,8 @@ import {current,film} from './nacre.js'
 // Light that has come through water. Shafts, webs of caustics, falling
 // threads, panes of sea glass, pools and the soft shade at the foot of a
 // coral are quads of one mesh, each with the number of its kind.
-export const shine={shaft:0,web:1,thread:2,shade:3,glass:4,ripple:5,pool:6}
+// The web on a wall is told which way the wall faces.
+export const shine={shaft:0,web:1,thread:2,shade:3,glass:4,ripple:5,pool:6,wall:7}
 
 const place=new T.Vector3()
 export function glimmer(){
@@ -106,12 +107,11 @@ export function tideLight(parent,geometry,court,marks){
           float mote=smoothstep(.93,.99,texture2D(eddy,q*.137+tide*vec2(.0021,.0052)).a)*(1.-smoothstep(9.,19.,away));
           float ends=smoothstep(0.,.1,v)*(1.-smoothstep(.6,1.,v));
           light=s*s*ends*(.6*veil+1.9*mote);
-        }else if(kind.x<1.5){
+        }else if(kind.x<1.5||kind.x>6.5){
           vec2 edge=smoothstep(vec2(0.),vec2(.26),across)*(1.-smoothstep(vec2(.74),vec2(1.),across));
           // On a wall the web runs along the stones and fades with the height.
-          vec3 n=normalize(cross(dFdx(at),dFdy(at)));
-          bool wall=abs(n.y)<.6;
-          vec2 q=wall?vec2(dot(at.xz,normalize(vec2(-n.z,n.x))),at.y):at.xz;
+          bool wall=kind.x>6.5;
+          vec2 q=wall?vec2(dot(at.xz,vec2(cos(kind.z),-sin(kind.z))),at.y):at.xz;
           light=edge.x*edge.y*web(q)*(wall?1.15-.95*across.y:1.);
         }else if(kind.x<2.5){
           float v=across.y,fall=v*9.-tide*1.9+kind.z;

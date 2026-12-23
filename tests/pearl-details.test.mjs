@@ -237,7 +237,7 @@ test('light through water uses real kinds, soft shades and the colour of the scr
   glim.sheet(1,2,2,(u,t,p)=>p.set(u,0,t))
   const mesh=tideLight(new T.Group(),glim.build(),shell,footfalls(shell,6).marks)
   const {sort}=mesh.geometry.attributes
-  for(let i=0;i<sort.count;i++)assert.ok(Number.isInteger(sort.getX(i))&&sort.getX(i)<7)
+  for(let i=0;i<sort.count;i++)assert.ok(Number.isInteger(sort.getX(i))&&sort.getX(i)<8)
   assert.ok(mesh.material.transparent&&!mesh.material.depthWrite)
   assert.match(mesh.material.fragmentShader,/^\s*#include <colorspace_fragment>$/m)
   // One word that GLSL keeps for itself is enough to lose the whole mesh.

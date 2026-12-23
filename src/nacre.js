@@ -60,6 +60,12 @@ export function reefSkin(){
     stir(shader)
     shader.uniforms.eddy={value:weather()}
     shader.fragmentShader='uniform sampler2D eddy; uniform float tide; varying vec4 vCraft; varying vec3 reefAt;\n'+film+shader.fragmentShader
+      .replace('#include <color_fragment>',`
+        #include <color_fragment>
+        // Sand, sponge and stone are never one colour from close by.
+        float speck=texture2D(eddy,reefAt.xz*1.31+reefAt.y*vec2(.83,1.17)).g-.5;
+        diffuseColor.rgb*=1.+.9*speck*(1.-.7*abs(vCraft.x))*(1.-smoothstep(6.,19.,length(vViewPosition)));
+      `)
       .replace('#include <roughnessmap_fragment>',`
         #include <roughnessmap_fragment>
         float pearly=max(0.,vCraft.x),gilt=max(0.,-vCraft.x);

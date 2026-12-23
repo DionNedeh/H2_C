@@ -41,16 +41,18 @@ export function turret(l,f,{r=.5,h=2,whorls=6,sides=8,hue=0xe7c8f2,nacre=.9,glow
 
 // A nautilus grows by the same share with every turn, so each whorl rests on
 // the one before. Its mouth opens upwards and is wide enough to plant.
-export function horn(l,f,{r=.5,turns=2.2,growth=2.3,steps=27,sides=8,hue=0xf3c3b4,stripe=0xb85a72,tier=1}={}){
+export function horn(l,f,{r=.5,turns=2.2,growth=2.3,steps=33,sides=9,hue=0xf3c3b4,stripe=0xb85a72,tier=1}={}){
   const snug=(growth-1)/(growth+1),lift=r*.98,band=rgb(stripe)
   l.patch(sides,steps,(u,t,p,ink)=>{
-    const a=(t-1)*turns*tau,c=r*Math.pow(growth,a/tau),w=c*snug*(t>.985?1.24:1.06),b=u*tau
-    const out=c+w*Math.cos(b)
+    // Steps are closer on the last whorl, which is the largest.
+    const a=(Math.pow(t,.7)-1)*turns*tau,c=r*Math.pow(growth,a/tau),w=c*snug*(t===1?1.26:1.06),b=u*tau
+    const out=c+w*Math.cos(b),k=Math.round(t*steps)
     p.set(out*Math.cos(a),lift+out*Math.sin(a),w*1.12*Math.sin(b))
-    // Flames of colour run from the back of the shell and fade to its belly.
-    const flame=.5+.5*Math.sin(t*steps*1.57),back=.5+.5*Math.cos(b)
-    ink.multiplyScalar(.5+.36*back).lerp(band,smooth(flame,.35,.65)*smooth(back,.12,.6)*(1-smooth(t,.86,.95))).lerp(cream,.75*smooth(t,.9,1))
-  },{frame:f,color:hue,nacre:.42,glow:.05,tier,closed:true})
+    // Flames of colour run from the back of the shell in a zigzag and fade
+    // out over its belly.
+    const back=.5+.5*Math.cos(b),flame=(k+Math.round(1.4*Math.abs(Math.sin(b))))%3===0
+    ink.multiplyScalar(.52+.36*back).lerp(band,flame?smooth(back,.06,.4)*(1-smooth(t,.9,.97)):0).lerp(cream,.8*smooth(t,.93,1))
+  },{frame:f,color:hue,nacre:.34,glow:.05,tier,closed:true})
   return [r,lift,0]
 }
 

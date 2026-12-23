@@ -96,8 +96,8 @@ function shopFronts(ctx,l,lace,glim){
       const a=(u-.5)*4.6,b=(t-.5)*3.9,X=step.x+a*dx-b*dz,Z=step.z+a*dz+b*dx
       p.set(X,elevation(X,Z)+.035,Z)
     },{color:i%2?0xffa9bd:0x9af7ea,strength:.34})
-    for(const [px,pz,turn,w] of [[0,1.5,0,3.3],[1.765,0,half,2.7],[-1.765,0,-half,2.7]])glim.sheet(shine.web,1,1,
-      (u,t,p)=>p.set((u-.5)*w,.1+4.6*t,0),{color:0xa6f4ec,strength:.3,frame:frame(px,0,pz,turn,1,0,0,f)})
+    for(const [px,pz,turn,w] of [[0,1.5,0,3.3],[1.765,0,half,2.7],[-1.765,0,-half,2.7]])glim.sheet(shine.wall,1,1,
+      (u,t,p)=>p.set((u-.5)*w,.1+4.6*t,0),{color:0xa6f4ec,strength:.3,phase:angle+turn,frame:frame(px,0,pz,turn,1,0,0,f)})
     tideMark(l,f,3.46,2.87,.06,.95,i*2.3)
   }
   return vents
@@ -190,7 +190,7 @@ function seaWall(ctx,l,lace,glim){
     lamps.light(post.x,post.y-.12,post.z,1.7,lampHues[j%3],.66)
     tideMark(l,f,w,3.48,-.3,.9+.35*((j*.37)%1),j)
     // The sea lies just behind them, and its light climbs the wall.
-    glim.sheet(shine.web,1,1,(u,t,p)=>p.set((u-.5)*w*1.02,.28+(3.2+.2*h)*t,1.66),{color:kind===2?0xffb0b8:0x9cf5ea,strength:.36,frame:f})
+    glim.sheet(shine.wall,1,1,(u,t,p)=>p.set((u-.5)*w*1.02,.28+(3.2+.2*h)*t,1.66),{color:kind===2?0xffb0b8:0x9cf5ea,strength:.36,phase:angle,frame:f})
     // Kelp stands in the wet corners.
     for(const s of [-1,1])for(let k=0;k<2;k++){
       const p=seat(s*(w*.5+.12+.34*k),0,1.85+.22*k)
@@ -444,7 +444,7 @@ export function reefCity(ctx){
     else visitor.value.lerp(s.p,1-Math.exp(-4.5*dt))
     if(!close.parent)return
     steps.step(t,s.p,s.ground!==false,s.vel?Math.hypot(s.vel.x,s.vel.z):0)
-    reach.value=close.userData.reduced?20:27
+    reach.value=close.userData.reduced?17:27
     shells(camera);fronds(camera)
   })
 }
