@@ -194,9 +194,10 @@ function drape(panel,swing,hem,bones,rest,side){
     upward.set(0,1,0).transformDirection(panel.matrixWorld)
     ahead.set(0,0,1).transformDirection(panel.matrixWorld)
     // Wind from his other side carries this panel out. Wind from its own side
-    // only presses it against his leg, and he cannot be on both sides of it.
+    // cannot blow it through him. It lays it against his leg and turns, and
+    // leaves along his hip towards the back.
     const into=stream.dot(outward)
-    gale.copy(stream);if(into<0)gale.addScaledVector(outward,-.9*into)
+    gale.copy(stream);if(into<0)gale.addScaledVector(outward,-.9*into).addScaledVector(ahead,.5*into)
     if(core)billow(gale,core,solids,reset||!ready?1:1-Math.exp(-45*dt))
     // Wherever he appears, the cloth has already come to rest before the first
     // picture of him.
