@@ -10,7 +10,7 @@ import {quayside} from './quayside.js'
 import {tileSurface} from './visibility.js'
 import {paving,pavingRelief} from './grove.js'
 import {inlaidStone} from './inlay.js'
-import {weather} from './noise.js'
+import {weather,reads} from './noise.js'
 import {lawns} from './meadow.js'
 import {clover,coins,mast,mower,mowing,wrack} from './turf.js'
 import {mesh,rgb} from './art.js'
@@ -104,12 +104,12 @@ export function quays(ctx){
       drift=.49+.27*sin(position.x*.73+sin(position.z))+.21*cos(position.z*1.42+.441*position.x);
       lampGlow=lamp;
     `)
-    shader.fragmentShader='uniform sampler2D quayInk,survey,cover,litter;uniform vec3 threadColor,court,ward,sward[4];uniform float courtHour; varying float margin,drift,lampGlow; varying vec2 lane;\n'+mowing+shader.fragmentShader.replace('#include <map_fragment>',`
+    shader.fragmentShader='uniform sampler2D quayInk,survey,cover,litter;uniform vec3 threadColor,court,ward,sward[4];uniform float courtHour; varying float margin,drift,lampGlow; varying vec2 lane;\n'+reads+mowing+shader.fragmentShader.replace('#include <map_fragment>',`
       #include <map_fragment>
+      vec2 pageX=dFdx(lane),pageY=dFdy(lane);
       vec4 grain=texture2D(quayInk,lane*.21);
       vec4 fleck=texture2D(quayInk,lane*.56+.054*grain.rg);
       float range=length(vViewPosition),close=1.-smoothstep(9.,24.,range),brassy=court.z;
-      vec2 pageX=dFdx(lane),pageY=dFdy(lane);
       // Long cells of the same field, combed across the low sun, are blades,
       // drawn only where the ground is turned toward the eye.
       vec4 combs=texture2D(quayInk,vec2(dot(lane,vec2(.9,1.16)),dot(lane,vec2(-.63,.49)))+.15*grain.gb);
@@ -120,39 +120,48 @@ export function quays(ctx){
       float lipWidth=.035+min(.6*fwidth(margin),.12);
       float herb=smoothstep(-lipWidth,lipWidth,lip);
       float eave=smoothstep(-lipWidth-.07,-lipWidth,lip)*(1.-herb);
-      // The finest grain is drawn out one way, like the nap of a mown lawn.
-      float thatch=texture2D(quayInk,mat2(3.83,-.95,2.09,1.74)*lane+.23*fleck.rb).r;
       float clarity=1.-smoothstep(6.,22.,range);
-      float tuft=smoothstep(.25,.75,.45*fleck.g+.35*fleck.b+.1*grain.b+.1*grain.r+.5*(thatch-.5));
-      float nap=.5*tuft+.5*thatch;
-      float kerb=1.-smoothstep(.02,.34,margin+.1*(fleck.b-.5));
-      float root=(.75+.18*tuft+.14*(grain.r-.5)+.36*(thatch-.5)*(.3+.7*clarity))*(1.-.3*kerb);
-      vec3 dirt=mix(sward[0],sward[1],drift)*root*mix(sward[2],sward[3],.15+.7*tuft);
       // The survey knows how high the grass may stand, where the copper beds
       // or the sand pockets lie, and what has come down.
       vec4 sown=texture2D(survey,(lane-ward.xy)/ward.z);
-      // Brasswick is mown. A row that leans from the eye is the paler one,
-      // so the bands change sides as Nyx walks round them.
-      vec3 toEye=(vec4(vViewPosition,0.)*viewMatrix).xyz;
-      float comb=brassy*mown(lane,margin)*(1.-smoothstep(34.,70.,range));
-      float band=1.+comb*(.03-.48*dot(normalize(toEye.xz+1e-4),vec2(${-mower[1]},${mower[0]})));
-      // Standing blades shade the soil between them, close to the eye.
-      dirt*=1.-.36*sown.r*(1.-smoothstep(4.,11.,range));
-      dirt+=dirt*vec3(1.1,1.2,.8)*smoothstep(.57,.68,stroke)*nearby;
-      float plot=sown.b+.34*(grain.g-.5)+.16*(combs.r-.5);
-      float copper=brassy*smoothstep(.42,.62,plot)*herb,sand=(1.-brassy)*smoothstep(.4,.56,plot)*herb;
-      // Between the sea-grasses the tide of air has drawn the sand in ripples.
-      float crest=dot(lane,vec2(16.1,7.7))+6.*grain.r+3.*fleck.g;
-      vec3 silt=mix(vec3(.12,.1,.19),vec3(.44,.37,.46),.1+.4*fleck.b+.42*(.5+.5*sin(crest))*clarity+.12*thatch);
-      dirt=mix(mix(dirt,vec3(.1,.034,.022)*(.6+.8*tuft),copper*copper*.8),silt,sand*.86);
-      vec2 lean=(combs.gb-.5)*(.35*nearby*herb*(1.-sand))+vec2(.9,.43)*(.2*cos(crest)*sand*clarity);
+      float nap=.5,plot=0.,copper=0.,sand=0.,band=1.;
+      vec3 dirt=vec3(0.);
+      vec2 lean=vec2(0.);
+      // What a lawn is made of is worked out only where one shows. It begins
+      // a little early, so that no slope is taken across its first pixel.
+      if(lip>-2.*lipWidth-.1){
+        // The finest grain is drawn out one way, like the nap of a mown lawn.
+        const mat2 mow=mat2(3.83,-.95,2.09,1.74);
+        float thatch=readAt(quayInk,mow*lane+.23*fleck.rb,mow*pageX,mow*pageY).r;
+        float tuft=smoothstep(.25,.75,.45*fleck.g+.35*fleck.b+.1*grain.b+.1*grain.r+.5*(thatch-.5));
+        nap=.5*tuft+.5*thatch;
+        float kerb=1.-smoothstep(.02,.34,margin+.1*(fleck.b-.5));
+        float root=(.75+.18*tuft+.14*(grain.r-.5)+.36*(thatch-.5)*(.3+.7*clarity))*(1.-.3*kerb);
+        dirt=mix(sward[0],sward[1],drift)*root*mix(sward[2],sward[3],.15+.7*tuft);
+        // Brasswick is mown. A row that leans from the eye is the paler one,
+        // so the bands change sides as Nyx walks round them.
+        vec3 toEye=(vec4(vViewPosition,0.)*viewMatrix).xyz;
+        float comb=brassy*mown(lane,margin)*(1.-smoothstep(34.,70.,range));
+        band=1.+comb*(.03-.48*dot(normalize(toEye.xz+1e-4),vec2(${-mower[1]},${mower[0]})));
+        // Standing blades shade the soil between them, close to the eye.
+        dirt*=1.-.36*sown.r*(1.-smoothstep(4.,11.,range));
+        dirt+=dirt*vec3(1.1,1.2,.8)*smoothstep(.57,.68,stroke)*nearby;
+        plot=sown.b+.34*(grain.g-.5)+.16*(combs.r-.5);
+        copper=brassy*smoothstep(.42,.62,plot)*herb;sand=(1.-brassy)*smoothstep(.4,.56,plot)*herb;
+        // Between the sea-grasses the tide of air has drawn the sand in ripples.
+        float crest=dot(lane,vec2(16.1,7.7))+6.*grain.r+3.*fleck.g;
+        vec3 silt=mix(vec3(.12,.1,.19),vec3(.44,.37,.46),.1+.4*fleck.b+.42*(.5+.5*sin(crest))*clarity+.12*thatch);
+        dirt=mix(mix(dirt,vec3(.1,.034,.022)*(.6+.8*tuft),copper*copper*.8),silt,sand*.86);
+        lean=(combs.gb-.5)*(.35*nearby*herb*(1.-sand))+vec2(.9,.43)*(.2*cos(crest)*sand*clarity);
+      }
       // Clover, copper leaves and coin-leaves creep between the blades, with
       // heads of clover or sea-pinks among them.
       vec3 sprig=vec3(0.);float sprigCover=0.,bloom=0.;
-      if(range<26.&&herb>.1){
+      if(range<24.&&herb>.1){
         float bed=max(brassy*smoothstep(.3,.62,plot)*1.05,smoothstep(.46,.66,fleck.b*.4+grain.b*.35+.32*fleck.g)*(1.-.8*sand))*step(.05,sown.r);
         float field=smoothstep(.5,.74,grain.g*.8+.26*grain.b)*(1.-.6*sand);
-        vec4 leafy=textureGrad(cover,lane*.53,pageX*.53,pageY*.53);
+        vec4 leafy=vec4(.5,.914,.8,.974);
+        if(range<17.&&bed+field>0.)leafy=readLong(cover,lane*.53,pageX*.53,pageY*.53);
         float blur=smoothstep(6.,17.,range),lit=mix(leafy.r,.5,blur);
         sprigCover=herb*close*mix(smoothstep(-.03,.03,bed*.9-leafy.g)*step(.02,leafy.r),.34*bed,blur);
         sprig=mix(mix(vec3(.022,.13,.13),vec3(.045,.14,.05),brassy),mix(vec3(.13,.38,.34),vec3(.2,.35,.12),brassy),lit);
@@ -167,7 +176,8 @@ export function quays(ctx){
       // and are swept a little way over the kerb.
       vec3 drop=vec3(0.);float dropCover=0.;
       if(range<30.&&sown.g>.012){
-        vec4 fell=textureGrad(litter,lane*.4,pageX*.4,pageY*.4);
+        vec4 fell=vec4(.7,1.,.7,1.);
+        if(range<19.)fell=readLong(litter,lane*.4,pageX*.4,pageY*.4);
         float blur=smoothstep(7.,19.,range),aloft=1.-smoothstep(20.,30.,range);
         float broad=mix(smoothstep(-.03,.03,sown.g*.95-fell.g)*step(.03,fell.r),sown.g*.34,blur)*aloft;
         float slight=mix(smoothstep(-.03,.03,sown.g*.85-fell.a)*step(.03,fell.b),sown.g*.09,blur)*aloft;

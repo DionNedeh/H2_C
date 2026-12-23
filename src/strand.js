@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {weather} from './noise.js'
+import {weather,reads} from './noise.js'
 import {lakebed} from './lakebed.js'
 import {tileSurface} from './visibility.js'
 import {chart,shoreWaves} from './shoals.js'
@@ -58,17 +58,19 @@ export function strand(scene,land,{map,reach,wet},clock){
         range=length(view.xyz);
         gl_Position=projectionMatrix*view;
       }`,
-    fragmentShader:shoreWaves+`
+    fragmentShader:shoreWaves+reads+`
       varying vec3 place;varying float fall,range;
       uniform float clock,west;
       uniform sampler2D shoals,eddy,net;
       void main(){
-        vec2 p=place.xz;
+        vec2 p=place.xz,px=dFdx(p),py=dFdy(p);
         float inland=-texture2D(shoals,survey(p)).r;
         vec3 n=texture2D(eddy,p*.31).rgb-.5;
         // A wave runs far up a flat strand and hardly at all up a steep one.
         float tongue=texture2D(eddy,p*${tongues}).b-.5;
         float extent=clamp(.052/max(fall,.02),.13,.92)*(.82+.8*tongue);
+        // No wave has ever reached this far, and the rest would come to nothing.
+        if(inland>max(1.12*extent+.1-.24*n.g,extent+.09*abs(n.r)+.07)){gl_FragColor=vec4(0.);return;}
         float phase=surge(p,clock);
         // Quick to climb and slow to drain, as the sand takes its share.
         float turn=fract(phase/6.283185);
@@ -81,7 +83,7 @@ export function strand(scene,land,{map,reach,wet},clock){
         float fresh=(1.-smoothstep(extent*.86,extent*1.02,inland+.09*n.r))*(1.-film)*smoothstep(.4,.5,turn);
         // Two sizes of bubble, pulled about by the same eddies as the water.
         vec2 drawn=p+.34*n.gb+.12*n.r;
-        float mesh=mix(texture2D(net,drawn*.83).b,texture2D(net,drawn.yx*1.71+.3).b,.38+.5*n.g);
+        float mesh=mix(readLong(net,drawn*.83,px*.83,py*.83).b,readLong(net,drawn.yx*1.71+.3,px.yx*1.71,py.yx*1.71).b,.38+.5*n.g);
         float hem=(1.-smoothstep(.0,.05+.03*run,abs(d+.02)))*(.55+.75*mesh)*smoothstep(.02,.14,run+.3*n.b);
         // The lace it leaves at its highest reach thins until the next wave.
         float left=extent+.09*n.r-inland;

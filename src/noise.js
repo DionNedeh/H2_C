@@ -38,6 +38,29 @@ export function weather(){
   return field
 }
 
+// Reads for the inside of a branch, where no slope may be measured. The caller
+// hands over how far its place on the page moves from one pixel to the next.
+// `readAt` gives what textureGrad would for a sheet without anisotropy, only
+// quicker. `readLong` is for a page lying on the ground: two reads along the
+// longer slope keep its shapes from smearing, for a fraction of the four and
+// more that anisotropy takes.
+export const reads=`
+#ifndef READS
+#define READS
+vec4 readAt(sampler2D page,vec2 at,vec2 a,vec2 b){
+  vec2 size=vec2(textureSize(page,0));
+  a*=size;b*=size;
+  return textureLod(page,at,.5*log2(max(max(dot(a,a),dot(b,b)),1e-9)));
+}
+vec4 readLong(sampler2D page,vec2 at,vec2 a,vec2 b){
+  vec2 size=vec2(textureSize(page,0)),u=a*size,w=b*size;
+  float p=dot(u,u),q=dot(w,w),level=.5*log2(max(max(min(p,q),.25*max(p,q)),1e-9));
+  vec2 step=.25*(p>q?a:b);
+  return .5*(textureLod(page,at+step,level)+textureLod(page,at-step,level));
+}
+#endif
+`
+
 // Lichen grows in round coins, a little ragged and brightest at the rim. The
 // place is counted in cells, and about every other cell holds one.
 export const lichen=`

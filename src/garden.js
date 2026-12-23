@@ -7,7 +7,7 @@ import {mesh,lit,staticHalo,haloBatch,random,batcher,joint,sweep,rgb} from './ar
 import {elevation,tide,lotusPool} from './land.js'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {botany,weatherStone} from './herbarium.js'
-import {weather,lichen} from './noise.js'
+import {weather,lichen,reads} from './noise.js'
 import {lanternField} from './lanterns.js'
 import {prepareScenery} from './distance.js'
 import {terrain} from './terrain.js'
@@ -104,20 +104,26 @@ export function createGarden(scene){
     // Moss keeps to the side that never sees the sun. The timber is built in
     // place, so its normals already look the way they do in the garden.
     shader.vertexShader='varying vec2 trunkUV;varying vec3 trunkAt,trunkOut;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\ntrunkUV=uv;trunkAt=position;trunkOut=normal;')
-    shader.fragmentShader='uniform sampler2D barkField; varying vec2 trunkUV;varying vec3 trunkAt,trunkOut;\n'+lichen+shader.fragmentShader.replace('#include <color_fragment>',`
+    shader.fragmentShader='uniform sampler2D barkField; varying vec2 trunkUV;varying vec3 trunkAt,trunkOut;\n'+lichen+reads+shader.fragmentShader.replace('#include <color_fragment>',`
       #include <color_fragment>
       float v=trunkUV.y;
       vec3 swirl=texture2D(barkField,trunkUV*vec2(.96,.316)).rgb-.5;
       float grain=trunkUV.x*6.283+0.062*sin(v*8.)+.041*sin(v*19.)+.077*swirl.x;
       float ridge=.45*sin(26.*grain)+.26*cos(87.*grain+sin(v*6.))+.19*sin(grain*169.);
-      float fade=1.-smoothstep(6.,22.,length(vViewPosition));
+      float away=length(vViewPosition),fade=1.-smoothstep(6.,22.,away);
       diffuseColor.rgb*=1.+ridge*.58*fade+swirl.g*.32;
       diffuseColor.rgb+=vec3(.044,.02,.017)*pow(.5+.5*cos(grain*17.),9.)*fade;
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.033,.071,.055),
         .73*(1.-smoothstep(.04,.17,v+.19*swirl.z)));
       // It lies thickest in the furrows, and frays out along the ridges.
-      vec3 pile=texture2D(barkField,trunkAt.xy*.61+trunkAt.zy*.47).rgb;
-      vec3 tufts=texture2D(barkField,trunkAt.xy*2.3+trunkAt.zy*1.9).rgb;
+      // Out of its reach, and too far off for lichen, bark is only bark.
+      vec2 pileAt=trunkAt.xy*.61+trunkAt.zy*.47,tuftAt=trunkAt.xy*2.3+trunkAt.zy*1.9;
+      vec2 pileX=dFdx(pileAt),pileY=dFdy(pileAt),tuftX=dFdx(tuftAt),tuftY=dFdy(tuftAt);
+      vec3 pile=vec3(.5),tufts=vec3(.5);
+      if(away<14.||v+.36*swirl.z<.62){
+        pile=readAt(barkField,pileAt,pileX,pileY).rgb;
+        tufts=readAt(barkField,tuftAt,tuftX,tuftY).rgb;
+      }
       float north=dot(trunkOut,vec3(.64,.3,.7));
       float moss=smoothstep(.36,.74,north+1.1*(pile.r-.5)+.7*(pile.g-.5)-.34*ridge)*(1.-smoothstep(.3,.62,v+.36*swirl.z));
       vec3 velvet=mix(vec3(.022,.058,.044),vec3(.13,.21,.075),clamp(1.5*tufts.r-.35+.3*pile.b,0.,1.));
@@ -125,7 +131,8 @@ export function createGarden(scene){
       // Lichen makes pale coins on the other sides, seen from close by.
       vec3 side=abs(trunkOut);
       vec2 flank=side.y>max(side.x,side.z)?trunkAt.xz:side.x>side.z?trunkAt.zy:trunkAt.xy;
-      float coin=lichen(flank*5.6,.5*(tufts.g-.5)+.4*(pile.r-.5))*(1.-moss)*(1.-smoothstep(5.,14.,length(vViewPosition)));
+      float coin=0.;
+      if(away<14.)coin=lichen(flank*5.6,.5*(tufts.g-.5)+.4*(pile.r-.5))*(1.-moss)*(1.-smoothstep(5.,14.,away));
       diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.17,.25,.23),vec3(.34,.33,.22),tufts.b),.5*coin);
     `).replace('#include <normal_fragment_maps>',`
       #include <normal_fragment_maps>

@@ -71,7 +71,10 @@ export function installFinishes(){
         float bevel=1.-smoothstep(.001,.023,border);
         vec2 apron=localUV;
         // The reflection turned back out of the view, to look up the sky with.
-        vec3 mirrored=dusk(normalize((vec4(reflectedSky,0.)*viewMatrix).xyz));
+        // Paper, plaster and stone are too dull to show it.
+        vec3 mirrored=vec3(0.);
+        if(surfaceKind!=0.&&surfaceKind!=2.&&surfaceKind!=7.&&surfaceKind!=8.&&surfaceKind!=13.)
+          mirrored=dusk(normalize((vec4(reflectedSky,0.)*viewMatrix).xyz));
         // Every slope is measured here, outside the branches below. Some
         // drivers run a branch for every pixel if it measures one of its own.
         vec2 slant=gaze.xy/max(-gaze.z,.001);
@@ -94,29 +97,38 @@ export function installFinishes(){
           glass+=vec3(1.,.75,.39)*(gleam*.95+.08*pool);
           glass+=diffuseColor.rgb*(1.-smoothstep(.001,.016,abs(localUV.y-.53)))*.879;
         }else{
+          // Into how many folds a face lays the sheet, there and back again.
+          vec2 folds=vec2(0.),spread=vec2(1.);
           if(surfaceKind<.5){
             vec2 repeatSize=max(vec2(.75),faceSize*vec2(.41,.47));
-            apron=1.-abs(1.-mod(localUV*repeatSize,2.));
+            folds=repeatSize;
           }else if(surfaceKind<1.5){
             // Three whole fish scales lap along a roof slope, mirrored on
             // their centre lines. The painted rows drift a little, so each
             // fold sits just inside and never shows a sliver of the next
             // scale. A course is as tall on every slope.
-            if(faceSize.y>.5&&faceSize.x>1.5*faceSize.y)
-              apron=vec2(.173+.662*(1.-abs(1.-mod(localUV.x*floor(faceSize.x/1.139+.5),2.))),localUV.y*min(1.,faceSize.y/1.72));
+            if(faceSize.y>.5&&faceSize.x>1.5*faceSize.y){
+              float scales=floor(faceSize.x/1.139+.5),fold=1.-mod(localUV.x*scales,2.);
+              spread=vec2(.662*scales*sign(fold),min(1.,faceSize.y/1.72));
+              apron=vec2(.173+.662*(1.-abs(fold)),localUV.y*spread.y);
+            }
           }else if(surfaceKind==14.){
-            apron=1.-abs(1.-mod(localUV*max(vec2(.75),faceSize*vec2(.41,.47)),2.));
+            folds=max(vec2(.75),faceSize*vec2(.41,.47));
           }else if(surfaceKind==13.){
-            apron=1.-abs(1.-mod(localUV*vec2(floor(faceSize.x*2.6+.5)*2.,max(1.,faceSize.y*.47)),2.));
+            folds=vec2(floor(faceSize.x*2.6+.5)*2.,max(1.,faceSize.y*.47));
           }else{
-            vec2 pitch=surfaceKind==2.?vec2(.52,.86):vec2(.973);
-            apron=1.-abs(1.-mod(localUV*clamp(faceSize*pitch,.14,5.),2.));
+            folds=clamp(faceSize*(surfaceKind==2.?vec2(.52,.86):vec2(.973)),.14,5.);
+          }
+          if(folds.x>0.){
+            vec2 fold=1.-mod(localUV*folds,2.);
+            apron=1.-abs(fold);spread=folds*sign(fold);
           }
           float tile=surfaceKind>=7.?3.:mod(surfaceKind,4.);
           if(surfaceKind==4.||surfaceKind==5.)tile=3.;
           if(surfaceKind>=13.)tile=0.;
           vec2 quadrant=vec2(mod(tile,2.),1.-floor(.5*tile));
-          vec3 grain=texture2D(craft,.5*quadrant+.006+.488*apron).rgb;
+          spread*=.488;
+          vec3 grain=readLong(craft,.5*quadrant+.006+.488*apron,spread*across.xy,spread*across.zw).rgb;
           float lightness=dot(grain,vec3(.39,.47,.14));
           float away=length(vViewPosition);
           float soft=smoothstep(13.,48.,away);
@@ -139,7 +151,7 @@ export function installFinishes(){
             float panel=1.-smoothstep(.001,.006,abs(border-.016));
             float hairline=1.-smoothstep(.001,.003,abs(border-.025));
             vec2 leather=.018+.462*localUV;
-            float engraved=textureGrad(craft,vec2(.505,0.)+leather,.462*across.xy,.462*across.zw).r;
+            float engraved=readLong(craft,vec2(.505,0.)+leather,.462*across.xy,.462*across.zw).r;
             multiplier=vec3(.664+.46*band+.45*engraved);
             shine=vec3(.212,.117,.044)*(panel+.62*hairline);
             polished=.197;
@@ -171,12 +183,14 @@ export function installFinishes(){
             // Two short stones share a berth here and there.
             if(speck(id+31.)>.72){f.x=fract(f.x*2.);tone=fract(tone*7.3+step(.5,fract(q.x))*.37);}
             vec2 edge=min(f,1.-f)*vec2(faceSize.x*6.283/count,faceSize.y/rows);
-            float joint=1.-smoothstep(.006,.026,min(edge.x,edge.y)-.006*patchy(q*5.));
+            float joint=0.,gap=min(edge.x,edge.y);
+            if(gap<.032)joint=1.-smoothstep(.006,.026,gap-.006*patchy(q*5.));
             float seen=1.-smoothstep(16.,42.,away);
             multiplier=vec3(.94)+(grain-vec3(.795,.62,.463))*.9;
             multiplier*=1.+seen*((tone-.5)*.46-.5*joint+.13*smoothstep(.72,.97,f.y)*(1.-joint));
             multiplier*=mix(vec3(1.),tone>.5?vec3(1.09,.97,.93):vec3(.93,.97,1.1),seen*.8);
-            float damp=1.-smoothstep(.1,1.5,localUV.y*faceSize.y+.7*patchy(vec2(q.x*1.1,3.)));
+            float damp=0.,up=localUV.y*faceSize.y;
+            if(up<1.5)damp=1.-smoothstep(.1,1.5,up+.7*patchy(vec2(q.x*1.1,3.)));
             multiplier*=mix(vec3(1.),vec3(.54,.7,.62),damp*.8);
             multiplier*=.72+.28*smoothstep(0.,.5,localUV.y);
           }else if(surfaceKind==14.){
@@ -188,22 +202,27 @@ export function installFinishes(){
             vec2 m=localUV*faceSize;
             float seen=1.-smoothstep(14.,40.,away),turn=min(m.x,faceSize.x-m.x);
             vec2 where=m+vec2(lodger*70.,faceSize.x*31.+gaze.x*9.);
-            float worn=.62*patchy(where*1.35)+.27*patchy(where*4.1)+.11*patchy(where*12.);
-            float age=worn+.23*exp(-turn*2.7)+.2*exp(-m.y*1.5)-.12*smoothstep(.45,1.5,turn);
+            float age=.62*patchy(where*1.35)+.23*exp(-turn*2.7)+.2*exp(-m.y*1.5)-.12*smoothstep(.45,1.5,turn);
+            // The two finer patches add .38 at most. Where that cannot reach
+            // the first crack at .66, the wash is whole.
+            if(age>.28)age+=.27*patchy(where*4.1)+.11*patchy(where*12.);
             float bare=smoothstep(.735,.752,age),lip=smoothstep(.69,.735,age)*(1.-bare);
-            vec2 b=vec2(m.x/.235,m.y/.093);b.x+=.5*mod(floor(b.y),2.);
-            vec2 f=fract(b),cut=min(f,1.-f)*vec2(.235,.093);
-            float joint=1.-smoothstep(.004,.013,min(cut.x,cut.y));
-            vec3 brick=mix(vec3(.36,.15,.13),vec3(.5,.24,.17),speck(floor(b)))*(.82+.3*speck(floor(b)+3.));
-            brick=mix(brick,vec3(.44,.36,.36),joint);
+            vec3 brick=vec3(0.);
+            if(bare>0.){
+              vec2 b=vec2(m.x/.235,m.y/.093);b.x+=.5*mod(floor(b.y),2.);
+              vec2 f=fract(b),cut=min(f,1.-f)*vec2(.235,.093);
+              float joint=1.-smoothstep(.004,.013,min(cut.x,cut.y));
+              brick=mix(vec3(.36,.15,.13),vec3(.5,.24,.17),speck(floor(b)))*(.82+.3*speck(floor(b)+3.));
+              brick=mix(brick,vec3(.44,.36,.36),joint);
+            }
             vec3 wash=diffuseColor.rgb*multiplier;
             // Rain below the eaves and damp above the street.
-            float rain=patchy(vec2(where.x*6.5,m.y*.42))*smoothstep(1.4,4.9,m.y);
+            float rain=m.y>1.4?patchy(vec2(where.x*6.5,m.y*.42))*smoothstep(1.4,4.9,m.y):0.;
             wash*=1.-.27*rain*rain;
             wash*=1.+.09*(patchy(where*.62)-.5);
             wash*=1.-.24*lip+.1*smoothstep(.66,.69,age)*(1.-lip)*(1.-bare);
             wash=mix(wash,brick*(.58+.42*smoothstep(.75,.79,age)),bare*mix(.62,1.,seen));
-            float damp=1.-smoothstep(.02,.62,m.y+.4*patchy(vec2(where.x*2.3,1.)));
+            float damp=m.y<.62?1.-smoothstep(.02,.62,m.y+.4*patchy(vec2(where.x*2.3,1.))):0.;
             wash=mix(wash,wash*vec3(.45,.62,.5)+vec3(.006,.014,.009),damp*.75);
             // A frieze of the moon's eight ages runs under the eaves, in
             // round tiles a painter set into the wash.

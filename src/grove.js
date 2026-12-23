@@ -17,15 +17,16 @@ export function paving(){
   return map
 }
 
-// Paving uses the same slate texture and UVs for colour and height.
-// Reuse the filtered centre sample for Three's forward bump gradient. A
+// Paving uses the same slate texture and UVs for colour and height, so the
+// sample its colour has already read also carries the relief. How that height
+// changes across the pixels is its slope, and two more reads of a sheet seen
+// this low would cost more than everything that grows on the ground. A
 // ground that is part grass hands in what it does to that gradient: under
 // the inlay, to the slate alone, or over the finished surface.
 export function pavingRelief(shader,{under='',over=''}){
   shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_maps>',`
-    vec2 dx=dFdx(vMapUv),dy=dFdy(vMapUv);
     float h=bumpScale*sampledDiffuseColor.r;
-    vec2 slope=bumpScale*vec2(texture2D(map,vMapUv+dx).r,texture2D(map,vMapUv+dy).r)-h;
+    vec2 slope=vec2(dFdx(h),dFdy(h));
     ${under}
     // Keep the metal smooth over the slate and bevel the engraved edges.
     slope*=1.-.86*max(foil,seat);

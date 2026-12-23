@@ -1,4 +1,5 @@
 import {celestialFrame} from './starfield.js'
+import {reads} from './noise.js'
 
 // From the outer quays a cloud bank can be 466 m away. Pack only the depth
 // of the distant ranges and clouds into the last stretch of the 418 m
@@ -14,6 +15,7 @@ export const horizonProjection=`
 // are in world space, so the moons remain in the same part of the sky.
 export const dusk=`
 ${celestialFrame}
+${reads}
 uniform sampler2D panorama,weather;
 uniform float west,clock,aurora,secondMoon;
 
@@ -46,10 +48,10 @@ vec3 heavens(vec3 ray,vec3 rayX,vec3 rayY){
   float level=max(dot(ray.xz,ray.xz),1e-6);
   vec2 derivX=vec2((ray.x*rayX.z-ray.z*rayX.x)/level*.1591549,.427*rayX.y*inversesqrt(level));
   vec2 derivY=vec2((ray.x*rayY.z-ray.z*rayY.x)/level*.1591549,.427*rayY.y*inversesqrt(level));
-  vec3 space=textureGrad(panorama,st,derivX,derivY).rgb;
+  vec3 space=readAt(panorama,st,derivX,derivY).rgb;
   if(mirror>0.){
     vec2 flip=vec2(-1.,1.);
-    space=mix(space,textureGrad(panorama,vec2(1.-st.x,st.y),derivX*flip,derivY*flip).rgb,mirror);
+    space=mix(space,readAt(panorama,vec2(1.-st.x,st.y),derivX*flip,derivY*flip).rgb,mirror);
   }
   // The top row of the panorama would stretch into spokes at the pole.
   space=mix(space,vec3(.006,.005,.034),smoothstep(.918,.996,st.y));
@@ -76,7 +78,7 @@ vec3 heavens(vec3 ray,vec3 rayX,vec3 rayY){
     if(mask>0.){
       // Hundreds of ringlets. The weather field varies their weight, and each
       // finer set of them melts away where the rings run edge-on.
-      float lane=textureGrad(weather,vec2(ring*1.31,.413),vec2(aa*1.31,0.),vec2(0.)).r;
+      float lane=readAt(weather,vec2(ring*1.31,.413),vec2(aa*1.31,0.),vec2(0.)).r;
       float grain=lane+.17*cos(61.*ring+6.*lane)*(1.-smoothstep(.03,.08,aa));
       grain+=.15*sin(149.*ring)*(1.-smoothstep(.011,.034,aa));
       grain+=.13*cos(331.*ring)*(1.-smoothstep(.004,.015,aa));
@@ -96,8 +98,8 @@ vec3 heavens(vec3 ray,vec3 rayX,vec3 rayY){
       vec3 n=vec3(q,sqrt(max(0.,1.-radius*radius)));
       vec2 land=vec2(atan(n.x,max(.001,n.z))*.227+.0027*clock,n.y*.68);
       vec2 bend=vec2(.227/max(n.z,.06),.68),landX=qX*bend,landY=qY*bend;
-      vec3 plume=textureGrad(weather,land*.76,landX*.76,landY*.76).rgb-.5;
-      vec3 wisps=textureGrad(weather,land*vec2(1.47,3.)+.107*plume.rg,landX*vec2(1.47,3.),landY*vec2(1.47,3.)).rgb-.5;
+      vec3 plume=readAt(weather,land*.76,landX*.76,landY*.76).rgb-.5;
+      vec3 wisps=readAt(weather,land*vec2(1.47,3.)+.107*plume.rg,landX*vec2(1.47,3.),landY*vec2(1.47,3.)).rgb-.5;
       // One old storm rides between two belts and folds them round itself.
       vec2 eye=vec2(atan(n.x,max(.001,n.z))+.21,(n.y+.33)*2.5);
       float storm=exp(-15.*dot(eye,eye));
@@ -137,7 +139,7 @@ vec3 heavens(vec3 ray,vec3 rayX,vec3 rayY){
       if(r>1.3||at.z<0.&&radius<1.)continue;
       vec3 up=vec3(disc,sqrt(max(0.,1.-r*r)));
       vec3 pale=mix(vec3(.95,.72,.62),vec3(.6,.74,.98),n*.5);
-      float dust=textureGrad(weather,disc*.13+n*.31,qX*.13/size,qY*.13/size).r;
+      float dust=readAt(weather,disc*.13+n*.31,qX*.13/size,qY*.13/size).r;
       vec3 ball=pale*(.06+1.05*smoothstep(-.08,.7,dot(up,day)))*(.66+.55*dust);
       space=mix(space,ball,1.-smoothstep(1.-.09-aa,1.+aa,r));
     }
@@ -155,17 +157,21 @@ vec3 heavens(vec3 ray,vec3 rayX,vec3 rayY){
     float breath=.72+.28*sin(k*1.13-clock*.21)+.16*sin(k*2.9+clock*.137);
     float band=ray.y-.345-.056*fold;
     float back=ray.y-.47-.043*sin(k*2.3+1.7-clock*.06)-.02*sin(k*6.1+clock*.09);
-    float kX=rayX.x*4.+rayX.z*1.64,kY=rayY.x*4.+rayY.z*1.64;
-    vec3 threads=textureGrad(weather,vec2(k*.73+.05*fold+clock*.0047,band*.06+.04*sin(k)),vec2(.8*kX,.06*rayX.y),vec2(.8*kY,.06*rayY.y)).rgb;
-    float rays=textureGrad(weather,vec2(k*2.9-clock*.0083+.11*threads.g,.31+band*.05),vec2(3.*kX,.05*rayX.y),vec2(3.*kY,.05*rayY.y)).r;
-    float height=.2+.15*threads.b;
-    float light=smoothstep(-.013,.02,band)*exp(-max(0.,band)/height*2.1)*(1.-smoothstep(.3,.52,band));
-    vec3 silk=mix(vec3(.05,.93,.66),vec3(.22,.42,1.),smoothstep(.01,.13,band));
-    silk=mix(silk,vec3(.83,.17,.83),smoothstep(.1,.3,band));
-    vec3 curtain=light*silk*(.05+.95*smoothstep(.3,.78,rays)*(.3+threads.r));
-    float hem=abs(band-.006-.011*threads.g);
-    curtain+=vec3(.1,.33,.2)*(1.-smoothstep(.001,.024,hem))*(.25+.9*rays);
-    curtain+=vec3(.16,.13,.5)*smoothstep(-.02,.03,back)*exp(-max(0.,back)*9.)*smoothstep(.34,.8,threads.b)*.42;
+    // Below the hem of both there is nothing, and nothing to read.
+    vec3 curtain=vec3(0.);
+    if(max(band,back)>-.021){
+      float kX=rayX.x*4.+rayX.z*1.64,kY=rayY.x*4.+rayY.z*1.64;
+      vec3 threads=readAt(weather,vec2(k*.73+.05*fold+clock*.0047,band*.06+.04*sin(k)),vec2(.8*kX,.06*rayX.y),vec2(.8*kY,.06*rayY.y)).rgb;
+      float rays=readAt(weather,vec2(k*2.9-clock*.0083+.11*threads.g,.31+band*.05),vec2(3.*kX,.05*rayX.y),vec2(3.*kY,.05*rayY.y)).r;
+      float height=.2+.15*threads.b;
+      float light=smoothstep(-.013,.02,band)*exp(-max(0.,band)/height*2.1)*(1.-smoothstep(.3,.52,band));
+      vec3 silk=mix(vec3(.05,.93,.66),vec3(.22,.42,1.),smoothstep(.01,.13,band));
+      silk=mix(silk,vec3(.83,.17,.83),smoothstep(.1,.3,band));
+      curtain=light*silk*(.05+.95*smoothstep(.3,.78,rays)*(.3+threads.r));
+      float hem=abs(band-.006-.011*threads.g);
+      curtain+=vec3(.1,.33,.2)*(1.-smoothstep(.001,.024,hem))*(.25+.9*rays);
+      curtain+=vec3(.16,.13,.5)*smoothstep(-.02,.03,back)*exp(-max(0.,back)*9.)*smoothstep(.34,.8,threads.b)*.42;
+    }
     space+=aurora*breath*curtain*(.59-.41*ray.z);
     // The last lanterns make a little moon. The unlit side still catches
     // the blue of the sea. This function also shades the reflected sky.
@@ -178,7 +184,7 @@ vec3 heavens(vec3 ray,vec3 rayX,vec3 rayY){
         vec3 n=vec3(xy,sqrt(max(0.,1.-dot(xy,xy))));
         vec2 uv=n.xy*.23+.017*clock*vec2(.21,0.);
         vec2 uvX=vec2(dot(rayX,tangent),dot(rayX,upright))*2.921,uvY=vec2(dot(rayY,tangent),dot(rayY,upright))*2.921;
-        float dust=textureGrad(weather,uv,uvX,uvY).b+.46*textureGrad(weather,uv*4.3,uvX*4.3,uvY*4.3).r;
+        float dust=readAt(weather,uv,uvX,uvY).b+.46*readAt(weather,uv*4.3,uvX*4.3,uvY*4.3).r;
         float noon=dot(n,normalize(vec3(-.96,.26,-.43)));
         float phase=smoothstep(-.026,.143,noon+.059*(dust-.73));
         vec3 earthshine=vec3(.112,.146,.379)*(.66+.42*n.z-.17*n.y);

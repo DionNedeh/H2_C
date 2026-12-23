@@ -126,6 +126,7 @@ export function createAirlight(){
         if(lamps[i].w<=0.)continue;
         vec3 to=lamps[i].xyz-eye;
         float along=dot(to,ray),miss=sqrt(max(0.,dot(to,to)-along*along)+.09);
+        if(along<=0.||miss>=5.)continue;
         float seen=(atan((reach-along)/miss)+atan(along/miss))/miss;
         // A lamp just outside the picture must not veil all of it.
         light+=glows[i]*seen*(1.-smoothstep(1.4,5.,miss))*smoothstep(0.,8.,along);
@@ -138,12 +139,14 @@ export function createAirlight(){
       float start=(float(((turn&2)<<2)|((cell.y&2)<<1)|((turn&1)<<1)|(cell.y&1))+.5)/16.;
       float sun=0.,mist=0.,full=0.;
       if(sunlight.g>0.||mistlight.b>0.)for(int i=0;i<${steps};i++){
-        vec3 p=eye+ray*(pace*(float(i)+start));
-        float height=max(0.,p.y-level);
-        vec3 eddy=textureLod(eddies,p.xz*.021+vec2(.0061,.0037)*clock+p.y*.031,1.).rgb;
+        float gone=pace*(float(i)+start);
         // The first few metres stay clear, like the haze of the scene, so
         // nothing comes between the lens and Nyx.
-        float open=smoothstep(2.,11.,pace*(float(i)+start));
+        if(gone<=2.)continue;
+        float open=smoothstep(2.,11.,gone);
+        vec3 p=eye+ray*gone;
+        float height=max(0.,p.y-level);
+        vec3 eddy=textureLod(eddies,p.xz*.021+vec2(.0061,.0037)*clock+p.y*.031,1.).rgb;
         float thick=smoothstep(.34,.68,.62*eddy.r+.2*eddy.g+.18*eddy.b);
         mist+=open*thick*exp(-1.15*height);
         vec4 q=shadowView*vec4(p,1.);
@@ -152,10 +155,12 @@ export function createAirlight(){
         if(held<=0.)continue;
         held*=(.55+.9*thick)*open*exp(-.075*height);
         full+=held;
+        float lit=textureLod(sunDepth,vec3(q.xy,min(q.z,.9999)),0.);
+        if(lit<=0.)continue;
         // Unseen clouds in the west break the light into broad, slow beams.
         vec2 lane=vec2(dot(p,across),dot(p,up));
         held*=.06+1.7*smoothstep(.4,.68,.6*textureLod(eddies,lane*.043+.0009*clock,1.).r+.4*textureLod(eddies,lane*.13-.0013*clock,1.).g);
-        sun+=held*textureLod(sunDepth,vec3(q.xy,min(q.z,.9999)),0.);
+        sun+=held*lit;
       }
       // Air scatters most of the light straight on, so the shafts stand out
       // toward the sun and all but vanish with it behind the lens.
