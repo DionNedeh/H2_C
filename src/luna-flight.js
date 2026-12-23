@@ -437,7 +437,7 @@ export function lunaFlight({gentle:mild=false,walls=obstacles,walkers=()=>[],hea
   // screen, no remark of hers coming up, and no yawn.
   function audience(p){
     const l=p.luna
-    if(room||p.near||p.quest.prompt?.(p)||outsidePrompt(p)||nearMemory(p))return 0
+    if(room||!p.visits||p.near||p.quest.prompt?.(p)||outsidePrompt(p)||nearMemory(p))return 0
     const line=9-l.idle,yawn=14-l.idle
     return line>0&&!(l.quiet>line)?line:yawn
   }
