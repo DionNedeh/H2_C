@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {fixed} from './rendering.js'
-import {localLights} from './lamplight.js'
+import {groundLights} from './lamplight.js'
 import {brass,cityRoutes,nearestStreet,quaySurvey,terrace,wards} from './isles.js'
 import {guestHouses} from './places.js'
 import {clock,shell,keepers,wildlife,doors,prisms,chase,floats,chapter} from './almanac.js'
@@ -12,6 +12,7 @@ import {paving,pavingRelief} from './grove.js'
 import {inlaidStone} from './inlay.js'
 import {weather} from './noise.js'
 import {lawns} from './meadow.js'
+import {clover,coins,mast,mower,mowing,wrack} from './turf.js'
 import {mesh,rgb} from './art.js'
 
 // Stamp the districts into a single continuous, walkable stone surface.
@@ -81,8 +82,12 @@ export function quays(ctx){
   // shaded roots and sunlit tips, from the record its blades are sown by.
   const {deep,pale,shaded,sunlit}=lawns[c.id-1]
   const sward=[rgb(deep),rgb(pale),new T.Vector3(...shaded),new T.Vector3(...sunlit)]
+  // What grows and lies on the lawn waits until everything has its place.
+  const survey={value:null},ward=new T.Vector3(c.x-w/2,c.z-w/2,w)
   floor.onBeforeCompile=shader=>{
-    localLights(shader)
+    // As on Vesper's ground: polished slate would mirror the low sun as one
+    // pale sheet, from the lens to the foot of the houses.
+    groundLights(shader)
     inlaidStone(shader)
     // The relief of grass comes from its tufts instead of the joints of the
     // slate beneath. The inlay is smoothed and bevelled over either.
@@ -91,7 +96,7 @@ export function quays(ctx){
     shader.uniforms.threadColor={value:rgb(accent)}
     shader.uniforms.court={value:new T.Vector3(yard.x,yard.z,warm?1:0)}
     shader.uniforms.courtHour=time
-    shader.uniforms.sward={value:sward}
+    Object.assign(shader.uniforms,{sward:{value:sward},survey,ward:{value:ward},cover:{value:warm?clover():coins()},litter:{value:warm?mast():wrack()}})
     shader.vertexShader='attribute float street,lamp; varying float margin,drift,lampGlow; varying vec2 lane;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
       margin=street;
@@ -99,25 +104,87 @@ export function quays(ctx){
       drift=.49+.27*sin(position.x*.73+sin(position.z))+.21*cos(position.z*1.42+.441*position.x);
       lampGlow=lamp;
     `)
-    shader.fragmentShader='uniform sampler2D quayInk;uniform vec3 threadColor,court,sward[4];uniform float courtHour; varying float margin,drift,lampGlow; varying vec2 lane;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+    shader.fragmentShader='uniform sampler2D quayInk,survey,cover,litter;uniform vec3 threadColor,court,ward,sward[4];uniform float courtHour; varying float margin,drift,lampGlow; varying vec2 lane;\n'+mowing+shader.fragmentShader.replace('#include <map_fragment>',`
       #include <map_fragment>
       vec4 grain=texture2D(quayInk,lane*.21);
       vec4 fleck=texture2D(quayInk,lane*.56+.054*grain.rg);
-      float herb=smoothstep(-.08,.22,margin+.24*(grain.g-.5));
+      float range=length(vViewPosition),close=1.-smoothstep(9.,24.,range),brassy=court.z;
+      vec2 pageX=dFdx(lane),pageY=dFdy(lane);
+      // Long cells of the same field, combed across the low sun, are blades,
+      // drawn only where the ground is turned toward the eye.
+      vec4 combs=texture2D(quayInk,vec2(dot(lane,vec2(.9,1.16)),dot(lane,vec2(-.63,.49)))+.15*grain.gb);
+      float stroke=.3*combs.r+.35*(combs.g+combs.b)+.013;
+      float nearby=(1.-smoothstep(4.,12.,range))*smoothstep(.1,.3,dot(vNormal,vViewPosition)/range);
+      // The lawn ends in a ragged lip over the stone outside the inlay.
+      float lip=margin-.05+.24*(grain.r-.46)+.12*(stroke-.5);
+      float lipWidth=.035+min(.6*fwidth(margin),.12);
+      float herb=smoothstep(-lipWidth,lipWidth,lip);
+      float eave=smoothstep(-lipWidth-.07,-lipWidth,lip)*(1.-herb);
       // The finest grain is drawn out one way, like the nap of a mown lawn.
       float thatch=texture2D(quayInk,mat2(3.83,-.95,2.09,1.74)*lane+.23*fleck.rb).r;
-      float clarity=1.-smoothstep(6.,22.,length(vViewPosition));
+      float clarity=1.-smoothstep(6.,22.,range);
       float tuft=smoothstep(.25,.75,.45*fleck.g+.35*fleck.b+.1*grain.b+.1*grain.r+.5*(thatch-.5));
       float nap=.5*tuft+.5*thatch;
       float kerb=1.-smoothstep(.02,.34,margin+.1*(fleck.b-.5));
       float root=(.75+.18*tuft+.14*(grain.r-.5)+.36*(thatch-.5)*(.3+.7*clarity))*(1.-.3*kerb);
       vec3 dirt=mix(sward[0],sward[1],drift)*root*mix(sward[2],sward[3],.15+.7*tuft);
+      // The survey knows how high the grass may stand, where the copper beds
+      // or the sand pockets lie, and what has come down.
+      vec4 sown=texture2D(survey,(lane-ward.xy)/ward.z);
+      // Brasswick is mown. A row that leans from the eye is the paler one,
+      // so the bands change sides as Nyx walks round them.
+      vec3 toEye=(vec4(vViewPosition,0.)*viewMatrix).xyz;
+      float comb=brassy*mown(lane,margin)*(1.-smoothstep(34.,70.,range));
+      float band=1.+comb*(.03-.48*dot(normalize(toEye.xz+1e-4),vec2(${-mower[1]},${mower[0]})));
+      // Standing blades shade the soil between them, close to the eye.
+      dirt*=1.-.36*sown.r*(1.-smoothstep(4.,11.,range));
+      dirt+=dirt*vec3(1.1,1.2,.8)*smoothstep(.57,.68,stroke)*nearby;
+      float plot=sown.b+.34*(grain.g-.5)+.16*(combs.r-.5);
+      float copper=brassy*smoothstep(.42,.62,plot)*herb,sand=(1.-brassy)*smoothstep(.4,.56,plot)*herb;
+      // Between the sea-grasses the tide of air has drawn the sand in ripples.
+      float crest=dot(lane,vec2(16.1,7.7))+6.*grain.r+3.*fleck.g;
+      vec3 silt=mix(vec3(.12,.1,.19),vec3(.44,.37,.46),.1+.4*fleck.b+.42*(.5+.5*sin(crest))*clarity+.12*thatch);
+      dirt=mix(mix(dirt,vec3(.1,.034,.022)*(.6+.8*tuft),copper*copper*.8),silt,sand*.86);
+      vec2 lean=(combs.gb-.5)*(.35*nearby*herb*(1.-sand))+vec2(.9,.43)*(.2*cos(crest)*sand*clarity);
+      // Clover, copper leaves and coin-leaves creep between the blades, with
+      // heads of clover or sea-pinks among them.
+      vec3 sprig=vec3(0.);float sprigCover=0.,bloom=0.;
+      if(range<26.&&herb>.1){
+        float bed=max(brassy*smoothstep(.3,.62,plot)*1.05,smoothstep(.46,.66,fleck.b*.4+grain.b*.35+.32*fleck.g)*(1.-.8*sand))*step(.05,sown.r);
+        float field=smoothstep(.5,.74,grain.g*.8+.26*grain.b)*(1.-.6*sand);
+        vec4 leafy=textureGrad(cover,lane*.53,pageX*.53,pageY*.53);
+        float blur=smoothstep(6.,17.,range),lit=mix(leafy.r,.5,blur);
+        sprigCover=herb*close*mix(smoothstep(-.03,.03,bed*.9-leafy.g)*step(.02,leafy.r),.34*bed,blur);
+        sprig=mix(mix(vec3(.022,.13,.13),vec3(.045,.14,.05),brassy),mix(vec3(.13,.38,.34),vec3(.2,.35,.12),brassy),lit);
+        sprig=mix(sprig,mix(vec3(.12,.028,.03),mix(vec3(.5,.13,.075),vec3(.6,.3,.1),fract(leafy.g*9.3)),lit),brassy*smoothstep(.29,.36,plot));
+        bloom=herb*close*mix(smoothstep(-.03,.03,field*.62-leafy.a)*step(.03,leafy.b),.08*field,blur);
+        float shade=mix(leafy.b,.8,blur),kind=fract(leafy.a*7.7);
+        vec3 petals=mix(mix(vec3(.9,.4,.62),vec3(.6,.52,.95),kind),mix(vec3(.92,.45,.5),vec3(.95,.84,.68),kind),brassy);
+        sprig=mix(sprig,mix(vec3(.95,.62,.24),petals*(.4+.6*shade),smoothstep(.24,.4,shade)),bloom);
+        sprigCover=max(sprigCover,bloom);
+      }
+      // Leaves and their winged keys, or shells and pearls, lie over it all
+      // and are swept a little way over the kerb.
+      vec3 drop=vec3(0.);float dropCover=0.;
+      if(range<30.&&sown.g>.012){
+        vec4 fell=textureGrad(litter,lane*.4,pageX*.4,pageY*.4);
+        float blur=smoothstep(7.,19.,range),aloft=1.-smoothstep(20.,30.,range);
+        float broad=mix(smoothstep(-.03,.03,sown.g*.95-fell.g)*step(.03,fell.r),sown.g*.34,blur)*aloft;
+        float slight=mix(smoothstep(-.03,.03,sown.g*.85-fell.a)*step(.03,fell.b),sown.g*.09,blur)*aloft;
+        float hue=mix(fract(fell.g*7.3),.5,blur);
+        vec3 leafage=mix(vec3(.46,.045,.03),mix(vec3(.68,.18,.035),vec3(.82,.44,.09),smoothstep(.45,.95,hue)),smoothstep(.1,.6,hue));
+        vec3 shell=mix(vec3(.84,.46,.45),mix(vec3(.86,.74,.62),vec3(.55,.48,.82),smoothstep(.5,.95,hue)),smoothstep(.15,.55,hue));
+        drop=mix(shell,leafage,brassy)*(.2+.95*mix(fell.r,.7,blur));
+        drop=mix(drop,mix(vec3(.86,.84,.9),vec3(.42,.22,.09),brassy)*(.25+.9*mix(fell.b,.7,blur)),slight/max(.001,max(broad,slight)));
+        dropCover=max(broad,slight);
+      }
       // The vertex colours carry pale stone a whole cell into the grass.
       // Divide them out here, and the lawn keeps its own colour to the kerb.
       // A sample off the edge of a triangle reads them below zero, so they
       // are held above it here and where they are multiplied back in.
       vec3 paint=max(vColor,vec3(.004));
       diffuseColor.rgb=mix(diffuseColor.rgb,dirt/paint,herb);
+      diffuseColor.rgb*=1.-.35*eave;
       vec2 cuts=roadInlay(margin);
       vec3 alloy=threadColor*(.82+.32*fleck.g);
       float gleam=.36;
@@ -158,15 +225,45 @@ export function quays(ctx){
     `)
     // Grass is matte, and lamps warm whatever the surface has become.
     shader.fragmentShader=shader.fragmentShader
-      .replace('#include <color_fragment>','diffuseColor.rgb*=paint;')
+      .replace('#include <color_fragment>',`
+        diffuseColor.rgb*=paint;
+        // Walls, boles and bed stones shade the turf at their feet. What lies
+        // on it has its own colour and shares only that shade.
+        float dim=1.-.6*sown.a;
+        diffuseColor.rgb*=mix(1.,dim,herb);
+        diffuseColor.rgb=mix(diffuseColor.rgb,sprig*dim*.86,sprigCover);
+        diffuseColor.rgb*=mix(1.,band,herb*(1.-copper)*(1.-bloom));
+        diffuseColor.rgb=mix(diffuseColor.rgb*(1.-.3*dropCover),drop*dim*.86,dropCover);
+      `)
       .replace('#include <roughnessmap_fragment>',`
         #include <roughnessmap_fragment>
+        // Some way off the joints and dints of the slate are finer than a
+        // pixel, and what they scatter counts as roughness there. Without it
+        // a sunlit street seen end on is one white sheet.
+        float afar=smoothstep(2.5,9.,range);
+        roughnessFactor=mix(roughnessFactor,max(roughnessFactor,.9),afar);
         roughnessFactor=mix(roughnessFactor,.95,herb);
+        roughnessFactor=mix(roughnessFactor,mix(.5,.84,brassy),dropCover);
         totalEmissiveRadiance+=diffuseColor.rgb*threadColor*lampGlow;
       `)
       .replace('#include <metalnessmap_fragment>',`
         #include <metalnessmap_fragment>
         metalnessFactor*=1.-herb;
+        metalnessFactor*=(1.-dropCover)*(1.-afar);
+      `)
+      // The blades and the ripples tilt the finished normal.
+      .replace('#include <emissivemap_fragment>',`
+        #include <emissivemap_fragment>
+        if(lean!=vec2(0.))normal=normalize(normal-mat3(viewMatrix)*vec3(lean.x,0.,lean.y));
+        totalEmissiveRadiance+=diffuseColor.rgb*(vec3(.5,.46,.6)*(bloom*.8+dropCover*.2)+mix(vec3(.1,.17,.2),vec3(.16,.15,.1),brassy)*herb);
+        // Dew stands on the turf. In Pearlveil every bead of it is a pearl.
+        if(range<9.&&herb>.5){
+          vec2 at=lane*8.7,cell=floor(at);
+          vec3 lot=fract(sin(vec3(dot(cell,vec2(127.1,311.7)),dot(cell,vec2(269.5,183.3)),dot(cell,vec2(419.2,371.9))))*43758.5453);
+          float size=.045+.04*lot.x,bead=(1.-smoothstep(.6*size,size,length(fract(at)-.5-.7*(lot.xy-.5))))*step(mix(.74,.94,brassy),lot.z);
+          bead*=(.22+.78*pow(.5+.5*sin(courtHour*.7+lot.x*40.),5.))*(1.-smoothstep(5.,9.,range))*(1.-dropCover);
+          totalEmissiveRadiance+=bead*mix(vec3(.55,.78,.86),vec3(.8,.6,.4),brassy);
+        }
       `)
   }
   const pavement=mesh(main,g,floor)
@@ -223,5 +320,7 @@ export function quays(ctx){
       foliage.vine(u+dx*reach,y-.61,w+dz*reach,a,1+rnd())
     }
   }
-  return {street,lampAt,routes,cullPavement,lamplight}
+  // The surface as the lawn reads it, and the place for its survey.
+  const soil={position,field,lamp:g.attributes.lamp,columns:n+1,x:ward.x,z:ward.y,w,survey}
+  return {street,lampAt,routes,cullPavement,lamplight,soil}
 }

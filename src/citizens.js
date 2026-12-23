@@ -1967,8 +1967,11 @@ export function resident(parent,kind,x,y,z,size=1,{trade='',variant=0,detail=tru
     if(shade)shade.scale.setScalar(T.MathUtils.clamp(1-1.5*hopping-(moth?.35*(lift-.34):0),.6,1.1))
     if(p?.lens&&!aboard){
       // In a portrait the lens is on whoever is speaking instead of Nyx.
-      const portrait=p.portrait&&roomCast[p.visits?.dialog?.target]
-      there(dt,p,root.position,talking&&(!!portrait||p.framed===animate.stand),arrived,portrait||p.p)
+      // The lens lingers there a moment after the last word, and
+      // whoever spoke it stays whole for as long.
+      const portrait=p.portrait&&roomCast[p.sitter]
+      const sitting=portrait&&Math.hypot(portrait.x-root.position.x,portrait.z-root.position.z)<.5
+      there(dt,p,root.position,sitting||talking&&p.framed===animate.stand,arrived,portrait||p.p)
     }
     return root
   }

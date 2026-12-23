@@ -1,7 +1,7 @@
 import * as T from 'three'
 import {mergeFixed} from './rendering.js'
 import {v,tau} from './motion.js'
-import {mesh,halo,staticHalo,geo,random,rgb,staticShadow,batcher,texture} from './art.js'
+import {mesh,halo,staticHalo,glowTexture,geo,random,rgb,staticShadow,batcher,texture} from './art.js'
 import {frame} from './parlour.js'
 import {desktop} from './desktop.js'
 import {bottle,cup,lantern,pastry} from './workshop.js'
@@ -446,6 +446,10 @@ function porthole(firmament,maps){
 export function furnish(root,batch,maps,lamps,firmament){
   const rnd=random(15359)
   const window=porthole(firmament,maps)
+  // The evening that comes through the round windows lies flat on the wall. A
+  // glow that turned to face the lens would stand half behind the glass, and
+  // the pane would cut it off in one straight line from top to bottom.
+  const afterglow=new T.MeshBasicMaterial({map:glowTexture(),color:0x8653ee,opacity:.36,transparent:true,depthWrite:false,blending:T.AdditiveBlending})
   counter(root,batch,lamps)
   compass(batch)
   for(const [x,z,a,width,h] of cabinets)casework(frame(batch,x,0,z,a),width,h,rnd)
@@ -471,9 +475,9 @@ export function furnish(root,batch,maps,lamps,firmament){
         const a=i*tau/12
         side('gem',i%3?gold:cream,1.123*Math.sin(a),3.621+1.123*Math.cos(a),.303,.034,i%3?.059:.133,.031,0,0,-a,i%3===0)
       }
-      staticHalo(root,6.46*s,3.61,z,3.706,0x8653ee,.36)
+      mesh(root,new T.PlaneGeometry(3.706,3.706),afterglow,6.46*s,3.61,z).rotation.y=-s*pi/2
     }
   }
-  mergeFixed(root,root.children.filter(o=>o.material===window))
+  for(const material of [window,afterglow])mergeFixed(root,root.children.filter(o=>o.material===material))
   return flicker
 }

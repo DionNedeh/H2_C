@@ -404,6 +404,8 @@ export function critters(context){
   const lanterns=scene.userData.lanterns
   const rings=ripples(scene),koi=shadows(scene),cats=strays(context)
   const p=v(),q=v(),w=v()
+  // A fish that breaks the surface leaves a ring of light and a real wave.
+  const broken=(at,size)=>{rings.drop(at,size);scene.userData.ripple?.(at.x,at.z,1.5*size)}
 
   // Butterflies. Each has two blossoms and a mind of its own.
   const beds=[[-3.2,8.4],[2.9,9.1],[-2.6,4.2],[3.6,4.6],[9.8,-4.2],[12.6,-.2],[2.6,-14.2],[-3.4,-19.4],[6.9,-28.2],[-7.4,-36.6],[19.6,-23.4],[25.2,-2.6]]
@@ -664,8 +666,8 @@ export function critters(context){
         p.set(x+Math.sin(a)*reach*(k-.5)*2,tide-.2+high*4*k*(1-k),z+Math.cos(a)*reach*(k-.5)*2)
         // In a calm picture it only stirs the surface and leaves its rings.
         if(!calm())shoal.put(p,a,-Math.atan2(high*4*(1-2*k),reach*2),.5*Math.sin(k*tau),.8,fishTint,0,.3*Math.sin(t*24),.55)
-        if(f.last<n){f.last=n;rings.drop(q.set(x-Math.sin(a)*reach,tide+.03,z-Math.cos(a)*reach),.9)}
-      }else if(f.last===n&&k<1.2){f.last=n+.5;rings.drop(q.set(x+Math.sin(a)*1.5,tide+.03,z+Math.cos(a)*1.5),1.2)}
+        if(f.last<n){f.last=n;broken(q.set(x-Math.sin(a)*reach,tide+.03,z-Math.cos(a)*reach),.9)}
+      }else if(f.last===n&&k<1.2){f.last=n+.5;broken(q.set(x+Math.sin(a)*1.5,tide+.03,z+Math.cos(a)*1.5),1.2)}
     }
     shoal.end()
     rings.step(dt)

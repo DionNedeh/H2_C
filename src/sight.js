@@ -111,6 +111,25 @@ export function headroom(p,rise,obstacles){
   }
   return rise
 }
+// Pinned at arm's length even the raised lens sees the crown of his head and
+// little else. Where nothing hangs over it, let it climb another step, until
+// his paws and the street before them are both in the frame. It climbs
+// without haste: a post that Nyx runs past is gone before it has begun.
+export function lookout(obstacles){
+  let height=0,x=Infinity,z=Infinity
+  return (dt,lens,zoom,rise)=>{
+    const fresh=Math.abs(lens.x-x)+Math.abs(lens.z-z)>2.4
+    x=lens.x;z=lens.z
+    const u=Math.max(0,Math.min(1,(1.7-zoom)/.9))
+    let goal=1.15*u*u*(3-2*u)
+    if(goal)for(const o of obstacles){
+      if(o.facade||o.y<lens.y||Math.abs(o.x-x)>o.r+.5||Math.abs(o.z-z)>o.r+.5)continue
+      goal=Math.min(goal,Math.max(0,o.y-.45-lens.y-rise))
+    }
+    height+=(goal-height)*(fresh?1:1-Math.exp(-dt*(goal<height?6:2.6)))
+    return height
+  }
+}
 // The height of the lens at its end of the boom. The ground holds it up
 // whatever Nyx is doing. While he stands it also stays level with his knees,
 // and eases out of that when he jumps instead of dropping in one frame.

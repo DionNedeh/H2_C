@@ -26,6 +26,8 @@ import {weatherStone} from './herbarium.js'
 import {coarsePatch,prepareFixtures,prepareScenery} from './distance.js'
 import {tileSurface} from './visibility.js'
 import {lawn} from './meadow.js'
+import {commons} from './commons.js'
+import {seats} from './strays.js'
 import {reefCity,coralBough} from './pearl-details.js'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 
@@ -482,6 +484,7 @@ export function ports(context){
       return true
     }
     const ctx={main,close,city,frame,fine,far:frame.put,put:fine.put,glow,solid,free,updates:detail,foliage,lamps,material,
+      ripple:(x,z,strength)=>scene.userData.ripple?.(x,z,strength),
       ...themes[city.id-1],source,rnd,garden:context.garden}
     main.name=city.name
     scene.userData.streets.push(close)
@@ -505,6 +508,10 @@ export function ports(context){
     const flicker=lamps.finish()
     // No tuft comes up through gravel, glass or a bed of flowers.
     const showLawn=lawn(ctx.works?{...ctx,free:(x,z,r)=>!inGarden(x,z,.05)&&free(x,z,r)}:ctx)
+    // Turf, ground cover and small plants fill what is left around them. The
+    // seats of the strays are set down later, so their places are kept.
+    const pools=(ctx.planted??[]).filter(p=>p.kind==='pool')
+    const showTurf=commons(ctx,{marks:[...anchors,...seats],keep:ctx.works?(x,z)=>+!inGarden(x,z,.05):(x,z)=>+!pools.some(p=>Math.hypot(p.x-x,p.z-z)<1.5)})
     const showDetails=prepareScenery(close,{roomy:true})
     const center=spot(city,0,0),distant=ctx.distantShops
     updates.push((t,camera,s,sun)=>{
@@ -518,6 +525,7 @@ export function ports(context){
       showHarbor(camera,sun)
       showBranch(main,close,d<(cutoff+(close.visible?2:0))**2)
       showLawn(t,camera,close.visible&&d<52**2,scene.userData.reduced)
+      showTurf(t,camera,close.visible&&d<52**2,scene.userData.reduced)
       distant.visible=!close.visible
       close.userData.reduced=scene.userData.reduced
       if(d<156**2)for(const update of detail)update(t,camera,s,sun)

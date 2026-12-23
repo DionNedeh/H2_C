@@ -50,12 +50,12 @@ export function sprout(folds=false){
   }
   return g
 }
-const mixed=(a,b,t)=>rgb(a).lerp(rgb(b),t)
+export const mixed=(a,b,t)=>rgb(a).lerp(rgb(b),t)
 // How far a point of a stem gives, by its height. The foot stands still.
-const give=h=>Math.max(0,h)**1.45
+export const give=h=>Math.max(0,h)**1.45
 
 // A thin stalk of three sides through a list of points.
-function stalk(g,points,r,low,high,sides=3){
+export function stalk(g,points,r,low,high,sides=3){
   const rows=points.map(([x,y,z],j)=>Array.from({length:sides},(_,i)=>{
     const a=tau*i/sides,t=j/(points.length-1),w=r*(1-.55*t)
     return g.dot(x+w*Math.sin(a),y,z+w*Math.cos(a),mixed(low,high,t),give(y))
@@ -63,7 +63,7 @@ function stalk(g,points,r,low,high,sides=3){
   g.weave(rows,true)
 }
 // A leaf with a fold along its rib: root, reach, width and how it arches.
-function leaf(g,[x,y,z],turn,reach,width,rise,droop,low,high,rows=3,dye=0){
+export function leaf(g,[x,y,z],turn,reach,width,rise,droop,low,high,rows=3,dye=0){
   const s=Math.sin(turn),k=Math.cos(turn),lines=[]
   for(let j=0;j<=rows;j++){
     const t=j/rows,w=width*Math.sin(Math.PI*(.12+.88*t)**.8),d=reach*t,h=y+rise*t-droop*t*t
@@ -564,8 +564,9 @@ export function leafBlades(scene){
 }
 
 // Plantings are noted as the garden is laid out and drawn together, a mesh to
-// a kind. The scenery packer then keeps to what is in view.
-export function beds(parent){
+// a kind. The scenery packer then keeps to what is in view. A city plants
+// kinds of its own under its own name.
+export function beds(parent,{table=kinds,place='Vesper'}={}){
   const lists=new Map(),dummy=new T.Object3D()
   function add(kind,x,y,z,size,turn=0,tint=0xffffff,pitch=0,roll=0,stretch=1){
     if(!lists.has(kind))lists.set(kind,[])
@@ -576,9 +577,9 @@ export function beds(parent){
   function build(){
     const drawn=[]
     for(const [kind,entries] of lists){
-      const {close,far,folds}=kinds[kind]
-      const m=new T.InstancedMesh(shapeOf(kind),living(!!folds),entries.length)
-      m.name='Vesper · '+kind
+      const {close,far,folds,make}=table[kind]
+      const m=new T.InstancedMesh(table===kinds?shapeOf(kind):make(),living(!!folds),entries.length)
+      m.name=place+' · '+kind
       m.userData.detailPlan=[far&&(()=>shapeOf(kind,false)),close,far??close]
       m.userData.scattered=true
       entries.forEach(([matrix,c],i)=>{m.setMatrixAt(i,matrix);m.setColorAt(i,c)})

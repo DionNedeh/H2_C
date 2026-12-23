@@ -12,7 +12,6 @@ import {createPlayer} from '../src/motion.js'
 
 function pool(harbors=[]){
   const scene=new T.Scene(),clock={value:0}
-  scene.userData.contour=new T.Texture()
   scene.userData.harbors=harbors
   const update=waters(scene,{clock})
   const {paws,ports}=scene.children[0].material.uniforms
@@ -142,7 +141,6 @@ test('only wet ground contacts and landings disturb the raised lotus pool',()=>{
 
 test('the lake leaves every thread it has no lantern for empty',()=>{
   const scene=new T.Scene()
-  scene.userData.contour=new T.Texture()
   const update=waters(scene,{clock:{value:0}})
   const {glints}=scene.children[0].material.uniforms
   // The shader stops at the first place whose last number is not above zero.

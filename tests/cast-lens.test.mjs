@@ -109,10 +109,13 @@ test('a passer-by gives way to the picture, and somebody in a framed talk does n
 
 test('in a portrait the speaker is solid and nobody else is in front of them',()=>{
   const room=allAddresses.find(r=>r.trade==='bakery'),make=who=>resident(new T.Group(),'mouse',0,0,0,1.1,{who})
-  const host=make(room.host),s=evening(0,-2,[1,1.7,-2.4],{portrait:true,room,visits:{dialog:{target:'host',line:''},done:new Set()}})
+  const host=make(room.host),s=evening(0,-2,[1,1.7,-2.4],{portrait:true,sitter:'host',room,visits:{dialog:{target:'host',line:''},done:new Set()}})
   host.root.position.set(0,0,-4.8)
   for(let i=0;i<30;i++)host(i/60,s,0,true)
   assert.equal(host.presence.value,1)
+  // The last word is spoken, and the lens has yet to leave.
+  s.visits.dialog=null
+  for(let i=30;i<60;i++){host(i/60,s,0,false);assert.equal(host.presence.value,1)}
 })
 
 // Nyx and somebody he talks to, seen from where the camera would stand.

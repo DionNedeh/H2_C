@@ -248,6 +248,7 @@ export function vignettes({scene,put,glow,updates,clocks,trees}){
   boats.name='Vesper · paper boats';boats.renderOrder=5;boats.receiveShadow=true
   boats.instanceMatrix.setUsage(T.DynamicDrawUsage);boats.frustumCulled=false
   scene.add(boats)
+  const shoved=corners.boats.map(()=>true)
   const [bx,bz]=corners.bath,star=new T.Mesh(...toy(fallenStar())),pool=elevation(bx,bz)+.7
   star.name='Vesper · fallen star';star.renderOrder=5;scene.add(star)
   const motes=airborne(scene,clocks,trees),sources=[...clocks,...trees]
@@ -261,6 +262,10 @@ export function vignettes({scene,put,glow,updates,clocks,trees}){
         part.position.set(x+.1*Math.sin(t*.31+z)+.12*blow*windHeading[0],waterLevel(x,z)+.012+.01*Math.sin(t*1.7+x),z+.1*Math.cos(t*.27+x)+.12*blow*windHeading[1])
         part.rotation.set(.05*Math.sin(t*1.3+z),turn+.35*Math.sin(t*.23+x)+.2*blow,.07*Math.sin(t*1.7+x+.8)+.1*blow)
         part.scale.setScalar(1);part.updateMatrix();boats.setMatrixAt(i,part.matrix)
+        // A gust that catches one shoves a little water ahead of it.
+        const caught=shoved[i]?blow>.3:blow>.62
+        if(caught&&!shoved[i])scene.userData.ripple?.(part.position.x,part.position.z,.3)
+        shoved[i]=caught
       })
       boats.instanceMatrix.needsUpdate=true
     }
