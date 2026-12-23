@@ -1,7 +1,7 @@
 import * as T from 'three'
 import {tau} from './motion.js'
 import {random,rgb} from './art.js'
-import {elevation,tide,lotusPool,waterLevel} from './land.js'
+import {elevation,lotusPool,waterLevel} from './land.js'
 import {localLights} from './lamplight.js'
 import {pointScale} from './rendering.js'
 import {gustSource,windy,gustAt,windHeading} from './wind.js'
@@ -112,6 +112,8 @@ function toy(shape,change){
     shader.fragmentShader='varying float gleam;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',
       'outgoingLight+=diffuseColor.rgb*(vec3(.22,.21,.32)+gleam*1.3);\n#include <opaque_fragment>')
   }
+  // Three cannot see `change` from outside, and would turn the boats like wheels.
+  m.customProgramCacheKey=()=>change?'toy that turns':'toy'
   return [shape,m]
 }
 

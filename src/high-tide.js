@@ -16,7 +16,7 @@ export function highTide(scene){
   const sheet=new T.ShaderMaterial({
     uniforms:{weather:{value:weather()},west:{value:0},...common,time:clock,rise:crest,net:{value:lakebed()}},
     side:T.DoubleSide,transparent:true,depthWrite:false,forceSinglePass:true,
-    vertexShader:`uniform float time;varying vec2 coord;varying vec3 place;varying float swell;
+    vertexShader:`uniform float time;varying vec2 coord;varying vec3 place;
       void main(){
         vec3 p=position;
         coord=p.xz;
@@ -24,14 +24,14 @@ export function highTide(scene){
         // The water sags toward the column that feeds it, where the swell
         // is held taut. It stays well above the backs of the whales.
         float throat=exp(-d/11.);
-        swell=.46*sin(p.x*.45+time)+.32*sin(p.z*.61+time*.76+p.x*.38);
+        float swell=.46*sin(p.x*.45+time)+.32*sin(p.z*.61+time*.76+p.x*.38);
         p.y+=swell*(1.-.72*throat)-1.*throat;
         vec4 world=modelMatrix*vec4(p,1.);
         place=world.xyz;
         gl_Position=projectionMatrix*viewMatrix*world;
       }`,
     fragmentShader:sky+`
-      varying vec2 coord;varying vec3 place;varying float swell;
+      varying vec2 coord;varying vec3 place;
       uniform float time,rise;uniform sampler2D net;
       // Turn about the column, faster near it. Two copies half a cycle apart
       // take over from one another, so the water winds without ever tearing.

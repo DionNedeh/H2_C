@@ -4,10 +4,9 @@ import {random,joint,rgb} from './art.js'
 import {elevation} from './land.js'
 import {brass,cities,postRuns} from './isles.js'
 import {chase} from './almanac.js'
-import {lawns} from './meadow.js'
 import {founded,contactReach,contactShade} from './terrain.js'
 import {softly,within,chart,groundRelief,weave,carpet} from './turf.js'
-import {sprout,stalk,leaf,beds,mixed,give} from './flora.js'
+import {sprout,stalk,beds,mixed,give} from './flora.js'
 
 // The lawns of the two cities, as rich as Vesper's meadows and each in its own
 // voice. Brasswick clips its turf, mows it in bands, edges it with thrift and

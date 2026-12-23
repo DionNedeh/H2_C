@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {prepareDraws,showBranch,pointScale} from './rendering.js'
-import {v,up,natural,surface,clamp} from './motion.js'
+import {v,natural,surface,clamp} from './motion.js'
 import {mesh,random,rgb,joint} from './art.js'
 import {fish,stream,stringOfLights} from './koi.js'
 import {leapGuide} from './aim.js'

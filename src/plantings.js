@@ -2,7 +2,7 @@ import {tau,obstacles} from './motion.js'
 import {random} from './art.js'
 import {elevation,tide,lotusPool,plazas} from './land.js'
 import {shops} from './places.js'
-import {moorings,parkTrees} from './vesper.js'
+import {moorings} from './vesper.js'
 
 // Who grows where on Vesper. Each kind keeps to the ground it likes: ferns
 // and mushrooms under the trees, spires at the backs of beds, reeds with

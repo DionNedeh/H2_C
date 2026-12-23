@@ -5,6 +5,7 @@ import {boundLights,lampPool,skyRim,solidShadow,sunDepth} from './lamplight.js'
 import {breathe,createAirlight,richness} from './atmosphere.js'
 import {gradeMaterial,toneFor} from './grade.js'
 import {flame,flicker} from './lanterns.js'
+import {roomState} from './roomlight.js'
 import {roomCast} from './resident-framing.js'
 import {SunView} from './sun-view.js'
 import {FullScreenQuad} from 'three/addons/postprocessing/Pass.js'
@@ -196,7 +197,7 @@ export function lighting(scene){
     toneFor(material.uniforms,place)
     const sources=nearby(scene.userData.lanterns,p)
     // Indoors the town stands still, and its clock with it.
-    const clock=inside?performance.now()*.001:flame.value
+    const clock=inside?roomState.time.value:flame.value
     const far=sources[lamps.length]?.distanceTo(p)??13
     lamps.forEach((light,i)=>{
       const src=sources[i]

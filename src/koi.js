@@ -3,7 +3,7 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {luminousMap} from './lamplight.js'
 import {pointScale} from './rendering.js'
 import {v,up,tau,clamp} from './motion.js'
-import {geo,halo,joint,mesh,random,rgb,sweep,texture} from './art.js'
+import {geo,halo,joint,random,rgb,sweep,texture} from './art.js'
 import {blended} from './fx.js'
 
 export const scales=texture(512,(ctx,n)=>{

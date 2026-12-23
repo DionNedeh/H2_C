@@ -9,7 +9,7 @@ import {rgb} from './art.js'
 import {clamp,natural,tau} from './motion.js'
 
 // What the ground, the water and the air do when Nyx moves through them.
-const {smoothstep,damp}=MathUtils
+const {smoothstep}=MathUtils
 
 // Every steady stream in sparks a second, at full strength.
 export const rates={ride:160,leap:148,sprint:64,wind:15,rush:24,fall:22,mist:9}
