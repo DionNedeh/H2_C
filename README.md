@@ -6,7 +6,12 @@ Luna, a pocket-sized crescent moon, missed the midnight train. Without her light
 
 **30-second launch trailers** · [Desktop (16:9)](release/nyx-and-luna-1.0-desktop.mp4?raw=true) · [Mobile (9:16)](release/nyx-and-luna-1.0-mobile.mp4?raw=true)
 
-## What’s new in 1.2.0
+## What’s new in 1.2.1
+
+- **No more black flashes.** In High, a single faulty pixel could black out a large part of the picture for a moment. The cause is gone, and the glow now refuses such pixels.
+- **The right title painting.** The loading screen, the title, Luna’s portrait and the journal all use the new picture.
+
+### In 1.2.0
 
 The story, the goals and the saves stay as they were. Almost everything you see and hear around them has been worked over.
 
@@ -41,7 +46,7 @@ Use a desktop browser with WebGL 2 and hardware acceleration. Play with a keyboa
 
 For offline controller play, open [docs/index.html](docs/index.html) from a local copy of this version. The 1.0.1 ZIP above is the earlier keyboard and mouse release. The file contains the game, its rendering library, music and textures.
 
-**Updating an offline copy?** Close the game and replace `index.html` in the same folder. Keep using the same browser profile to access your progress. Online and offline saves are separate. Open **G → Settings** to check for **v1.2.0**.
+**Updating an offline copy?** Close the game and replace `index.html` in the same folder. Keep using the same browser profile to access your progress. Online and offline saves are separate. Open **G → Settings** to check for **v1.2.1**.
 
 The title waits for the first key, click or button, which also starts the music. The theme changes with each island, the Skytrain and interiors. It falls quiet during listening puzzles. Open **G → Settings** for separate Music and Effects sliders, mouse sensitivity, vertical inversion, detail and camera motion. **M** mutes both channels. The browser remembers these settings separately from your adventure when storage is available.
 
@@ -184,8 +189,8 @@ Run `npm run check:scenery` to compare outdoor geometry across 16 fixed camera p
 - `src/world.js` defines the sea profile for the horizon, islands and reflections. `src/sky.js`, `src/firmament.js`, `src/starfield.js`, `src/clouds.js`, `src/outerlands.js`, `src/water.js` and `src/tidepools.js` draw the layered sky, ridges and water. `src/shoals.js`, `src/lakebed.js`, `src/strand.js` and `src/lake-life.js` cover the shallows, the bed, the wet sand and what lives there. `src/horizon-life.js` keeps the edge of the world moving.
 - `src/archipelago.js` and the `src/harbor-*.js` modules build the outer harbors and their traffic. `src/express.js` adds the moving wheelsets and painted carriage roofs. `src/blend.js` places the train, the walking inn and the ridden koi between two simulation steps, so they move evenly at any refresh rate.
 - `src/town.js`, `src/shopfront.js`, `src/harbor.js` and `src/citizens.js` create buildings, walkers, rail cars, residents and festivals.
-- `src/light.js`, `src/lanterns.js`, `src/finishes.js` and `src/art.js` handle lighting and materials. `src/atmosphere.js` is the one haze that every shader shares and the light in the air, `src/bloom.js` the glow and `src/grade.js` the last pass over the picture. `src/lamplight.js` lights surfaces near the lanterns and softens their gleam on the ground. `src/canopy.js` paints leaves over the tree crowns and opens a sightline through them to Nyx. `src/resolution.js` decides how many pixels to draw for a window, and `src/pixel-share.js` draws fewer of them while the computer falls behind. `src/turnery.js` makes the banded metal profiles used by `src/orrery.js`, `src/path-lamps.js` and the post bells. `src/creatures.js`, `src/skywhales.js` and `src/magic.js` animate Luna, sky whales, particles and koi.
-- `src/luna.js` controls memories, contextual dialogue and hints. `src/luna-ui.js` and `src/luna.css` present the portrait and lines. `src/moonlight.js` draws her guiding lights and wings. The opening and the small portrait share `assets/nyx-and-luna-title.png`. The companion tests in `tests/luna.test.mjs` cover memories, saves and abilities.
+- `src/light.js`, `src/lanterns.js`, `src/finishes.js` and `src/art.js` handle lighting and materials. `src/atmosphere.js` is the one haze that every shader shares and the light in the air, `src/bloom.js` the glow and `src/grade.js` the last pass over the picture. `src/sound-light.js` keeps every pixel a real, bounded number, so that no single one can black out the picture through the glow. `src/lamplight.js` lights surfaces near the lanterns and softens their gleam on the ground. `src/canopy.js` paints leaves over the tree crowns and opens a sightline through them to Nyx. `src/resolution.js` decides how many pixels to draw for a window, and `src/pixel-share.js` draws fewer of them while the computer falls behind. `src/turnery.js` makes the banded metal profiles used by `src/orrery.js`, `src/path-lamps.js` and the post bells. `src/creatures.js`, `src/skywhales.js` and `src/magic.js` animate Luna, sky whales, particles and koi.
+- `src/luna.js` controls memories, contextual dialogue and hints. `src/luna-ui.js` and `src/luna.css` present the portrait and lines. `src/moonlight.js` draws her guiding lights and wings. The opening and the small portrait share `assets/nyx-and-luna-title.webp`, which the build embeds as it is. The companion tests in `tests/luna.test.mjs` cover memories, saves and abilities.
 - `src/main.js`, `src/controls.js`, `src/look.js` and `src/page.html` handle shared actions and the interface. `src/director.js` decides where the camera stands, `src/camera-feel.js` gives it weight and `src/sight.js` keeps it clear of nearby buildings. `src/presence.js` melts anyone who would stand in front of the lens. `src/comfort.js` is the one place that knows how much motion the player wants. `src/title.js`, `src/wipe.js`, `src/adventure.js` and the `src/photo*.js` modules are the title, the star wipes, starting over and photo mode. `src/blackout.js` holds the game while the browser has taken the picture away.
 - `src/flat-scene.js` hands the renderer a flat list of what may be drawn, `src/uniform-feed.js` sends only the numbers that changed, `src/forms.js` builds shapes faster than Three.js does and `src/chores.js` spreads the heavy work of starting up. `src/rendering.js` prepares each object for them.
 - `build.mjs` bundles everything into one file. `policy.mjs` names the page’s own style sheets in its content security policy, so that no others count.

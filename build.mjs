@@ -36,7 +36,8 @@ const { outputFiles:[bundle] } = await build({
 if(/<\/script/i.test(bundle.text))throw Error('Unsafe closing script tag in bundle')
 const hash=createHash('sha256').update(bundle.contents).digest('base64')
 const journal=await readFile('src/journal.css','utf8')
-const cover=await webp('assets/nyx-and-luna-title.png')
+// The title painting came as a WebP and goes into the page byte for byte.
+const cover=(await readFile('assets/nyx-and-luna-title.webp')).toString('base64')
 const luna=await readFile('src/luna.css','utf8')
 const wayfinding=await readFile('src/wayfinding.css','utf8')
 const photo=await readFile('src/photo.css','utf8')
