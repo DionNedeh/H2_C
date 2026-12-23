@@ -83,6 +83,23 @@ test('mist lies on open water and lawns, clear of the lens, and is one draw',()=
   assert.equal(banks[0].material.depthWrite,false)
 })
 
+test('a bank of mist thins out below the top of its card, whatever the eddies hold',()=>{
+  const scene=new T.Scene()
+  outerLands(scene)
+  const {material}=scene.children.find(o=>o.name==='Mist banks'),{data}=material.uniforms.eddies.value.image
+  const lines=material.fragmentShader.match(/float (?:brow|crest)=[^;]+;/g).join('').replaceAll('float ','let ')
+  let turned=0
+  const smoothstep=(a,b,x)=>{
+    if(a>=b)turned++
+    const t=Math.min(1,Math.max(0,(x-a)/(b-a)));return t*t*(3-2*t)
+  }
+  const crest=new Function('at','slow','smoothstep','max',lines+'return crest')
+  let most=0
+  for(let i=0;i<data.length;i+=4)most=Math.max(most,crest({y:1},{r:data[i]/255,g:data[i+1]/255},smoothstep,Math.max))
+  assert.equal(turned,0,turned+' places where the step runs backwards')
+  assert.ok(most<1e-6,'mist cut off at the top: '+most)
+})
+
 test('sunbeams stand on the ground and lean the way the shadows of the low sun fall',()=>{
   const scene=new T.Scene()
   outerLands(scene)
