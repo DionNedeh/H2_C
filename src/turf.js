@@ -15,9 +15,14 @@ const across=Math.round(plot.w/plot.step),down=Math.round(plot.d/plot.step)
 // Two pages of small things strewn flat. Each petal or leaf has a shade and a
 // place in the order in which they fall, so that a thin scatter and a deep
 // drift are the same page read at another depth. Both pages tile.
+// A page for a lawn that is out of sight can be painted by somebody else, at a
+// time that suits. Until then nothing lies there.
 const pages={}
-function strew(name,size,sow){
-  if(pages[name])return pages[name]
+function strew(name,size,when,sow){
+  if(pages[name]){
+    if(!when)pages[name].userData.paint?.()
+    return pages[name]
+  }
   const data=new Uint8Array(size*size*4)
   for(let i=0;i<data.length;i+=4)data[i+1]=data[i+3]=255
   // Stamp a shape by its own outline, in a frame turned to its heading.
@@ -31,15 +36,20 @@ function strew(name,size,sow){
       data[at]=255*Math.min(1,light);data[at+1]=255*order
     }
   }
-  sow(stamp,size)
   const page=pages[name]=new T.DataTexture(data,size,size,T.RGBAFormat)
   page.magFilter=T.LinearFilter;page.minFilter=T.LinearMipMapLinearFilter
   page.wrapS=page.wrapT=T.RepeatWrapping;page.anisotropy=4
   page.generateMipmaps=page.needsUpdate=true
+  page.userData.paint=()=>{
+    page.userData.paint=null
+    sow(stamp,size)
+    page.needsUpdate=true
+  }
+  if(when)when(()=>page.userData.paint?.());else page.userData.paint()
   return page
 }
 // Wisteria petals in red and green, last autumn's leaves in blue and alpha.
-export const fallen=()=>strew('fallen',512,(stamp,size)=>{
+export const fallen=when=>strew('fallen',512,when,(stamp,size)=>{
   const rnd=random(61417)
   for(let i=0;i<900;i++){
     const wide=.52+.2*rnd(),lit=.62+.36*rnd(),notch=.1+.16*rnd()
@@ -61,7 +71,7 @@ export const fallen=()=>strew('fallen',512,(stamp,size)=>{
   }
 })
 // Clover in red and green, star-flowers in blue and alpha.
-export const clover=()=>strew('clover',512,(stamp,size)=>{
+export const clover=when=>strew('clover',512,when,(stamp,size)=>{
   const rnd=random(61418)
   for(let i=0;i<360;i++){
     const lit=.5+.45*rnd(),x=rnd()*size,y=rnd()*size,r=11+6*rnd(),turn=rnd()*tau,order=.03+.94*(1-i/360)
@@ -88,7 +98,7 @@ export const clover=()=>strew('clover',512,(stamp,size)=>{
 })
 // What the maples of Brasswick let go: leaves in red and green, their winged
 // keys in blue and alpha.
-export const mast=()=>strew('mast',512,(stamp,size)=>{
+export const mast=when=>strew('mast',512,when,(stamp,size)=>{
   const rnd=random(61431)
   for(let i=0;i<240;i++){
     const lit=.56+.4*rnd()
@@ -115,7 +125,7 @@ export const mast=()=>strew('mast',512,(stamp,size)=>{
 })
 // What the tide of air leaves on the lawns of Pearlveil: ribbed shells and
 // moon snails in red and green, loose pearls in blue and alpha.
-export const wrack=()=>strew('wrack',512,(stamp,size)=>{
+export const wrack=when=>strew('wrack',512,when,(stamp,size)=>{
   const rnd=random(61432)
   for(let i=0;i<250;i++){
     const lit=.62+.36*rnd(),snail=i%3===2
@@ -143,7 +153,7 @@ export const wrack=()=>strew('wrack',512,(stamp,size)=>{
 })
 // The round leaves that creep between sea-grass, in red and green, and the
 // heads of sea-pinks seen from above in blue and alpha.
-export const coins=()=>strew('coins',512,(stamp,size)=>{
+export const coins=when=>strew('coins',512,when,(stamp,size)=>{
   const rnd=random(61433)
   for(let i=0;i<640;i++){
     const lit=.5+.42*rnd()

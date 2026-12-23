@@ -11,6 +11,7 @@ import {tileSurface} from './visibility.js'
 import {paving,pavingRelief} from './grove.js'
 import {inlaidStone} from './inlay.js'
 import {weather} from './noise.js'
+import {meanwhile} from './chores.js'
 import {lawns} from './meadow.js'
 import {clover,coins,mast,mower,mowing,wrack} from './turf.js'
 import {mesh,rgb} from './art.js'
@@ -96,7 +97,7 @@ export function quays(ctx){
     shader.uniforms.threadColor={value:rgb(accent)}
     shader.uniforms.court={value:new T.Vector3(yard.x,yard.z,warm?1:0)}
     shader.uniforms.courtHour=time
-    Object.assign(shader.uniforms,{sward:{value:sward},survey,ward:{value:ward},cover:{value:warm?clover():coins()},litter:{value:warm?mast():wrack()}})
+    Object.assign(shader.uniforms,{sward:{value:sward},survey,ward:{value:ward},cover:{value:warm?clover():coins(meanwhile)},litter:{value:warm?mast(meanwhile):wrack(meanwhile)}})
     shader.vertexShader='attribute float street,lamp; varying float margin,drift,lampGlow; varying vec2 lane;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
       margin=street;

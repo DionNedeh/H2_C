@@ -1390,15 +1390,17 @@ function model(kind,trade,detail){
   return copy
 }
 // Sculpting a character takes a quarter of a second, and copying one next to
-// nothing. The town holds most of them from the start. Make the last few,
-// who wait indoors or in the cities, while the cover is still up.
-export function dressCast(){
+// nothing. The town holds most of them from the start. The last few wait
+// indoors or in the cities. Hand them to whoever has time for them.
+const atOnce=job=>job()
+export function dressCast(soon=atOnce,later=soon){
   for(const [kind,trade] of [['owl','inn'],['rabbit','bakery'],['cat','clockworks'],['mouse',''],['rabbit','']])
-    model(kind,trade,true)
+    soon(()=>{model(kind,trade,true)})
   // The kit of the whole town is a few hundred small shapes. Everyone who
   // carries a watch carries the same watch.
-  everyKit.forEach(kitted)
-  for(const kind of Object.keys(pelts))for(const style of Object.keys(pins))kitted('pin/'+style+'/'+kind)
+  const kit=[...everyKit]
+  for(const kind of Object.keys(pelts))for(const style of Object.keys(pins))kit.push('pin/'+style+'/'+kind)
+  for(let i=0;i<kit.length;i+=8)later(()=>kit.slice(i,i+8).forEach(kitted))
 }
 const dyes=new WeakMap()
 // Dye only the woven layer. Metallic thread, fur and glasses keep their
