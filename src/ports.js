@@ -25,6 +25,7 @@ import {weatherStone} from './herbarium.js'
 import {coarsePatch,prepareFixtures,prepareScenery} from './distance.js'
 import {tileSurface} from './visibility.js'
 import {lawn} from './meadow.js'
+import {reefCity,coralBough} from './pearl-details.js'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 
 const honey=0xffdb8b,half=Math.PI/2
@@ -34,7 +35,7 @@ const themes=[
 ]
 // Tall residential crescents are a single textured mesh. Keep an open sea
 // view between groups, particularly on the approaches to the two stations.
-function crescent({city:c,main,material,metal,roof,rnd,solid,lamps,foliage,free,street,works}){
+function crescent({city:c,main,material,metal,roof,rnd,solid,lamps,foliage,free,street,works,dwellings}){
   const m=masonry(main,material),warm=c===brass,sprigRnd=random(6151+c.id)
   for(let j=0;j<38;j++){
     const a=j*tau/38,dx=Math.sin(a),dz=Math.cos(a)
@@ -53,6 +54,7 @@ function crescent({city:c,main,material,metal,roof,rnd,solid,lamps,foliage,free,
     m.block(x,y+.21,z,w,h,3.19,angle,style[j%3],col,roof)
     m.block(x,y+.15+h,z,w+.3,.17,3.62,angle,tile.panel,metal)
     for(const k of [.33,.66])m.block(x,y+h*k,z,w+.18,.13,3.32,angle,0,metal)
+    if(!warm)dwellings.push({x,y,z,w,h,angle,j})
     let tip=y+h+.28
     // Bays, workshops, hoists and stacks make each house of the clock city
     // its own. They only add to the walls and leave the plot as it was.
@@ -119,7 +121,6 @@ function highRoad(ctx){
       put('gilt',metal,0,9,0,.066,1.05,.066)
     }else{
       put('lustre',roof,0,7.09,0,1.19,1.31,1.18)
-      for(let j=0;j<6;j++)put('ring',metal,0,7.1,0,1.2,1.34,1.28,0,j*Math.PI/6)
       put('bud',accent,0,8.51,0,.142,.242,.142,0,0,0,true)
     }
     for(const k of [-1,1]){
@@ -279,24 +280,20 @@ function gardens(ctx){
       limbs.push([u,top,w])
       branch([fork,v(x+.49*reach*dx,y+.71*h,z+.39*reach*dz),v(u,top-.53,w),v(u+.15*dx,top,w+.26*dz)],[.161,.113,.079,.015])
       foliage.bough(u,top,w,scale*(warm?1.41:1.07),warm?1.44:1.96)
+      // Pearlveil's boughs carry coral, dealt from the same hand.
+      if(!warm){coralBough(ctx,{x,z,u,top,w,scale,turn,tree:n,bough:j},flower,rnd);continue}
       for(let k=0;k<9;k++){
         const b=k*2.39,xx=u+ring*Math.cos(b),zz=w+ring*Math.sin(b)
         // Each leaf is rooted in the cushion and leans out along its own
-        // radius: a ruff around the orchard's rims, an open fan of coral.
-        // The ruff is slim and tips down a little. A fuller leaf that
-        // points at the eye shows as a stud on the face of its cushion.
-        const hue=warm?(k%2?0x958741:0xb74f45):flower(),lean=warm?1.5+.45*rnd():.659+rnd()
-        const len=(warm?.52:.8)*scale,out=ring+.5*len*Math.sin(lean)
-        put('shard',hue,u+out*Math.cos(b),top+.5*len*Math.cos(lean),w+out*Math.sin(b),warm?.21:.243,len,warm?.05:.096,lean,half-b)
-        if(k%3===0)put('bud',warm?0xf58138:0x73dbea,xx,top-.09-belly,zz,.142,.164,.139)
+        // radius, a ruff around the rim that tips down a little. A fuller
+        // leaf that points at the eye shows as a stud on the cushion's face.
+        const lean=1.5+.45*rnd(),len=.52*scale,out=ring+.5*len*Math.sin(lean)
+        put('shard',k%2?0x958741:0xb74f45,u+out*Math.cos(b),top+.5*len*Math.cos(lean),w+out*Math.sin(b),.21,len,.05,lean,half-b)
+        if(k%3===0)put('bud',0xf58138,xx,top-.09-belly,zz,.142,.164,.139)
       }
       glow('bud',accent,u,top-.1-deep*scale,w,.07,.126,.07)
       lamps.light(u,top-.07-deep*scale,w,1.29,accent,.42)
-      if(!warm){
-        put('pole',0xead1e2,u,top-.583,w,.012,1.169,.012)
-        for(let k=0;k<8;k++)put('bud',k%2?0xf7d7ec:0xc37de3,u+.024*Math.sin(k),top-.091-k*.149,w,.05)
-      }
-      far('crown',(warm?[0x9e4646,0x8a3a4c,0xb05c3e]:[0x69469e,0x51489c,0x7c4a94])[j%3],u,top-.02,w,wide*scale,deep*scale,.766*scale,0,turn)
+      far('crown',[0x9e4646,0x8a3a4c,0xb05c3e][j%3],u,top-.02,w,wide*scale,deep*scale,.766*scale,0,turn)
     }
   }
   if(timber.length){
@@ -347,6 +344,8 @@ function gardens(ctx){
       const {x,y,z}=here(a.x+dir.z*side,a.z-dir.x*side)
       if(!free(x,z,.46)||used.some(p=>p.distanceTo(a)<5.32)||street(x,z)<.182)continue
       used.push(a)
+      // Every other lamp by the pearl streets burns coral.
+      const accent=warm||used.length%2?ctx.accent:0xff9c86
       const h=used.length%3?1.27:2.93
       solid(x,y-.163,z,.154,h+.56)
       // The illuminated globe survives the distance cut. Keep its support
@@ -495,7 +494,8 @@ export function ports(context){
     if(city===brass)clocktower(ctx)
     else nacreCourt(ctx)
     crescent(ctx);teaTables(ctx);gardens(ctx);borders(ctx);neighbours(ctx);paperFlights(ctx)
-    ctx.works?.finish()
+    if(city===brass)ctx.works.finish()
+    else reefCity(ctx)
     ctx.lamplight(scene.userData.lanterns)
     ctx.garden.flushFlowers(close)
     fine.flush();frame.flush()

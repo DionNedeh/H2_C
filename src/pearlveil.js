@@ -2,7 +2,7 @@ import * as T from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {v,tau} from './motion.js'
 import {here} from './land.js'
-import {mesh,joint,halo,lit,texture,rgb,sweep,random} from './art.js'
+import {mesh,joint,halo,texture,rgb,sweep,random} from './art.js'
 import {turned,opal} from './turnery.js'
 import {latitudes} from './groom.js'
 import {shell,prisms} from './almanac.js'
@@ -10,6 +10,9 @@ import {melody} from './voyage.js'
 import {localLights} from './lamplight.js'
 import {medallion} from './inlay.js'
 import {rayPools} from './ray-pools.js'
+import {current,film,loom,reefSkin} from './nacre.js'
+import {glimmer,shine} from './tide-light.js'
+import {frame,scallop as valve,fluted,rod,gilt} from './shells.js'
 
 const rim=0x96ffef,gold=0xf7bd64,ivory=0xffe5ae,half=Math.PI/2
 const tints=[0xffb986,0x72fff0,0xd3abff]
@@ -40,15 +43,16 @@ function glassLanding({main,city,far,metal,roof}){
 // Longitudinal ridges carry the same iridescent colour onto the curled
 // edges and underside. Each leaf has its own length and hinge.
 function scallop(){
-  const g=latitudes(16,32,(t,a)=>{
+  const g=latitudes(13,32,(t,a)=>{
     const u=Math.sin(a),front=Math.cos(a),spread=Math.pow(Math.sin(Math.PI*t),.48)
     const rib=.5+.5*Math.cos(4*Math.PI*u)
     const lip=smooth(t,.78,1)
     const width=(.81+.31*t)*spread
     const curl=spread*(.071*u*u+.029*front*Math.cos(4*Math.PI*u))-.05*lip
-    const shell=rgb(0x3a3b8b).lerp(rgb(0xe7c3ff),.61*spread+.21*rib)
-      .lerp(rgb(0xffead6),.86*lip+.3*smooth(Math.abs(u),.85,1)*(1-lip))
-    shell.multiplyScalar(.74+.36*rib+.27*(1-Math.abs(u)))
+    // Deep water at the hinge, pearl in the middle and cream at the lip.
+    const shell=rgb(0x35327f).lerp(rgb(0xe9d2ff),smooth(t,.04,.5)*(.72+.28*rib))
+      .lerp(rgb(0xfff0dc),.86*lip+.34*smooth(Math.abs(u),.85,1)*(1-lip))
+    shell.multiplyScalar(.6+.42*rib+.2*(1-Math.abs(u)))
     return [v(u*width,t-.043*lip*spread*(1-rib),.098*front*spread+curl),shell]
   })
   // Both sides meet along the same two curled edges. Map the engraving
@@ -95,13 +99,21 @@ function shellGlaze(){
 }
 
 function fan(root){
-  const surface=new T.MeshStandardMaterial({map:shellGlaze(),vertexColors:true,roughness:.33,metalness:.22})
+  const surface=new T.MeshStandardMaterial({map:shellGlaze(),vertexColors:true,roughness:.36,metalness:.06})
   surface.onBeforeCompile=shader=>{
     localLights(shader)
-    shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
-      float grazing=1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.);
-      outgoingLight+=diffuseColor.rgb*.19+
-        (.17+.14*cos(vec3(.7,3.5,5.)+7.*grazing))*grazing;
+    shader.uniforms.tide=current.tide
+    shader.vertexShader='varying vec3 leafAt; varying float hollow;\n'+shader.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\nleafAt=position;hollow=max(0.,-normal.z);')
+    shader.fragmentShader='uniform float tide; varying vec3 leafAt; varying float hollow;\n'+film+shader.fragmentShader.replace('#include <opaque_fragment>',`
+      float facing=clamp(dot(normal,normalize(vViewPosition)),0.,1.),grazing=1.-facing;
+      float swirl=sin(5.*leafAt.x+7.*leafAt.y)*.5+sin(3.*leafAt.y-4.*leafAt.x+1.)*.5;
+      vec3 sheen=nacreFilm(facing,1.34+.16*swirl+.12*sin(40.*leafAt.y));
+      outgoingLight=outgoingLight*(.6+.72*sheen)+diffuseColor.rgb*sheen*.24+sheen*(.025+.3*grazing*grazing);
+      // The hollow of each leaf holds the light of the pearl. It rises to
+      // the lip and sinks again as the shell breathes.
+      float breath=.75+.25*sin(tide*1.1-3.*leafAt.y);
+      outgoingLight+=diffuseColor.rgb*vec3(.62,1.,.92)*hollow*breath*(.34+.5*leafAt.y);
       #include <opaque_fragment>`)
   }
   const leaves=new T.InstancedMesh(scallop(),surface,count)
@@ -165,10 +177,12 @@ function fan(root){
   }
 }
 
-// Follow a real row of vertices along the rib. A fixed offset from the
-// centre line would detach the light strip where the arch narrows.
-function canopy({main,far,put,solid,roof,metal,lamps}){
-  const {x,y,z}=shell,arches=[],veins=[],sockets=[]
+// The ribs of the vault are whelk stems, fluted and wound once around on
+// their way up. A thread of light and a gilt wire lie in two of the flutes,
+// at the distance from the middle that the stem really has there.
+function canopy({main,far,put,solid,roof,metal,lamps,glim}){
+  const {x,y,z}=shell,vault=loom(),sockets=[],stems=[]
+  const plum=rgb(0x33286f),pale=rgb(0xe9cfe9)
   // Leave a wide southern mouth for the last two pools. A regular
   // hexagon plants a column directly in the path of the swimming school.
   const bearings=[58,98,142,218,262,302]
@@ -177,12 +191,15 @@ function canopy({main,far,put,solid,roof,metal,lamps}){
     const outside=(r,h)=>v(x+dx*r,y+h,z+dz*r)
     const foot=here(x+5.48*dx,z+5.48*dz)
     const path=[foot,outside(5.52,3.7),outside(5.23,6.41),outside(3.28,8.81),outside(.48,9.65)]
-    const rib=sweep(path,[.37,.169,.24,.127,.095],.83,12,28,
-      (t,b)=>rgb(0x5a7ba8).lerp(rgb(0xd7ffff),.38+.27*Math.cos(3*b)+.24*t))
-    arches.push(rib)
-    const edge=[]
-    for(let i=0;i<=28;i++)edge.push(v().fromBufferAttribute(rib.attributes.position,i*12+2*k))
-    veins.push(new T.TubeGeometry(new T.CatmullRomCurve3(edge),32,.025,5))
+    const stem=fluted(vault,path,[.37,.19,.245,.137,.095],{flutes:6,steps:20,twist:1.15,nacre:.86,glow:.03,
+      paint:(t,rib,ink)=>ink.copy(plum).lerp(pale,.04+.62*rib+.2*t).lerp(rgb(k%2?0xff9fae:0x7fe6dc),.42*Math.sin(Math.PI*t)*(.4+.6*rib))})
+    stems.push(stem)
+    // Three collars of gilt, where one length of shell sits in the next.
+    for(const i of [2,6,10])vault.patch(12,2,(u,t,p)=>{
+      const at=stem[i](u*tau,t===.5?1.34:1.02);p.copy(at).addScaledVector(stem[i+1](0,0).sub(stem[i](0,0)).normalize(),.12*(t-.5))
+    },{color:gilt,nacre:-1,closed:true})
+    rod(vault,stem.map((at,i)=>i%2===0&&at(Math.PI/3,1.02)).filter(Boolean),.024,rim,{sides:3,steps:18,nacre:0,glow:1.15})
+    rod(vault,stem.map((at,i)=>i%2===0&&at(Math.PI*4/3,1.02)).filter(Boolean),.02,gilt,{sides:3,steps:18})
     const {x:u,y:floor,z:w}=foot
     solid(u,floor-.5,w,.618,7.33)
     far('enamel',roof,u,floor+.36,w,.58,.94,.58)
@@ -211,16 +228,29 @@ function canopy({main,far,put,solid,roof,metal,lamps}){
   for(let k=0;k<6;k++){
     const left=sockets[k],right=sockets[(k+1)%6]
     const path=new T.QuadraticBezierCurve3(left,left.clone().lerp(right,.5).add(v(0,-1.235,0)),right)
-    veins.push(new T.TubeGeometry(path,14,.014,4))
+    rod(vault,path.getPoints(6),.014,rim,{sides:3,steps:10,nacre:0,glow:1})
     for(let i=1;i<10;i++){
       const p=path.getPoint(i/10),r=i===5?.097:i%2?.049:.036
       put(i%2?'bud':'gem',i%2?0xffdeb1:rim,p.x,p.y,p.z,r,i%2?r:1.87*r,r,0,0,0,true)
     }
+    // Each bay closes with a scallop of gilt wire and panes of sea glass.
+    // Its foot is a pointed arch, its ribs meet under the crown.
+    const [near,far]=[stems[k],stems[(k+1)%6]],wide=k===2||k===5?1.5:1
+    const web=(u,t)=>{
+      const i=11+9*t,a=Math.floor(i),f=Math.min(1,i-a),at=stem=>stem[a](0,0).lerp(stem[Math.min(20,a+1)](0,0),f)
+      const p=at(near).lerp(at(far),u),d=p.clone().sub(shell).setY(0),bow=Math.sin(Math.PI*u)
+      // Push the middle of the bay out, so that the vault stays round.
+      return p.addScaledVector(d,bow*(1-t)*.17*wide).add(v(0,bow*(.62*(1-t)**2+.1),0))
+    }
+    for(const t of [0,.09,.52])rod(vault,Array.from({length:7},(_,i)=>web(i/6,t)),t?.016:.032,gilt,{sides:3,steps:8})
+    for(let j=1;j<6;j++)rod(vault,[web(j/6,0),web(.5+(j/6-.5)*.96,.34),web(.5+(j/6-.5)*.8,.7),web(.5+(j/6-.5)*.5,1)],.017,gilt,{sides:3,steps:5})
+    glim.sheet(shine.glass,6,5,(u,t,p)=>p.copy(web(u,.09+.91*t)),{color:k%2?0x9af5ea:0xffb6c9,strength:.62,phase:6})
+    for(let j=1;j<6;j++){
+      const p=web(j/6,0)
+      put('bud',j===3?rim:ivory,p.x,p.y-.05,p.z,j===3?.085:.05,j===3?.12:.055,j===3?.085:.05,0,0,0,true)
+    }
   }
-  const skin=new T.MeshStandardMaterial({vertexColors:true,metalness:.32,roughness:.3})
-  skin.onBeforeCompile=localLights
-  mesh(main,mergeGeometries(arches),skin).name='Nacre Court · vault'
-  mesh(main,mergeGeometries(veins),lit(rim)).name='Nacre Court · lantern necklaces'
+  mesh(main,vault.build(),reefSkin()).name='Nacre Court · vault'
   far('lustre',0x6d5ab3,x,y+9.95,z,1.27,.71,1.27)
   far('giltPost',metal,x,y+10.55,z,.824,.163,.824)
   far('gem',rim,x,y+11.83,z,.65,1.87,.65,0,0,0,true)
@@ -233,8 +263,8 @@ function canopy({main,far,put,solid,roof,metal,lamps}){
 
 // Sea fans grow from the planted verge. Use the stamped road and activity
 // clearances and an independent seed to preserve the street layout.
-function reef({city,close,street,free,glow,put}){
-  const parts=[],rnd=random(443015)
+function reef({city,stone,street,free,glow,put}){
+  const rnd=random(443015)
   for(let k=0;k<23;k++){
     for(let j=0;j<10;j++){
       const a=(k+rnd()*.56)*tau/23,d=9+rnd()*18
@@ -247,8 +277,8 @@ function reef({city,close,street,free,glow,put}){
       const strand=(origin,end,r)=>{
         const knee=origin.clone().lerp(end,.5)
         knee.y+=.083*scale
-        parts.push(sweep([origin,knee,end],[r,.79*r,.024*scale],.86,6,4,
-          f=>color.clone().lerp(rgb(0xffeab9),.62*f*f)))
+        stone.adopt(sweep([origin,knee,end],[r,.79*r,.024*scale],.86,6,4,
+          f=>color.clone().lerp(rgb(0xffeab9),.62*f*f)),{nacre:.3,glow:.1,tier:1})
         glow('gem',k%2?0xffe3ba:rim,end.x,end.y,end.z,.036,.057,.036)
         return knee
       }
@@ -276,10 +306,6 @@ function reef({city,close,street,free,glow,put}){
       break
     }
   }
-  if(!parts.length)return
-  const coral=new T.MeshLambertMaterial({vertexColors:true,emissive:0x150919})
-  coral.onBeforeCompile=localLights
-  mesh(close,mergeGeometries(parts),coral).name='Pearlveil · sea fans'
 }
 
 // Both pivots, the collet and the light pointer turn as a single casting.
@@ -296,7 +322,7 @@ function casting(){
   return mergeGeometries(parts)
 }
 
-function lens({main,far,put,solid,metal,roof},{p,target},i,frame){
+function lens({main,far,put,solid,metal,roof,stone,glim},{p,target},i,index){
   const {x,y,z}=p
   const dir=v(shell.x-x,0,shell.z-z),angle=Math.atan2(dir.x,dir.z)
   solid(x,y-.22,z,.62,2.46)
@@ -313,10 +339,19 @@ function lens({main,far,put,solid,metal,roof},{p,target},i,frame){
     put('gem',j===0?tints[i]:ivory,x+.526*Math.sin(b),y+1.154,z+.526*Math.cos(b),
       j%3?.018:.043,.024,j%3?.036:.078,0,b,0,j===0)
   }
+  // A calyx of small valves carries the turntable, and what the crystal
+  // gathers from the evening dances on the ground around it.
+  for(let j=0;j<8;j++){
+    const a=j*tau/8+angle
+    valve(stone,frame(x+.5*Math.sin(a),y+.42,z+.5*Math.cos(a),a,1,.26),{w:.25,h:.62,flutes:4,rows:3,dish:.1,hue:j%2?tints[i]:0xe2d0ff,tier:1})
+  }
+  glim.sheet(shine.web,5,5,(u,t,q)=>{
+    const X=x+(u-.5)*4.2,Z=z+(t-.5)*4.2;q.set(X,here(X,Z).y+.036,Z)
+  },{color:tints[i],strength:.44})
   const axis=joint(main,x,y+2.11,z)
   axis.name='Pearlveil · '+prisms[i].name
   mesh(axis,'hoop',gold,0,0,0,.778,.778,.879)
-  mesh(axis,frame,metal).name='Prism · brass index'
+  mesh(axis,index,metal).name='Prism · brass index'
   const crystal=latitudes(6,8,(t,a)=>{
     const r=.37*Math.sin(Math.PI*t)
     return [v(r*Math.sin(a),1.376*(t-.5),r*Math.cos(a)),
@@ -324,7 +359,15 @@ function lens({main,far,put,solid,metal,roof},{p,target},i,frame){
   })
   const glass=new T.MeshStandardMaterial({vertexColors:true,flatShading:true,
     roughness:.17,metalness:.24,emissive:tints[i],emissiveIntensity:.4})
-  glass.onBeforeCompile=localLights
+  // Every facet splits the light a little differently as Nyx walks around.
+  glass.onBeforeCompile=shader=>{
+    localLights(shader)
+    shader.fragmentShader=film+shader.fragmentShader.replace('#include <opaque_fragment>',`
+      float facing=clamp(dot(normal,normalize(vViewPosition)),0.,1.);
+      vec3 split=nacreFilm(facing,2.1);
+      outgoingLight=outgoingLight*(.72+.5*split)+split*(.05+.5*pow(1.-facing,2.));
+      #include <opaque_fragment>`)
+  }
   mesh(axis,crystal,glass).name='Prism · cut glass'
   const ray=mesh(axis,'post',new T.MeshBasicMaterial({color:tints[i],transparent:true,
     blending:T.AdditiveBlending,depthWrite:false}),0,0,0,.042,1,.042)
@@ -345,10 +388,36 @@ function pearlOrbit(color){
   return mergeGeometries(parts)
 }
 
+// What the tide leaves in the court: rings that run from Nyx's feet through
+// the inlaid compass, threads of water from the crown, dust in the light.
+function tideCourt({stone,glim}){
+  const {x,y,z}=shell
+  glim.sheet(shine.ripple,40,4,(u,t,p)=>{
+    const a=u*tau,r=2.9+3.12*t,X=x+r*Math.sin(a),Z=z+r*Math.cos(a)
+    p.set(X,here(X,Z).y+.024,Z)
+  })
+  const crown=[]
+  for(let k=0;k<=24;k++)crown.push(v(x+2.62*Math.sin(k*tau/24),y+8.06,z+2.62*Math.cos(k*tau/24)))
+  rod(stone,crown,.045,gilt,{sides:5,steps:24})
+  for(let k=0;k<18;k++){
+    const a=(k+.5)*tau/18,s=Math.sin(a),c=Math.cos(a)
+    for(const turn of k%3?[0]:[0,half])glim.sheet(shine.thread,1,6,(u,t,p)=>{
+      const w=(u-.5)*(.045+.05*t);p.set(x+2.62*s+w*Math.cos(a+turn),y+8.04-7.1*t,z+2.62*c-w*Math.sin(a+turn))
+    },{color:k%3===1?0xffc4cf:0xa9fff2,strength:.62,phase:k*.37})
+    // A frieze of valves around the plinth, each with its pearl.
+    valve(stone,frame(x+2.79*s,y+.06,z+2.79*c,a,1,-.04),{w:.4,h:.44,flutes:5,rows:3,dish:.09,hue:k%2?0xffc3cd:0x9feae0,tier:1})
+  }
+  // Moonlight leans in between the ribs on three sides.
+  for(const [a,r,w,hue,strength] of [[.35,4.3,1.5,0xbdfff2,.34],[2.7,4.1,1.7,0xffd9c0,.32],[4.4,4.5,1.4,0xdcc6ff,.36],[5.6,1.4,2.2,0xc9fff4,.24]])
+    glim.shaft(v(x+.5*Math.sin(a),y+9.2,z+.5*Math.cos(a)),v(x+r*Math.sin(a),y+(r<2?1:.05),z+r*Math.cos(a)),.5,w,{color:hue,strength})
+}
+
 export function nacreCourt(ctx){
   const {main,far,metal,roof,solid,updates}=ctx
   const {x,y,z}=shell,root=joint(main,x,y,z)
   root.name='Pearlveil · The nursery'
+  ctx.dwellings=[]
+  ctx.stone??=loom();ctx.glim??=glimmer()
   solid(x,y-.7,z,2.75,5.77)
   far('limestone',0x626aa6,x,y-.28,z,2.79,1.38,2.79)
   far('enamel',roof,x,y+.514,z,2.453,.408,2.453)
@@ -360,21 +429,30 @@ export function nacreCourt(ctx){
     far('bud',metal,x+seat*Math.sin(a),y+.859,z+seat*Math.cos(a),.158,.103,.158)
   }
   const pearl=joint(root,0,3.23,0)
-  const pearlSkin=new T.MeshStandardMaterial({color:0x95ebe1,roughness:.21,metalness:.24,emissive:0x493279})
+  const pearlSkin=new T.MeshStandardMaterial({color:0xe6e2ee,roughness:.24,metalness:.04,emissive:0x2c2552})
   pearlSkin.onBeforeCompile=shader=>{
     localLights(shader)
+    shader.uniforms.tide=current.tide
     shader.vertexShader='varying vec3 shellNormal;\n'+shader.vertexShader.replace('#include <begin_vertex>',
       '#include <begin_vertex>\nshellNormal=normal;')
-    shader.fragmentShader='varying vec3 shellNormal;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
-      float nacre=1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.);
-      float seam=sin(6.*shellNormal.x+2.7*shellNormal.y)*.27+.28*shellNormal.z;
-      vec3 bands=.5+.5*cos((nacre+.16*seam)*8.+vec3(.9,2.8,4.4));
-      float silk=sin(49.*shellNormal.y+7.*seam);
-      outgoingLight+=bands*(.48*pow(nacre,.85)+.042*silk);
-      outgoingLight+=vec3(.14,.73,.64)*pow(nacre,3.);
+    shader.fragmentShader='uniform float tide; varying vec3 shellNormal;\n'+film+shader.fragmentShader.replace('#include <opaque_fragment>',`
+      // The plates of a great pearl are never even. Their edges wander over
+      // it like the lines on a map, and each terrace has its own colour.
+      vec3 q=shellNormal;
+      float drift=sin(3.1*q.x+1.7*q.z+.11*tide)+sin(2.6*q.y-2.2*q.x+.09*tide)+.6*sin(5.3*q.z+3.7*q.y);
+      float facing=clamp(dot(normal,normalize(vViewPosition)),0.,1.),rim=1.-facing;
+      float lines=sin(26.*q.y+5.*drift);
+      vec3 orient=nacreFilm(facing,1.42+.13*drift+.018*lines);
+      vec3 body=mix(vec3(.46,.93,.88),vec3(1.,.72,.78),.5+.5*sin(1.3*drift+2.4*q.y));
+      outgoingLight=outgoingLight*(.5+.75*orient)*mix(vec3(1.),body,.45);
+      // A light sleeps in the middle. It shows through where the shell faces
+      // the eye, and grazing light runs around the edge.
+      float asleep=.82+.18*sin(tide*.9);
+      outgoingLight+=body*(.2+.3*facing*facing)*asleep;
+      outgoingLight+=orient*(.06+.52*pow(rim,2.2))+vec3(.24,.8,.72)*.42*pow(rim,4.);
       #include <opaque_fragment>`)
   }
-  mesh(pearl,new T.SphereGeometry(1.44,48,32),pearlSkin)
+  mesh(pearl,new T.SphereGeometry(1.44,40,26),pearlSkin)
   const glow=halo(pearl,0,0,0,8,0x53ffea,.33)
   const halos=[ivory,rim].map((col,i)=>{
     const orbit=mesh(pearl,pearlOrbit(col),opal)
@@ -388,8 +466,9 @@ export function nacreCourt(ctx){
   reef(ctx)
   glassLanding(ctx)
   rayPools(ctx)
-  const frame=casting()
-  const nodes=prisms.map((prism,i)=>lens(ctx,prism,i,frame))
+  tideCourt(ctx)
+  const index=casting()
+  const nodes=prisms.map((prism,i)=>lens(ctx,prism,i,index))
   let last,opening=0
   updates.push((t,cam,s)=>{
     const first=last===undefined,dt=first?0:t-last
