@@ -109,6 +109,8 @@ export function padMenu(el,map){
       }
       return
     }
+    // A shortcut to the camera, like the letter on the keyboard.
+    if(!inBook&&s.pressed&buttons.photo){hideCursor();el('photoButton').click();return}
     if(s.direction>=0){
       hideCursor()
       navigate(page,s.direction)
