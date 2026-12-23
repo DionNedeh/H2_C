@@ -88,7 +88,7 @@ const quick=34,flap=[0,.12,.4,.75,1],lean=[0,.6,.85,1,1]
 function drape(panel,swing,hem,bones,rest,side){
   const cells=[],at=(c,r)=>cells[r*across+c]
   for(let r=0;r<=deep;r++)for(let c=0;c<across;c++)cells.push({c,r,rest:rest[c][r],
-    goal:v(),was:v(),want:v(),p:v(),s:v(),carry:new T.Quaternion(),old:v(),push:v(),local:v(),
+    goal:v(),blown:v(),was:v(),want:v(),p:v(),s:v(),carry:new T.Quaternion(),old:v(),push:v(),local:v(),
     drop:r?rest[c][r].distanceTo(rest[c][r-1]):0,
     span:c<across-1?rest[c+1][r].distanceTo(rest[c][r]):0,home:new T.Quaternion()})
   const basis=new T.Matrix4(),x=v(),y=v(),z=v(),turn=new T.Quaternion()
@@ -111,15 +111,15 @@ function drape(panel,swing,hem,bones,rest,side){
   // still air, back at a run, nearly level in a sprint. The air parts before
   // his hips and hurries round them, so the front edges are carried out past
   // his thighs, not in between them, and no two lines ever cross.
-  function billow(stream,core,solids){
+  function billow(stream,core,solids,ease){
     const blow=stream.lengthSq(),speed=Math.sqrt(blow)
-    if(speed<.05)return
+    if(speed<.05){for(const {blown} of cells)blown.set(0,0,0);return}
     for(const solid of solids)if(solid.part)solid.sweep(1)
     const swept=blow/(blow+6)
     for(let c=0;c<across;c++){
       before.copy(at(c,0).goal);line.copy(before)
       for(let r=1;r<=deep;r++){
-        const {goal}=at(c,r),w=lean[r]*swept
+        const {goal,blown}=at(c,r),w=lean[r]*swept
         d.subVectors(goal,before);before.copy(goal)
         const long=d.length()
         // Out from the axis of his hips to the end of the last thread.
@@ -162,7 +162,9 @@ function drape(panel,swing,hem,bones,rest,side){
           if(line.y>.35){line.y=.35;line.normalize()}
           line.multiplyScalar(long).add(root)
         }
-        goal.copy(line)
+        // As the brush whips past, that place is suddenly on its other side,
+        // so what the wind adds is eased over a few hundredths of a second.
+        line.sub(goal);blown.lerp(line,ease);goal.add(blown);line.copy(goal)
       }
     }
   }
@@ -195,13 +197,18 @@ function drape(panel,swing,hem,bones,rest,side){
     // only presses it against his leg, and he cannot be on both sides of it.
     const into=stream.dot(outward)
     gale.copy(stream);if(into<0)gale.addScaledVector(outward,-.9*into)
-    if(core)billow(gale,core,solids)
+    if(core)billow(gale,core,solids,reset||!ready?1:1-Math.exp(-45*dt))
     // Wherever he appears, the cloth has already come to rest before the first
     // picture of him.
     const fresh=reset||!ready,settle=fresh?72:0
     if(fresh)for(const {was,goal,p,s,carry} of cells){was.copy(goal);p.copy(goal);s.set(0,0,0);carry.identity()}
     ready=true
-    const blow=gale.length(),rate=2.2*blow,wave=fresh?0:ripple*rate*rate*.0045*blow/(1+.06*blow)
+    // Cloth in a stream is held by it. Without that each fold is dragged on by
+    // the overshoot of the fold above, and at the pace of a run the hem flies
+    // out in front of him like the end of a whip.
+    // It is drawn tighter, too, and carries most of its own weight.
+    const blow=gale.length(),thick=1.4*blow,heavy=9*(1-Math.min(1,blow/12))
+    const rate=2.2*blow,wave=fresh?0:ripple*rate*rate*.0045*blow
     const steps=substeps(dt),pace=Math.min(dt,.1)/steps
     for(let q=1-settle;q<=steps;q++){
       const k=Math.max(0,q/steps),h=q>0?pace:1/288
@@ -215,7 +222,7 @@ function drape(panel,swing,hem,bones,rest,side){
         want.lerpVectors(cell.was,cell.goal,k)
         if(!r){p.copy(want);s.subVectors(p,old).divideScalar(h);cell.carry.identity();continue}
         // The front edges carry the buttons and hang heavier than the rest.
-        const above=at(c,r-1),firm=pull[r]*(c?1:1.4),calm=.8*Math.sqrt(firm)
+        const above=at(c,r-1),slack=pull[r]*(c?1:1.4),calm=.8*Math.sqrt(slack),firm=slack*(1+.04*blow)
         // Hang where the coat is told to, but bend on from the fold above.
         d.subVectors(want,above.want)
         out.copy(d).applyQuaternion(above.carry).add(above.p)
@@ -223,7 +230,7 @@ function drape(panel,swing,hem,bones,rest,side){
         s.addScaledVector(held,firm*h)
         // The air inside holds the skirts apart, so they stream as a bell.
         s.addScaledVector(outward,held.dot(outward)*firm*1.6*h)
-        s.y-=9*h
+        s.y-=heavy*h
         s.addScaledVector(above.s,calm*h)
         if(wind)s.addScaledVector(wind,air[r]*h)
         // A flag has waves running down it, faster the harder it blows.
@@ -233,7 +240,8 @@ function drape(panel,swing,hem,bones,rest,side){
           s.addScaledVector(z.crossVectors(x,y).normalize(),h*wave*flap[r]*
             (Math.sin(beat-1.9*r+1.1*c+side)+.5*Math.sin(1.63*beat-2.7*r-1.7*c+2*side)))
         }
-        s.multiplyScalar(1/(1+(calm+air[r])*h))
+        s.addScaledVector(at(c,0).s,thick*h)
+        s.multiplyScalar(1/(1+(calm+air[r]+thick)*h))
         p.addScaledVector(s,h)
       }
       for(let pass=0;pass<3;pass++){
