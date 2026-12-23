@@ -138,7 +138,7 @@ export function laceSkin(page){
 // numbers between 0 and 1, and may tint it as it goes. The rest of a patch is
 // told once: how pearly, how bright, how shy, where it is rooted and how far
 // it sways. Small things carry a higher tier and are left out from afar.
-const point=new T.Vector3(),a=new T.Vector3(),b=new T.Vector3(),ink=new T.Color(),coord=new T.Vector2()
+const point=new T.Vector3(),ink=new T.Color(),coord=new T.Vector2()
 export function loom(){
   const position=[],normal=[],color=[],craft=[],root=[],uv=[],index=[],tiers=[]
   const spot=new T.Vector3()
