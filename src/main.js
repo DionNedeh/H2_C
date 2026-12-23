@@ -24,6 +24,7 @@ import {notes,phrases,berths,landing,pip} from './journey.js'
 import {seatPassenger} from './express.js'
 import {sceneBlend} from './blend.js'
 import {resolution} from './resolution.js'
+import {createShare} from './pixel-share.js'
 import {watchKeycaps,releaseKey} from './keyboard.js'
 import {guideways} from './railway.js'
 import {elevation as terrainY} from './land.js'
@@ -179,6 +180,10 @@ function placeTag(){
   const px=n=>Math.round(n*devicePixelRatio)/devicePixelRatio+'px'
   el('tag').style.translate=px(tagX*innerWidth-tagWidth/2)+' '+px(tagY*innerHeight/100-tagHeight/2)
 }
+// The share of its pixels that this machine manages in time, and the one that
+// the picture is drawn with now. A photograph always gets them all.
+const pixelShare=createShare(),wanted=()=>photo?.open?1:pixelShare.share
+let drawnShare=1
 // Setting the size of a canvas clears it. Nothing draws while paused, so
 // remember that the picture behind the menu needs one more frame.
 let stale=false
@@ -227,6 +232,7 @@ function resize(){
     }
     const old=renderer
     renderer=next
+    if(change&&detail!==view.high)pixelShare.forget()
     detail=view.high;opaqueEdges=view.opaque
     look.replaceCanvas(next.domElement)
     next.domElement.onwheel=old.domElement.onwheel
@@ -243,13 +249,15 @@ function resize(){
   const {high}=view
   const map=paving(),filter=view.sharp?renderer.capabilities.getMaxAnisotropy():8
   if(map.anisotropy!==filter){map.anisotropy=filter;map.needsUpdate=true}
-  const picture=resolution(w,h,devicePixelRatio,high)
+  const picture=resolution(w,h,devicePixelRatio,high,drawnShare=wanted())
   dense=picture.dense
   // Use the exact count only if it belongs to this window.
   const style={width:w+'px',height:h+'px'}
   const known=dense&&exact?.shape===style.width+style.height+devicePixelRatio
   const {width,height}=known?exact:picture
-  renderer.setSize(width,height,false)
+  // High changes its share of pixels behind a canvas that stays as it is.
+  const canvas=renderer.domElement
+  if(swapped||canvas.width!==width||canvas.height!==height)renderer.setSize(width,height,false)
   Object.assign(renderer.domElement.style,style)
   // Zooming the page can leave the count as it was, and then nobody reports it.
   if(dense&&!known)watchPixels()
@@ -790,11 +798,17 @@ function dress(time){
   const sun=lights.prepareSun(renderPose.p,!!player.room,detail,camera)
   if(outside.visible)garden(time,camera,scenePose,sun)
 }
+// Change the share of pixels only where the new picture follows at once, or an
+// emptied canvas could reach the screen.
+function refit(){
+  if(drawnShare!==wanted())resize()
+}
 // Draw the frozen town again, for a menu over another window or a photograph.
 function redraw(){
   // A wider window shows shelves that the old view had left out.
   if(player.room)rooms(t+debt,0,renderPose,camera)
   dress(t+debt)
+  refit()
   lights.render(renderer,camera,renderPose,detail)
 }
 // One bad frame must not end the night. Ask for the next one first, drop the
@@ -812,6 +826,8 @@ function frame(now){
 }
 function draw(now){
   const dt=Math.max(.001,Math.min((now-last)*.001,.085));last=now
+  // Menus, wipes and what a door brings with it say nothing about the card.
+  pixelShare.frame(now,pause||photo.open||title.open||greeting||compiling||wipe.busy||wipe.fresh||blackout.dark||document.hidden)
   pollPad(now,dt)
   if(recount)resize()
   // Never play on unseen. While loading there is only the cover to look at.
@@ -868,7 +884,7 @@ function draw(now){
     if(player.room)fx.indoors(time,dt,renderPose)
     companion(time,dt,renderPose,camera,player.luna.guide?visitGoal(player).p:null)
     if(__QA__)checkFixed(scene)
-    ui();lights.render(renderer,camera,renderPose,high)
+    ui();refit();lights.render(renderer,camera,renderPose,high)
     wipe.reveal(onScreen)
     const cover=el('loading')
     if(!cover.hidden&&!cover.dataset.ready){
@@ -886,7 +902,7 @@ function draw(now){
 function arrive(){greeting=false;title.close(true);shot.title=false}
 if(__QA__)window.debugNyx={
   player,visits,addresses,obstacles,look,camera,scene,get renderer(){return renderer},keys:key,press:pressed,time:()=>t,
-  shot,photo,title,wipe,photograph,start,pip,event,message,
+  shot,photo,title,wipe,photograph,start,pip,event,message,pixelShare,
   warp:(x,y,z,a)=>{arrive();player.p.set(x,y,z);player.vel.set(0,0,0);shot.cut(a,shot.pitch)},
   orbit:(a,b,d)=>{arrive();shot.cut(a,b);shot.skip();shot.zoomTo(d)}
 }
