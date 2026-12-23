@@ -1,6 +1,6 @@
 import {MathUtils,Quaternion,Vector3} from 'three'
 import {createOrbit,orbitAngle} from './look.js'
-import {cameraBoom,cameraRange,lensHeight,lookout,roomRange,roomShoulder,stepRoom} from './sight.js'
+import {cameraBoom,cameraRange,lensHeight,lookout,roomRange,roomShoulder,sidestep,stepAside,stepRoom} from './sight.js'
 import {cameraFeel,dreamAfter,seek,twoShot} from './camera-feel.js'
 import {forward,flat} from './motion.js'
 import {elevation as terrainY} from './land.js'
@@ -41,6 +41,8 @@ export function subjectOf(s,said=null){
 
 export function createDirector({camera,player,view,obstacles,walkers=[],clock:time=()=>0,reduced=()=>false,fade=()=>{}}){
   const boom=cameraBoom({obstacles,walkers,slim:true}),roomBoom=cameraBoom({range:roomRange})
+  const around=sidestep({obstacles,walkers}),lean=seek(),veer=seek(),stood=new Vector3()
+  let still=0,declined=false
   const raise=lensHeight(obstacles,terrainY),climb=lookout(obstacles)
   const orbit=createOrbit(Math.PI,.245),feel=cameraFeel()
   // `yaw` and `pitch` are the orbit blended to the frame on the screen.
@@ -63,17 +65,18 @@ export function createDirector({camera,player,view,obstacles,walkers=[],clock:ti
   function settle(length=shot.distance){
     station=vista=track=boost=previewLift=0
     zoom=length;turnTime=time()
-    boom.reset();roomBoom.reset()
+    boom.reset();roomBoom.reset();straighten()
   }
+  function straighten(){lean.set();veer.set();still=0;declined=false}
   // No opening, or no more of it.
   function skip(){shot.intro=shot.framing=0}
   // Take over from the last displayed frame, including the Koi arc. The
   // simulation can already be up to a tick ahead of this pose.
   function takeControl(){
-    const turned=hold.yaw.value+feel.release()
+    const turned=hold.yaw.value+feel.release()+veer.value
     if(orbit.automatic||rideAngle||turned){
       shot.yaw+=rideAngle+turned;rideAngle=0
-      hold.yaw.set();stage.free=true
+      hold.yaw.set();veer.set();stage.free=true
       orbit.reset(shot.yaw,shot.pitch)
     }
     manual=player.ride||player.quest.trip
@@ -81,21 +84,23 @@ export function createDirector({camera,player,view,obstacles,walkers=[],clock:ti
   }
   function face(angle,tilt){
     takeControl();touch()
+    declined=true
     orbit.face(angle,tilt)
   }
   function turn(dx,dy){
     touch();takeControl()
+    declined=true
     orbit.turn(dx,dy)
   }
   // Any sign of the player. Walking goes where the picture points, so the
   // orbit adopts a direction that the drift or a talk has turned to.
   function touch(){
     idle=0
-    if(feel.out.yaw||stage.turned&&!talking())adopt()
+    if(feel.out.yaw||veer.value||stage.turned&&!talking())adopt()
   }
   function adopt(){
-    const turned=hold.yaw.value+feel.release()
-    hold.yaw.set();stage.turned=false;stage.free=true
+    const turned=hold.yaw.value+feel.release()+veer.value
+    hold.yaw.set();veer.set();stage.turned=false;stage.free=true
     if(!turned)return
     shot.yaw+=turned
     orbit.reset(shot.yaw,shot.pitch)
@@ -269,6 +274,22 @@ export function createDirector({camera,player,view,obstacles,walkers=[],clock:ti
     camera.lookAt(center.addScaledVector(f,clamp(zoom*.235,.25,1.15)))
     camera.fov=62+Math.max(0,2.54-zoom)*5+o.lens*.7+hold.lens.value
   }
+  // How far the lens has gone round whatever stands behind Nyx. Where that is
+  // not enough and he stands still, the view turns along too, unless a hand has
+  // set it: then it stays until he has walked on. The next key takes it over.
+  function detour(dt,{p,vel,aim},target,angle,elevation,length,vehicle){
+    const pace=vel.length(),posed=stage.shot?.range&&!stage.free
+    still=pace<.2?still+dt:0
+    if(declined&&stood.distanceTo(p)>1.5)declined=false
+    if(!declined)stood.copy(p)
+    const own=vehicle||posed||aim||shot.title||shot.stargazing||shot.framing>.02?0:stepAside.lean
+    const more=own&&!calm()&&!stage.key&&!declined&&still>.35&&time()-turnTime>1.1?stepAside.turn:0
+    const turned=veer.value,goal=own?around(target,angle-turned,elevation,length,own+more,pace>1.5):0
+    // The further round, the more of it the view takes over, so that Nyx comes
+    // back towards the middle.
+    veer.step(more?Math.sign(goal)*Math.min(more,1.5*Math.max(0,Math.abs(goal)-own)):turned,dt,2)
+    return lean.step(clamp(goal-turned,-own,own),dt,3)
+  }
   function outdoors(dt,player,o){
     const {steady}=view,t=time()
     const trip=player.quest.trip
@@ -297,7 +318,7 @@ export function createDirector({camera,player,view,obstacles,walkers=[],clock:ti
     const swing=cinematic?(1.53+clamp(Math.sin(player.yaw-shot.yaw),-.56,.56))*track:0
     rideAngle=orbitAngle(rideAngle,swing,dt,14,3.6)
     if(rideAngle<.0001)rideAngle=0
-    const own=shot.yaw+rideAngle+o.yaw+hold.yaw.value+opening.yaw.value
+    const own=shot.yaw+rideAngle+o.yaw+hold.yaw.value+opening.yaw.value+veer.value
     const angle=own+.105*framing
     const f=forward(angle,facing)
     const q=player.quest
@@ -323,16 +344,22 @@ export function createDirector({camera,player,view,obstacles,walkers=[],clock:ti
     const back=offset.copy(f).multiplyScalar(-Math.cos(elevation)).setY(Math.sin(elevation))
     const desired=Math.max(2.3,shot.distance+boost*1.12+station*1.58+(player.aim ? .78 : 0)-1.55*framing+.49*track+3.24*vista+
       o.pull+hold.pull.value+opening.pull.value)
-    zoom=boom.step(dt,target,angle,elevation,desired,zoom)
+    const past=detour(dt,player,target,angle,elevation,desired,vehicle)
+    zoom=boom.step(dt,target,angle+past,elevation,desired,zoom)
     // Start rising earlier so the last metre against a wall isn't a pitch kick.
     const close=1.5*(1-smoothstep(zoom,.35,3.3))
     camera.position.copy(target).addScaledVector(back,zoom)
-    const higher=climb(dt,camera.position,zoom,close*1.13+o.lift)
+    // The lens steps aside and looks the same way as before.
+    if(past){
+      step.set(Math.sin(angle)-Math.sin(angle+past),0,Math.cos(angle)-Math.cos(angle+past)).multiplyScalar(Math.cos(elevation)*zoom)
+      camera.position.add(step)
+    }else step.set(0,0,0)
+    const higher=climb(dt,camera.position,zoom,close*1.13+o.lift)*(1-smoothstep(Math.abs(past),.2,.55))
     camera.position.y=raise(dt,camera.position,close*1.13+o.lift+higher,p,player.ground)
     // When a wall pins the lens above the ears, keep a strip of the street
     // ahead in frame. Ease out of the wider lens before normal orbit resumes.
-    const tight=1-smoothstep(zoom,.51,2.52)
-    const sight=target.addScaledVector(forward(own,lateral),(1.61-.97*framing+.11*track)*(1-.56*close)+.88*tight+.42*higher)
+    const tight=1-smoothstep(zoom,.51,3)
+    const sight=target.addScaledVector(forward(own,lateral),(1.61-.97*framing+.11*track)*(1-.56*close)+.88*tight+.42*higher).add(step)
     // Turn a little further into the run than the pivot has moved.
     sight.x+=.34*share*o.x;sight.z+=.34*share*o.z
     sight.y+=.3*o.lift+o.tip
@@ -409,5 +436,5 @@ export function createDirector({camera,player,view,obstacles,walkers=[],clock:ti
   // Whether the player has taken the camera on this ride, and the direction
   // on the screen including every offset.
   return Object.defineProperties(shot,{steered:{get:()=>manual},
-    shown:{get:()=>shot.yaw+rideAngle+feel.out.yaw+hold.yaw.value}})
+    shown:{get:()=>shot.yaw+rideAngle+feel.out.yaw+hold.yaw.value+veer.value}})
 }

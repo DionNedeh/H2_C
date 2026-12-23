@@ -77,11 +77,11 @@ test('a street of either city that runs toward the low sun is no longer one whit
   assert.ok(gleam(3,stone+(far-stone)*T.MathUtils.smoothstep(3,from,to),.14)>.35)
 })
 
-function framed(x,z,yaw,solid,seconds=4){
+function framed(x,z,yaw,solid,seconds=4,steady=false){
   const s=createPlayer(),camera=new T.PerspectiveCamera(56,16/9,.075,418)
   let t=0
   installVisits(s,()=>{});s.restore(x,z,yaw)
-  const shot=createDirector({camera,player:s,view:{steady:false},obstacles:solid,clock:()=>t})
+  const shot=createDirector({camera,player:s,view:{steady},obstacles:solid,clock:()=>t})
   shot.cut(yaw,.2);shot.settle(6);shot.skip()
   for(;t<seconds;t+=1/60){shot.blend(1);shot.update(1/60,s)}
   const on=h=>s.p.clone().setY(s.p.y+h).project(camera)
@@ -91,7 +91,8 @@ function framed(x,z,yaw,solid,seconds=4){
 test('with a wall at his back the lens climbs until all of Nyx and the street before him are in view',()=>{
   // The Nacre Court: the great shell close behind him, a column on each hand.
   const court=[{x:5,z:-142,y:4.56,r:2.75,h:5.77},{x:10.43,z:-142.76,y:4.83,r:.62,h:7.33},{x:8.37,z:-146.32,y:4.8,r:.62,h:7.33}]
-  const {s,camera,on}=framed(8,-144,2.2,court)
+  // A steady camera never turns by itself, so here the court holds it in.
+  const {s,camera,on}=framed(8,-144,2.2,court,4,true)
   assert.ok(Math.hypot(camera.position.x-s.p.x,camera.position.z-s.p.z)<1,'The wall still holds the lens in')
   const paws=on(0),ears=on(1.7)
   assert.ok(paws.y>-.95&&ears.y<-.5,'paws at '+paws.y.toFixed(2)+', ears at '+ears.y.toFixed(2))
@@ -100,7 +101,7 @@ test('with a wall at his back the lens climbs until all of Nyx and the street be
   const ahead=s.p.clone().add(new T.Vector3(Math.sin(2.2),0,Math.cos(2.2)).multiplyScalar(6)).project(camera)
   assert.ok(ahead.y<.9)
   // Whatever hangs over him keeps the lens below it.
-  const bough={x:8,z:-144,y:s.p.y+3.5,r:1.6,h:.6,koiOnly:true},low=framed(8,-144,2.2,[...court,bough])
+  const bough={x:8,z:-144,y:s.p.y+3.5,r:1.6,h:.6,koiOnly:true},low=framed(8,-144,2.2,[...court,bough],4,true)
   assert.ok(low.camera.position.y<bough.y,'The lens is in the branches')
   // In the open the climb changes nothing at all.
   const climb=lookout(court)

@@ -195,7 +195,7 @@ const elbow=.62,unit=x=>Math.max(0,Math.min(1,x))
 // `slim` lets posts pass between Nyx and the lens. Awnings only ask the lens to
 // come in front of them. It may cross one for a moment, but never a wall.
 export function cameraBoom({obstacles=[],walkers=[],range:measure=cameraRange,slim=false}){
-  let last=null,yaw=0,pitch=0,free=true,out=0,rush=0
+  let last=null,yaw=0,pitch=0,free=true,out=0,rush=0,pace=0
   const pivot={},ray={},solid=[],near=[]
   function cast(start,a,b,range,among=near){
     const flat=Math.cos(b)
@@ -235,14 +235,16 @@ export function cameraBoom({obstacles=[],walkers=[],range:measure=cameraRange,sl
     let goal=solid.length<near.length?cast(target,angle,elevation,requested):Math.min(hard,requested)
     // Slow pans need gentler damping than a sprint past the same post.
     const speed=(2*travel+2.5*Math.abs(turn)+1.8*Math.abs(tilt))/dt
-    const spare=goal*(1-(1-elbow)*unit(speed*.5)),swing=turn/dt
+    const spare=goal*(1-(1-elbow)*unit(speed*.5))
     // Give the lens room to ease in even when turning from rest next to
-    // a post. Keep the same ray count, tapering out to either side.
-    for(let i=1;i<=10;i++){
-      const a=i*.077
-      const left=swing>.4?requested:cast(target,angle-a,elevation,requested)
-      const stop=swing<-.4?left:Math.min(left,cast(target,angle+a,elevation,requested))
-      if(stop<goal)goal=Math.min(goal,Math.max(spare*unit((i-1)/2),soften(stop,requested,i/11)))
+    // a post, tapering out to either side.
+    const whole=goal,leaving=2.5*turn/dt
+    for(let side=-1;side<2;side+=2){
+      const behind=whole*unit(-side*leaving)
+      for(let i=1;i<=10&&behind<goal;i++){
+        const stop=cast(target,angle+side*i*.077,elevation,requested)
+        if(stop<goal)goal=Math.min(goal,Math.max(behind,spare*unit((i-1)/2),soften(stop,requested,i/11)))
+      }
     }
     // How fast the lens has to come in so that it is there in time. While that
     // is slow enough the easing below does it, and more gently.
@@ -270,9 +272,51 @@ export function cameraBoom({obstacles=[],walkers=[],range:measure=cameraRange,sl
     free=open&&(free||out>=recovery*gap)
     const eased=goal*(zoom/goal)**Math.exp(-ease)
     const inward=dt*(8+Math.min(16,1.95*speed))
-    let next=Math.max(eased,zoom-inward)
+    // Nor may it turn round on the spot while there is time to brake.
+    let next=Math.max(eased,zoom-inward,cut?0:zoom+dt*(pace-dt*(120+60*speed)))
     if(rush>.1)next=Math.min(next,zoom-dt*rush)
-    return Math.min(hard,Math.max(.39,next))
+    next=Math.min(hard,Math.max(.39,next))
+    pace=(next-zoom)/dt
+    return next
   }
-  return {step,reset(){last=null;free=true;out=rush=0}}
+  return {step,reset(){last=null;free=true;out=rush=pace=0}}
+}
+
+// Rather than press against whatever stands behind Nyx, the lens steps around
+// it. For as long as the hand is on the camera the picture keeps the direction
+// that it was given, and Nyx only moves a little off the middle. Left alone
+// beside a wall, the view may turn after the lens and look along the street.
+const stride=.08,rays=16,margin=2
+export const stepAside={lean:.5,turn:.78}
+// What a view of this length is worth, against the way round to it.
+const worth=room=>room<.5?.2*(room-.5):1-Math.exp(.5-room)
+export function sidestep({obstacles,walkers}){
+  const ray={},near=[],room=new Float64Array(2*(rays+margin)+1)
+  let side=0
+  // How far round to go, from what stands there now. `most` is the furthest.
+  return (target,angle,elevation,length,most,slim)=>{
+    near.length=0
+    for(const o of obstacles){
+      if(o.koiOnly&&!(o.shade>=0)||slim&&slender(o))continue
+      if(Math.abs(o.x-target.x)<length+o.r+.4&&Math.abs(o.z-target.z)<length+o.r+.4)near.push(o)
+    }
+    const flat=Math.cos(elevation),n=Math.min(rays,Math.floor(most/stride+.01)),wide=n+margin
+    let free=true
+    ray.y=Math.sin(elevation)
+    for(let i=-wide;i<=wide;i++){
+      const a=angle+i*stride
+      ray.x=-Math.sin(a)*flat;ray.z=-Math.cos(a)*flat
+      if((room[i+wide]=reach(target,ray,length,near,walkers,true))<length)free=false
+    }
+    if(free)return side=0
+    let best=-Infinity,want=0
+    for(let i=-n;i<=n;i++){
+      let open=length
+      for(let k=-margin;k<=margin;k++)open=Math.min(open,room[i+k+wide])
+      const a=i*stride,value=worth(open)-.18*Math.abs(a)-.15*a*a-(i*side<0?.12:0)
+      if(value>best+1e-6){best=value;want=a}
+    }
+    side=Math.sign(want)
+    return want
+  }
 }
