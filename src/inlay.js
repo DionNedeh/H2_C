@@ -2,6 +2,7 @@ import * as T from 'three'
 import {mesh,texture,random} from './art.js'
 import {tau} from './motion.js'
 import {luminousMap} from './lamplight.js'
+import {film} from './nacre.js'
 
 // Both distances are negative inside a cut. The fine wire sits beside a
 // half-round strip of metal, both let into the same dark channel. The
@@ -41,6 +42,17 @@ function gilding(region){
     const grad=c.createRadialGradient(0,0,228,0,0,384)
     for(const [at,hue] of [[0,ink],[.33,shade],[.5,light],[.7,shade],[1,ink]])grad.addColorStop(at,hue)
     c.fillStyle=grad;c.fillRect(-384,-384,n,n)
+    // The ground is engine-turned. Fine waves cross under the clear enamel
+    // and catch the light in small lozenges.
+    c.lineWidth=1.1
+    for(let i=0;i<14;i++)for(const s of [-1,1]){
+      c.beginPath()
+      for(let j=0;j<=240;j++){
+        const a=j*tau/240,r=242+9.2*i+4.6*s*Math.sin(a*count*3)
+        c.lineTo(r*Math.cos(a),r*Math.sin(a))
+      }
+      c.strokeStyle=s>0?'#fff3d01f':'#150a2e38';c.stroke()
+    }
     const ring=(x,y,r,tint,w)=>{
       c.beginPath();c.arc(x,y,r,0,tau);c.strokeStyle=tint;c.lineWidth=w;c.stroke()
     }
@@ -54,9 +66,14 @@ function gilding(region){
           c.beginPath();c.moveTo(0,-252)
           c.bezierCurveTo(w*(.4+k),-274,w*(.6+k),-313,w*(.34+k*.83),-356+k*9)
           c.bezierCurveTo(w*(.11+k*.38),-328,0,-302,0,-252)
-          c.fillStyle=k%2?shade:light;c.fill()
+          // Each petal is laid in thin washes, palest where it opens.
+          const wash=c.createLinearGradient(0,-252,w*.5,-356)
+          wash.addColorStop(0,ink);wash.addColorStop(.38,k%2?shade:light);wash.addColorStop(1,region===2?(k%2?'#c9a4ee':'#ffd3df'):light)
+          c.fillStyle=wash;c.fill()
           c.strokeStyle=ink;c.lineWidth=5;c.stroke()
           c.strokeStyle=rim;c.lineWidth=1.7;c.stroke()
+          c.beginPath();c.moveTo(w*.06,-262);c.quadraticCurveTo(w*(.34+k*.3),-300,w*(.3+k*.5),-338+k*6)
+          c.strokeStyle='#fff6df66';c.lineWidth=1.3;c.stroke()
         }
         c.restore()
       }
@@ -71,6 +88,9 @@ function gilding(region){
         c.lineTo(r*Math.cos(a),-302+r*Math.sin(a))
       }
       c.fillStyle='#ffe8bf';c.closePath();c.fill()
+      if(region===2)for(const [r,x,y,tint] of [[11,0,0,'#c8a7dd'],[9.6,-.6,-.6,'#f1dcf0'],[6,-2,-2.4,'#fff6ee'],[2.2,-4,-4.6,'#ffffff']]){
+        c.beginPath();c.arc(x,-302+y,r,0,tau);c.fillStyle=tint;c.fill()
+      }
       for(let j=0;j<6;j++){
         c.rotate(tau/count/6)
         c.fillStyle=j===5?rim:'#e69a63'
@@ -87,7 +107,16 @@ function gilding(region){
   map.anisotropy=4
   const material=new T.MeshStandardMaterial({map,side:T.DoubleSide,roughness:.34,metalness:.32,
     emissiveMap:map,emissive:0xb9b1b9})
-  material.onBeforeCompile=luminousMap
+  // On the pearl shore the enamel is shell, and turns colour with the view.
+  material.onBeforeCompile=region===2?shader=>{
+    luminousMap(shader)
+    shader.fragmentShader=film+shader.fragmentShader.replace('#include <opaque_fragment>',`
+      float facing=clamp(dot(normal,normalize(vViewPosition)),0.,1.);
+      vec3 sheen=nacreFilm(facing,1.7+.5*diffuseColor.g);
+      outgoingLight*=.62+.68*sheen;
+      outgoingLight+=diffuseColor.rgb*sheen*.42*pow(1.-facing,1.5);
+      #include <opaque_fragment>`)
+  }:luminousMap
   return jewels[region]=material
 }
 
