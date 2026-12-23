@@ -5,7 +5,7 @@ import {tide} from './land.js'
 // horizontal tangent, so the angle of the horizon changes with the observer.
 export const globe={x:-2,z:-29,coast:62,radius:510,reach:322}
 export function seaLevel(x,z){
-  const beyond=Math.max(0,Math.hypot(x-globe.x,z-globe.z)-globe.coast)
+  const dx=x-globe.x,dz=z-globe.z,beyond=Math.max(0,Math.sqrt(dx*dx+dz*dz)-globe.coast)
   return tide-beyond*beyond/(2*globe.radius)
 }
 export function seaMesh(){

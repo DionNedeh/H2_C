@@ -4,7 +4,7 @@ import {flatten,layPlanes,meets} from './sun-view.js'
 
 // The planes of a view, worked out once for all surfaces that ask about it.
 const frustum=new T.Frustum(),clip=new T.Matrix4(),lastClip=new T.Matrix4().makeScale(0,0,0),planes=new Float64Array(24)
-function planesOf(camera){
+export function planesOf(camera){
   clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)
   if(!clip.equals(lastClip)){
     lastClip.copy(clip)

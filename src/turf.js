@@ -2,6 +2,7 @@ import * as T from 'three'
 import {tau} from './motion.js'
 import {random} from './art.js'
 import {localLights} from './lamplight.js'
+import {planesOf} from './visibility.js'
 import {stirSource,intoLeaf,windy,lensFade,windHeading} from './wind.js'
 
 // What lies on the ground of the isles and what grows out of it close to the
@@ -407,7 +408,7 @@ function blade(far,relief,survey,tones,stand,voice){
 // laid. One with a mere fringe of grass gets it only close to the eye.
 export function carpet(parent,{relief,survey,tones,height,field=plot,span=tile,name='Vesper',voice,
   weaves=[[weave(47,61421,true),64],[weave(18,61422,false),132]],reach=[[6.4,17],[4.8,11.5]]}){
-  const columns=Math.floor(field.w/span),rows=Math.floor(field.d/span),seen=new T.Sphere(new T.Vector3(),.9*span)
+  const columns=Math.floor(field.w/span),rows=Math.floor(field.d/span)
   const lie=new Float32Array(columns*rows).fill(-Infinity),lush=new Uint8Array(columns*rows),{data,width}=survey.image,n=Math.round(span/field.step)
   for(let j=0;j<rows;j++)for(let i=0;i<columns;i++){
     let grass=0
@@ -425,7 +426,7 @@ export function carpet(parent,{relief,survey,tones,height,field=plot,span=tile,n
     parent.add(m)
     return Object.assign(m,{laid:Float64Array.from({length:most},()=>-1)})
   })
-  const frustum=new T.Frustum(),clip=new T.Matrix4(),c=[1,0,-1,0]
+  const c=[1,0,-1,0]
   function lay(m,k,id,i,j){
     if(m.laid[k]===id)return 0
     m.laid[k]=id
@@ -438,8 +439,7 @@ export function carpet(parent,{relief,survey,tones,height,field=plot,span=tile,n
   return (t,camera,light)=>{
     const {x,y,z}=camera.position
     stand.set(...reach[+!!light])
-    frustum.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
-    const end=stand.y+1,i0=Math.max(0,Math.floor((x-field.x-end)/span)),i1=Math.min(columns-1,Math.floor((x-field.x+end)/span))
+    const planes=planesOf(camera),end=stand.y+1,i0=Math.max(0,Math.floor((x-field.x-end)/span)),i1=Math.min(columns-1,Math.floor((x-field.x+end)/span))
     const j0=Math.max(0,Math.floor((z-field.z-end)/span)),j1=Math.min(rows-1,Math.floor((z-field.z+end)/span))
     // A blade of the near band may stand two metres past its end, and one of
     // the far band as much before it. A tile reaches further by its corner.
@@ -448,9 +448,12 @@ export function carpet(parent,{relief,survey,tones,height,field=plot,span=tile,n
     for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++){
       const id=j*columns+i,h=lie[id]
       if(h===-Infinity)continue
-      seen.center.set(field.x+(i+.5)*span,h,field.z+(j+.5)*span)
-      const d=Math.hypot(seen.center.x-x,h-y,seen.center.z-z)
-      if(d>end+.4*span||!frustum.intersectsSphere(seen))continue
+      const u=field.x+(i+.5)*span,w=field.z+(j+.5)*span
+      const d=Math.sqrt((u-x)*(u-x)+(h-y)*(h-y)+(w-z)*(w-z))
+      if(d>end+.4*span)continue
+      let seen=true
+      for(let p=0;p<24&&seen;p+=4)seen=planes[p]*u+planes[p+1]*h+planes[p+2]*w+planes[p+3]>=-.9*span
+      if(!seen)continue
       if(d<inner&&near<bands[0].laid.length)moved|=lay(bands[0],near++,id,i,j)
       if(lush[id]&&d>outer&&far<bands[1].laid.length)moved|=2*lay(bands[1],far++,id,i,j)
     }

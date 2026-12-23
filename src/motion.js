@@ -11,7 +11,10 @@ export const v=(x=0,y=0,z=0)=>new Vector3(x,y,z)
 export const up=v(0,1,0), tau=Math.PI*2, clamp=MathUtils.clamp, damp=MathUtils.damp
 const {lerp}=MathUtils
 export const angleDiff=(a,b)=>Math.atan2(Math.sin(b-a),Math.cos(b-a))
-export const flat=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z)
+export const flat=(a,b)=>{
+  const x=a.x-b.x,z=a.z-b.z
+  return Math.sqrt(x*x+z*z)
+}
 export const forward=(a,out=v())=>out.set(Math.sin(a),0,Math.cos(a))
 export const heading=d=>Math.atan2(d.x,d.z)
 export const obstacles=[]

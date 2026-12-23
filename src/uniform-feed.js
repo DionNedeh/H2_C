@@ -74,23 +74,23 @@ class Matrix{
 // Three compares single numbers, vectors and matrices, but never a list of
 // them. The air alone went to every material of every picture.
 const parts={0x1406:1,0x8b50:2,0x8b51:3,0x8b52:4,0x8b5c:16}
+function held(last,at,now,n){
+  let i=0
+  while(i<n&&last[at+i]===now[i])i++
+  if(i===n)return true
+  for(;i<n;i++)last[at+i]=now[i]
+  return false
+}
 function listRow(u){
   const wide=parts[u.type],send=u.setValue
   if(!wide||!u.size)return
   const last=new Float64Array(wide*u.size).fill(NaN)
-  let changed=false
-  function put(at,n){
-    if(last[at]===n)return
-    last[at]=n;changed=true
-  }
   u.setValue=(gl,list)=>{
-    changed=false
-    if(list[0]?.isMatrix4)for(let i=0;i<u.size;i++){
-      const {elements}=list[i]
-      for(let k=0;k<16;k++)put(16*i+k,elements[k])
-    }else if(typeof list[0]==='number')for(let i=0;i<last.length;i++)put(i,list[i])
-    else changed=true
-    if(changed)send.call(u,gl,list)
+    const first=list[0]
+    let same=true
+    if(first?.isMatrix4)for(let i=0,at=0;i<u.size;i++,at+=16)same=held(last,at,list[i].elements,16)&&same
+    else same=typeof first==='number'&&held(last,0,list,last.length)
+    if(!same)send.call(u,gl,list)
   }
 }
 const tuned=(uniforms,name,wide)=>{
@@ -105,12 +105,15 @@ class Uniforms{
     this.seq=plain.seq;this.map=plain.map
     this.view=tuned(plain,'modelViewMatrix',true);this.place=tuned(plain,'modelMatrix',true)
     this.normal=tuned(plain,'normalMatrix',false)
+    this.bind=tuned(plain,'bindMatrix',true);this.loose=tuned(plain,'bindMatrixInverse',true)
     this.lens=tuned(plain,'projectionMatrix',true);this.eye=tuned(plain,'viewMatrix',true)
   }
   setValue(gl,name,value,textures){
     if(name==='modelViewMatrix')this.view?.setValue(gl,value)
     else if(name==='normalMatrix')this.normal?.setValue(gl,value)
     else if(name==='modelMatrix')this.place?.setValue(gl,value)
+    else if(name==='bindMatrix')this.bind?.setValue(gl,value)
+    else if(name==='bindMatrixInverse')this.loose?.setValue(gl,value)
     else if(name==='projectionMatrix')this.lens?.setOnce(gl,value,this.pictures.frame)
     else if(name==='viewMatrix')this.eye?.setOnce(gl,value,this.pictures.frame)
     else{

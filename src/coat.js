@@ -242,7 +242,7 @@ function drape(panel,swing,hem,bones,rest,side){
     const x=dx*O[0]+dy*O[1]+dz*O[2],z=dx*A[0]+dy*A[1]+dz*A[2],grow=smooth(up,-.25,-.1)
     const abreast=x/(.27+girth[row]),along=z/(.22+girth[row])
     if(abreast*abreast+along*along>1.001*grow*grow)return
-    const inside=Math.hypot(abreast,along)
+    const inside=Math.sqrt(abreast*abreast+along*along)
     if(inside>=grow||inside<1e-3)return
     const out=grow/inside-1,a=x*out,b=z*out
     P[o]=P[o]+O[0]*a+A[0]*b;P[o+1]=P[o+1]+O[1]*a+A[1]*b;P[o+2]=P[o+2]+O[2]*a+A[2]*b

@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {random,rgb} from './art.js'
-import {tau,v} from './motion.js'
+import {tau,v,flat} from './motion.js'
 import {globe,seaLevel} from './world.js'
 import {harborAtlas,tile} from './harbor-atlas.js'
 import {masonry} from './harbor-mesh.js'
@@ -202,7 +202,8 @@ export const lanes=[
   [260,33,90,5.5,2,1],[304,36,74,6,1,1],[38,24,131,7,2,1],[349,20,128,4,1,1],[116,18,131,7,1,1],[228,36,74,4,1,1],[248,24,104,4,1,1],
   [28,18,71,4,2,.52],[140,9,74,4,2,.5],[100,6,71,4,1,.46],[204,9,134,4,1,.62],[220,6,134,4,1,.62]
 ]
-const course=([bearing,wide,out,deep],f,to)=>{
+const course=(lane,f,to)=>{
+  const bearing=lane[0],wide=lane[1],out=lane[2],deep=lane[3]
   const a=(bearing+wide*Math.sin(f))*Math.PI/180,r=out+deep*Math.cos(f)
   const x=globe.x+r*Math.sin(a),z=globe.z+r*Math.cos(a)
   return to.set(x,seaLevel(x,z),z)
@@ -225,7 +226,7 @@ export const sailing=(ship,t,to)=>course(ship.lane,ship.phase+ship.way*ship.rate
 function ahead(p,camera){
   if(!camera)return true
   const e=camera.matrixWorld.elements,x=p.x-e[12],y=p.y-e[13],z=p.z-e[14]
-  return -(x*e[8]+y*e[9]+z*e[10])>.2*Math.hypot(x,y,z)-9
+  return -(x*e[8]+y*e[9]+z*e[10])>.2*Math.sqrt(x*x+y*y+z*z)-9
 }
 const hues=[0xffffff,0xffe3ee,0xe6f4ff,0xfff0d2]
 // The bow of a skiff that passes close to a quay cuts real waves into the
@@ -270,7 +271,7 @@ function shipping(group,updates){
       sailing(ship,t+.8,q)
       const yaw=Math.atan2(q.x-p.x,q.z-p.z),swell=t*.8+ship.seed,s=ship.size
       // The sea falls away with distance, so a ship stands square to it.
-      const out=Math.hypot(p.x-globe.x,p.z-globe.z)-globe.coast,slope=Math.max(0,out)/globe.radius
+      const out=flat(p,globe)-globe.coast,slope=Math.max(0,out)/globe.radius
       pose.position.set(p.x,p.y+.07*Math.sin(swell)*s-.12*s,p.z)
       pose.rotation.set(.045*Math.sin(swell*1.1+1),yaw,.05*Math.sin(swell*.8)+.035,'YXZ')
       pose.scale.setScalar(s*1.16);pose.updateMatrix();hulls.setMatrixAt(n,pose.matrix);hulls.setColorAt(n,ship.silk)
