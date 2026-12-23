@@ -81,7 +81,7 @@ function clothing(shader,uniforms){
       vec2 q=worn>1.5?vRest.xy:across;
       float soft=max(length(fwidth(vRest)),1e-5),plain=1.-smoothstep(.008,.03,soft);
       float ink=min(1.,motif(q,min(soft,.02)))*plain;
-      diffuseColor.rgb=worn>1.5?mix(diffuseColor.rgb,thread*(.55+.45*diffuseColor.rgb),ink*.62):diffuseColor.rgb*(1.+.5*ink)+thread*ink*.03;
+      diffuseColor.rgb=worn>1.5?mix(diffuseColor.rgb,thread*(.55+.45*diffuseColor.rgb),ink*.4):diffuseColor.rgb*(1.+.5*ink)+thread*ink*.03;
       if(worn<1.5){
         float seam=mod(vMapUv.x,1.);seam=min(seam,1.-seam)*2.112;
         float back=step(vRest.z,0.)*(band(seam-.013,.0026,soft*.7)*step(.36,fract(vRest.y/.019))-.45*band(seam,.0022,soft));
@@ -1870,7 +1870,8 @@ export function resident(parent,kind,x,y,z,size=1,{trade='',variant=0,detail=tru
       if(moth){
         shoe.position.set(s*.17,.1+.014*sin(time*2.5+s)+.35*ty,-.012+.5*tz)
         shoe.rotation.set(.58+1.9*tz+.08*sin(time*1.9+s),0,s*.05-1.4*tx)
-        const spread=X[at.spread],reach=.42*(1+.2*X[at.wings])
+        // In a portrait the wings frame the face: held wider, on a softer beat.
+        const spread=X[at.spread]+(see.portrait?.26:0),reach=(see.portrait?.27:.42)*(1+.2*X[at.wings])
         wing.rotation.y=s*(.55-spread+reach*beat)
         wing.rotation.z=s*(.05*cos(flap)+.6*ty)-.1*gait.roll
         wing.rotation.x=.12*cos(flap)
