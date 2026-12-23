@@ -52,10 +52,29 @@ test('the light behind Nyx never burns the awning of the stall that he stands be
   lights.dispose()
 })
 
-test('the wet stone of both cities eases the gleam of the low sun as the paving of Vesper does',async()=>{
+// The mirror of the sun on level paving that lies toward it, as Three lights
+// it: how much comes back to an eye at the height of the lens.
+function gleam(d,rough,metal){
+  const away=[d/Math.hypot(d,2.3),2.3/Math.hypot(d,2.3)],sun=[-.785,.62],half=[away[0]+sun[0],away[1]+sun[1]],l=Math.hypot(...half)
+  const nh=half[1]/l,vh=(away[0]*half[0]+away[1]*half[1])/l,nl=sun[1],nv=away[1],a=rough**4,f=.04*(1-metal)+.38*metal
+  const spread=a/(Math.PI*(nh*nh*(a-1)+1)**2),open=.5/(nl*Math.sqrt(nv*nv*(1-a)+a)+nv*Math.sqrt(nl*nl*(1-a)+a))
+  return spread*open*(f+(1-f)*(1-vh)**5)*nl*2.6
+}
+test('a street of either city that runs toward the low sun is no longer one white sheet',async()=>{
   const quays=await read('quays.js')
+  // The gleam close by is eased as on the paving of Vesper.
   assert.match(quays,/groundLights\(shader\)/)
   assert.doesNotMatch(quays,/localLights/)
+  const [,from,to]=quays.match(/float afar=smoothstep\(([.\d]+),([.\d]+),range\);/).map(Number)
+  const [,far]=quays.match(/roughnessFactor=mix\(roughnessFactor,max\(roughnessFactor,([.\d]+)\),afar\);/).map(Number)
+  assert.match(quays,/metalnessFactor\*=[^;]*\(1\.-afar\);/)
+  const stone=.57*.85
+  for(const d of [8,10,14,20,30]){
+    const k=T.MathUtils.smoothstep(d,from,to),before=gleam(d,stone,.14),after=gleam(d,stone+(far-stone)*k,.14*(1-k))
+    assert.ok(before>.5&&after<before*.2,[d,before,after].join())
+  }
+  // Nyx still walks on wet stone.
+  assert.ok(gleam(3,stone+(far-stone)*T.MathUtils.smoothstep(3,from,to),.14)>.35)
 })
 
 function framed(x,z,yaw,solid,seconds=4){

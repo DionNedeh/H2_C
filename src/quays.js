@@ -237,6 +237,11 @@ export function quays(ctx){
       `)
       .replace('#include <roughnessmap_fragment>',`
         #include <roughnessmap_fragment>
+        // Some way off the joints and dints of the slate are finer than a
+        // pixel, and what they scatter counts as roughness there. Without it
+        // a sunlit street seen end on is one white sheet.
+        float afar=smoothstep(2.5,9.,range);
+        roughnessFactor=mix(roughnessFactor,max(roughnessFactor,.9),afar);
         roughnessFactor=mix(roughnessFactor,.95,herb);
         roughnessFactor=mix(roughnessFactor,mix(.5,.84,brassy),dropCover);
         totalEmissiveRadiance+=diffuseColor.rgb*threadColor*lampGlow;
@@ -244,7 +249,7 @@ export function quays(ctx){
       .replace('#include <metalnessmap_fragment>',`
         #include <metalnessmap_fragment>
         metalnessFactor*=1.-herb;
-        metalnessFactor*=1.-dropCover;
+        metalnessFactor*=(1.-dropCover)*(1.-afar);
       `)
       // The blades and the ripples tilt the finished normal.
       .replace('#include <emissivemap_fragment>',`
