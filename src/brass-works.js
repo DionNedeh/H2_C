@@ -7,7 +7,7 @@ import {brass,cityRoutes,spot} from './isles.js'
 import {clock} from './almanac.js'
 import {tau,v,obstacles} from './motion.js'
 import {turned} from './turnery.js'
-import {tile} from './harbor-atlas.js'
+import {tile,straps} from './harbor-atlas.js'
 import {polar} from './harbor-mesh.js'
 import {millSites} from './brasswick.js'
 import {tempo,breath,brassware,foundry,spinners,wheelCards,cogWheel,placed,strut,train,matte,polished,patina,lampLit,steady,windward,swinging,gauge} from './clockwork.js'
@@ -356,9 +356,9 @@ export function brassworks(ctx){
       // The glow on the lawn below comes from the window.
       ctx.source(at(u,face+1)[0],lot(u,face+1)+2.2,at(u,face+1)[1],0xff9a3e,3.4)
     }else{
-      // A balcony on brackets, with a rail of turned posts and washing-day
-      // wheels: the winch of a goods hoist.
-      const b=h*.335+.13,wide=w*.62
+      // A balcony on brackets over the awning, with a rail of turned posts
+      // and washing-day wheels: the winch of a goods hoist.
+      const b=.34+straps(h,true)[0],wide=w*.62
       const [p,q]=at(0,face+.42)
       m.block(p,y+b-.12,q,wide,.14,.92,angle,tile.panel,metal)
       for(const e of [-1,0,1])fix('gilt',metal,e*wide*.42,b-.3,face+.25,.07,.5,.07,.75)

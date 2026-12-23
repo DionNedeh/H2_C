@@ -13,11 +13,16 @@ function tint(hex){
 const white=0xffffff
 export const polar=(x,y,z,r,a)=>[x+r*Math.sin(a),y,z+r*Math.cos(a)]
 
-export function masonry(parent,material,heading=0,host=null){
+// Walls that Nyx walks past ask for a survey. Each corner of a block then also
+// knows the width and height of its face in metres, the number of the house
+// with the side it is on, and the way that side looks.
+export function masonry(parent,material,heading=0,host=null,surveyed=false){
   const {coords=[],colors=[],uv=[],indices=[]}=host??{}
   // A bridge is modeled along its local X axis. Bake that transform into
   // the adjoining settlement's vertex buffer, avoiding a draw per span.
   const local=host?new T.Vector3():null
+  const lots=surveyed?[]:null,unmarked=[0,0,0,0]
+  let lot=unmarked
   function branch(node,rotation){
     node.updateMatrix()
     return masonry(node,material,rotation,{coords,colors,uv,indices})
@@ -34,6 +39,7 @@ export function masonry(parent,material,heading=0,host=null){
       else coords.push(...p)
       colors.push(ink.r*k,ink.g*k,ink.b*k)
       uv.push(left+(u-.5)*s,top+(v-.5)*s)
+      lots?.push(...lot)
     }
     add(a,low,u0,v0);add(b,low,u1,v0);add(c,high,u1,v1)
     indices.push(vertex,vertex+1,vertex+2)
@@ -72,13 +78,15 @@ export function masonry(parent,material,heading=0,host=null){
     return [[-1,1],[1,1],[1,-1],[-1,-1]].map(([u,v])=>
       [x+(u*w*px+v*d*pz)*.5,y,z+(v*d*px-u*w*pz)*.5])
   }
-  function block(x,y,z,w,h,d,a,id=0,hue=white,top=hue,power=1){
+  function block(x,y,z,w,h,d,a,id=0,hue=white,top=hue,power=1,front=0){
     const lo=corners(x,y,z,w,d,a),hi=corners(x,y+h,z,w,d,a)
     for(let i=0;i<4;i++){
       const next=(i+1)%4
       const shade=light(a+i*Math.PI/2)*power
+      if(lots)lot=[i%2?d:w,h,i+(i?0:4*front)+.98*((Math.abs(x*.173+z*.2351))%1),a+i*Math.PI/2]
       face(lo[i],lo[next],hi[next],hi[i],id,hue,shade*.69,shade*1.11)
     }
+    lot=unmarked
     face(...hi,tile.white,top,.82)
   }
   // Three near roof profiles vary the skyline with hipped roofs,
@@ -111,10 +119,12 @@ export function masonry(parent,material,heading=0,host=null){
     geometry.setAttribute('position',new T.Float32BufferAttribute(coords,3))
     geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3))
     geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
+    if(lots)geometry.setAttribute('lot',new T.Float32BufferAttribute(lots,4))
     geometry.setIndex(indices)
     // Buffer attributes own typed copies. Release the staging arrays in
     // case an animation callback retains the sector's construction scope.
     coords.length=colors.length=uv.length=indices.length=0
+    if(lots)lots.length=0
     geometry.computeBoundingSphere()
     const mesh=new T.Mesh(geometry,material)
     mesh.name=name

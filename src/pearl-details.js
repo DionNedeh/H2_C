@@ -7,6 +7,7 @@ import {wards} from './isles.js'
 import {shell,prisms} from './almanac.js'
 import {current,loom,tiled,reefSkin,laceSkin} from './nacre.js'
 import {reefPage,leaves} from './reef-page.js'
+import {rows,straps} from './harbor-atlas.js'
 import {glimmer,shine,tideLight,drifting,footfalls} from './tide-light.js'
 import {moonJellies,drifts} from './moon-jellies.js'
 import {frame,gilt,scallop,turret,horn,porthole,anemone,sponges,dome,starfish,lamp,seahorse,rayLantern,windHarp,frond,pearlString,rod} from './shells.js'
@@ -20,12 +21,15 @@ const lampHues=[0xffc98f,0xffa795,0x9ff5e6]
 
 // The high water of every spring tide is written on the walls: weed below,
 // then a crust of barnacles where the sea turned back.
-function tideMark(l,f,w,d,low,high,seed){
+// A front door, as wide as given to either side of the middle, is kept clear.
+function tideMark(l,f,w,d,low,high,seed,door=0){
   const weed=rgb(0x1d4a55),crust=rgb(0xd9cdbd),x=w/2+.022,z=d/2+.022
   const corners=[[-x,z],[x,z],[x,-z],[-x,-z],[-x,z]]
-  l.patch(16,3,(u,t,p,ink)=>{
-    const k=Math.min(3,Math.floor(u*4)),g=u*4-k,[x0,z0]=corners[k],[x1,z1]=corners[k+1]
-    const top=high*(.8+.2*Math.sin(u*31+seed)+.12*Math.sin(u*57+seed*2))
+  const jamb=[door+.09,door].map(n=>n/(2*x)),posts=door?[0,.5-jamb[0],.5-jamb[1],.5+jamb[1],.5+jamb[0]]:[0,.25,.5,.75]
+  const stops=[...posts,1,1.25,1.5,1.75,2,2.25,2.5,2.75,3,3.25,3.5,3.75,4]
+  l.patch(stops.length-1,3,(q,t,p,ink)=>{
+    const n=Math.round(q*(stops.length-1)),k=Math.min(3,Math.floor(stops[n])),g=stops[n]-k,u=stops[n]/4,[x0,z0]=corners[k],[x1,z1]=corners[k+1]
+    const top=door&&(n===2||n===3)?.02:high*(.8+.2*Math.sin(u*31+seed)+.12*Math.sin(u*57+seed*2))
     const lift=t>.6?.012:0
     p.set((x0+(x1-x0)*g)*(1+lift),low+(top-low)*t,(z0+(z1-z0)*g)*(1+lift))
     ink.copy(weed).multiplyScalar(.6+.7*t+.18*Math.sin(u*83+t*9)).lerp(crust,t>.99?.85:t>.6?.38:0)
@@ -165,12 +169,16 @@ function seaWall(ctx,l,lace,glim){
     }else{
       turret(l,frame(.95,crown+.5,.6,j,1,.1,-.16,f),{r:.3,h:1.5,whorls:6,sides:7,hue:0xc9f1ec})
     }
-    // Rooms behind blown glass.
-    const holes=[[0,.5,.4],[-w*.33,.755,.21],[w*.33,.755,.21]]
-    for(const [px,py,r] of holes)porthole(l,frame(px,.21+h*py,1.6,0,1,0,0,f),{r:r*(.8+.05*h),hue:warm,sides:r>.3?14:9,bars:r>.3})
+    // Rooms behind blown glass: a large one over the door between two small
+    // ones. They have the wall between the strap and the balcony, which is
+    // level with the floor of the upper windows.
+    const b=.21+h*rows[1][0],strap=.34+straps(h,false)[0],room=b-.16-strap,big=.8+.05*h
+    for(const [px,r] of [[0,Math.min(.4*big,room*.44)],[-w*.33,Math.min(.21*big,room*.3)],[w*.33,Math.min(.21*big,room*.3)]]){
+      porthole(l,frame(px,strap+room*.5,1.6,0,1,0,0,f),{r,hue:warm,sides:px?9:14,bars:!px})
+    }
     const window=seat(0,.21+h*.5,2.0);lamps.light(window.x,window.y,window.z,2,warm,.42)
     // A half round balcony, with a net drying over the rail and a lamp.
-    const b=.21+h*.565,rx=w*.33,rz=.78
+    const rx=w*.33,rz=.78
     l.patch(10,2,(u,t,p,ink)=>{
       const a=u*Math.PI
       p.set(rx*Math.cos(a)*(t===1?.0:1),b-(t===0?.16:0),1.6+rz*Math.sin(a)*(t===1?0:1))
@@ -188,7 +196,7 @@ function seaWall(ctx,l,lace,glim){
     lamp(l,frame(post.x,post.y,post.z),{hue:lampHues[j%3],r:.1,h:.25})
     rod(l,[post.clone().setY(post.y-.95),post.clone().setY(post.y-.22)],.02,gilt,{sides:3,steps:1,tier:1})
     lamps.light(post.x,post.y-.12,post.z,1.7,lampHues[j%3],.66)
-    tideMark(l,f,w,3.48,-.3,.9+.35*((j*.37)%1),j)
+    tideMark(l,f,w,3.48,-.3,.9+.35*((j*.37)%1),j,.72)
     // The sea lies just behind them, and its light climbs the wall.
     glim.sheet(shine.wall,1,1,(u,t,p)=>p.set((u-.5)*w*1.02,.28+(3.2+.2*h)*t,1.66),{color:kind===2?0xffb0b8:0x9cf5ea,strength:.36,phase:angle,frame:f})
     // Kelp stands in the wet corners.

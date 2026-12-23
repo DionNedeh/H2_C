@@ -11,6 +11,21 @@ export const tile={
   dome:12,shingles:13,beacon:14,cliffs:15
 }
 
+// What stands before the front door: nothing to fit, a workshop on the right
+// with the door beside it, or a door in the middle.
+export const fronts={plain:0,workshop:1,door:2}
+// Where the painted windows stand, in parts of the wall. Three columns, and
+// for the two rows the foot, the height and the width of an opening.
+export const columns=[.186,.5,.814]
+export const rows=[[.0669,.3355,.1826],[.602,.2718,.1529]]
+// The lowest and highest line of the striped awning over the lower windows.
+export const awning=[.356,.466]
+// The foot of the two gilt straps round a house whose wall is h high, in
+// metres above the foot of the wall. One runs along the head of the awnings,
+// or just over the lower windows where there are none, and one under the
+// eaves. Neither may cross an opening.
+export const straps=(h,shaded)=>[h*(shaded?awning[1]:.415),h-.48]
+
 let shared,material
 export function harborMaterial(){
   return material??=new MeshBasicMaterial({map:harborAtlas(),vertexColors:true})
