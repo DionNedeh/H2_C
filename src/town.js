@@ -10,14 +10,17 @@ import {tradeSigns} from './tradesigns.js'
 import {v,tau,damp,obstacles} from './motion.js'
 import {elevation,tide} from './land.js'
 import {mesh,lit,halo,staticHalo,batcher,joint,geo,random} from './art.js'
+import './joinery.js'
+import {hearth} from './finishes.js'
 import {resident} from './citizens.js'
 
 const brass=0xc28549,lead=0x352736,ivory=0xeecba5,honey=0xffcc78,teal=0x204c64
 // Little narrow houses, with a curved mansard, a glazed shop and lamps.
 export function townhouse(g,color,roof,detailed,block=batcher(g)){
-  const {put,flush}=block
+  // A street can choose the lamp behind each window, or leave a room dark.
+  const {put,flush,lamplit=()=>honey}=block
   const glow=(type,x,y,z,w,h,d)=>put(type,honey,x,y,z,w,h,d,0,0,0,true)
-  put('lime',color,0,2.48,0,3.46,4.96,2.87)
+  put('stucco',color,0,2.48,0,3.46,4.96,2.87)
   for(const y of [.11,2.52,4.91]){
     put('walnut',lead,0,y,0,3.73,.174,3.08)
     put('gilt',brass,0,y+.092,0,3.78,.059,3.15)
@@ -42,9 +45,15 @@ export function townhouse(g,color,roof,detailed,block=batcher(g)){
     const f=Math.cos(turn),r=Math.sin(turn)
     const pane=(type,col,dx,dy,dz,a,b,c,on=false)=>put(type,col,x+dx*f+dz*r,y+dy,z-dx*r+dz*f,a,b,c,0,turn,0,on)
     pane('walnut',lead,0,0,0,w+.158,h+.148,.144)
-    if(arch)pane('bud',lead,0,h*.5,0,w*.54,w*.54,.086)
-    pane('pane',honey,0,0,.066,w,h,.057,true)
-    if(arch)pane('orb',honey,0,h*.5,.066,w*.476,w*.468,.047,true)
+    const lamp=lamplit(x,y,z)
+    pane('pane',lamp,0,0,.066,w,h,.057,true)
+    if(arch){
+      // The head is a leaf of glass on the same plane as the pane, held by a
+      // moulding with a keystone.
+      pane('fan',lamp,0,h*.5,.066,w*.476,w*.468,.057,true)
+      pane('arch',lead,0,h*.5,.03,w*.476,w*.468,.21)
+      pane('gilt',brass,0,h*.5+w*.522,.09,w*.115,w*.13,.12)
+    }
     if(detailed){
       // Warm panes are broken up by transoms, interior shades and side drapes.
       for(const s of [-1,1]){
@@ -352,6 +361,7 @@ function atticWall(){
 geo.gable=atticWall()
 export function town(context){
   const {scene,updates,solid,foliage,put,glow,lamp}=context
+  updates.push(t=>{hearth.value=t})
   updates.push(walker(context,0xaf3544,1,0,true),walker(context,0x72456c,.69,1,false),walker(context,0x218079,.65,2,false))
   const rnd=random(947)
   // Fixed houses share draw calls. Keep each walking house in its own frame.

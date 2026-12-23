@@ -64,7 +64,16 @@ test('the back of a house has an attic light and the brass verges of the front',
   assert.deepEqual(attic.map(p=>Math.sign(p.z)),[1,-1])
   assert.equal(parts.filter(p=>p.kind==='pane'&&p.lit).length,14)
   // The attic light at the back is the one window without a round head.
-  assert.equal(parts.filter(p=>p.kind==='orb'&&p.lit).length,13)
+  // A head is a flat leaf of glass that stands on the top edge of its own
+  // pane, in the same plane and just inside the casement, under a moulding.
+  const heads=parts.filter(p=>p.kind==='fan'&&p.lit)
+  assert.equal(heads.length,13)
+  for(const head of heads){
+    const here=p=>p.x===head.x&&p.z===head.z
+    const pane=parts.find(p=>p.kind==='pane'&&here(p)&&Math.abs(p.y+p.h/2-head.y)<1e-9)
+    assert.ok(pane&&pane.d===head.d&&2*head.w<pane.w&&2*head.w>.9*pane.w,'head at '+[head.x,head.y,head.z])
+    assert.ok(parts.some(p=>p.kind==='arch'&&p.y===head.y&&p.w===head.w&&p.h===head.h&&Math.hypot(p.x-head.x,p.z-head.z)<.05))
+  }
   const back=attic[1],frame=parts.find(p=>p.kind==='walnut'&&p.z<-wall.d/2&&p.y===back.y&&p.w>back.w)
   const sill=parts.find(p=>p.kind==='lime'&&p.z<-wall.d/2&&p.y>wall.y)
   // The casement stands proud of the wall, clear of the slates and above the belt course.

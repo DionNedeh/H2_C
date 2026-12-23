@@ -58,7 +58,7 @@ export const geo={
 // Material variants share one instance batch per primitive. The channel
 // number selects the correct atlas tile for each piece (in its local axes).
 export const finishes={}
-const variants={
+export const variants={
   lime:['cube',0],slate:['cube',1],walnut:['cube',2],gilt:['cube',3],
   giltPost:['post',3],limestone:['post',0],copper:['pole',3],
   enamel:['post',4],casing:['cube',4],veneer:['pole',2],ceramic:['bud',5],lustre:['orb',5],facing:['gable',0],
@@ -194,6 +194,7 @@ export function batcher(g){
       const material=surface&&finishes.enamel?finishes.enamel:light?lit(0xffffff):matte
       const m=new T.InstancedMesh(model,material,entries.length)
       m.userData.fixture=true
+      m.userData.detailPlan=shape.userData.detailPlan
       m.userData.architecture=surface||shape===geo.cube||shape===geo.twig||shape===geo.post||shape===geo.pole||shape===geo.spike
       entries.forEach(([matrix,c],i)=>{m.setMatrixAt(i,matrix);m.setColorAt(i,c)})
       m.castShadow=!light&&[geo.post,geo.pole,geo.rock,geo.ford,geo.crown,geo.spike,geo.cube,geo.twig].includes(shape)
