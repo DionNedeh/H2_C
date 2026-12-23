@@ -12,6 +12,17 @@ function planesOf(camera){
   }
   return planes
 }
+// Who can be noticed in the coming picture: in the view itself, or by a shadow
+// that falls into it. The rest go on living, but need no face and no paws.
+const outlook=new Float64Array(24),ball=new T.Sphere()
+let daylight=null
+export function lookOut(camera,sun){outlook.set(planesOf(camera));daylight=sun}
+export function noticed({x,y,z},rise,r){
+  ball.center.set(x,y+rise,z);ball.radius=r
+  let shown=true
+  for(let k=0;k<24&&shown;k+=4)shown=outlook[k]*x+outlook[k+1]*(y+rise)+outlook[k+2]*z+outlook[k+3]>=-r
+  return shown||!!daylight&&daylight.intersectsSphere(ball)
+}
 // As Box3.distanceToPoint has it.
 function away(boxes,i,p){
   const b=6*i,x=Math.max(boxes[b],Math.min(boxes[b+3],p.x))-p.x

@@ -2,6 +2,7 @@ import * as T from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {queueRig} from './rig-batches.js'
 import {showBranch} from './rendering.js'
+import {noticed} from './visibility.js'
 import {v,tau,damp,angleDiff,up} from './motion.js'
 import {mesh,joint,lit,halo,staticHalo,haloBatch,geo,mat,shadow,random,sweep,rgb,texture} from './art.js'
 import {elevation} from './land.js'
@@ -1823,6 +1824,12 @@ export function resident(parent,kind,x,y,z,size=1,{trade='',variant=0,detail=tru
     outside(tip.set(0,.34,-.3).applyQuaternion(body.quaternion).add(body.position))
     late(behind(dt,tip,arrived),spot)
     const tx=spot.x,ty=spot.y,tz=spot.z
+    // What follows only shows on the outside and starts afresh each time, so it
+    // can wait until somebody looks. But a lamp on a staff swings on.
+    if(!shaft&&!owl&&!arrived&&p?.p&&!p.room&&!p.portrait&&!noticed(root.position,size,.5+2.8*size)){
+      fade(dt,p,talking,arrived)
+      return root
+    }
 
     // --- the face
     const joy=T.MathUtils.clamp(X[at.joy],0,1)
@@ -1851,35 +1858,30 @@ export function resident(parent,kind,x,y,z,size=1,{trade='',variant=0,detail=tru
       const fold=X[A?at.earA:at.earB]
       let droop=(rabbit?.06:0)+.42*fold-1.5*ly+s*2.1*cx
       if(rabbit)droop=max(0,droop)
-      ear.rotation.z=-s*droop
-      ear.rotation.x=2.3*cz-.62*fold+.4*cy
-      ear.rotation.y=s*.5*X[at.earTurn]
+      ear.rotation.set(2.3*cz-.62*fold+.4*cy,s*.5*X[at.earTurn],-s*droop)
       for(let k=0;k<tips.length;k++){
         // The upper joints keep going after the root has stopped.
-        const soft=(rabbit?1:moth?.8:.5)*(1+.5*k)
-        tips[k].rotation.x=soft*(2.6*lz+.9*ly-.55*fold)-(rabbit?.06:0)
-        tips[k].rotation.z=soft*(-2.4*lx-s*.32*fold+s*.9*ly)
+        const soft=(rabbit?1:moth?.8:.5)*(1+.5*k),{rotation}=tips[k]
+        rotation.set(soft*(2.6*lz+.9*ly-.55*fold)-(rabbit?.06:0),rotation.y,soft*(-2.4*lx-s*.32*fold+s*.9*ly))
       }
 
       // --- arms. A paw that crosses the chest brings its shoulder with it.
       const free=A||!prop,easy=lively*(free?.52:.1)
       const swing=raise-s*easy*gait.stride+.18*lively*free
       const cross=smooth(swing,.6,1.8)*smooth(turn,.3,.95)
-      arm.rotation.z=s*(.245+out*(free?1:.8)+(!free&&otter?.16:0)+.06*lively+1.2*max(0,-ly))
-      arm.rotation.x=-(free?.232:.173)-swing
-      arm.rotation.y=-s*turn
+      // Each write to a rotation works out its quaternion, so write it once.
+      let armX=-(free?.232:.173)-swing,armY=-s*turn,armZ=s*(.245+out*(free?1:.8)+(!free&&otter?.16:0)+.06*lively+1.2*max(0,-ly))
+      let foreX=-X[A?at.bendA:at.bendB]-.25*easy*max(0,-s*gait.stride)-.2*lively*free+1.1*cz,foreZ=s*X[A?at.wagA:at.wagB]-.8*cx
       arm.position.set(s*(.312-.05*cross),.668*tall+.03*cross,.019+.17*cross+X[A?at.reachA:at.reachB])
-      fore.rotation.x=-X[A?at.bendA:at.bendB]-.25*easy*max(0,-s*gait.stride)-.2*lively*free+1.1*cz
-      fore.rotation.z=s*X[A?at.wagA:at.wagB]-.8*cx
-      fore.rotation.y=0
       if(carry>.001){
-        arm.rotation.z=T.MathUtils.lerp(arm.rotation.z,s*.145,carry)
-        arm.rotation.x=T.MathUtils.lerp(arm.rotation.x,-.762-.034*breath,carry)
-        arm.rotation.y*=1-carry
+        armZ=T.MathUtils.lerp(armZ,s*.145,carry)
+        armX=T.MathUtils.lerp(armX,-.762-.034*breath,carry)
+        armY*=1-carry
         arm.position.x=T.MathUtils.lerp(arm.position.x,s*.312,carry)
         arm.position.z=T.MathUtils.lerp(arm.position.z,.117,carry)
-        fore.rotation.x*=1-carry;fore.rotation.z*=1-carry
+        foreX*=1-carry;foreZ*=1-carry
       }
+      arm.rotation.set(armX,armY,armZ);fore.rotation.set(foreX,0,foreZ)
       if(raise>.9)rest(arm,fore,1-carry)
 
       // --- paws and wings
@@ -1888,9 +1890,7 @@ export function resident(parent,kind,x,y,z,size=1,{trade='',variant=0,detail=tru
         shoe.rotation.set(.58+1.9*tz+.08*sin(time*1.9+s),0,s*.05-1.4*tx)
         // In a portrait the wings frame the face: held wider, on a softer beat.
         const spread=X[at.spread]+.26*posed,reach=(.42-.15*posed)*(1+.2*X[at.wings])
-        wing.rotation.y=s*(.55-spread+reach*beat)
-        wing.rotation.z=s*(.05*cos(flap)+.6*ty)-.1*gait.roll
-        wing.rotation.x=.12*cos(flap)
+        wing.rotation.set(.12*cos(flap),s*(.55-spread+reach*beat),s*(.05*cos(flap)+.6*ty)-.1*gait.roll)
         // Air holds the edge back, so every stroke ends with a flick.
         flex.rotation.y=-s*.42*reach*2.1*cos(flap-.35)
         hind.rotation.y=s*.62*reach*(sin(flap-.75)-beat)
@@ -1967,15 +1967,17 @@ export function resident(parent,kind,x,y,z,size=1,{trade='',variant=0,detail=tru
       }
     }
     if(shade)shade.scale.setScalar(T.MathUtils.clamp(1-1.5*hopping-(moth?.35*(lift-.34):0),.6,1.1))
-    if(p?.lens&&!aboard){
-      // In a portrait the lens is on whoever is speaking instead of Nyx.
-      // The lens lingers there a moment after the last word, and
-      // whoever spoke it stays whole for as long.
-      const portrait=p.portrait&&roomCast[p.sitter]
-      const sitting=portrait&&Math.hypot(portrait.x-root.position.x,portrait.z-root.position.z)<.5
-      there(dt,p,root.position,sitting||talking&&p.framed===animate.stand,arrived,portrait||p.p)
-    }
+    if(!aboard)fade(dt,p,talking,arrived)
     return root
+  }
+  function fade(dt,p,talking,arrived){
+    if(!p?.lens)return
+    // In a portrait the lens is on whoever is speaking instead of Nyx.
+    // The lens lingers there a moment after the last word, and
+    // whoever spoke it stays whole for as long.
+    const portrait=p.portrait&&roomCast[p.sitter]
+    const sitting=portrait&&Math.hypot(portrait.x-root.position.x,portrait.z-root.position.z)<.5
+    there(dt,p,root.position,sitting||talking&&p.framed===animate.stand,arrived,portrait||p.p)
   }
   // `stand` is the very vector that the camera frames when this one talks.
   return Object.assign(animate,{root,presence:there.out,stand:root.position,perform:act.cue,line:'Good evening! Mind the lamps, and do look up now and then.'})
