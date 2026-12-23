@@ -74,12 +74,59 @@ function twice(text){
   }
   return found
 }
+// Every call that no function answers: nobody wrote it, or it takes another
+// number of things. The window shader gained two once, while a new caller far
+// away still handed it four. Three writes the last few names into every shader.
+const builtin=new Set(`radians degrees sin cos tan asin acos atan sinh cosh tanh asinh acosh atanh pow exp log exp2 log2 sqrt inversesqrt abs sign floor
+  trunc round roundEven ceil fract mod modf min max clamp mix step smoothstep isnan isinf floatBitsToInt floatBitsToUint intBitsToFloat uintBitsToFloat
+  packSnorm2x16 unpackSnorm2x16 packUnorm2x16 unpackUnorm2x16 packHalf2x16 unpackHalf2x16 length distance dot cross normalize faceforward reflect refract
+  matrixCompMult outerProduct transpose determinant inverse lessThan lessThanEqual greaterThan greaterThanEqual equal notEqual any all not dFdx dFdy fwidth
+  textureSize texture textureProj textureLod textureOffset texelFetch texelFetchOffset textureGrad textureProjLod textureProjGrad textureLodOffset
+  texture2D texture2DLodEXT texture2DGradEXT texture2DProj textureCube textureCubeLodEXT if for while switch return defined layout
+  toneMapping linearToOutputTexel sRGBTransferEOTF luminance`.split(/\s+/))
+function lost(text){
+  text=text.replace(/\/\*[^]*?\*\//g,'').replace(/\/\/.*$/gm,'')
+  const known=new Map(),macros=new Set([...text.matchAll(/^[ \t]*#[ \t]*define[ \t]+(\w+)/gm)].map(m=>m[1])),found=new Set()
+  for(const m of text.matchAll(/\bstruct\s+(\w+)/g))macros.add(m[1])
+  const code=text.replace(/^[ \t]*#[ \t]*(?:define|extension|version|pragma|if|elif).*$/gm,'')
+  const inside=at=>{
+    let depth=0,things=0,blank=true
+    for(let i=at;i<code.length;i++){
+      const c=code[i]
+      if(c==='('||c==='[')depth++
+      else if(c===')'||c===']'){if(!--depth)return {things:blank?0:things+1,end:i,text:code.slice(at+1,i)}}
+      else if(c===','&&depth===1)things++
+      if(i>at&&!/\s/.test(c))blank=false
+    }
+    return {things:0,end:code.length,text:''}
+  }
+  const calls=[]
+  for(const m of code.matchAll(/\b([A-Za-z_]\w*)\s*\(/g)){
+    const all=inside(m.index+m[0].length-1),before=code.slice(Math.max(0,m.index-60),m.index).match(/([A-Za-z_]\w*)\s+$/)?.[1]
+    // A name after the name of a type is where a function is written down.
+    if(before&&!['return','else','in','out','inout'].includes(before)&&/^\s*[{;]/.test(code.slice(all.end+1,all.end+40))){
+      const n=all.text.trim()==='void'?0:all.things
+      known.set(m[1],(known.get(m[1])??new Set()).add(n))
+    }else calls.push([m[1],all.things])
+  }
+  const type=new RegExp(`^(?:${types})$`)
+  for(const [name,n] of calls){
+    if(known.has(name)?!known.get(name).has(n):!builtin.has(name)&&!macros.has(name)&&!type.test(name))found.add(`${name}(${n})`)
+  }
+  return [...found]
+}
 const count=list=>list.reduce((map,name)=>map.set(name,(map.get(name)??0)+1),new Map())
-const plain=new Map()
+const plain=new Map(),lacking=new Map()
 function stock(lib,stage){
   const key=lib+stage
   if(!plain.has(key))plain.set(key,count(twice(resolve(T.ShaderLib[lib][stage]))))
   return plain.get(key)
+}
+// Three names some functions only where a feature is on that asks for them.
+function absent(lib,stage){
+  const key=lib+stage
+  if(!lacking.has(key))lacking.set(key,new Set(lost(resolve(T.ShaderLib[lib][stage]))))
+  return lacking.get(key)
 }
 
 test('the reader of shaders sees a name used twice, and only then',()=>{
@@ -89,7 +136,13 @@ test('the reader of shaders sees a name used twice, and only then',()=>{
   assert.deepEqual(twice('#ifdef X\nfloat a;\n#else\nvec2 a;\n#endif\nvoid main(){float a=1.;{float a=2.;}for(int i=0;i<2;i++){int i=1;}for(int i=0;i<3;i++)f();}'),[])
 })
 
-test('no two effects give one name to two things in any shader of the game',()=>{
+test('the reader of shaders sees a call that nothing answers',()=>{
+  assert.deepEqual(lost('float f(float a,vec2 b){return a+b.x;}\nvoid main(){float x=f(1.,vec2(2.,min(1.,3.)));}'),[])
+  assert.deepEqual(lost('float f(float a,vec2 b){return a+b.x;}\nvoid main(){float x=f(1.);if(x>0.)x=g(x);}'),['f(1)','g(1)'])
+  assert.deepEqual(lost('#define PI2 6.\n#define twice(a) (a+a)\nfloat h(){return 1.;}\nvoid main(){float x=twice(h())+mat2(1.,0.,0.,1.)[0].x;}'),[])
+})
+
+test('no two effects give one name to two things, or call what is not there, in any shader of the game',()=>{
   const scene=new T.Scene(),outside=new T.Group();scene.add(outside)
   scene.fog=new T.FogExp2(0x67558d,.0073)
   const garden=createGarden(outside),fx=magic(outside),nyx=createNyx(scene),companion=moon(scene,nyx),pod=whales(outside)
@@ -110,8 +163,9 @@ test('no two effects give one name to two things in any shader of the game',()=>
     material.onBeforeCompile(shader,{capabilities:{isWebGL2:true}})
     read++
     for(const stage of stages){
-      const known=lib?stock(lib,stage):new Map()
-      for(const [id,n] of count(twice(resolve(shader[stage],material.transmission>0))))if(n>(known.get(id)??0))faults.push(`${name} ${rigged} ${stage}: ${id}`)
+      const known=lib?stock(lib,stage):new Map(),whole=resolve(shader[stage],material.transmission>0)
+      for(const [id,n] of count(twice(whole)))if(n>(known.get(id)??0))faults.push(`${name} ${rigged} ${stage}: ${id}`)
+      for(const call of lost(whole))if(!lib||!absent(lib,stage).has(call))faults.push(`${name} ${rigged} ${stage}: nothing answers ${call}`)
     }
   }
   const walk=(root,label)=>root.traverse(o=>{

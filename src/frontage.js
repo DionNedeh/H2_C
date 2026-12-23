@@ -38,9 +38,15 @@ vec3 courses(vec2 m,vec2 size,float joint,float aa){
   float edge=1.-smoothstep(joint-aa,joint+aa,min(gap.x,gap.y));
   return vec3(edge*clear,mix(.5,dice3(vec3(cell,slip.z)),clear),(1.-smoothstep(joint,joint+.03+aa,size.y-f.y))*(1.-edge)*clear);
 }
-vec3 townHouse(vec3 painted,vec3 shade,vec2 cell,float id,float away){
+// How soft a drawn edge has to be when the wall moves on this far per pixel.
+float finest(vec4 to){return max(.0015,.7*length(abs(to.xy)+abs(to.zw)));}
+// cellTo is how the cell changes from pixel to pixel and slantTo how the view
+// through the glass does. Both are measured before anybody asks whether
+// this is a wall at all, see window-rooms.js.
+vec3 townHouse(vec3 painted,vec3 shade,vec2 cell,float id,float away,vec4 cellTo,vec4 slantTo){
   vec2 m=cell*slip.xy;
-  float aa=max(.0015,.7*length(fwidth(m)));
+  vec4 to=cellTo*slip.xyxy;
+  float aa=finest(to);
   float code=floor(slip.z),kind=floor(code*.25),house=fract(slip.z);
   bool front=mod(code,4.)<.5,rose=id<4.5,lilac=id>4.5&&id<5.5,ochre=id>5.5&&id<6.5;
   vec3 up=vec3(0.,1.,0.),n=vec3(sin(slip.w),0.,cos(slip.w)),across=vec3(n.z,0.,-n.x);
@@ -148,15 +154,14 @@ vec3 townHouse(vec3 painted,vec3 shade,vec2 cell,float id,float away){
       wall=mix(wall,leaf,1.-smoothstep(-aa,aa,d));
     }
   }else if(d<.02+3.*aa){
-    // A room. The quads along the rim are drawn too, so that every read of
-    // the sheet knows how far apart its neighbours are.
+    // A room, and a little beyond it for a soft rim.
     float span=2.*half_;
     pane=vec3(p.x,p.y-spring,spring)/span;
     gaze=vec3(dot(sight,across),dot(sight,up),dot(sight,n));
     lodger=fract(dice3(vec3(number,floor(house*977.),3.)));
     float along=clamp(-gaze.z/max(.01,length(sight)),0.,1.);
     vec3 mirrored=mix(vec3(.5,.26,.42),vec3(.13,.1,.38),smoothstep(-.05,.4,sight.y/length(sight)));
-    vec3 glass=roomLight(warm*home,mirrored,along,away);
+    vec3 glass=roomLight(warm*home,mirrored,along,away,to/span,slantTo);
     float bars=max(line(p.x,.017,aa),line(p.y-spring,.022,aa));
     bars=max(bars,line(p.y-spring*.5,.013,aa));
     bars=max(bars,smoothstep(-.05,-.04,d));
@@ -210,9 +215,9 @@ vec3 townHouse(vec3 painted,vec3 shade,vec2 cell,float id,float away){
   return wall*mix(dyed*1.08,vec3(1.18),glazed);
 }
 // Straps and copings: a moulded profile with a nail every other pace.
-vec3 moulding(vec3 flat_,vec2 cell){
+vec3 moulding(vec3 flat_,vec2 cell,vec4 cellTo){
   vec2 m=cell*slip.xy;
-  float aa=max(.0015,.7*length(fwidth(m))),v=cell.y;
+  float aa=finest(cellTo*slip.xyxy),v=cell.y;
   float form=.44+.5*smoothstep(.0,.3,v)+.62*exp(-pow((v-.66)*7.,2.))-.4*smoothstep(.78,1.,v);
   form*=.9+.2*mist(m*vec2(4.,30.)+slip.z);
   vec2 nail=vec2((fract(m.x/.46)-.5)*.46,(v-.36)*slip.y);
@@ -238,16 +243,20 @@ export function frontage(){
       .replace('#include <color_fragment>',`
         #include <color_fragment>
         float away=length(sight),close=1.-smoothstep(${near.map(n=>n.toFixed(1))},away);
+        vec4 cellTo=4.*vec4(dFdx(vMapUv),dFdy(vMapUv));
+        vec3 faces=vec3(sin(slip.w),0.,cos(slip.w));
+        vec2 slant=vec2(dot(sight,vec3(faces.z,0.,-faces.x)),sight.y)/max(-dot(sight,faces),.001);
+        vec4 slantTo=vec4(dFdx(slant),dFdy(slant));
         if(slip.x>0.&&close>0.){
           vec2 page=vec2(vMapUv.x,1.-vMapUv.y)*4.;
           float id=floor(page.x)+4.*floor(page.y);
           vec2 cell=vec2(fract(page.x),1.-fract(page.y))-.5;
           vec3 full=diffuseColor.rgb;
-          if(id>3.5&&id<7.5)full=townHouse(sampledDiffuseColor.rgb,vColor,clamp(cell/.92+.5,0.,1.),id,away);
-          else if(id<.5&&slip.y<.5)full=moulding(full,clamp(cell/.32+.5,0.,1.));
+          if(id>3.5&&id<7.5)full=townHouse(sampledDiffuseColor.rgb,vColor,clamp(cell/.92+.5,0.,1.),id,away,cellTo/.92,slantTo);
+          else if(id<.5&&slip.y<.5)full=moulding(full,clamp(cell/.32+.5,0.,1.),cellTo/.32);
           else if(id>10.5&&id<11.5){
             vec2 m=clamp(cell/.92+.5,0.,1.)*slip.xy;
-            vec3 lay=courses(m,vec2(.66,.27),.013,max(.0015,.7*length(fwidth(m))));
+            vec3 lay=courses(m,vec2(.66,.27),.013,finest(cellTo/.92*slip.xyxy));
             full*=(.72+.5*lay.g+.3*lay.b)*(1.-.5*lay.r);
           }
           diffuseColor.rgb=mix(diffuseColor.rgb,full,close);
