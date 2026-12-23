@@ -241,7 +241,7 @@ export function createPlayer(signal=()=>{}){
   const p=home.clone(),vel=v(),safe=home.clone(),previewContact=previewSweep()
   const state={p,vel,yaw:Math.PI,floor:districts[0],last:0,ground:true,ride:null,aim:null,unlocked:false,canCast:true,
     links:[natural],quest:journey(signal),luna:newLuna(),finished:false,sprint:0,transfer:0,impact:0,bank:0,rings:0,airJumped:false}
-  let coyote=.12,jumpBuffer=0,rideTime=0,bend=0,airTime=0,departure=0
+  let coyote=.12,jumpBuffer=0,rideTime=0,bend=0,airTime=0,floatTime=0,departure=0
   const origin=v(),bearing=v()
   function aim(dir,next){
     // A fresh Q starts with no curve, even at the same point as a
@@ -279,7 +279,7 @@ export function createPlayer(signal=()=>{}){
     const speed=line===natural&&!state.unlocked?10.45:clamp(10+length*.16,11,17)
     state.ride={line,reverse,u,cast,length,start:p.clone(),speed}
     state.aim=null;state.near=null;state.sprint=0;state.ground=false
-    rideTime=0;coyote=0;departure=state.transfer=0;state.canCast=!cast
+    rideTime=airTime=floatTime=0;coyote=0;departure=state.transfer=0;state.canCast=!cast
     signal('ride')
   }
   function land(floor,hard){
@@ -290,7 +290,7 @@ export function createPlayer(signal=()=>{}){
       state.last=floor.id
       if(shore(p.x,p.z)<.97||islandAt(p.x,p.z,-.4))safe.copy(p)
     }
-    coyote=.115;airTime=0;state.airJumped=false
+    coyote=.115;airTime=floatTime=0;state.airJumped=false
   }
   function rescue(homeward=false){
     state.luna.gliding=false;state.luna.guide=0;state.luna.chat=null;state.luna.voice=0
@@ -448,7 +448,10 @@ export function createPlayer(signal=()=>{}){
       state.luna.gliding=false
     }else{
       state.ground=false;airTime+=dt
-      if(p.y<-5||airTime>(glide?8:4.5))rescue()
+      // Gliding and aiming slow Nyx down on purpose, so neither counts as a
+      // fall. Letting go just above the ground still leaves time to land.
+      if(glide||state.aim)floatTime+=dt
+      if(p.y<-5||floatTime>8||airTime-floatTime>4.5)rescue()
     }
   }
   function step(dt,k){
@@ -466,12 +469,12 @@ export function createPlayer(signal=()=>{}){
     state.ground=state.canCast=true
     state.aim=state.ride=state.near=null
     state.impact=state.bank=state.transfer=state.sprint=0;state.airJumped=false
-    coyote=.115;jumpBuffer=departure=airTime=rideTime=bend=0
+    coyote=.115;jumpBuffer=departure=airTime=floatTime=rideTime=bend=0
     state.floor=surface(p);state.last=state.floor.id;state.yaw=angle
     const city=cityOf(state.last)
     state.quest.parked=city?branches[city.id-1]:null
     if(city)state.quest.engine=carriageGap
   }
-  function clearJump(){jumpBuffer=departure=airTime=0;coyote=.115;state.airJumped=false}
+  function clearJump(){jumpBuffer=departure=airTime=floatTime=0;coyote=.115;state.airJumped=false}
   return Object.assign(state,{step,rescue,restore,clearJump})
 }
