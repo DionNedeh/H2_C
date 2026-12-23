@@ -83,6 +83,38 @@ export function cameraRange(target,offset,requested,obstacles,walkers){
   return Math.max(.39,limit===requested?requested:limit-.044)
 }
 
+// The lens rises over Nyx when a wall pins it. Below the awning of a shop it
+// has no room for that and would look at him through the cloth. Give the
+// limit back over the last metre in front, so no step there is sudden.
+export function headroom(p,rise,obstacles){
+  for(const {facade} of obstacles){
+    if(!facade||Math.abs(facade.x-p.x)>4.2||Math.abs(facade.z-p.z)>4.2)continue
+    const {x,y=0,z,angle,scale=1,stretch=scale}=facade
+    const a=Math.cos(angle),b=Math.sin(angle)
+    const u=Math.abs((p.x-x)*a-(p.z-z)*b),w=(p.x-x)*b+(p.z-z)*a
+    const beside=Math.hypot(Math.max(0,u-1.994*scale),Math.max(0,w-2.576*scale,1.39*scale-w))
+    const above=p.y-y-1.658*stretch
+    rise=Math.min(rise,1.5*beside+(above<0?Math.max(0,-above-.12):2*above))
+  }
+  return rise
+}
+// The height of the lens at its end of the boom. The ground holds it up
+// whatever Nyx is doing. While he stands it also stays level with his knees,
+// and eases out of that when he jumps instead of dropping in one frame.
+export function lensHeight(obstacles,floor){
+  let knees=0,cut=0,x=Infinity,z=Infinity
+  return (dt,lens,rise,p,ground)=>{
+    // A door or a rescue is a new shot. Anything less finds its place gently.
+    const fresh=Math.abs(lens.x-x)+Math.abs(lens.z-z)>2.4
+    x=lens.x;z=lens.z
+    const ease=rate=>fresh?1:1-Math.exp(-dt*rate)
+    cut+=(rise-headroom(lens,rise,obstacles)-cut)*ease(12)
+    const y=lens.y+rise-cut
+    knees+=((ground?Math.max(0,p.y+.49-y):0)-knees)*ease(ground?18:8.7)
+    return Math.max(y+knees,floor(x,z)+.51)
+  }
+}
+
 const wall=6.04
 // Pull the off-centre pivot back over Nyx near any of the four walls. If it
 // crosses the wall, a tiny turn changes which side of the room the ray hits.
