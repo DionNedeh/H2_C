@@ -254,7 +254,7 @@ export function lunaFlight({gentle=false,walls=obstacles,walkers=()=>[],head=nul
     },
     ears(c){
       const sat=smooth(c,.55,1.15)*(1-smooth(c,6.2,6.7))
-      place(phi,lerp(.95,.03,sat),lerp(2.5,crown.y+.17,sat))
+      place(phi,lerp(.95,.03,sat),lerp(2.5,crown.y+.11,sat))
       wish.x=crown.x*sat;wish.z=crown.z*sat
       wish.rate=8;wish.w=15;wish.drag=.62;wish.snug=true;wish.scale=.84
       wish.roll=.16*Math.sin(1.3*c)*sat;wish.curl=.24*Math.sin(2.6*c)*sat
@@ -401,9 +401,10 @@ export function lunaFlight({gentle=false,walls=obstacles,walkers=()=>[],head=nul
     const r=Math.min(radius,reach),climb=wish.snug?0:Math.max(0,(1-smooth(r,.5,.98))*(2.5-height))
     extra.set(wish.x+blends[0].step(h),wish.h+blends[1].step(h),wish.z+blends[2].step(h))
     target.set(Math.sin(phi)*r,height+climb+lift,Math.cos(phi)*r).add(extra).addScaledVector(windward,-.17*coil)
-    // Behind his head from where the player sits, slide out to one side of it.
+    // Behind his head from where the player sits, slide out to one side of
+    // it. He leans a long way into a turn, so ask where the head really is.
     if(!wish.snug){
-      const c=Math.cos(azimuth),n=Math.sin(azimuth),across=target.x*c-target.z*n,back=-target.x*n-target.z*c
+      const c=Math.cos(azimuth),n=Math.sin(azimuth),x=target.x-brow.x,z=target.z-brow.z,across=x*c-z*n,back=-x*n-z*c
       if(Math.abs(across)>.2)shelter=across>0?1:-1
       const short=.94-shelter*across,slide=.5*(short+Math.sqrt(short*short+.012))*smooth(back,-.05,.35)*(1-smooth(target.y,2.35,2.75))
       target.x+=shelter*slide*c;target.z-=shelter*slide*n

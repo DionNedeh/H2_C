@@ -240,6 +240,26 @@ test('At rest she is alive but never jitters, and her face is there to be read',
   assert.ok(readable>frames*.85,'readable '+(readable/frames).toFixed(2))
 })
 
+test('Nyx rarely hides her from the player, even when he leans into a turn',()=>{
+  for(const name of ['sprint','ride','glide','guide','talk','aim','nap']){
+    const head=new T.Object3D(),w=stage({head}),[seconds,script]=scenes[name],moonAt=v(),skull=v()
+    let hidden=0,frames=0
+    w.run(seconds,q=>{
+      script(q)
+      // His head swings as far as .45 m to the inside of a bank.
+      const lean=-.45*(q.s.bank||0)
+      head.position.copy(q.s.p).add(v(lean*Math.cos(q.s.yaw),1.6,-lean*Math.sin(q.s.yaw)));head.updateMatrixWorld()
+      // The follow camera swings round behind him.
+      q.view=q.s.yaw+Math.PI
+    },()=>{
+      moonAt.copy(w.flight.at).applyMatrix4(w.camera.matrixWorldInverse);skull.copy(head.position).applyMatrix4(w.camera.matrixWorldInverse)
+      const same=skull.z/moonAt.z,dx=moonAt.x*same-skull.x,dy=moonAt.y*same-skull.y
+      frames++;if(moonAt.z<skull.z&&Math.hypot(dx,dy)<.6)hidden++
+    })
+    assert.ok(hidden<frames*.06,`${name}: hidden for ${hidden} of ${frames} frames`)
+  }
+})
+
 test('A wall, a shop front and a post are never in her way',()=>{
   // A room, walked along at arm's length from the wall.
   const inside=stage();inside.s.room='bakery';inside.s.p.set(0,0,0)

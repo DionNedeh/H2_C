@@ -61,6 +61,8 @@ function aura(){
           float q=length(st-p);
           c+=vec3(1.,.8,.5)*(exp(-q*120.)*.9+exp(-q*36.)*.12)*ring*(.55+.45*sin(time*(2.1+.4*n)+n*1.7));
         }
+        // Light mode adds this straight to the picture, where it shows more.
+        if(linearToOutputTexel(vec4(.5)).r>.6)c*=.74;
         gl_FragColor=vec4(max(c,vec3(0.)),1.);
         #include <colorspace_fragment>
       }`
