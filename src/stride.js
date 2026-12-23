@@ -230,6 +230,7 @@ export function strideController(){
   const pullX=spring(23,.72),pullZ=spring(23,.72),slide=spring(24,.92)
   const knees=spring(19,.72),surge=spring(15,.6),rock=spring(11.5,.3),pivot=spring(44,.94)
   // The three gaits as the trunk and arms feel them, a moment behind the paws.
+  const airborne=spring(26,1),legs=spring(26,1)
   const beats=[spring(30,1),spring(30,1),spring(30,1)]
   const m={feet:[{},{}],beat:[0,0,0],heading:null,phase:0,sway:0,run:0,lean:0,fly:0,skate:0,glide:0,focus:0,
     aboard:0,transfer:0,relax:1,lift:0,lead:1,reach:0,brace:1,
@@ -404,10 +405,14 @@ export function strideController(){
       }
     }
     blend('reach',touch,26)
-    blend('fly',jumping?1:0,17)
+    // He gathers for the flight and leaves it on a spring. A plain fade starts
+    // at its full speed, and his paws jumped as he stepped off a ride.
+    m.fly=airborne(jumping?1:0,dt,reset)
     // A late air jump can start with both soles already reaching down.
     // Ease back into flight from that exact pose, keeping the landing exact.
-    m.legFlight=jumping?Math.min(m.fly*(1-touch),reset?1:damp(m.legFlight??0,1,17,dt)):0
+    const held=jumping?m.fly*(1-touch):0
+    m.legFlight=Math.min(held,legs(1,dt,reset))
+    if(m.legFlight<legs.value)legs(m.legFlight,0,true)
     m.tuck=m.legFlight*(1-m.glide)
     m.apex=m.tuck*(1-smoothstep(Math.abs(m.lift),.025,.62))
     m.extend=m.tuck*m.lift
