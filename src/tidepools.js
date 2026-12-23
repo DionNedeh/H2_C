@@ -3,7 +3,12 @@ import {random,geo} from './art.js'
 import {tide,shore} from './land.js'
 import {globe,seaLevel} from './world.js'
 import {weather} from './noise.js'
+import {lakebed} from './lakebed.js'
+import {fixed} from './rendering.js'
 import {tau} from './motion.js'
+import {strand} from './strand.js'
+import {lakeLife} from './lake-life.js'
+import {shoalMap} from './shoals.js'
 
 // Flat, worn stepping stones just above the tide. The same contact ring
 // follows the turned edges of the slabs and the reefs along the coast.
@@ -25,14 +30,48 @@ function slab(){
   g.setIndex(indices);g.computeVertexNormals()
   return g
 }
+// A ragged skirt of weed hugs the wet edge of every stepping stone. The turned
+// edge of the slab carries it, so it follows the same worn outline.
+function weedCollars(stones){
+  const p=[],colors=[],indices=[],tint=new T.Color(),n=28
+  const deep=new T.Color(0x0d2f2c),moss=new T.Color(0x2f6b56),tip=new T.Color(0x86a566)
+  for(let i=0;i<=n;i++){
+    const a=tau*i/n,r=.954+.076*Math.sin(2*a)+.049*Math.cos(5*a),lift=.046*Math.sin(3*a)
+    const frond=i%2?1:.35+.3*Math.sin(5*a+1)
+    for(const [w,h,k] of [[1.035,-.42,0],[1.03,-.2,.55],[.985-.09*frond,-.115+.105*frond,1]]){
+      p.push(Math.cos(a)*w*r,h+lift+.012,Math.sin(a)*w*r)
+      tint.copy(deep).lerp(k===1?tip:moss,k*(.45+.4*frond))
+      colors.push(tint.r,tint.g,tint.b)
+    }
+    if(i<n)for(let j=0;j<2;j++){
+      const u=3*i+j,w=u+3
+      indices.push(u,u+1,w,w,u+1,w+1)
+    }
+  }
+  const g=new T.BufferGeometry()
+  g.setAttribute('position',new T.Float32BufferAttribute(p,3))
+  g.setAttribute('color',new T.Float32BufferAttribute(colors,3))
+  g.setIndex(indices);g.computeVertexNormals()
+  const material=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})
+  const obj=new T.InstancedMesh(g,material,stones.length),dummy=new T.Object3D(),shade=random(5077)
+  stones.forEach(([x,z,w,d,angle],i)=>{
+    dummy.position.set(x,tide+.061,z);dummy.rotation.y=angle;dummy.scale.set(w,.223,d);dummy.updateMatrix()
+    obj.setMatrixAt(i,dummy.matrix)
+    obj.setColorAt(i,tint.setScalar(.75+.45*shade()))
+  })
+  obj.receiveShadow=true
+  obj.name='Vesper · weed on the stepping stones'
+  return fixed(obj)
+}
 export function tidepools({scene,put,glow}){
   geo.ford??=slab()
-  const rnd=random(31411),rings=[],clock={value:0}
+  const rnd=random(31411),rings=[],stones=[],clock={value:0}
   function ford(x,z,angle,i){
     const w=.62+.1*rnd(),d=.53+.06*rnd()
     const color=[0x8c7893,0x746781,0x6a677f,0x867694][i%4]
     put('ford',color,x,tide+.061,z,w,.223,d,0,angle)
     rings.push([x,z,w,d,angle])
+    stones.push([x,z,w,d,angle])
     if(i%4===0){
       // Seat the brass below even the low side of the uneven stone.
       put('giltPost',0xce9466,x,tide+.085,z,.153,.05,.153)
@@ -80,30 +119,38 @@ export function tidepools({scene,put,glow}){
     Object.freeze(rings)
     const g=new T.PlaneGeometry(3.22,3.22)
     const m=new T.ShaderMaterial({
-      uniforms:{clock,eddy:{value:weather()}},depthWrite:false,transparent:true,blending:T.AdditiveBlending,
+      uniforms:{clock,eddy:{value:weather()},net:{value:lakebed()}},depthWrite:false,transparent:true,blending:T.AdditiveBlending,
       vertexShader:`
-        varying vec2 xy;
+        varying vec2 xy,place;
         varying float seed;
         void main(){
           xy=position.xy;
           seed=instanceMatrix[3].x+instanceMatrix[3].z;
-          gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);
+          vec4 at=instanceMatrix*vec4(position,1.);
+          place=at.xz;
+          gl_Position=projectionMatrix*modelViewMatrix*at;
         }`,
       fragmentShader:`
-        varying vec2 xy;
+        varying vec2 xy,place;
         varying float seed;
         uniform float clock;
-        uniform sampler2D eddy;
+        uniform sampler2D eddy,net;
         void main(){
           vec3 n=texture2D(eddy,xy*.23+seed*.01+clock*vec2(.006,.009)).rgb;
-          float r=length(xy)+.115*(n.r-.5)+.032*(n.g-.5);
+          // The water climbs the stone and slips back, each at its own time.
+          float lap=.026*sin(clock*1.1+seed*2.3+2.*n.g);
+          float r=length(xy)+.115*(n.r-.5)+.032*(n.g-.5)-lap;
           float detail=1.-smoothstep(.012,.082,fwidth(r));
           float crest=mix(.246,pow(.5+.5*cos(r*42.-clock*3.1+seed),5.),detail);
           float foam=1.-smoothstep(.026,.21,abs(r-.961));
           float trail=(1.-smoothstep(.965,1.525,r))*smoothstep(.816,.939,r);
           float fringe=1.-smoothstep(.007,.047,abs(r-.992+.046*(n.b-.5)));
-          float lace=fringe*detail*smoothstep(.19,.78,n.g);
-          float alpha=(.15*foam+trail*(.219*crest+.046))*(.52+.94*n.b)+.31*lace;
+          // Bubbles hold together in a net where the last lap left them.
+          float bubbles=texture2D(net,place*1.13+.04*n.gb).b;
+          float lace=max(fringe*smoothstep(.19,.78,n.g),
+            .75*smoothstep(.2,.7,bubbles)*smoothstep(.93,1.01,r)*(1.-smoothstep(1.05,1.34-2.*lap,r)))*detail;
+          float alpha=(.13*foam+trail*(.2*crest+.03))*(.52+.94*n.b)+.33*lace;
+          alpha*=1.-smoothstep(1.4,1.6,length(xy));
           gl_FragColor=vec4(mix(vec3(.427,.701,.869),vec3(.86,.98,.98),lace),alpha);
           #include <colorspace_fragment>
         }`
@@ -125,7 +172,20 @@ export function tidepools({scene,put,glow}){
       obj.setMatrixAt(i,tmp.matrix)
     })
     scene.add(obj)
-    return t=>clock.value=t
+    const parts=[]
+    if(stones.length)scene.add(weedCollars(stones))
+    // Everything that follows the waterline reads one survey of the ground
+    // as it was drawn, in which each stepping stone raises a bar of sand.
+    const ground=scene.children.find(o=>o.geometry?.attributes.edge)
+    if(ground){
+      const land=ground.geometry.attributes.position
+      const shoals=scene.userData.shoals=shoalMap(k=>land.getY(k),stones)
+      parts.push(strand(scene,ground.geometry,shoals,clock),lakeLife(scene,shoals,stones))
+    }
+    return (t,...view)=>{
+      clock.value=t
+      for(const part of parts)part(t,...view)
+    }
   }
   return {ford,ring,build}
 }
