@@ -179,7 +179,101 @@ function drape(panel,swing,hem,bones,rest,side){
     const out=grow/inside-1
     p.addScaledVector(outward,x*out).addScaledVector(ahead,z*out)
   }
-  function step(dt,t,{reset=false,solids=[],floor=null,wind=null,stream=still0,core=null,ripple=1}={}){
+  // Each part of a step is a function of its own. In one long function the
+  // engine stops folding the vector sums into it, and every number that goes
+  // into one of them or comes out is made and thrown away.
+  let k=0,h=0,blow=0,thick=0,heavy=0,wave=0,wind=null
+  function carry(cell){
+    const {c,r,p,s,old,want}=cell
+    old.copy(p);cell.push.set(0,0,0)
+    want.lerpVectors(cell.was,cell.goal,k)
+    if(!r){p.copy(want);s.subVectors(p,old).divideScalar(h);cell.carry.identity();return}
+    // The front edges carry the buttons and hang heavier than the rest.
+    const above=at(c,r-1),slack=pull[r]*(c?1:1.4),calm=.8*Math.sqrt(slack),firm=slack*(1+.04*blow)
+    // Hang where the coat is told to, but bend on from the fold above.
+    d.subVectors(want,above.want)
+    out.copy(d).applyQuaternion(above.carry).add(above.p)
+    held.copy(want).lerp(out,.5).sub(p)
+    s.addScaledVector(held,firm*h)
+    // The air inside holds the skirts apart, so they stream as a bell.
+    s.addScaledVector(outward,held.dot(outward)*firm*1.6*h)
+    s.y-=heavy*h
+    s.addScaledVector(above.s,calm*h)
+    if(wind)s.addScaledVector(wind,air[r]*h)
+    // A flag has waves running down it, faster the harder it blows.
+    if(wave>.01){
+      x.subVectors(at(Math.min(c+1,across-1),r).p,at(Math.max(c-1,0),r).p)
+      y.subVectors(above.p,at(c,Math.min(r+1,deep)).p)
+      s.addScaledVector(z.crossVectors(x,y).normalize(),h*wave*flap[r]*
+        (Math.sin(beat-1.9*r+1.1*c+side)+.5*Math.sin(1.63*beat-2.7*r-1.7*c+2*side)))
+    }
+    s.addScaledVector(at(c,0).s,thick*h)
+    s.multiplyScalar(1/(1+(calm+air[r]+thick)*h))
+    p.addScaledVector(s,h)
+  }
+  function thread(cell){
+    const {c,r,p}=cell
+    if(!r)return
+    // Threads down the panel do not stretch, and only fold a little.
+    const above=at(c,r-1).p
+    d.subVectors(p,above)
+    const long=d.length(),length=Math.min(Math.max(long,cell.drop*.92),cell.drop)
+    if(long>1e-6)p.copy(above).addScaledVector(d,length/long)
+    // Across it, the gathers open and close.
+    if(c<across-1){
+      const other=at(c+1,r).p
+      d.subVectors(other,p)
+      const wide=d.length(),span=Math.min(Math.max(wide,cell.span*.8),cell.span*1.25)
+      if(wide>1e-6){d.multiplyScalar(.5*(1-span/wide));p.add(d);other.sub(d)}
+    }
+  }
+  function press(cell,solids,core,floor){
+    const {c,r,p}=cell
+    if(!r)return
+    held.copy(p)
+    const far=p.distanceTo(cell.want)
+    if(far>leash[r])p.lerp(cell.want,1-leash[r]/far)
+    // The brush only ever comes between the vent and the side seam.
+    for(const solid of solids)if(c||!solid.part)clear(p,.03+.012*r,solid,out,solid.part?outward:null)
+    if(core)hull(p,core,.004*r)
+    if(floor)p.y=Math.max(p.y,floor(p.x,p.z)+.05)
+    cell.push.add(held.subVectors(p,held))
+  }
+  function middle(cell,solids,core){
+    const {c,r,p}=cell
+    if(!r||c===across-1)return
+    const other=at(c+1,r)
+    held.addVectors(p,other.p).multiplyScalar(.5);d.copy(held)
+    for(const solid of solids)if(c||!solid.part)clear(held,.032+.004*r,solid,out,solid.part?outward:null)
+    if(core)hull(held,core,0)
+    held.sub(d)
+    if(held.lengthSq()<1e-10)return
+    p.add(held);cell.push.add(held);other.p.add(held);other.push.add(held)
+  }
+  function bind(cell){
+    const {c,r,p,s,old,push}=cell
+    if(!r)return
+    const above=at(c,r-1)
+    // A knee may win against a thread, but only by a finger's width.
+    d.subVectors(p,above.p)
+    const far=d.length(),long=Math.min(far,1.06*cell.drop)
+    d.multiplyScalar(1/Math.max(far,1e-6))
+    // Caught between a knee and the brush the cloth may have to come out
+    // on the other side. It slips round there, it never appears there.
+    held.subVectors(old,above.old).normalize()
+    const turned=Math.acos(clamp(d.dot(held),-1,1)),most=quick*h
+    if(turned>most)d.lerp(held,1-most/turned).normalize()
+    p.copy(above.p).addScaledVector(d,long)
+    cell.carry.setFromUnitVectors(held.subVectors(cell.want,above.want).normalize(),d)
+    s.subVectors(p,old).divideScalar(h)
+    const l=push.length()
+    if(l>1e-7){
+      push.multiplyScalar(1/l)
+      const away=d.subVectors(s,at(c,0).s).dot(push)
+      if(away>.5)s.addScaledVector(push,.5-away)
+    }
+  }
+  function step(dt,t,{reset=false,solids=[],floor=null,wind:breeze=null,stream=still0,core=null,ripple=1}={}){
     swing.updateMatrix();hem.updateMatrix()
     shift.multiplyMatrices(swing.matrix,hem.matrix).multiply(basis.makeTranslation(0,.32,0))
     for(const cell of cells){
@@ -208,110 +302,26 @@ function drape(panel,swing,hem,bones,rest,side){
     // the overshoot of the fold above, and at the pace of a run the hem flies
     // out in front of him like the end of a whip.
     // It is drawn tighter, too, and carries most of its own weight.
-    const blow=gale.length(),thick=1.4*blow,heavy=9*(1-Math.min(1,blow/12))
-    const rate=2.2*blow,wave=fresh?0:ripple*rate*rate*.0045*blow
+    blow=gale.length();thick=1.4*blow;heavy=9*(1-Math.min(1,blow/12));wind=breeze
+    const rate=2.2*blow
+    wave=fresh?0:ripple*rate*rate*.0045*blow
     const steps=substeps(dt),pace=Math.min(dt,.1)/steps
     for(let q=1-settle;q<=steps;q++){
-      const k=Math.max(0,q/steps),h=q>0?pace:1/288
+      k=Math.max(0,q/steps);h=q>0?pace:1/288
       if(!(h>0))break
       if(!q)for(const {s} of cells)s.set(0,0,0)
       beat=(beat+rate*h)%(200*Math.PI)
       for(const s of solids)s.sweep(k)
-      for(const cell of cells){
-        const {c,r,p,s,old,want}=cell
-        old.copy(p);cell.push.set(0,0,0)
-        want.lerpVectors(cell.was,cell.goal,k)
-        if(!r){p.copy(want);s.subVectors(p,old).divideScalar(h);cell.carry.identity();continue}
-        // The front edges carry the buttons and hang heavier than the rest.
-        const above=at(c,r-1),slack=pull[r]*(c?1:1.4),calm=.8*Math.sqrt(slack),firm=slack*(1+.04*blow)
-        // Hang where the coat is told to, but bend on from the fold above.
-        d.subVectors(want,above.want)
-        out.copy(d).applyQuaternion(above.carry).add(above.p)
-        held.copy(want).lerp(out,.5).sub(p)
-        s.addScaledVector(held,firm*h)
-        // The air inside holds the skirts apart, so they stream as a bell.
-        s.addScaledVector(outward,held.dot(outward)*firm*1.6*h)
-        s.y-=heavy*h
-        s.addScaledVector(above.s,calm*h)
-        if(wind)s.addScaledVector(wind,air[r]*h)
-        // A flag has waves running down it, faster the harder it blows.
-        if(wave>.01){
-          x.subVectors(at(Math.min(c+1,across-1),r).p,at(Math.max(c-1,0),r).p)
-          y.subVectors(above.p,at(c,Math.min(r+1,deep)).p)
-          s.addScaledVector(z.crossVectors(x,y).normalize(),h*wave*flap[r]*
-            (Math.sin(beat-1.9*r+1.1*c+side)+.5*Math.sin(1.63*beat-2.7*r-1.7*c+2*side)))
-        }
-        s.addScaledVector(at(c,0).s,thick*h)
-        s.multiplyScalar(1/(1+(calm+air[r]+thick)*h))
-        p.addScaledVector(s,h)
-      }
+      for(const cell of cells)carry(cell)
       for(let pass=0;pass<3;pass++){
-        for(const cell of cells){
-          const {c,r,p}=cell
-          if(!r)continue
-          // Threads down the panel do not stretch, and only fold a little.
-          const above=at(c,r-1).p
-          d.subVectors(p,above)
-          const long=d.length(),length=Math.min(Math.max(long,cell.drop*.92),cell.drop)
-          if(long>1e-6)p.copy(above).addScaledVector(d,length/long)
-          // Across it, the gathers open and close.
-          if(c<across-1){
-            const other=at(c+1,r).p
-            d.subVectors(other,p)
-            const wide=d.length(),span=Math.min(Math.max(wide,cell.span*.8),cell.span*1.25)
-            if(wide>1e-6){d.multiplyScalar(.5*(1-span/wide));p.add(d);other.sub(d)}
-          }
-        }
-        for(const cell of cells){
-          const {c,r,p}=cell
-          if(!r)continue
-          held.copy(p)
-          const far=p.distanceTo(cell.want)
-          if(far>leash[r])p.lerp(cell.want,1-leash[r]/far)
-          // The brush only ever comes between the vent and the side seam.
-          for(const solid of solids)if(c||!solid.part)clear(p,.03+.012*r,solid,out,solid.part?outward:null)
-          if(core)hull(p,core,.004*r)
-          if(floor)p.y=Math.max(p.y,floor(p.x,p.z)+.05)
-          cell.push.add(held.subVectors(p,held))
-        }
+        for(const cell of cells)thread(cell)
+        for(const cell of cells)press(cell,solids,core,floor)
         // A thigh is narrow enough to come up between two lines and show
         // through the cloth, and so is the brush, so both also meet the middle
         // of every span.
-        if(pass)for(const cell of cells){
-          const {c,r,p}=cell
-          if(!r||c===across-1)continue
-          const other=at(c+1,r)
-          held.addVectors(p,other.p).multiplyScalar(.5);d.copy(held)
-          for(const solid of solids)if(c||!solid.part)clear(held,.032+.004*r,solid,out,solid.part?outward:null)
-          if(core)hull(held,core,0)
-          held.sub(d)
-          if(held.lengthSq()<1e-10)continue
-          p.add(held);cell.push.add(held);other.p.add(held);other.push.add(held)
-        }
+        if(pass)for(const cell of cells)middle(cell,solids,core)
       }
-      for(const cell of cells){
-        const {c,r,p,s,old,push}=cell
-        if(!r)continue
-        const above=at(c,r-1)
-        // A knee may win against a thread, but only by a finger's width.
-        d.subVectors(p,above.p)
-        const far=d.length(),long=Math.min(far,1.06*cell.drop)
-        d.multiplyScalar(1/Math.max(far,1e-6))
-        // Caught between a knee and the brush the cloth may have to come out
-        // on the other side. It slips round there, it never appears there.
-        held.subVectors(old,above.old).normalize()
-        const turned=Math.acos(clamp(d.dot(held),-1,1)),most=quick*h
-        if(turned>most)d.lerp(held,1-most/turned).normalize()
-        p.copy(above.p).addScaledVector(d,long)
-        cell.carry.setFromUnitVectors(held.subVectors(cell.want,above.want).normalize(),d)
-        s.subVectors(p,old).divideScalar(h)
-        const l=push.length()
-        if(l>1e-7){
-          push.multiplyScalar(1/l)
-          const away=d.subVectors(s,at(c,0).s).dot(push)
-          if(away>.5)s.addScaledVector(push,.5-away)
-        }
-      }
+      for(const cell of cells)bind(cell)
     }
     inverse.copy(panel.matrixWorld).invert()
     for(const cell of cells)cell.local.copy(cell.r?cell.p:cell.goal).applyMatrix4(inverse)
