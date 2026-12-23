@@ -39,18 +39,61 @@ function sheet(lights,{list,size}){
   return page
 }
 
-const round=new Float32Array(16)
-function matrix(u,size){
-  const last=new Float64Array(size).fill(NaN),part=round.subarray(0,size)
-  u.setValue=(gl,v)=>{
-    const e=v.elements
+// A matrix that is sent only when it changed. The places of the camera are
+// the same for every program of a picture, so they are compared once.
+const round=[new Float32Array(9),new Float32Array(16)]
+class Matrix{
+  constructor(addr,wide){
+    this.addr=addr;this.wide=wide
+    this.size=wide?16:9
+    this.last=new Float64Array(this.size).fill(NaN)
+    this.of=null;this.picture=-1
+  }
+  setValue(gl,{elements:e}){
+    const {last,size}=this
     let i=0
     while(i<size&&last[i]===e[i])i++
     if(i===size)return
+    const part=round[this.wide?1:0]
     for(;i<size;i++)last[i]=e[i]
     for(i=0;i<size;i++)part[i]=last[i]
-    if(size===16)gl.uniformMatrix4fv(u.addr,false,part)
-    else gl.uniformMatrix3fv(u.addr,false,part)
+    if(this.wide)gl.uniformMatrix4fv(this.addr,false,part)
+    else gl.uniformMatrix3fv(this.addr,false,part)
+  }
+  setOnce(gl,matrix,picture){
+    if(this.of===matrix&&this.picture===picture)return
+    this.of=matrix;this.picture=picture
+    this.setValue(gl,matrix)
+  }
+}
+const tuned=(uniforms,name,wide)=>{
+  const {addr}=uniforms.map[name]??{}
+  return addr?new Matrix(addr,wide):null
+}
+// Stands in for Three's own list. The matrices are set for every draw or for
+// every change of program, so skip the search by name.
+class Uniforms{
+  constructor(plain,pictures){
+    this.pictures=pictures
+    this.seq=plain.seq;this.map=plain.map
+    this.view=tuned(plain,'modelViewMatrix',true);this.place=tuned(plain,'modelMatrix',true)
+    this.normal=tuned(plain,'normalMatrix',false)
+    this.lens=tuned(plain,'projectionMatrix',true);this.eye=tuned(plain,'viewMatrix',true)
+  }
+  setValue(gl,name,value,textures){
+    if(name==='modelViewMatrix')this.view?.setValue(gl,value)
+    else if(name==='normalMatrix')this.normal?.setValue(gl,value)
+    else if(name==='modelMatrix')this.place?.setValue(gl,value)
+    else if(name==='projectionMatrix')this.lens?.setOnce(gl,value,this.pictures.frame)
+    else if(name==='viewMatrix')this.eye?.setOnce(gl,value,this.pictures.frame)
+    else{
+      const u=this.map[name]
+      if(u!==undefined)u.setValue(gl,value,textures)
+    }
+  }
+  setOptional(gl,object,name){
+    const value=object[name]
+    if(value!==undefined)this.setValue(gl,name,value)
   }
 }
 
@@ -73,6 +116,7 @@ export function uniformFeed(){
       slots.push({at:row.id*layout.size+known.at,n:known.n,addr:field.addr})
     }
     if(!slots.length)return
+    const at=Int32Array.from(slots,s=>s.at),wide=Uint8Array.from(slots,s=>s.n),addr=slots.map(s=>s.addr)
     const sent=new Float64Array(Math.max(...slots.map(s=>s.at+s.n))).fill(NaN)
     let page=null,version=-1
     u.setValue=(gl,lights)=>{
@@ -80,43 +124,25 @@ export function uniformFeed(){
       if(page===now&&version===now.version)return
       page=now;version=now.version
       const {data}=now
-      for(let i=0;i<slots.length;i++){
-        const {at,n,addr}=slots[i],x=data[at]
-        if(n===1){
-          if(sent[at]!==x){sent[at]=x;gl.uniform1f(addr,x)}
-          continue
-        }
-        const y=data[at+1]
-        if(n===2){
-          if(sent[at]!==x||sent[at+1]!==y){sent[at]=x;sent[at+1]=y;gl.uniform2f(addr,x,y)}
-          continue
-        }
-        const z=data[at+2]
-        if(sent[at]!==x||sent[at+1]!==y||sent[at+2]!==z){
-          sent[at]=x;sent[at+1]=y;sent[at+2]=z
-          gl.uniform3f(addr,x,y,z)
-        }
+      for(let i=0;i<at.length;i++){
+        const k=at[i],n=wide[i],x=data[k],y=n>1?data[k+1]:0,z=n>2?data[k+2]:0
+        if(sent[k]===x&&(n<2||sent[k+1]===y)&&(n<3||sent[k+2]===z))continue
+        sent[k]=x
+        if(n===1){gl.uniform1f(addr[i],x);continue}
+        sent[k+1]=y
+        if(n===2){gl.uniform2f(addr[i],x,y);continue}
+        sent[k+2]=z
+        gl.uniform3f(addr[i],x,y,z)
       }
     }
   }
   function tune(uniforms){
-    const {map,seq}=uniforms
-    if(!map||!seq)return
-    for(const u of seq){
+    if(!uniforms.map||!uniforms.seq)return uniforms
+    for(const u of uniforms.seq){
       const layout=layouts.get(u.id)
       if(layout&&u.seq)lampRows(u,layout)
     }
-    const {modelViewMatrix:view,modelMatrix:place,normalMatrix:normal,projectionMatrix,viewMatrix}=map
-    for(const u of [view,place,projectionMatrix,viewMatrix])if(u?.addr)matrix(u,16)
-    if(normal?.addr)matrix(normal,9)
-    // These three are set for every draw, so skip the search by name.
-    const plain=uniforms.setValue
-    uniforms.setValue=function(gl,name,value,textures){
-      if(name==='modelViewMatrix')view?.setValue(gl,value)
-      else if(name==='normalMatrix')normal?.setValue(gl,value)
-      else if(name==='modelMatrix')place?.setValue(gl,value)
-      else plain.call(uniforms,gl,name,value,textures)
-    }
+    return new Uniforms(uniforms,drawn)
   }
   // Call before each picture. New programs are tuned when Three first asks
   // for their uniforms. Asking sooner would wait for the compiler.
@@ -130,9 +156,8 @@ export function uniformFeed(){
       known.add(program)
       const ask=program.getUniforms
       program.getUniforms=()=>{
-        const uniforms=ask.call(program)
-        program.getUniforms=ask
-        tune(uniforms)
+        const uniforms=tune(ask.call(program))
+        program.getUniforms=()=>uniforms
         return uniforms
       }
     }
