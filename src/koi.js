@@ -309,7 +309,7 @@ export function stream(scene,curve,first){
       }`
   })))
   const swim=fish(g,first?1.26:1.08),here=v(),dir=v()
-  let trail=.035,dirSign=1,growing=false,pulsing=false
+  let trail=.035,dirSign=1,hold=null,pace=0,ridden=null,growing=false,pulsing=false
   return {g,length,line:null,
     // Unroll from the launch, or send one wave of light down the whole path.
     unroll(){growing=true;uniforms.grow.value=0},
@@ -321,14 +321,33 @@ export function stream(scene,curve,first){
       if(pulsing&&(uniforms.pulse.value+=dt*(16+length*.6))>length+9){pulsing=false;uniforms.pulse.value=-99}
       uniforms.rider.value.y=T.MathUtils.damp(uniforms.rider.value.y,rider?1:0,rider?9:4,dt)
       if(rider)uniforms.rider.value.x=rider.u*length
-      let u=.49+.45*Math.sin(t*.755-1.34)
+      // It makes for its place ahead of Nyx faster and faster, holds it as
+      // long as he rides, and goes back to its round at a swimmer's pace.
       if(rider){
-        dirSign=rider.reverse?-1:1
-        u=clamp(rider.u+dirSign*4.16/rider.length,.018,.982)
-      }else dirSign=Math.cos(t*.755-1.34)<0?-1:1
-      trail=T.MathUtils.damp(trail,u,rider?22:3,dt)
+        const sign=rider.reverse?-1:1,place=clamp(rider.u+sign*3.5/rider.length,.018,.982),most=dt*45/length
+        // One that is born under him is there already.
+        if(hold===null){hold=1;trail=place}
+        hold=T.MathUtils.damp(hold,1,7,dt)
+        const was=trail
+        // Close to him it keeps his pace from the first moment, or he would
+        // swim through it.
+        const gap=Math.abs(place-trail)*length
+        if(ridden!==null)trail+=(rider.u-ridden)*(1-T.MathUtils.smoothstep(gap,4,10))
+        trail=clamp(trail+clamp((place-trail)*(1-Math.exp(-22*hold*hold*dt)),-most,most),.018,.982)
+        if(dt>0)pace=(trail-was)/dt
+        ridden=rider.u
+        // It turns round to lead him once it is there.
+        dirSign=gap<4?sign:Math.sign(place-trail)
+      }else{
+        ridden=null;hold=T.MathUtils.damp(hold??0,0,5,dt)
+        const round=.49+.45*Math.sin(t*.755-1.34)
+        pace=T.MathUtils.damp(pace,clamp(3.4*(round-trail),-.5,.5),12,dt)
+        trail=clamp(trail+pace*dt,.018,.982)
+        // Nose first, whichever way that is.
+        if(Math.abs(pace)>.02)dirSign=Math.sign(pace)
+      }
       curve.getTangentAt(trail,dir).multiplyScalar(dirSign)
-      swim(curve.getPointAt(trail,here).addScaledVector(up,(rider?1.12:.61)+.152*Math.sin(t*3)),dir,t,rider?1:0)
+      swim(curve.getPointAt(trail,here).addScaledVector(up,.61+.51*hold+.152*Math.sin(t*3)),dir,t,rider?1:0)
     },
     dispose(){
       // The other koi still wear this shape. Only the silk is its own.
