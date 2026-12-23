@@ -2,6 +2,7 @@ import * as T from 'three'
 import {FullScreenQuad} from 'three/addons/postprocessing/Pass.js'
 import {sunDepth,solidShadow} from './lamplight.js'
 import {weather} from './noise.js'
+import {within} from './sound-light.js'
 
 // One on High, nought on Light. Shaders of the open sky read it to leave out
 // their finest layers where a small chip has to paint the whole canvas.
@@ -60,10 +61,10 @@ vec4 airAlong(vec3 ray){
   return vec4(hue,air[4].y*(1.-exp(-depth)));
 }`
 Object.assign(T.ShaderChunk,{
-  fog_pars_vertex:`
+  fog_pars_vertex:within(`
 #ifdef USE_FOG
   varying vec3 vFogRay;
-#endif`,
+#endif`),
   // The rotation of the view, undone, leaves the ray in world space.
   fog_vertex:`
 #ifdef USE_FOG
@@ -72,7 +73,7 @@ Object.assign(T.ShaderChunk,{
   fog_pars_fragment:`
 #ifdef USE_FOG
   uniform vec4 air[5];
-  varying vec3 vFogRay;
+  ${within('varying vec3 vFogRay;')}
   ${airAlong}
 #endif`,
   // Light has already been turned into screen colours at this point.

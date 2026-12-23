@@ -49,7 +49,7 @@ export function moonJellies(parent){
     vertexShader:`
       attribute vec2 part; attribute vec4 path;
       uniform float tide; uniform vec3 visitor;
-      varying vec3 seen,hue; varying vec4 body; varying float greet;
+      varying vec3 seen; centroid varying vec3 hue; centroid varying vec4 body; centroid varying float greet;
       void main(){
         // A quick squeeze and a long rest. The rim follows the crown a little
         // late, and everything that trails below follows the rim.
@@ -94,7 +94,7 @@ export function moonJellies(parent){
         gl_Position=projectionMatrix*mv;
       }`,
     fragmentShader:`
-      varying vec3 seen,hue; varying vec4 body; varying float greet;
+      varying vec3 seen; centroid varying vec3 hue; centroid varying vec4 body; centroid varying float greet;
       void main(){
         float u=body.y,v=body.z,light,cover=0.,away=length(seen);
         vec3 tone=hue;

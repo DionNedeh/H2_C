@@ -17,6 +17,7 @@ import {trinket,kitmaker} from './resident-kit.js'
 import {outfit,jobOf,dyeing,marking,everyKit} from './resident-cast.js'
 import {performer,footwork,straggler,clearance,stroll,speech,at} from './resident-motion.js'
 import {localLights,pavingRelief} from './lamplight.js'
+import {sane} from './sound-light.js'
 import {turned,opal} from './turnery.js'
 import {roomCast} from './resident-framing.js'
 import {meltable,presence} from './presence.js'
@@ -37,9 +38,6 @@ const cloth=new T.MeshStandardMaterial({vertexColors:true,roughness:.88})
 const enamel=new T.MeshStandardMaterial({vertexColors:true,roughness:.32,metalness:.31})
 const luminous=meltable(new T.MeshBasicMaterial({vertexColors:true}))
 const skin=cloth.clone(),fibres=cloth.clone()
-// A lamp right against the fur, or a bump map seen edge on, can come out as
-// not a number, and bloom spreads one bad pixel over half the screen.
-const sane='if(!(dot(outgoingLight,vec3(1.))<60.))outgoingLight=diffuseColor.rgb*.4;'
 const weaving={weave:{value:0},thread:{value:rgb(0xffffff)}}
 function clothing(shader,uniforms){
   localLights(shader)
