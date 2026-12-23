@@ -17,7 +17,7 @@ const across=Math.round(plot.w/plot.step),down=Math.round(plot.d/plot.step)
 // place in the order in which they fall, so that a thin scatter and a deep
 // drift are the same page read at another depth. Both pages tile.
 // A page for a lawn that is out of sight can be painted by somebody else, at a
-// time that suits. Until then nothing lies there.
+// time that suits. Until then nothing has come down there.
 const pages={}
 function strew(name,size,when,sow){
   if(pages[name]){

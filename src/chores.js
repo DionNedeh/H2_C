@@ -15,9 +15,10 @@ export async function chores(){
 }
 const idle=run=>globalThis.requestIdleCallback?requestIdleCallback(run,{timeout:500}):setTimeout(run,50)
 export function spareTime(busy=()=>false){
-  if(!small.length)return
+  if(!large.length&&!small.length)return
   idle(async()=>{
-    try{if(!busy())await small.shift()?.()}
+    // A large one that came too late for the cover must not be forgotten.
+    try{if(!busy())await (large.shift()??small.shift())?.()}
     finally{spareTime(busy)}
   })
 }

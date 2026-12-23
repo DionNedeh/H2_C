@@ -5,6 +5,9 @@ import {flatScene} from '../src/flat-scene.js'
 import {uniformFeed} from '../src/uniform-feed.js'
 import {enableShadowLayer} from '../src/rendering.js'
 import {random} from '../src/art.js'
+import {SunView,flatten,layPlanes,meets} from '../src/sun-view.js'
+import {lookOut} from '../src/visibility.js'
+import {resident} from '../src/citizens.js'
 
 // ---- One tree, built twice: one is walked by Three, the other from the lists ----
 function grove(seed,count){
@@ -171,7 +174,7 @@ test('the short list is handed back even when a picture fails',()=>{
 
 // ---- A graphics card that only remembers what it was told ----
 const enums={VERSION:7938,SHADING_LANGUAGE_VERSION:35724,SCISSOR_BOX:3088,VIEWPORT:2978,ACTIVE_UNIFORMS:35718,ACTIVE_ATTRIBUTES:35721}
-const F=5126,V2=35664,V3=35665,M3=35675,M4=35676
+const F=5126,V2=35664,V3=35665,V4=35666,M3=35675,M4=35676
 const struct=(name,n,fields)=>Array.from({length:n},(_,i)=>Object.entries(fields).map(([k,type])=>({name:`${name}[${i}].${k}`,type,size:1}))).flat()
 // Three writes the number of lamps into the source. A real card lists as many.
 const lamps={
@@ -179,7 +182,9 @@ const lamps={
   directionalLightShadows:{shadowIntensity:F,shadowBias:F,shadowNormalBias:F,shadowRadius:F,shadowMapSize:V2},
   hemisphereLights:{direction:V3,skyColor:V3,groundColor:V3}
 }
+const long=(source,name,type)=>[...source.matchAll(new RegExp('uniform \\w+ '+name+'\\[ *(\\d+)','g'))].slice(0,1).map(([,n])=>({name:name+'[0]',type,size:+n}))
 const listen=source=>[
+  ...long(source,'air',V4),...long(source,'spots',V3),...long(source,'steps',F),...long(source,'turns',M4),
   ...['modelMatrix','modelViewMatrix','projectionMatrix','viewMatrix'].map(name=>({name,type:M4,size:1})),
   {name:'normalMatrix',type:M3,size:1},{name:'diffuse',type:V3,size:1},{name:'opacity',type:F,size:1},{name:'ambientLightColor',type:V3,size:1},
   ...Object.entries(lamps).flatMap(([name,fields])=>struct(name,+(source.match(new RegExp('uniform \\w+ '+name+'\\[ *(\\d+)'))?.[1]??0),fields))
@@ -197,7 +202,9 @@ function card(tape){
     getActiveUniform:(p,i)=>p.told[i],getUniformLocation:(p,name)=>name,getUniformBlockIndex:()=>0,
     checkFramebufferStatus:()=>36053,getError:()=>0,useProgram(p){program=p}
   }
-  const draw=()=>tape.push([...program.held].sort(([a],[b])=>a<b?-1:1).map(([k,v])=>k+'='+v).join(' '))
+  // Nobody asks where a lamp of no colour stands or how far it would reach.
+  const dark=k=>/^pointLights/.test(k)&&!k.endsWith('color')&&program.held.get(k.replace(/\w+$/,'color'))==='0,0,0'
+  const draw=()=>tape.push([...program.held].sort(([a],[b])=>a<b?-1:1).map(([k,v])=>k+'='+(dark(k)?'dark':v)).join(' '))
   Object.assign(own,enums,{drawElements:draw,drawArrays:draw})
   const gl=new Proxy(own,{get(o,k){
     if(k in o||typeof k==='symbol')return o[k]
@@ -218,12 +225,22 @@ function film(tuned){
   scene.add(...bulbs,sky,...suns)
   const things=Array.from({length:9},(_,i)=>new T.Mesh(new T.BoxGeometry(),i%3?new T.MeshLambertMaterial({color:i*7000}):new T.MeshStandardMaterial({flatShading:i%2===0})))
   scene.add(...things)
+  // Lists of every make. Three sends each of them with every material.
+  const own={air:{value:new Float32Array(20)},spots:{value:[new T.Vector3(),new T.Vector3(1,2,3)]},steps:{value:[0,.5,1]},turns:{value:[new T.Matrix4(),new T.Matrix4()]}}
+  const lists=[0,1,2].map(i=>new T.Mesh(new T.BoxGeometry(),new T.ShaderMaterial({uniforms:own,vertexShader:'uniform mat4 turns[2]; void main(){gl_Position=turns[1]*vec4(position,1.);}',
+    fragmentShader:'uniform vec4 air[5]; uniform vec3 spots[2]; uniform float steps[3]; void main(){gl_FragColor=air[4]+steps[2]*spots[1].xyzz;}',side:i?T.DoubleSide:T.FrontSide})))
+  scene.add(...lists)
   renderer.shadowMap.enabled=suns[0].castShadow=things[0].castShadow=true
   near.position.z=8;mirror.position.set(1,2,9)
   for(let frame=0;frame<60;frame++){
     if(frame%4===1)for(const o of [...things,...bulbs,near])if(rnd()<.4){o.position.x+=rnd()-.5;o.rotation.y+=rnd()-.5}
     if(frame%7===2)bulbs[frame%3].color.setHSL(rnd(),1,.5)
     if(frame%9===3)bulbs[frame%3].distance=rnd()*6
+    if(frame%13===5)bulbs[1].intensity=bulbs[1].intensity?0:3
+    if(frame%5===1)own.air.value[frame%20]=rnd()
+    if(frame%6===1)own.spots.value[frame%2].x=rnd()
+    if(frame%8===1)own.steps.value[frame%3]=rnd()
+    if(frame%9===1)own.turns.value[1].makeRotationX(rnd())
     if(frame%11===4){suns[0].intensity=rnd();sky.color.setHSL(rnd(),1,.5)}
     // A new kind of surface, and one fewer lamp, in the middle of the play.
     if(frame===20)scene.add(new T.Mesh(new T.SphereGeometry(),new T.MeshPhongMaterial()))
@@ -245,4 +262,58 @@ test('a shader hears the same of lamps and places as from Three alone',()=>{
     // A program tuned after its first picture is told everything once more.
     assert.ok(tuned.sent<=plain.sent+tuned.once,`${tuned.sent} calls against ${plain.sent}`)
   }finally{globalThis.requestAnimationFrame=later}
+})
+
+test('a box in a plain list meets a view, or the light that falls into it, as a box of Three does',()=>{
+  const rnd=random(52),boxes=Array.from({length:400},()=>{
+    const at=new T.Vector3(rnd()*90-45,rnd()*30-10,rnd()*90-45)
+    return new T.Box3(at,at.clone().add(new T.Vector3(rnd()*9,rnd()*6,rnd()*9)))
+  })
+  const list=flatten(boxes),camera=new T.PerspectiveCamera(56,1.7,.1,60),sun=new T.DirectionalLight(),planes=new Float64Array(24),matrix=new T.Matrix4()
+  const shade=sun.shadow.camera
+  Object.assign(shade,{left:-20,right:20,top:20,bottom:-20,near:.5,far:70});shade.updateProjectionMatrix()
+  const seen=new Set()
+  for(let round=0;round<30;round++){
+    camera.position.set(rnd()*40-20,3,rnd()*40-20);camera.rotation.set(rnd()*.6-.3,rnd()*6.3,0);camera.updateMatrixWorld()
+    sun.position.copy(camera.position).add(new T.Vector3(-14,18+rnd(),-18));sun.target.position.copy(camera.position)
+    sun.updateMatrixWorld();sun.target.updateMatrixWorld();sun.shadow.updateMatrices(sun)
+    const view=new T.Frustum().setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)),light=new SunView(sun.shadow)
+    layPlanes(view,planes);light.aim(camera,sun,round%4!==0);light.lay()
+    boxes.forEach((box,i)=>{
+      const a=view.intersectsBox(box),b=light.intersectsBox(box)
+      assert.equal(meets(planes,list,i),a);assert.equal(light.takes(list,i),b)
+      seen.add(a+'/'+b)
+    })
+  }
+  assert.equal(seen.size,4)
+})
+
+test('a resident who was out of sight comes back exactly as one who never was',t=>{
+  const old=Object.getOwnPropertyDescriptor(globalThis,'document'),brush=new Proxy({},{get:(o,k)=>o[k]??(()=>brush)})
+  globalThis.document={createElement:()=>({getContext:()=>brush})}
+  t.after(()=>{if(old)Object.defineProperty(globalThis,'document',old);else delete globalThis.document})
+  const near=new T.PerspectiveCamera(56,1.7,.1,90),away=new T.PerspectiveCamera(56,1.7,.1,90),p=new T.Vector3(1,0,5)
+  near.position.set(0,2,9);near.updateMatrixWorld()
+  away.position.set(0,2,9);away.rotation.y=Math.PI;away.updateMatrixWorld()
+  let spared=0
+  for(const [kind,trade] of [['cat',''],['rabbit','bakery'],['moth',''],['otter',''],['mouse','clockworks']]){
+    const play=blink=>{
+      const scene=new T.Group(),animate=resident(scene,kind,0,0,0,1,{trade,variant:2}),root=animate(0,true),poses=[]
+      for(let i=1;i<260;i++){
+        const hidden=blink&&(i>40&&i<90||i>120&&i<230)
+        lookOut(hidden?away:near,null)
+        root.position.x=i>150?.012*(i-150):0
+        const before=JSON.stringify(root.getObjectByName('fore1').rotation)
+        animate(i/60,{p},.3*Math.sin(i*.02),false,i>150?.7:0)
+        if(hidden){spared+=before===JSON.stringify(root.getObjectByName('fore1').rotation);continue}
+        const pose=[]
+        root.traverse(o=>pose.push(...o.position,...o.quaternion,...o.scale,+o.visible,...o.morphTargetInfluences??[]))
+        poses[i]=pose
+      }
+      return poses
+    }
+    const always=play(false),sometimes=play(true)
+    sometimes.forEach((pose,i)=>assert.deepEqual(pose,always[i],`${kind} in frame ${i}`))
+  }
+  assert.ok(spared>500,'nobody was spared')
 })
