@@ -7,6 +7,7 @@ import {orderParcel} from './citizens.js'
 import {furniture,stationKeys} from './places.js'
 import {roomCast} from './resident-framing.js'
 import {sculptor} from './roomware.js'
+import {roomState} from './roomlight.js'
 
 // The look of the work itself. src/visits.js decides what is right and when.
 // This file only watches its state and answers: things to choose from hop up
@@ -114,6 +115,30 @@ function timepiece(root){
   }}
 }
 
+// A dark medallion with a gold rim behind each thing on offer. It lifts a
+// small bun or a blossom clear of the shelves and garlands behind it.
+function medallion(root){
+  const uniforms={open:{value:0},sour:{value:0},time:roomState.time}
+  const m=new T.Mesh(new T.PlaneGeometry(1,1),new T.ShaderMaterial({uniforms,transparent:true,depthWrite:false,
+    vertexShader:'varying vec2 at;void main(){at=position.xy*2.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+    fragmentShader:`
+      uniform float open,sour,time;varying vec2 at;
+      void main(){
+        float r=length(at),a=atan(at.y,at.x);
+        float rim=smoothstep(.035,.012,abs(r-.84)),thread=smoothstep(.018,.004,abs(r-.75));
+        // Twelve studs walk round the rim, once in half a minute.
+        float walk=fract((a+time*.2)*1.9098593)-.5,stud=smoothstep(.062,.03,length(vec2(walk*.44,r-.795)));
+        float shine=.72+.28*sin(a*2.-time*.9),face=smoothstep(.86,.8,r);
+        vec3 gold=mix(vec3(1.1,.66,.24),vec3(.72,.16,.24),sour);
+        vec3 c=mix(vec3(.1,.045,.2),vec3(.028,.014,.07),r)+gold*(rim+.5*thread)*shine+vec3(1.,.86,.6)*stud*face*.8;
+        gl_FragColor=vec4(c,open*max(.84*face,rim));
+        #include <colorspace_fragment>
+      }`}))
+  m.name='Craft · medallion';m.renderOrder=3
+  root.add(fixed(m))
+  return uniforms
+}
+
 // Ninety sparks: a wreath that runs out along the rim of the bench, and a
 // spiral that climbs out of the middle and falls back.
 function sparkler(root){
@@ -199,8 +224,8 @@ export function craftwork(root){
   table.name='Craft · table'
   const gauge=pressure(root),clock=timepiece(root),opening=spring(13,.62),chime=spring(13,.62),glow=spring(11,1)
   // Three places over the bench, and one more for the thing that was chosen.
-  const slots=Array.from({length:3},(_,i)=>({g:joint(table),ware:null,name:'',rise:spring(12+i,.55),at:v(),turn:0}))
-  for(const slot of slots)slot.g.rotation.order='YXZ'
+  const slots=Array.from({length:3},(_,i)=>({g:joint(table),tray:joint(table),ware:null,name:'',rise:spring(12+i,.55),at:v(),turn:0}))
+  for(const slot of slots){slot.g.rotation.order='YXZ';slot.back=medallion(slot.tray)}
   const leap={g:joint(table),ware:null,from:v(),to:v(),age:9}
   const right=v(),toward=v(),goal=v(),parcels=[],ride=springPoint(8.5,.62),size=spring(10,.5),bench=v()
   const thread=stars(table)
@@ -266,15 +291,18 @@ export function craftwork(root){
       const slot=slots[i]
       // They come up one after another, a little too high, and settle.
       const open=slot.rise(pick&&delay>.08*i?1:0,dt)
-      slot.g.visible=!!slot.ware&&open>.02
+      slot.tray.visible=slot.g.visible=!!slot.ware&&open>.02
       if(!slot.g.visible){if(!pick)fill(slot,null);continue}
       some=true
       const sulk=pick&&pick.wrong===i&&pick.error?1:0,slip=sulk*Math.exp(-3.4*beat.miss),no=sulk*shake(beat.miss,3.4,23)
       slot.at.copy(bench).addScaledVector(right,(i-1)*lerp(.58,.92,masked)+.05*no).addScaledVector(toward,.34-.1*Math.abs(i-1))
       slot.at.y=1.02+(clear-1.02)*open+.028*Math.sin(t*1.9+i*2.1)-.075*sulk*(1-slip)
       slot.g.position.copy(slot.at)
-      const grow=Math.max(.001,open)*(lerp(1.42,1.95,masked)-.3*sulk),squash=1+.12*clamp(slot.rise.velocity*.12,-1,1)
+      const grow=Math.max(.001,open)*(lerp(1.5,2.2,masked)-.3*sulk),squash=1+.12*clamp(slot.rise.velocity*.12,-1,1)
       slot.g.scale.set(grow/Math.sqrt(squash),grow*squash,grow/Math.sqrt(squash))
+      slot.tray.position.copy(slot.at).addScaledVector(toward,-.16*grow)
+      slot.tray.rotation.set(0,Math.atan2(toward.x,toward.z),.1*no);slot.tray.scale.setScalar(.46*grow)
+      slot.back.open.value=clamp(open,0,1);slot.back.sour.value=sulk
       slot.g.rotation.set(faceUp.has(slot.name)?.8:.12,Math.atan2(toward.x,toward.z)+.42*Math.sin(t*.8+i*1.7),.34*no)
     }
     leap.age+=dt
@@ -284,7 +312,7 @@ export function craftwork(root){
       const a=leap.age,wind=smoothstep(a,0,.16),fall=clamp((a-.16)/.4,0,1),u=fall*fall*(3-2*fall)
       leap.g.position.lerpVectors(leap.from,leap.to,u)
       leap.g.position.y+=.13*wind*(1-u)+.34*Math.sin(pi*fall)*(1-.4*fall)
-      const crouch=1-.2*Math.sin(pi*clamp(a/.16,0,1))+.16*Math.sin(pi*fall),k=lerp(1.42,1.95,masked)*(1-.72*smoothstep(fall,.62,1))
+      const crouch=1-.2*Math.sin(pi*clamp(a/.16,0,1))+.16*Math.sin(pi*fall),k=lerp(1.5,2.2,masked)*(1-.72*smoothstep(fall,.62,1))
       leap.g.scale.set(k/crouch,k*crouch,k/crouch)
       leap.g.rotation.y+=dt*(3+15*fall);leap.g.rotation.z=0
       some=true
@@ -341,6 +369,8 @@ export function craftwork(root){
       goal.copy(roomCast.guest).setY(.72);ride(goal,dt);size(0,dt)
       if(handing>.45)held=null
     }
+    // Nyx steps out of a portrait, and so does what she carries.
+    if(s.portrait&&dialog&&dialog.kind!=='delivery'&&ready)carried.visible=false
     const k=Math.max(.001,size.value)
     carried.position.copy(ride.value);carried.scale.setScalar(k)
     carried.rotation.set(clamp(ride.velocity.z*.05,-.35,.35),t*.55,clamp(-ride.velocity.x*.05,-.35,.35)+.05*Math.sin(t*1.6))

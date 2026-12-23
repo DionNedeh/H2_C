@@ -248,10 +248,13 @@ export function moonShafts(root){
         vec2 st=vec2(along.x*3.,along.y*.4);
         float dust=texture2D(clouds,st*.31+vec2(time*.004,-time*.011)).r*texture2D(clouds,inRoom.xy*.16+time*.006).b;
         float streak=.6+.4*sin(along.x*50.+3.*sin(along.x*17.));
-        float light=side*side*(1.-smoothstep(.2,1.,along.y))*smoothstep(0.,.04,along.y)*(.35+1.7*dust)*streak*along.z;
+        float light=pow(side,2.6)*(1.-smoothstep(.2,1.,along.y))*smoothstep(0.,.13,along.y)*(.35+1.7*dust)*streak*along.z;
         // Do not veil the view when the lens stands inside the beam.
         light*=smoothstep(.5,2.6,distance(inRoom,cameraPosition));
-        gl_FragColor=vec4(mix(paneTint,vec3(.5,.52,1.),.35)*light*.34,1.);
+        // Light mode adds the beam to finished screen colours, where the same
+        // amount weighs three times as much.
+        light*=linearToOutputTexel(vec4(.5)).r>.6?.13:.34;
+        gl_FragColor=vec4(mix(paneTint,vec3(.5,.52,1.),.35)*light,1.);
         #include <colorspace_fragment>
       }`
   }))
