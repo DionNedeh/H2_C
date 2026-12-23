@@ -54,7 +54,8 @@ export function facadeDistance(target,offset,building,radius=0,height=0){
   )
 }
 
-export function cameraRange(target,offset,requested,obstacles,walkers){
+// The first thing in the way, or the whole requested length.
+function reach(target,offset,requested,obstacles,walkers){
   let limit=requested
   const flat=offset.x*offset.x+offset.z*offset.z
   for(const o of obstacles){
@@ -80,7 +81,19 @@ export function cameraRange(target,offset,requested,obstacles,walkers){
     if(Math.abs(house.x-target.x)>limit+4||Math.abs(house.z-target.z)>limit+4)continue
     limit=Math.min(limit,facadeDistance(target,offset,house))
   }
+  return limit
+}
+export function cameraRange(target,offset,requested,obstacles,walkers){
+  const limit=reach(target,offset,requested,obstacles,walkers)
   return Math.max(.39,limit===requested?requested:limit-.044)
+}
+// How much of a level step away from Nyx stays clear. The camera leads the
+// way by moving its pivot, and a pivot inside a shop would see only plaster.
+// Look twice as far as the step, so it shortens well before the wall.
+export function stepRoom(target,direction,length,obstacles,walkers){
+  if(length<1e-4)return 0
+  const limit=reach(target,direction,2*length+.3,obstacles,walkers)
+  return Math.max(0,Math.min(length,(limit-.3)*.5))
 }
 
 const wall=6.04
@@ -103,8 +116,16 @@ export function roomRange(p,dir,requested){
 // A single ray suddenly gets metres shorter when it grazes a tree or shop.
 // Sweep ahead along the current walk and orbit so there is time to move the
 // lens inward. The present ray is always the final hard stop.
+// Coming back out has no such hurry. Wait for the first moment after a wall,
+// then gather speed over a third of a second, so passing a row of posts does
+// not pump the lens in and out. This is the ramp's integral over a frame.
+const settle=.34,recovery=6.6
+const recovered=(from,dt)=>{
+  const f=u=>u<settle?u*u/(2*settle):u-settle/2
+  return f(from+dt)-f(from)
+}
 export function cameraBoom({obstacles=[],walkers=[],range:measure=cameraRange}){
-  let last=null,yaw=0,pitch=0
+  let last=null,yaw=0,pitch=0,clear=settle
   const pivot={},ray={},near=[]
   function cast(start,a,b,range){
     const flat=Math.cos(b)
@@ -152,10 +173,13 @@ export function cameraBoom({obstacles=[],walkers=[],range:measure=cameraRange}){
     }
     // Slow pans need gentler damping than a sprint past the same post.
     const speed=(2*travel+2.5*Math.abs(turn)+1.8*Math.abs(tilt))/dt
-    const rate=goal<zoom?Math.min(32,7+speed*2.15):5.4
-    const eased=goal*(zoom/goal)**Math.exp(-rate*dt)
+    const pulled=goal<zoom
+    const ease=pulled?dt*Math.min(32,7+speed*2.15):recovery*recovered(clear,dt)
+    // Only a wall resets the wait. The wheel and a sprint stay immediate.
+    clear=pulled&&goal<requested-.02?0:Math.min(settle,clear+dt)
+    const eased=goal*(zoom/goal)**Math.exp(-ease)
     const inward=dt*(8+Math.min(40,1.95*speed))
     return Math.min(hard,Math.max(eased,zoom-inward))
   }
-  return {step,reset(){last=null}}
+  return {step,reset(){last=null;clear=settle}}
 }
