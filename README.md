@@ -15,7 +15,7 @@ The story, the goals and the saves stay as they were. Almost everything you see 
 - **The islands are richer.** Vesper has meadows that bend in one shared wind and under your steps, real rooms behind its windows, lilies and reeds on the lake and a tide that wets the sand. Brasswick keeps time, with a carillon on the hour, copper maples and steam. Pearlveil has coral trees, drifting jellies and light that has come through water.
 - **Everybody is somebody.** Residents have their own coats, clothes, tools and habits, and notice Nyx as he passes. Every shop has a look of its own, a proud centrepiece and a few keepsakes with a note.
 - **The picture has air in it.** Haze, beams of moonlight, softer bloom, wet stone and a colour grade for each island. Light keeps the new detail and skips the costly parts.
-- **The camera follows the action.** It trails a start, leads a run, frames both faces in a talk and closes a small star over doors and journeys. **Steady** switches all of that off.
+- **The camera follows the action.** It trails a start, leads a run, frames both faces in a talk and closes a small star over doors and journeys. **Steady** switches all of that off and calms the wind and the sparks as well.
 - **Photo mode.** Press **V** outdoors or indoors, or choose it from the pause menu. Turn, walk and tilt the lens, pick colours and a frame and save the picture.
 - **A title screen** shows where you left off. **Map → Settings** can start a new adventure and keeps the earlier one, so you can change back.
 - **A new journal** in the look of an old atlas, with a **Who’s who** that fills in as you meet people. Text size and high-contrast captions are in **Settings → Reading**.
@@ -147,7 +147,7 @@ H keeps active conversations and puzzle choices visible. In the map or journal, 
 
 ### Photo mode
 
-The night stands still while you look for the picture. Drag to turn, use **WASD** with **R** and **C** to move, the wheel to step closer and **Q** and **E** to tilt. **T** changes the colours and **F** the frame. **N** and **L** take Nyx or Luna out of the picture. **H** hides the panel, **P** saves a PNG at the size of the game’s picture and **V** returns to the very moment you left. On a controller the sticks turn and move, the triggers change the distance and the panel shows the rest. Photo mode has to wait while a puzzle or a talk is open.
+The night stands still while you look for the picture and only the music plays on. Drag to turn, use **WASD** with **R** and **C** to move, the wheel to step closer and **Q** and **E** to tilt. **T** changes the colours and **F** the frame. **N** and **L** take Nyx or Luna out of the picture. **H** hides the panel, **P** saves a PNG at the size of the game’s picture and **V** returns to the very moment you left. On a controller the sticks turn and move, the triggers change the distance and the panel shows the rest. Photo mode has to wait while a puzzle or a talk is open.
 
 ### Playing with a controller
 
@@ -160,7 +160,7 @@ Press a button with the game in focus. The last controller used takes over. Disc
 
 If a browser blocks pointer lock, a click still enables mouse look within the window. Escape releases it. The Light detail setting skips bloom, dynamic shadows and the extra lake reflection pass. **Smooth gradients** adds subtle dithering in High and is on by default. Two more options are off by default. **Sharper paving** uses the device’s maximum anisotropic filtering. **Untinted foliage edges** prevents the page background from showing through covered pixels in Light. Changing detail or the foliage option recreates the graphics context and can briefly pause rendering.
 
-**Camera · Steady** switches off the camera’s own movements: tracking shots, lead and lag, the lean into talks and the wider lens at speed. It is on from the start if your system asks for less motion. Use T after landing when you want to turn toward the next destination.
+**Camera · Steady** switches off the camera’s own movements: tracking shots, lead and lag, the lean into talks and the wider lens at speed. It also calms the world. The wind is weaker, sparks and distant lights are slower and softer, fish stir the water without leaping, Luna leaves out her somersaults and doors fade instead of closing a star. It is on from the start if your system asks for less motion. Use T after landing when you want to turn toward the next destination.
 
 ## Development
 

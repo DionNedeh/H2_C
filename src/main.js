@@ -12,7 +12,7 @@ import {createDirector} from './director.js'
 import {createWipe} from './wipe.js'
 import {createTitle} from './title.js'
 import {adventureUI,settle} from './adventure.js'
-import {photoMode,photoReady} from './photo.js'
+import {figures,photoMode,photoReady} from './photo.js'
 import {createNyx} from './nyx.js'
 import {createGarden} from './garden.js'
 import {lighting} from './light.js'
@@ -63,8 +63,9 @@ let renewed=false,spent=false,giveUp=null
 const blackout=blackouts({
   current:()=>renderer.domElement,notice:el('pictureLost'),
   restore(){renderer.setClearColor(night);renewed=true;resize()},
-  // Shaders that are still compiling belong to the canvas that is gone.
-  replace(){spent=true;resize();giveUp?.()}
+  // Shaders that are still compiling belong to the canvas that is gone. The
+  // new one starts on its own, so stop the old job first.
+  replace(){spent=true;giveUp?.();resize()}
 })
 // Context attributes cannot be changed after creation. High only blits
 // the graded quad here. Light still draws and blends directly on canvas.
@@ -84,7 +85,7 @@ function createRenderer({high,opaque}){
   canvas.setAttribute('aria-label',promptText(canvas.dataset.aria))
   return next
 }
-let detail=view.high,opaqueEdges=view.opaque,compiling=false,resizePending=false
+let detail=view.high,opaqueEdges=view.opaque,compiling=false,resizePending=false,keepSettings
 try{
   renderer=createRenderer(view)
 }catch(error){
@@ -222,7 +223,8 @@ function resize(){
     try{next=createRenderer(view)}
     catch{
       view.high=detail;view.opaque=opaqueEdges
-      if(change)tell('detailLost')
+      // Asked for while shaders compiled, this comes long after the click.
+      if(change){tell('detailLost');keepSettings()}
       return
     }
     const old=renderer
@@ -362,9 +364,12 @@ function clearKeys(){
   key.clear();pressed.clear();player.aim=null
   pad.flush();menu.reset()
 }
+// Photo mode sounds the same from the street and from the menu: the music
+// plays on, the shutter clicks and the frozen town is quiet.
+function hush(){audio.pause(document.hidden||pause&&!photo.open,photo.open)}
 function togglePause(value=!pause,journal=false){
   pause=value;clearKeys();shot.stargazing=false
-  audio.pause(pause||document.hidden)
+  hush()
   el('overlay').hidden=!pause||journal
   el('journal').hidden=!pause||!journal
   el('hud').inert=pause
@@ -392,7 +397,7 @@ function showAudio(){
 function toggleAudio(){
   levels.muted=!levels.muted
   audio.refresh();preferences.save();showAudio()
-  if(!levels.muted&&!pause){unlock();sound(660)}
+  if(!levels.muted&&(!pause||photo.open)){unlock();sound(660)}
 }
 for(const key of ['music','effects']){
   const slider=el(key+'Level')
@@ -420,7 +425,7 @@ el('home').onclick=()=>{
   togglePause(false)
 }
 el('sound').onclick=()=>{toggleAudio();el('sound').blur()}
-settingsUI(el,settings,preferences,resize,()=>{audio.refresh();showAudio()})
+keepSettings=settingsUI(el,settings,preferences,resize,()=>{audio.refresh();showAudio()})
 const adventure=adventureUI(el,{storage:()=>window.localStorage,flush:saves.flush,reload:()=>location.reload()})
 el('settingsTab').addEventListener('click',adventure.refresh)
 
@@ -442,8 +447,8 @@ function start(){
 // the pause menu and returns to where it was opened.
 let menuBehind=false
 const eye=v()
-photo=photoMode({el,camera,player,sound,plain:calm,canvas:()=>renderer.domElement,
-  parts:()=>[nyx.root,scene.getObjectByName('Crescent')],
+photo=photoMode({el,camera,player,sound,plain:calm,mouse:view,canvas:()=>renderer.domElement,
+  parts:()=>figures(scene,nyx.root),
   world:{
     floor:(x,z)=>player.room?0:terrainY(x,z),
     room:()=>player.room?{wide:5.55,high:5.3}:null,
@@ -452,7 +457,7 @@ photo=photoMode({el,camera,player,sound,plain:calm,canvas:()=>renderer.domElemen
     subject:()=>eye.copy(renderPose.p).setY(renderPose.p.y+1.05)
   },
   redraw,changed(on){
-    look.release();clearKeys()
+    look.release();clearKeys();hush()
     el('hud').inert=on||pause
     if(on){
       menuBehind=pause
@@ -461,7 +466,11 @@ photo=photoMode({el,camera,player,sound,plain:calm,canvas:()=>renderer.domElemen
     }
     // The town goes on from the very frame that it stopped in.
     last=performance.now();stale=true
-    if(menuBehind&&pause){el('overlay').hidden=false;el('photoButton').focus()}
+    if(menuBehind&&pause){
+      el('overlay').hidden=false
+      // The lights on the map stopped with the menu. Start them again.
+      refreshMap();el('photoButton').focus()
+    }
   }})
 const canPhotograph=()=>!photo.open&&!title.open&&!greeting&&!wipe.busy&&!compiling&&!blackout.dark&&photoReady(player)
 // The menu can stay open while the picture comes and goes, so its button
@@ -506,7 +515,11 @@ window.addEventListener('wheel',useKeys,{passive:true})
 window.addEventListener('keydown',e=>{
   useKeys(e)
   if(e.metaKey||e.altKey||e.ctrlKey)return
-  if(photo.open){photo.key(e);return}
+  if(photo.open){
+    if(e.code!=='KeyM')photo.key(e)
+    else if(!e.repeat)toggleAudio()
+    return
+  }
   if(buttonKey(e))return
   if(title.open&&!pause&&e.code==='Tab'){holdTab(el('title'),e);return}
   if(pause&&e.code==='Tab'){
@@ -592,7 +605,7 @@ function pollPad(now,dt){
     if(s.used&&!pause&&!title.pad(s)){start();clearKeys()}
     if(!pause)return
   }
-  if(photo.open){photo.pad(s,dt);return}
+  if(photo.open){photo.pad(s,dt,sticks);return}
   if(s.used||s.moveX||s.moveY||s.lookX||s.lookY){
     shot.intro=0;shot.stargazing=false;shot.touch()
   }
@@ -612,16 +625,17 @@ window.addEventListener('contextmenu',()=>{if(!document.pointerLockElement)clear
 function suspend(){
   // There may be no animation frame between losing and regaining focus.
   pad.poll(0,false)
-  if(photo.open){photo.clear();clearKeys();saves.flush()}
+  if(photo.open){photo.clear();clearKeys();saves.flush();audio.pause(true)}
   else if(!pause&&!title.open&&!greeting&&(!shot.intro||t>1))togglePause(true)
   else{clearKeys();saves.flush()}
 }
 window.addEventListener('blur',suspend)
+window.addEventListener('focus',()=>{if(photo.open)hush()})
 window.addEventListener('pagehide',suspend)
 document.addEventListener('visibilitychange',()=>{
   if(document.hidden)suspend()
   else last=performance.now()
-  audio.pause(pause||document.hidden)
+  hush()
 })
 const look=lookControls(renderer.domElement,()=>pause||photo.open,()=>{start();shot.intro=0;unlock()},(dx,dy)=>{
   if(player.visits.dialog)return
@@ -770,8 +784,9 @@ let last=performance.now(),debt=0
 const previous=player.p.clone(),renderPose=Object.create(player)
 renderPose.p=v()
 renderPose.deckUp=v(0,1,0)
-// A photographer may walk right up to people. See presence.js.
-Object.defineProperty(renderPose,'photo',{get:()=>photo.open})
+// A photographer may walk right up to people. See presence.js. Nyx can also
+// be taken out of the picture.
+Object.defineProperties(renderPose,{photo:{get:()=>photo.open},absent:{get:()=>photo.open&&!nyx.root.visible}})
 // For the scenery alone. The camera compares the ride itself to notice that
 // the player has taken over, so it keeps the plain pose, as do Nyx and Luna.
 const between=sceneBlend(player,renderPose),scenePose=between.view
@@ -821,7 +836,10 @@ function draw(now){
   if(blackout.dark)photo.leave()
   if(pause)offerPhoto()
   // Nothing moves while the star closes. The old picture stays behind it.
-  if(photo.open){if(!compiling)photo.step(dt)}
+  if(photo.open){
+    if(!compiling)photo.step(dt)
+    audio.update(renderPose,renderPose.stride,shot.shown)
+  }
   else if(!pause&&!wipe.covering){
     stale=false
     debt+=dt

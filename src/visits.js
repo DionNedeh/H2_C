@@ -3,7 +3,7 @@ import {newVoyage,voyageGoal} from './almanac.js'
 import {stepVoyage} from './voyage.js'
 import {startPost,tickPost,checkPost,postalGoal} from './post.js'
 import {inn,allShops,furniture,stationKeys,residents} from './places.js'
-import {angleDiff,clamp,damp,heading,flat,v,airJump} from './motion.js'
+import {angleDiff,clamp,damp,heading,flat,airJump} from './motion.js'
 
 const sequence={
   inn:['left','back','right'],bakery:['left','right','back'],clockworks:['left','right','back'],

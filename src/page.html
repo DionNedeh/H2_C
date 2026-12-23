@@ -4,7 +4,7 @@
 <title>Nyx &amp; Luna: The Borrowed Sky</title>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <style>
-:root{--k:1;--ease:cubic-bezier(.22,.8,.26,1);--gold:#f5cd8c;--cream:#fff3dc;--line:#e8bd7c;--night:#17102ef2;--serif:Georgia,"Times New Roman",serif;--sans:"Segoe UI",system-ui,sans-serif;
+:root{--k:1;--ease:cubic-bezier(.22,.8,.26,1);--gold:#f5cd8c;--cream:#fff3dc;--serif:Georgia,"Times New Roman",serif;--sans:"Segoe UI",system-ui,sans-serif;
 --tl:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 30' fill='none' stroke='%23eec283' stroke-width='1.2' stroke-linecap='round'%3E%3Cpath d='M1 29V9Q1 1 9 1H29M5 21V12Q5 5 12 5H21M5 5L10 10M10 10Q17 9 15 14T10 10'/%3E%3C/svg%3E");
 --tr:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 30' fill='none' stroke='%23eec283' stroke-width='1.2' stroke-linecap='round'%3E%3Cpath transform='matrix(-1 0 0 1 30 0)' d='M1 29V9Q1 1 9 1H29M5 21V12Q5 5 12 5H21M5 5L10 10M10 10Q17 9 15 14T10 10'/%3E%3C/svg%3E");
 --bl:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 30' fill='none' stroke='%23eec283' stroke-width='1.2' stroke-linecap='round'%3E%3Cpath transform='matrix(1 0 0 -1 0 30)' d='M1 29V9Q1 1 9 1H29M5 21V12Q5 5 12 5H21M5 5L10 10M10 10Q17 9 15 14T10 10'/%3E%3C/svg%3E");
@@ -284,7 +284,7 @@ footer{position:absolute;bottom:3%;text-align:center;width:100%;font-size:calc(v
 <fieldset><legend>Camera</legend>
 <label for="lookSpeed">Mouse sensitivity <output id="lookPercent" for="lookSpeed" aria-live="off">100%</output></label>
 <input type="range" id="lookSpeed" min="35" max="200" step="5" value="100">
-<label id="invertRow"><input type="checkbox" id="invertLook"> Invert vertical mouse movement</label>
+<label><input type="checkbox" id="invertLook"> Invert vertical mouse movement</label>
 <button id="steady" aria-describedby="steadyHelp">Camera · Flow</button>
 <p id="steadyHelp">Steady stops the camera moving by itself and calms the wind, sparks and sky.</p>
 </fieldset>
@@ -292,7 +292,7 @@ footer{position:absolute;bottom:3%;text-align:center;width:100%;font-size:calc(v
 <button id="textSize" aria-pressed="false">Text · Normal</button>
 <label><input type="checkbox" id="contrast"> High-contrast captions</label>
 </fieldset>
-<fieldset id="fineDetail"><legend>Picture</legend>
+<fieldset><legend>Picture</legend>
 <button id="quality">Detail · High</button>
 <p>Light reduces rendering load.</p>
 <label><input type="checkbox" id="sharp"> Sharper paving</label>

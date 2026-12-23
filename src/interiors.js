@@ -167,7 +167,7 @@ export function interiors(scene,firmament){
     if(!root.parent)scene.add(root)
     if(host!==hosts.get(s.room.id)||!host)enter(s.room)
     const occluded=look(camera,s)
-    footprint.visible=!s.portrait
+    footprint.visible=!s.portrait&&!s.absent
     footprint.material.opacity=.62/(1+Math.max(0,s.p.y))
     footprint.position.set(s.p.x,.022,s.p.z)
     const {palette}=host,quiet=calm()

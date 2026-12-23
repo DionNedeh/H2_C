@@ -99,7 +99,7 @@ const lift={brass:1.35}
 // Run on the Web Audio clock. Schedule one bar at a time just ahead of
 // the downbeat. A stalled frame never produces a backlog of missed bars.
 export function soundscape(levels,roadAt,create=()=>new AudioContext(),library=tapes()){
-  let ctx,mix,feet,world,reward,talk,paused=false,failed=false
+  let ctx,mix,feet,world,reward,talk,paused=false,still=false,failed=false
   let music=-1,effects=-1,scenery=-1,duck=1,index=0,next=0,celebrating=0,festive=0,feast=0
   let place='',prepared='',then=0,common=props,scouts=[]
   // Keep the arrangement fixed for the bar but allocate voices only
@@ -162,8 +162,9 @@ export function soundscape(levels,roadAt,create=()=>new AudioContext(),library=t
       if(!fx)talk.hush()
     }
     // Musical puzzles get an uncluttered channel even if a bird call
-    // or a distant clock was already scheduled before the first bell.
-    const ambient=duck===0?0:fx
+    // or a distant clock was already scheduled before the first bell. A town
+    // that stands still for a photograph makes no sound either.
+    const ambient=duck===0||still?0:fx
     if(ambient!==scenery){
       mix.volume(mix.scenery,scenery=ambient)
       if(!ambient)world.reset()
@@ -216,8 +217,10 @@ export function soundscape(levels,roadAt,create=()=>new AudioContext(),library=t
     if(duck===0&&(kind==='hint'||kind==='place'))return
     reward(kind,kind==='posted'?data&&data.best>data.post?.elapsed:data,now)
   }
-  function pause(value){
-    paused=value
+  // `frozen` keeps the music and the cues and only quiets the world, whose
+  // wind and wheels would otherwise hold the note they had when it stopped.
+  function pause(value,frozen=false){
+    paused=value;still=frozen
     refresh()
   }
   // Who said what, and has it been sung yet? The screen shows a line for as
