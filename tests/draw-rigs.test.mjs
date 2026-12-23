@@ -127,7 +127,10 @@ test('welding keeps joints and sides apart, and gives up rather than mixing them
   assert.deepEqual(simplify(build([0,7,0]),index,.02),[0,1,2,3,4,5])
   // A face seen from behind is another face.
   assert.equal(simplify(build([0,0,0]),[0,1,2,3,5,4],.02).length,6)
-  assert.equal(simplify(build([0,32,0]),index,.02),null)
+  // A skirt and two ears need more joints than a hand has fingers.
+  assert.deepEqual(simplify(build([0,32,0]),index,.02),[0,1,2,3,4,5])
+  assert.deepEqual(simplify(build([31,159,31]),index,.02),[0,1,2,3,4,5])
+  assert.equal(simplify(build([0,160,0]),index,.02),null)
   assert.equal(simplify(build([0,0,0],2.7),index,.02),null)
 })
 
