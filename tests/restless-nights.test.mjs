@@ -31,9 +31,10 @@ async function restless(seed,actions,finish){
       if(n%5===0)await new Promise(setImmediate)
       if(n%23===0)saved(g,'saved')
       if(n%90===0){
-        // Everything can be closed again. Nyx stands still without a key,
-        // and walks with one.
+        // Everything can be closed again. Nyx stands still without a key once
+        // the last of his way has run out, and walks with one.
         release(g);clear(g);g.run(.6);clear(g)
+        g.until(()=>g.player.ground&&!g.player.ride,20);g.run(.6)
         assert.deepEqual([...g.d.keys],[],'a key that nobody holds')
         const s=g.player,from=s.p.clone();let moved=0
         if(s.ground&&!s.quest.trip&&!s.ride){

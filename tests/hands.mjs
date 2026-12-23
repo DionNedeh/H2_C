@@ -113,17 +113,20 @@ function bench(g){
 }
 function panel(g){
   const s=g.player,d=s.voyage.panel,{kind}=d
+  // A key from before may only count now and close it.
+  const gone=()=>s.voyage.panel!==d
   // Cato already points to the line that the marker needs.
   if(d.lines||kind==='return'||kind==='rail')g.tap('KeyE')
   else if(kind==='door')g.tap(note[d.door.answer])
   else if(kind==='gears')g.tap(note[d.hands.findIndex(h=>h)])
   else if(kind==='beats'){
     const {index}=d
-    assert.ok(g.until(()=>Math.abs(needle(d)-beatCenter(index))<.05,30,1000/60));g.tap('KeyE')
+    assert.ok(g.until(()=>gone()||Math.abs(needle(d)-beatCenter(index))<.05,30,1000/60))
+    if(!gone())g.tap('KeyE')
   }else if(kind==='prism')g.tap(s.voyage.prisms[d.i]===prisms[d.i].target?'KeyE':'KeyD')
   else if(kind==='song'){
-    assert.ok(g.until(()=>!d.listen,20))
-    g.tap(note[melody[d.round].at(-1-d.index)])
+    assert.ok(g.until(()=>gone()||!d.listen,20))
+    if(!gone())g.tap(note[melody[d.round].at(-1-d.index)])
   }else throw Error('No hand for '+kind)
 }
 function leap(g,ring){
