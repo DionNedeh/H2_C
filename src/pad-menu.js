@@ -30,8 +30,10 @@ export function nearest(rects,index,dir){
 
 export function adjust(control,delta){
   if(control.type==='range'){
-    if(delta<0)control.stepDown()
-    else control.stepUp()
+    // Single steps would take ten seconds from one end of a volume to the other.
+    const steps=Number(control.step)>1?1:5
+    if(delta<0)control.stepDown(steps)
+    else control.stepUp(steps)
     control.dispatchEvent(new Event('input',{bubbles:true}))
   }else if(control.tagName==='SELECT'){
     const options=control.options
