@@ -93,7 +93,9 @@ export function createBloom(){
   }
   function dispose(){
     pass.dispose()
-    for(const material of paired)material.dispose()
+    // The pass forgets its own high pass, which would keep a retired
+    // renderer in memory after every change of detail.
+    for(const material of [extract,...paired])material.dispose()
   }
   function setSize(w,h){
     pass.setSize(w,h)

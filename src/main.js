@@ -37,6 +37,7 @@ import panorama from '../assets/vesper.png'
 import {lookControls,createOrbit,orbitAngle} from './look.js'
 import {soundscape,soundSettings} from './sound.js'
 import {settingsUI,viewSettings,controllerSettings,controllerUI} from './settings.js'
+import {blackouts} from './blackout.js'
 
 const elements=new Map()
 function el(id){
@@ -48,6 +49,14 @@ let pause=false,t=0,messageUntil=0,hidden=false
 const settings=viewSettings(()=>window.localStorage),{view}=settings
 let viewYaw=Math.PI,viewPitch=.245,distance=5.37,turnTime=-10,intro=1,framing=1
 let renderer,stargazing=false,skyTilt=0
+// A context that was lost comes back empty. Three has forgotten the clear
+// colour as well, so set it again and prepare everything as after a switch.
+const night=0x150f2a
+let renewed=false
+const blackout=blackouts({
+  current:()=>renderer.domElement,notice:el('pictureLost'),
+  restore(){renderer.setClearColor(night);renewed=true;resize()}
+})
 // Context attributes cannot be changed after creation. High only blits
 // the graded quad here. Light still draws and blends directly on canvas.
 function createRenderer({high,opaque}){
@@ -57,7 +66,8 @@ function createRenderer({high,opaque}){
   })
   if(!context)throw Error('WebGL 2 unavailable')
   const next=new T.WebGLRenderer({canvas,context})
-  next.setClearColor(0x150f2a)
+  next.setClearColor(night)
+  blackout.watch(canvas)
   canvas.setAttribute('aria-label','Nyx & Luna: The Borrowed Sky — 3D game')
   return next
 }
@@ -177,7 +187,7 @@ function resize(){
   const w=innerWidth,h=innerHeight
   if(compiling){resizePending=true;return}
   resizePending=false
-  let swapped=false
+  let swapped=renewed
   if(detail!==view.high||!detail&&opaqueEdges!==view.opaque){
     let next
     try{next=createRenderer(view)}
@@ -192,6 +202,7 @@ function resize(){
     look.replaceCanvas(next.domElement)
     next.domElement.onwheel=old.domElement.onwheel
     old.domElement.replaceWith(next.domElement)
+    blackout.clear()
     releaseDraws()
     lights.dispose()
     outside.userData.releaseReflection()
@@ -199,6 +210,7 @@ function resize(){
     watchPixels()
     swapped=true
   }
+  renewed=false
   const {high}=view
   const map=paving(),filter=view.sharp?renderer.capabilities.getMaxAnisotropy():8
   if(map.anisotropy!==filter){map.anisotropy=filter;map.needsUpdate=true}
@@ -783,6 +795,8 @@ function frame(now){
   const dt=Math.max(.001,Math.min((now-last)*.001,.085));last=now
   pollPad(now,dt)
   if(recount)resize()
+  // Never play on unseen. While loading there is only the cover to look at.
+  if(blackout.dark&&!pause&&t>0)togglePause(true)
   if(!pause){
     stale=false
     debt+=dt
