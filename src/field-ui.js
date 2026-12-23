@@ -115,7 +115,7 @@ export function fieldUI(el,s){
       text='Turn the mirror until the ray meets the pearl.'
       labels=['[A]  ‹',arrows[quarter]+'    '+(quarter?'Reflecting':'Aligned'),'›  [D]']
       state=i=>i===1&&!quarter?'lit':''
-      help='[A] / [D]  ·  Turn     [E]  ·  Leave prism'
+      help='[A] / [D]  ·  Turn'+(n===node.target?'     [E]  ·  Leave prism':'')
       dress('prism');stage('prism'+d.i,()=>prism(art));steps(aligned,3);look('')
       move(quarter)
     }else if(kind==='beats'){
