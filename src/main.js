@@ -90,6 +90,7 @@ scene.add(outside)
 // below recompute its place in the world on each frame.
 scene.matrixAutoUpdate=outside.matrixAutoUpdate=false
 const garden=createGarden(outside),fx=magic(outside),nyx=createNyx(scene)
+fx.tail=nyx.tailTip;fx.eye=camera
 const preferences=soundSettings(()=>window.localStorage),{levels}=preferences
 const audio=soundscape(levels,garden.roadAt),{unlock,sound}=audio
 const boom=cameraBoom({obstacles,walkers:outside.userData.movingFacades})
@@ -850,7 +851,9 @@ function frame(now){
     scene.userData.lanterns=player.room?lamps:outside.userData.lanterns
     scene.userData.reflect=player.room?null:outside.userData.reflect
     dress(time)
+    fx.steady=view.steady
     if(outside.visible){fx.update(time,dt,scenePose);pod(time,renderPose)}
+    if(player.room)fx.indoors(time,dt,renderPose)
     companion(time,dt,renderPose,camera,player.luna.guide?visitGoal(player).p:null)
     if(__QA__)checkFixed(scene)
     ui();lights.render(renderer,camera,renderPose,high)
