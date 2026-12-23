@@ -569,6 +569,8 @@ export function familiar(scene,kind,size=1){
   const follow={yaw:spring(9,.78),pitch:spring(9,.78),tilt:spring(6,.6),perk:spring(13,.5),flat:spring(9,.62),
     wag:spring(9,.35),drop:spring(12,.32),back:spring(8,.42),roll:spring(8,.42),squash:spring(17,.42),
     smile:spring(12,.8),glance:spring(20,.8),brow:spring(20,.8),light:spring(4,1),twist:spring(7,.36)}
+  // It stands at its own height from the first frame.
+  follow.squash(1,0,true)
   const seed=size*17+kind.length
   // `m` carries what the creature is doing and may be left out for a still
   // portrait: dt, look {yaw,pitch} to whatever it watches, shy, joy, hop
