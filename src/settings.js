@@ -95,4 +95,6 @@ export function settingsUI(el,settings,sound,resize,refreshSound){
     resize();paint();save();sound.save();refreshSound()
   }
   paint()
+  // For a change that is taken back later than the click that asked for it.
+  return ()=>{paint();save()}
 }

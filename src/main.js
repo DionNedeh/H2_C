@@ -63,8 +63,9 @@ let renewed=false,spent=false,giveUp=null
 const blackout=blackouts({
   current:()=>renderer.domElement,notice:el('pictureLost'),
   restore(){renderer.setClearColor(night);renewed=true;resize()},
-  // Shaders that are still compiling belong to the canvas that is gone.
-  replace(){spent=true;resize();giveUp?.()}
+  // Shaders that are still compiling belong to the canvas that is gone. The
+  // new one starts on its own, so stop the old job first.
+  replace(){spent=true;giveUp?.();resize()}
 })
 // Context attributes cannot be changed after creation. High only blits
 // the graded quad here. Light still draws and blends directly on canvas.
@@ -84,7 +85,7 @@ function createRenderer({high,opaque}){
   canvas.setAttribute('aria-label',promptText(canvas.dataset.aria))
   return next
 }
-let detail=view.high,opaqueEdges=view.opaque,compiling=false,resizePending=false
+let detail=view.high,opaqueEdges=view.opaque,compiling=false,resizePending=false,keepSettings
 try{
   renderer=createRenderer(view)
 }catch(error){
@@ -222,7 +223,8 @@ function resize(){
     try{next=createRenderer(view)}
     catch{
       view.high=detail;view.opaque=opaqueEdges
-      if(change)tell('detailLost')
+      // Asked for while shaders compiled, this comes long after the click.
+      if(change){tell('detailLost');keepSettings()}
       return
     }
     const old=renderer
@@ -423,7 +425,7 @@ el('home').onclick=()=>{
   togglePause(false)
 }
 el('sound').onclick=()=>{toggleAudio();el('sound').blur()}
-settingsUI(el,settings,preferences,resize,()=>{audio.refresh();showAudio()})
+keepSettings=settingsUI(el,settings,preferences,resize,()=>{audio.refresh();showAudio()})
 const adventure=adventureUI(el,{storage:()=>window.localStorage,flush:saves.flush,reload:()=>location.reload()})
 el('settingsTab').addEventListener('click',adventure.refresh)
 
@@ -464,7 +466,11 @@ photo=photoMode({el,camera,player,sound,plain:calm,mouse:view,canvas:()=>rendere
     }
     // The town goes on from the very frame that it stopped in.
     last=performance.now();stale=true
-    if(menuBehind&&pause){el('overlay').hidden=false;el('photoButton').focus()}
+    if(menuBehind&&pause){
+      el('overlay').hidden=false
+      // The lights on the map stopped with the menu. Start them again.
+      refreshMap();el('photoButton').focus()
+    }
   }})
 const canPhotograph=()=>!photo.open&&!title.open&&!greeting&&!wipe.busy&&!compiling&&!blackout.dark&&photoReady(player)
 // The menu can stay open while the picture comes and goes, so its button

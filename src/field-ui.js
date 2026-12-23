@@ -65,6 +65,8 @@ export function fieldUI(el,s){
     active=!!d||calling
     panel.classList.toggle('field',!!d)
     panel.classList.toggle('ending',d?.kind==='finale')
+    // The inn's call and the choice of a berth open in the same box.
+    if(!d?.lines)panel.classList.remove('sketched')
     feedback.hidden=!d?.error
     if(!d){
       said=''
@@ -139,7 +141,6 @@ export function fieldUI(el,s){
       dress('song');stage('song',()=>{art.innerHTML=shellArt()});steps(d.round,3);look('')
       art.classList.toggle('answer',!d.listen)
     }
-    if(!d.lines)panel.classList.remove('sketched')
     const key=[heading,text,d.error,labels.join(),...labels.map((_,i)=>state(i))].join('|')
     if(panel.dataset.active!==key){
       if(title.textContent!==heading)title.textContent=heading

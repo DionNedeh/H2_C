@@ -69,8 +69,8 @@ function exchange(file,current,next){
   }
   try{file.removeItem(asideKey)}catch{}
 }
-// Returns what happened, so the page can say so. `kept` is false if there was
-// nothing worth keeping and an earlier copy stayed where it was.
+// `kept` is false if there was nothing worth keeping and an earlier copy
+// stayed where it was.
 export function startOver(file){
   settle(file)
   const current=file.getItem(saveKey)
@@ -136,14 +136,20 @@ export function adventureUI(el,{storage,flush,reload}){
   stay.onclick=()=>{refresh();start.focus()}
   function change(act){
     const {file}=read()
-    try{if(file)act(file)}
-    catch{
+    let safe=false
+    try{
+      if(file){
+        const open=file.getItem(saveKey)
+        act(file)
+        safe=open!==null&&file.getItem(keepKey)===open
+      }
+    }catch{
       refresh()
       reply.textContent='The browser had no room for a backup, so nothing was changed.'
       start.focus()
       return
     }
-    reply.textContent='Your journal is put away safely. Opening the garden gate…'
+    reply.textContent=(safe?'Your journal is put away safely. ':'')+'Opening the garden gate…'
     reload()
   }
   yes.onclick=()=>change(startOver)
