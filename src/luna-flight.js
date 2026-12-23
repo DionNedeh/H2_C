@@ -4,6 +4,8 @@ import {obstacles,angleDiff,tau} from './motion.js'
 import {elevation} from './land.js'
 import {random} from './art.js'
 import {pip,conductor,nursery} from './journey.js'
+import {nearMemory} from './luna.js'
+import {outsidePrompt} from './visits.js'
 import {keepers} from './almanac.js'
 
 // How Luna moves. She is a small body with momentum on a loose thread to
@@ -20,8 +22,11 @@ const up=v(0,1,0)
 
 // Every behaviour she can be in. The tests visit each of them.
 export const behaviours=['home','sprint','guide','talk','bells','cheer','jump','flip','glide','ride','train','aim','nap',
-  'coin','chase','inspect','peek','shoulder','ears']
-export const idles={coin:1.5,peek:3.9,inspect:4.3,shoulder:6.4,chase:3.4,ears:6.8}
+  'coin','chase','inspect','peek','shoulder','ears','preen','whiff','waltz']
+export const idles={coin:1.5,peek:3.9,inspect:4.3,shoulder:6.4,chase:3.4,ears:6.8,preen:5.6,whiff:6.5,waltz:6.3}
+// Small scenes of her own. They want an audience with nothing else to do, so
+// she keeps them for a moment without a prompt, a line or a nap coming up.
+export const scenes=['preen','whiff','waltz']
 // How far the middle of the moon stays from the middle of Nyx's head.
 export const headRoom=.6
 const wall=6.04
@@ -63,7 +68,7 @@ export function lunaFlight({gentle:mild=false,walls=obstacles,walkers=()=>[],hea
   const mood={joy:0,sleep:0,shy:0,think:0,awe:0,effort:0,sing:0,sly:0,drowsy:0}
   const out={position,at,velocity,accel,quaternion,axis,gaze,spark,burst,mood,act:'home',since:0,stretch:1,scale:1,reset:false,
     curl:0,lag:0,sweep:0,twist:0,talk:0,lead:0,glide:0,flight:0,opening:0,speed:0,dust:0,sparkle:0,bursts:0,burstSize:0,
-    spinning:0,arcing:0,run:0,party:0}
+    spinning:0,arcing:0,run:0,party:0,bliss:0,wink:0}
   const rnd=random(7741),dice=random(1283)
 
   // The wish, in the round about Nyx, and the body that follows it.
@@ -83,7 +88,7 @@ export function lunaFlight({gentle:mild=false,walls=obstacles,walkers=()=>[],hea
   // Finish the turn in hand before another. A restart half way would cut.
   const start=(name,time,values)=>{if(!gentle()&&!busy(name))Object.assign(trick[name],{u:0,time},values)}
   let lastLap=-9,party=0,partyLength=1,wiggle=0,hop=0,airborne=false
-  let idle=null,wait=2.4,bag=[],previousIdle=''
+  let idle=null,wait=2.4,bag=[],previousIdle='',restful=false
   // Whoever Nyx is talking to, how long ago that was, and a hop to his other side.
   let partner=null,alone=9,vault=0
   let glanceAt=0,glance='viewer',tone='',line=null
@@ -266,10 +271,53 @@ export function lunaFlight({gentle:mild=false,walls=obstacles,walkers=()=>[],hea
     ears(c){
       const sat=smooth(c,.55,1.15)*(1-smooth(c,6.2,6.7))
       place(phi,lerp(.95,.03,sat),lerp(2.5,crown.y+.11,sat))
-      wish.x=crown.x*sat;wish.z=crown.z*sat
+      wish.x=crown.x*sat;wish.z=crown.z*sat;wish.h=.011*Math.sin(1.9*clock)*sat
       wish.rate=8;wish.w=15;wish.drag=.62;wish.snug=true;wish.scale=.84
       wish.roll=.16*Math.sin(1.3*c)*sat;wish.curl=.24*Math.sin(2.6*c)*sat
       wish.look=c%3.7<2?'far':'viewer';wish.turn=.9
+    },
+    preen(c){
+      // The lens will do for a mirror. She draws herself up and tries one
+      // profile, the other, chin up, hold it, and settles the matter with a
+      // wink. Then a glance at Nyx, in case he has something to say.
+      // She keeps to her side of his tail, or she would swim through it.
+      const size=gentle()?.5:1,near=smooth(c,0,.7)*(1-smooth(c,4.75,5.4))
+      const one=pulse(c,.95,1.2,1.75,1.95),two=pulse(c,1.88,2.16,2.75,2.98),chin=pulse(c,3.05,3.32,4.5,4.95)
+      const gather=pulse(c,.66,.84,.9,1.08)+.8*pulse(c,2.8,2.95,3.02,3.2)
+      nearby(1+.1*near);hover(.3)
+      wish.h+=size*(.07*near+.05*one+.05*two+.12*chin-.075*gather)
+      const x=size*(.09*one-.09*two);wish.x+=x*Math.cos(azimuth);wish.z-=x*Math.sin(azimuth)
+      wish.yaw=size*(.52*one-.36*two-.1*gather);wish.turn=.6
+      wish.roll=size*(-.3*one+.3*two+.07*Math.sin(6*(c-3.3))*chin)
+      wish.pitch=size*(.16*gather-.26*chin);wish.curl=size*(.5*(one+two)+.5*gather-.4*chin)
+      wish.scale=1+.3*near+.06*chin;wish.look=c>4.6?'nyx':'viewer'
+    },
+    whiff(c){
+      // Somebody is baking. She follows her nose with her eyes shut, wakes
+      // up a good way off, dashes back and was never gone at all.
+      const sniff=pulse(c,.2,.36,.42,.62)+pulse(c,.82,.98,1.06,1.3),adrift=pulse(c,1.35,2.1,4,4.12),out=smooth(c,1.45,3.95)*(1-smooth(c,4.16,4.4))
+      const start=pulse(c,4,4.1,4.2,4.5),innocent=pulse(c,4.95,5.3,6.1,6.5)
+      place(corner()+side*(.12*Math.sin(2.2*c)*adrift-.1*out),1.224+.8*out,1.69+.24*out)
+      hover(.4)
+      wish.h+=.045*sniff+.055*Math.sin(3.3*c)*adrift+.13*start
+      if(c<4.1)wish.rate=5
+      else{wish.rate=12;wish.w=14}
+      wish.pitch=-.17*sniff-.2*adrift+.1*start;wish.roll=.15*Math.sin(2.2*c+.8)*adrift+.1*Math.sin(4.4*c)*innocent
+      wish.curl=-.3*adrift+.5*start;wish.scale=1+.045*sniff+.05*start
+      wish.look=c<4.02?'away':c<4.8?'nyx':c<5.55?'far':'viewer'
+    },
+    waltz(c){
+      // Three bars for one, since it is her night off: down on the first
+      // beat, up on the others, a turn in the third bar and a curtsy.
+      const beat=tau*(c-.4)/1.5,dance=pulse(c,.25,.85,4.4,4.95),turn=pulse(c,3.35,3.85,4.2,4.7),curtsy=pulse(c,4.95,5.22,5.5,5.95)
+      const x=.19*Math.sin(beat)*dance,z=.12*(1-Math.cos(beat))*dance,a=Math.cos(azimuth),b=Math.sin(azimuth)
+      nearby();hover(.3)
+      wish.x+=x*a-z*b;wish.z-=x*b+z*a
+      wish.h+=-(.065*Math.cos(beat)+.014*Math.cos(3*beat))*dance+.12*turn-.12*curtsy
+      wish.w=14
+      wish.roll=.24*Math.sin(beat)*dance+.1*curtsy;wish.yaw=.16*Math.sin(beat-.9)*dance*(1-turn)
+      wish.pitch=.32*curtsy-.06*dance;wish.curl=.3*Math.sin(beat)*dance+.6*curtsy
+      wish.look=c>4.85&&c<5.75?'nyx':'viewer'
     }
   }
   let stride=0,ringing=-1,shelter=1,close=false,forward=.958,floor=0,perch=-1,screen=1
@@ -317,11 +365,17 @@ export function lunaFlight({gentle:mild=false,walls=obstacles,walkers=()=>[],hea
     if(Math.abs(nx)<1.7&&nz>-1.4&&nz<1.5)return
     const lx=nx+(o.x*c-o.z*n)/scale,lz=nz+(o.x*n+o.z*c)/scale
     const right=wide+m-lx,left=wide+m+lx,front=fore+m-lz,rear=lz-back+m
-    if(Math.min(right,left,front,rear)<-.4)return
-    // Never through the house to a side where he is not.
-    const a=right+(nx>1.8?0:9),e=left+(nx<-1.8?0:9),f=front+(nz>1.6?0:9),r=rear+(nz<-1.5?0:9),least=Math.min(a,e,f,r)
-    const push=scale*yielding(least===a?right:least===e?left:least===f?front:rear,give)*(1-smooth(h,7.5,7.9))
-    const sx=least===a?push:least===e?-push:0,sz=least===f?push:least===r?-push:0
+    const depth=Math.min(right,left,front,rear)
+    if(depth<-.4)return
+    // Never through the house to a side where he is not. Beside a corner two
+    // sides will do, and near the corner itself she goes out by both, so that
+    // the way round it is a curve and not a leap from one wall to the other.
+    const a=right+3*(1-smooth(nx,1.4,2.1)),e=left+3*(1-smooth(-nx,1.4,2.1))
+    const f=front+3*(1-smooth(nz,1.2,1.9)),r=rear+3*(1-smooth(-nz,1.1,1.8)),least=Math.min(a,e,f,r)
+    // A wall that she only brushes sends her to no other side of the house.
+    const brush=1-smooth(depth,0,.3)
+    const share=(way,short)=>yielding(short,give)*(1-smooth(way-least,0,.5))*(1-brush*smooth(short-depth,0,.3))
+    const off=scale*(1-smooth(h,7.5,7.9)),sx=off*(share(a,right)-share(e,left)),sz=off*(share(f,front)-share(r,rear))
     o.x+=sx*c+sz*n;o.z+=sz*c-sx*n
   }
   // Move a point, given from Nyx, out of everything solid.
@@ -379,24 +433,39 @@ export function lunaFlight({gentle:mild=false,walls=obstacles,walkers=()=>[],hea
     if(l.nap)return 'nap'
     return idle||'home'
   }
+  // For how long nothing will want the player's attention: no prompt on the
+  // screen, no remark of hers coming up, and no yawn.
+  function audience(p){
+    const l=p.luna
+    if(room||!p.visits||p.near||p.quest.prompt?.(p)||outsidePrompt(p)||nearMemory(p))return 0
+    const line=9-l.idle,yawn=14-l.idle
+    return line>0&&!(l.quiet>line)?line:yawn
+  }
   // While Nyx stands about she finds things to do, one after another.
   function amuse(p,dt,goal){
     const l=p.luna,trip=p.quest.trip
     const calm=p.ground&&p.vel.lengthSq()<.04&&!goal&&!close&&!p.aim&&!p.ride&&!trip&&!p.title&&!l.nap&&!p.portrait&&
       party<=0&&p.quest.stage!=='music'&&!p.visits?.dialog&&!p.visits?.post&&!p.visits?.speaking&&!partner&&!p.voyage?.panel&&!p.voyage?.run&&!busy('lap')
-    if(!calm){idle=null;wait=Math.max(wait,1.9);return false}
+    // One draw for every rest, so that no two evenings bring the same order.
+    if(!calm){if(restful)rnd();restful=false;idle=null;wait=Math.max(wait,1.9);return false}
+    restful=true
+    // She has something to say, and says it to his face.
+    if(l.voice>0&&scenes.includes(idle)){idle=null;wait=2.4}
     wait-=dt
     if(wait>0)return false
-    if(idle){idle=null;wait+=1.5+1.9*rnd();return false}
+    if(idle){wait+=scenes.includes(idle)?3+3*rnd():1.5+1.9*rnd();idle=null;return false}
     if(l.idle>13.2||l.voice>0)return false
-    if(!bag.length){
-      bag=Object.keys(idles)
-      if(previousIdle)for(let i=bag.length-1;i>0;i--){const j=Math.floor(rnd()*(i+1));[bag[i],bag[j]]=[bag[j],bag[i]]}
-      if(bag[0]===previousIdle)bag.push(bag.shift())
+    // What does not suit the moment stays in the bag for a better one.
+    const free=audience(p),i=bag.findIndex(name=>!(gentle()&&['coin','chase','whiff','waltz'].includes(name)||room&&['inspect','chase'].includes(name)||
+      scenes.includes(name)&&!(free>idles[name])))
+    if(i<0){
+      const more=Object.keys(idles).filter(name=>!bag.includes(name))
+      for(let i=more.length-1;i>0;i--){const j=Math.floor(rnd()*(i+1));[more[i],more[j]]=[more[j],more[i]]}
+      if(more[0]===previousIdle)more.push(more.shift())
+      bag.push(...more)
+      return false
     }
-    do idle=bag.shift()
-    while(idle&&(gentle()&&['coin','chase'].includes(idle)||room&&['inspect','chase'].includes(idle)))
-    if(!idle){idle=null;return false}
+    idle=bag.splice(i,1)[0]
     previousIdle=idle
     return true
   }
@@ -415,13 +484,30 @@ export function lunaFlight({gentle:mild=false,walls=obstacles,walkers=()=>[],hea
     // has to keep up with Nyx may wait for this.
     if(!gentle()&&['chase','inspect','peek','ears','guide','cheer'].includes(next)&&before!=='jump'&&before!=='flip')wind=windLength=.15
   }
-  let tailTip=null
+  let tailTip=null,shove=0,over=0
+  const soon=v()
 
   // Out of whatever is solid. Pressed close to him she goes up over his ears,
   // not into them.
   function squeeze(p){
+    // Where he will be in a moment, too, or the corner of a house that he
+    // passes would only move her once it touches her.
+    soon.copy(p).addScaledVector(drift,.1)
+    if(!room)clear(soon,target,.36,.012)
     clear(p,target,.36,.012)
     if(!wish.snug)target.y+=Math.max(0,(1-smooth(Math.hypot(target.x,target.z),.5,.98))*(2.5-target.y))
+    target.y+=over*Math.max(0,2.85-target.y)
+  }
+  // Somebody stands between her and Nyx, who is on his way. Whoever has a
+  // wall behind them leaves no way round, so she takes the one over the hat.
+  function held(){
+    let most=0
+    if(!room)for(let i=0;i<company;i++){
+      const b=bodies[i],x=position.x-b.x,z=position.z-b.z,d=Math.max(1e-4,Math.hypot(x,z))
+      const beyond=-((target.x-off.x)*x+(target.z-off.z)*z)/d
+      most=Math.max(most,smooth(beyond,.35,.9)*(1-smooth(d,b.r+.4,b.r+.8)))
+    }
+    return most
   }
   function tick(h,s,p){
     clock+=h;since+=h
@@ -471,6 +557,9 @@ export function lunaFlight({gentle:mild=false,walls=obstacles,walkers=()=>[],hea
     let dx=off.x-brow.x,dy=off.y-brow.y,dz=off.z-brow.z,d=Math.hypot(dx,dy,dz)
     const soft=wish.snug?.02:.14
     if(d<headRoom+soft&&d>1e-4)vel.addScaledVector(point.set(dx,dy,dz),190*(headRoom+soft-d)/d*h)
+    // At speed that comes too late. Let her brake for him from further out.
+    const nearing=-(vel.x*dx+vel.y*dy+vel.z*dz)/Math.max(d,1e-4)-12*Math.max(0,d-headRoom)
+    if(nearing>0&&d>1e-4)vel.addScaledVector(point.set(dx,dy,dz),nearing/d*(1-Math.exp(-40*h)))
     off.addScaledVector(vel,h)
     dx=off.x-brow.x;dy=off.y-brow.y;dz=off.z-brow.z;d=Math.hypot(dx,dy,dz)
     if(d<headRoom){
@@ -592,7 +681,7 @@ export function lunaFlight({gentle:mild=false,walls=obstacles,walkers=()=>[],hea
       beat=key;progress=q.progress;echo=l.echo;ringing=key
     }else beat=ringing=-1
     if(reset){
-      idle=null;wait=2.4;party=wind=coil=hop=0;airborne=false
+      idle=null;wait=2.4;party=wind=coil=hop=over=0;airborne=false
       for(const k in trick)trick[k].u=1
       line=null
     }
@@ -640,18 +729,29 @@ export function lunaFlight({gentle:mild=false,walls=obstacles,walkers=()=>[],hea
       vel.x-=.86*point.x;vel.y-=.8*point.y;vel.z-=.86*point.z
       const n=Math.max(1,Math.round(dt*240)),h=dt/n
       for(let i=1;i<=n;i++)tick(h,i/n,p)
+      const stuck=held();over=damp(over,stuck,stuck>over?14:3.5,dt)
+      // What she is about to fly into turns her aside before she is there.
+      if(!room){
+        const ahead=.08
+        tip.copy(vel).add(drift).multiplyScalar(ahead).add(position).sub(p.p);point.copy(tip)
+        clear(p.p,point,.33,0)
+        vel.addScaledVector(point.sub(tip),(1-Math.exp(-18*dt))/ahead)
+      }
       // Whatever the body was doing, it ends the frame on this side of a wall.
       point.subVectors(position,p.p)
       const x=point.x,y=point.y,z=point.z
-      clear(p.p,point,.24,0)
+      clear(p.p,point,room?.24:.33,0)
       point.y=Math.max(point.y,floor+.32)
-      // At a corner the way out can change from one wall to the other. Better
-      // a wing in the plaster for a moment than a jump.
-      const shift=Math.hypot(point.x-x,point.y-y,point.z-z),most=11*dt
-      if(shift>most){const k=most/shift;point.set(x+(point.x-x)*k,y+(point.y-y)*k,z+(point.z-z)*k)}
-      if(point.x!==x||point.y!==y||point.z!==z){
-        off.x+=point.x-x;off.y+=point.y-y;off.z+=point.z-z
-        position.copy(p.p).add(point);lastPoint.copy(position)
+      // Better a wing in the plaster for a moment than a jump, so she is eased
+      // out of it, and no longer flies on into the wall.
+      const shift=Math.hypot(point.x-x,point.y-y,point.z-z)
+      shove=shift>1e-6?room?Math.min(11,shift/dt):Math.min(11,shift*(1-Math.exp(-20*dt))/dt,shove+130*dt):0
+      if(shove){
+        const k=shove*dt/shift,nx=(point.x-x)/shift,ny=(point.y-y)/shift,nz=(point.z-z)/shift
+        const into=(vel.x+drift.x)*nx+(vel.y+drift.y)*ny+(vel.z+drift.z)*nz
+        if(into<0)vel.addScaledVector(tip.set(nx,ny,nz),-into*(1-Math.exp(-22*dt)))
+        off.x+=(point.x-x)*k;off.y+=(point.y-y)*k;off.z+=(point.z-z)*k
+        position.set(x+(point.x-x)*k,y+(point.y-y)*k,z+(point.z-z)*k).add(p.p);lastPoint.copy(position)
       }
     }
     here0.copy(p.p)
@@ -693,15 +793,19 @@ export function lunaFlight({gentle:mild=false,walls=obstacles,walkers=()=>[],hea
     const drowsy=l.nap?0:smooth(l.idle||0,13.5,17.8)
     const feel=(key,value,rate=8)=>mood[key]=out.reset?value:damp(mood[key],value,rate,dt)
     feel('joy',Math.max(party>0?1:0,l.cheer>0?1:0,act==='ride'?.75:0,act==='glide'?.45:0,act==='flip'?.8:0,busy('coin')?.7:0,act==='shoulder'?.55:0,act==='peek'&&since>2.3?.6:0,
+      act==='preen'&&since>3.7?.42:0,act==='waltz'?.4:0,
       act==='talk'&&out.talking&&tone==='bright'?.55:0,opening*.5),party>0?13:7)
     feel('sleep',l.nap?1:0,l.nap?1.6:11)
     feel('drowsy',drowsy,3)
-    feel('shy',act==='talk'&&(tone==='shy'||tone==='wistful')&&out.talking?1:0,5)
+    feel('shy',act==='talk'&&(tone==='shy'||tone==='wistful')&&out.talking?1:act==='whiff'&&since>4.5?.5:0,5)
     feel('think',act==='talk'&&(out.talking?tone==='curious':true)?.8:act==='aim'?.5:act==='inspect'&&since<3.2?.7:0,6)
-    feel('awe',act==='inspect'&&since>3.2&&since<4?1:act==='jump'?.45:act==='chase'?.35:act==='ears'&&since<2?.4:0,14)
+    feel('awe',act==='inspect'&&since>3.2&&since<4?1:act==='jump'?.45:act==='chase'?.35:act==='ears'&&since<2?.4:act==='whiff'&&since>4&&since<4.6?1:0,14)
     feel('effort',act==='train'?1:act==='sprint'?.7:act==='glide'?.4:0,6)
-    feel('sing',Math.max(hop,l.echo>=0?.8:0),18)
-    feel('sly',act==='peek'&&since<2?1:act==='guide'&&since%2.3>1&&since%2.3<2?.6:0,9)
+    feel('sing',Math.max(hop,l.echo>=0?.8:0,act==='waltz'&&since>.6&&since<4.8?.35:0,act==='whiff'&&since>4.9&&since<5.7?.5:0),18)
+    feel('sly',act==='peek'&&since<2?1:act==='guide'&&since%2.3>1&&since%2.3<2?.6:act==='preen'&&since<4.6?.5:0,9)
+    // Eyes shut for sheer pleasure, and a wink.
+    out.bliss=out.reset?0:damp(out.bliss,act==='whiff'&&since>1.3&&since<4||act==='waltz'&&since>1.1&&since<3.2?1:0,act==='whiff'&&since>=4?30:9,dt)
+    out.wink=act==='preen'&&since>3.7&&since<3.9?1:0
     out.wiggle=wiggle;out.tone=tone;out.party=out.reset?0:damp(out.party,party>0?1:0,10,dt)
 
     // Face the camera, then turn part of the way to whatever has her
@@ -796,6 +900,10 @@ export function lunaFlight({gentle:mild=false,walls=obstacles,walkers=()=>[],hea
       const spring=pulse(since,3.12,3.3,3.6,4.3)
       spark.set(Math.sin(azimuth+side*1.42)*1.55,floor+.2+.75*spring,Math.cos(azimuth+side*1.42)*1.55).add(p.p)
       if(since>3.2&&sparked!==1){sparked=1;pop(spark,9)}
+    }else if(act==='preen'){
+      if(since>3.82&&sparked!==1){sparked=1;pop(at,gentle()?3:7)}
+    }else if(act==='waltz'){
+      if(since>3.3&&sparked!==1){sparked=1;start('coin',1.45,{turns:1})}
     }else sparked=0
     // Stars at the very top of the cartwheel.
     const crest=busy('loop')&&trick.loop.u>.5/trick.loop.turns

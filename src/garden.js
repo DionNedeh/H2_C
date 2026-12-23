@@ -352,7 +352,7 @@ function architecture(context){
     const gleam=haloBatch(scene,10,1.6,0xff8744),place=new T.Matrix4()
     for(let i=0;i<18;i++){
       const angle=tau*i/18
-      obstacles.push({x:x+.96*r*Math.cos(angle),y:y+3.86,z:z+.96*r*Math.sin(angle),r:r*.241,h:.63,koiOnly:true})
+      obstacles.push({x:x+.96*r*Math.cos(angle),y:y+3.86,z:z+.96*r*Math.sin(angle),r:r*.241,h:.63,koiOnly:true,shade:0})
     }
     for(let j=0;j<10;j++){
       const a=j*tau/10,xx=x+Math.cos(a)*r,zz=z+Math.sin(a)*r
@@ -437,7 +437,7 @@ function architecture(context){
     }
     // Fit the counter along the frontage without blocking the aisle.
     for(const i of [-1,0,1])solid(x+.672*i,floor,z,.698,y+.84-floor)
-    obstacles.push({x,y:y+2.15,z,r:1.34,h:.43,koiOnly:true})
+    obstacles.push({x,y:y+2.15,z,r:1.34,h:.43,koiOnly:true,shade:1.35})
     display(context,x,y,z,color,index)
     dressStall(context,[x,y,z,color],index)
     for(let i=-1;i<=1;i++)plants(x+i*.677,y+.951,z-.221,.5,10,true)

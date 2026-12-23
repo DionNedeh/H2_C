@@ -45,21 +45,29 @@ export function facadeDistance(target,offset,building,radius=0,height=0){
   const py=(target.y-y)/stretch
   const dx=(offset.x*a-offset.z*b)/scale,dz=(offset.x*b+offset.z*a)/scale,dy=offset.y/stretch
   const r=radius/scale,h=height/stretch
+  // Nyx can leap up beneath an awning. The lens on the street is not behind it.
+  const beneath=!height&&pz>1.6&&dz>0
   return Math.min(
     box(px,py,pz,dx,dy,dz,1.964,-.28,5.11,-1.679,1.779,r,h),
     box(px,py,pz,dx,dy,dz,.816,-.14,2.05,1.6,2.063,r,h),
-    box(px,py,pz,dx,dy,dz,1.994,1.658,2.946,1.39,2.576,r,h),
+    beneath?Infinity:box(px,py,pz,dx,dy,dz,1.994,1.658,2.946,1.39,2.576,r,h),
     box(px,py,pz,dx,dy,dz,2.22,4.82,6.12,-1.93,1.93,r,h),
     box(px,py,pz,dx,dy,dz,1.59,6.1,7.52,-1.93,1.93,r,h)
   )
 }
 
+// A lamp post or the pole of a stall is thinner than Nyx's arm. It never keeps
+// the lens from standing behind it.
+export const slender=o=>!o.facade&&o.r<.2
+
 // The first thing in the way, or the whole requested length.
-function reach(target,offset,requested,obstacles,walkers){
+// Nyx walks under a roof on posts, but the lens cannot look through it. Its
+// `shade` says how far below it the wares hang that would hide him.
+function reach(target,offset,requested,obstacles,walkers,shades=false){
   let limit=requested
   const flat=offset.x*offset.x+offset.z*offset.z
   for(const o of obstacles){
-    if(o.koiOnly)continue
+    if(o.koiOnly&&!(shades&&o.shade>=0))continue
     const x=o.x-target.x,z=o.z-target.z
     const radius=o.r+.222
     if(Math.abs(x)>limit+radius+1||Math.abs(z)>limit+radius+1)continue
@@ -69,12 +77,21 @@ function reach(target,offset,requested,obstacles,walkers){
     }
     const dot=x*offset.x+z*offset.z
     if(dot<=0||flat<1e-6)continue
-    const across=radius*radius*flat-(x*offset.z-z*offset.x)**2
+    // The lens needs room beside a trunk, but far less where Nyx himself
+    // brushes past it. There the whole view shut at a mere graze.
+    const wide=o.r+.222*Math.min(1,.25+.6*dot/flat)
+    const across=wide*wide*flat-(x*offset.z-z*offset.x)**2
     if(across<0)continue
-    const hit=(dot-Math.sqrt(across))/flat
-    if(hit>limit||hit<-.03)continue
+    let hit=(dot-Math.sqrt(across))/flat
+    if(hit>limit)continue
+    if(hit<-.03){
+      // Within a hand of a trunk, Nyx can still be seen from beside it and from
+      // the far side, but not through it.
+      if(dot<=0||x*x+z*z-dot*dot/flat>=o.r*o.r)continue
+      hit=0
+    }
     const y=target.y+hit*offset.y
-    if(y<o.y-.14||y>o.y+o.h+.16)continue
+    if(y<o.y-(o.shade??0)-.14||y>o.y+o.h+.16)continue
     limit=Math.min(limit,hit)
   }
   for(const house of walkers){
@@ -83,8 +100,8 @@ function reach(target,offset,requested,obstacles,walkers){
   }
   return limit
 }
-export function cameraRange(target,offset,requested,obstacles,walkers){
-  const limit=reach(target,offset,requested,obstacles,walkers)
+export function cameraRange(target,offset,requested,obstacles,walkers,shades){
+  const limit=reach(target,offset,requested,obstacles,walkers,shades)
   return Math.max(.39,limit===requested?requested:limit-.044)
 }
 // How much of a level step away from Nyx stays clear. The camera leads the
@@ -167,21 +184,23 @@ export function roomRange(p,dir,requested){
 // A single ray suddenly gets metres shorter when it grazes a tree or shop.
 // Sweep ahead along the current walk and orbit so there is time to move the
 // lens inward. The present ray is always the final hard stop.
-// Coming back out has no such hurry. Wait for the first moment after a wall,
-// then gather speed over a third of a second, so passing a row of posts does
-// not pump the lens in and out. This is the ramp's integral over a frame.
+// Coming back out has no such hurry. Once a wall has held it, the lens gathers
+// speed over a third of a second, so passing a row of posts does not pump it in
+// and out, and the end of a wall does not fling it back.
 const settle=.34,recovery=6.6
-const recovered=(from,dt)=>{
-  const f=u=>u<settle?u*u/(2*settle):u-settle/2
-  return f(from+dt)-f(from)
-}
-export function cameraBoom({obstacles=[],walkers=[],range:measure=cameraRange}){
-  let last=null,yaw=0,pitch=0,clear=settle
-  const pivot={},ray={},near=[]
-  function cast(start,a,b,range){
+// Whatever stands beside the line, but not on it, keeps the lens closer in
+// case the next turn goes that way. It has no say while the view rests, or
+// once it turns the other way, and on a walk it leaves this share of the length.
+const elbow=.62,unit=x=>Math.max(0,Math.min(1,x))
+// `slim` lets posts pass between Nyx and the lens. Awnings only ask the lens to
+// come in front of them. It may cross one for a moment, but never a wall.
+export function cameraBoom({obstacles=[],walkers=[],range:measure=cameraRange,slim=false}){
+  let last=null,yaw=0,pitch=0,free=true,out=0,rush=0,pace=0
+  const pivot={},ray={},solid=[],near=[]
+  function cast(start,a,b,range,among=near){
     const flat=Math.cos(b)
     ray.x=-Math.sin(a)*flat;ray.y=Math.sin(b);ray.z=-Math.cos(a)*flat
-    return measure(start,ray,range,near,walkers)
+    return measure(start,ray,range,among,walkers,slim)
   }
   // A metre of travel near Nyx changes the apparent scale far more than
   // one at full extension. Ease in ratios of distances instead.
@@ -192,45 +211,112 @@ export function cameraBoom({obstacles=[],walkers=[],range:measure=cameraRange}){
     const dx=last?target.x-last.x:0,dy=last?target.y-last.y:0,dz=last?target.z-last.z:0
     const turn=last?Math.atan2(Math.sin(angle-yaw),Math.cos(angle-yaw)):0
     const tilt=last?elevation-pitch:0
+    const cut=!last
     last??={}
     last.x=target.x;last.y=target.y;last.z=target.z
     yaw=angle;pitch=elevation
     // Bound prediction around cuts, teleports and sudden reversals.
     const travel=Math.hypot(dx,dy,dz)
-    const lead=Math.min(.22/dt,2.45/Math.max(.001,travel),1.55/Math.max(.001,Math.abs(turn),Math.abs(tilt)))
+    const lead=Math.min(.32/dt,3.6/Math.max(.001,travel),1.55/Math.max(.001,Math.abs(turn),Math.abs(tilt)))
     const sweep=lead*(travel+requested*(Math.abs(turn)+Math.abs(tilt)))
     const steps=travel>1.5||sweep<.012?0:11
     // Also check the old lens position while zooming in. The requested
     // distance itself isn't a wall (for example when releasing Koi aim).
     const span=Math.max(zoom,requested),reach=span+travel*lead+1.23
-    near.length=0
+    near.length=solid.length=0
     for(const o of obstacles){
-      if(!o.koiOnly&&Math.abs(o.x-target.x)<reach+o.r&&Math.abs(o.z-target.z)<reach+o.r)near.push(o)
+      if(o.koiOnly?!(slim&&o.shade>=0):slim&&slender(o))continue
+      if(Math.abs(o.x-target.x)>reach+o.r||Math.abs(o.z-target.z)>reach+o.r)continue
+      near.push(o)
+      if(!o.koiOnly)solid.push(o)
     }
-    const hard=cast(target,angle,elevation,span)
-    let goal=Math.min(hard,requested)
-    // Give the lens room to ease in even when turning from rest next to
-    // a post. Keep the same ray count, tapering out to either side.
-    for(let i=1;i<=10;i++){
-      const a=i*.077
-      const stop=Math.min(cast(target,angle-a,elevation,requested),cast(target,angle+a,elevation,requested))
-      if(stop<goal)goal=Math.min(goal,soften(stop,requested,i/11))
-    }
-    for(let i=1;i<=steps;i++){
-      const t=i*lead/12,a=angle+t*turn,b=elevation+t*tilt
-      pivot.x=target.x+t*dx;pivot.y=target.y+t*dy;pivot.z=target.z+t*dz
-      const stop=cast(pivot,a,b,requested)
-      if(stop<goal)goal=Math.min(goal,soften(stop,requested,(i-1)/11))
-    }
+    // After a cut there is no moment for anything.
+    const hard=cast(target,angle,elevation,span,cut?near:solid)
+    let goal=solid.length<near.length?cast(target,angle,elevation,requested):Math.min(hard,requested)
     // Slow pans need gentler damping than a sprint past the same post.
     const speed=(2*travel+2.5*Math.abs(turn)+1.8*Math.abs(tilt))/dt
-    const pulled=goal<zoom
-    const ease=pulled?dt*Math.min(32,7+speed*2.15):recovery*recovered(clear,dt)
-    // Only a wall resets the wait. The wheel and a sprint stay immediate.
-    clear=pulled&&goal<requested-.02?0:Math.min(settle,clear+dt)
+    const spare=goal*(1-(1-elbow)*unit(speed*.5))
+    // Give the lens room to ease in even when turning from rest next to
+    // a post, tapering out to either side.
+    const whole=goal,leaving=2.5*turn/dt
+    for(let side=-1;side<2;side+=2){
+      const behind=whole*unit(-side*leaving)
+      for(let i=1;i<=10&&behind<goal;i++){
+        const stop=cast(target,angle+side*i*.077,elevation,requested)
+        if(stop<goal)goal=Math.min(goal,Math.max(behind,spare*unit((i-1)/2),soften(stop,requested,i/11)))
+      }
+    }
+    // How fast the lens has to come in so that it is there in time. While that
+    // is slow enough the easing below does it, and more gently.
+    let haste=0
+    for(let i=1;i<=steps;i++){
+      const t=i*lead/11,a=angle+t*turn,b=elevation+t*tilt
+      pivot.x=target.x+t*dx;pivot.y=target.y+t*dy;pivot.z=target.z+t*dz
+      haste=Math.max(haste,(zoom-cast(pivot,a,b,requested))/(t*dt))
+    }
+    if(haste<16&&rush<12)haste=0
+    // A little faster than it must, for the wall comes nearer meanwhile, and
+    // gathered over some frames, so that not even a run past a trunk is a jolt.
+    rush+=(1.35*Math.min(38,haste)-rush)*(1-Math.exp(-dt*(haste>rush?55:36)))
+    const gap=Math.log(goal/zoom)
+    // Only a wall has the lens wait. The wheel and a sprint stay immediate.
+    const open=goal>=requested-.02
+    let ease=dt*Math.min(32,7+speed)
+    if(gap<=0||haste>.1)out=0
+    if(gap>0){
+      const want=recovery*gap,now=free&&open
+      const was=now?want:Math.min(out,want)
+      out=now?want:Math.min(want,out+dt*want/settle)
+      ease=dt*(was+out)*.5/gap
+    }
+    free=open&&(free||out>=recovery*gap)
     const eased=goal*(zoom/goal)**Math.exp(-ease)
-    const inward=dt*(8+Math.min(40,1.95*speed))
-    return Math.min(hard,Math.max(eased,zoom-inward))
+    const inward=dt*(8+Math.min(16,1.95*speed))
+    // Nor may it turn round on the spot while there is time to brake.
+    let next=Math.max(eased,zoom-inward,cut?0:zoom+dt*(pace-dt*(120+60*speed)))
+    if(rush>.1)next=Math.min(next,zoom-dt*rush)
+    next=Math.min(hard,Math.max(.39,next))
+    pace=(next-zoom)/dt
+    return next
   }
-  return {step,reset(){last=null;clear=settle}}
+  return {step,reset(){last=null;free=true;out=rush=pace=0}}
+}
+
+// Rather than press against whatever stands behind Nyx, the lens steps around
+// it. For as long as the hand is on the camera the picture keeps the direction
+// that it was given, and Nyx only moves a little off the middle. Left alone
+// beside a wall, the view may turn after the lens and look along the street.
+const stride=.08,rays=16,margin=2
+export const stepAside={lean:.5,turn:.78}
+// What a view of this length is worth, against the way round to it.
+const worth=room=>room<.5?.2*(room-.5):1-Math.exp(.5-room)
+export function sidestep({obstacles,walkers}){
+  const ray={},near=[],room=new Float64Array(2*(rays+margin)+1)
+  let side=0
+  // How far round to go, from what stands there now. `most` is the furthest.
+  return (target,angle,elevation,length,most,slim)=>{
+    near.length=0
+    for(const o of obstacles){
+      if(o.koiOnly&&!(o.shade>=0)||slim&&slender(o))continue
+      if(Math.abs(o.x-target.x)<length+o.r+.4&&Math.abs(o.z-target.z)<length+o.r+.4)near.push(o)
+    }
+    const flat=Math.cos(elevation),n=Math.min(rays,Math.floor(most/stride+.01)),wide=n+margin
+    let free=true
+    ray.y=Math.sin(elevation)
+    for(let i=-wide;i<=wide;i++){
+      const a=angle+i*stride
+      ray.x=-Math.sin(a)*flat;ray.z=-Math.cos(a)*flat
+      if((room[i+wide]=reach(target,ray,length,near,walkers,true))<length)free=false
+    }
+    if(free)return side=0
+    let best=-Infinity,want=0
+    for(let i=-n;i<=n;i++){
+      let open=length
+      for(let k=-margin;k<=margin;k++)open=Math.min(open,room[i+k+wide])
+      const a=i*stride,value=worth(open)-.18*Math.abs(a)-.15*a*a-(i*side<0?.12:0)
+      if(value>best+1e-6){best=value;want=a}
+    }
+    side=Math.sign(want)
+    return want
+  }
 }
