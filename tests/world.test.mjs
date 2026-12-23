@@ -229,12 +229,13 @@ test('the trees and the flower beds stand where each city first put them',()=>{
   // One stream places a city's trees and then its flower beds, so a draw
   // added anywhere along the way moves what follows. Whatever stands solid
   // in a city is counted and its places and girths are added up, which finds
-  // a tree out of place without knowing a tree by its look.
-  // The stray cat's seat has a fixed place that no stream deals, so it is
-  // looked for by that place and set aside. There is one to a city.
+  // a tree out of place without knowing a tree by its look. The pieces of
+  // the clock gardens came later and take no part in the draw. The stray
+  // cat's seat has a fixed place that no stream deals, so it is looked for
+  // by that place and set aside. There is one to a city.
   const seat=o=>seats.some(c=>c.x===o.x&&c.z===o.z)
   const solid=cities.map(city=>{
-    const near=obstacles.filter(o=>Math.hypot(o.x-city.x,o.z-city.z)<city.r),inside=near.filter(o=>!seat(o))
+    const near=obstacles.filter(o=>!o.ornament&&Math.hypot(o.x-city.x,o.z-city.z)<city.r),inside=near.filter(o=>!seat(o))
     assert.equal(near.length-inside.length,1,city.name+' seat')
     return [inside.length,+inside.reduce((sum,o)=>sum+o.x+o.z+o.r,0).toFixed(3)]
   })

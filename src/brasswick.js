@@ -4,7 +4,7 @@ import {mergeFixed} from './rendering.js'
 import {batcher,joint,mesh,lit} from './art.js'
 import {medallion} from './inlay.js'
 import {turned,opal} from './turnery.js'
-import {localLights} from './lamplight.js'
+import {castMetal,polished} from './clockwork.js'
 import {tau,v} from './motion.js'
 import {spot,wards,wardAt} from './isles.js'
 import {beam} from './structure.js'
@@ -13,7 +13,8 @@ import {needle} from './voyage.js'
 const gold=0xf7bd64,ivory=0xffe5ae,ink=0x331e39,half=Math.PI/2
 const enamel=0x187678,copper=0xb76038
 const brassSkin=new T.MeshStandardMaterial({vertexColors:true,metalness:.35,roughness:.38})
-brassSkin.onBeforeCompile=localLights
+// Every face is turned brass, which shows the sky and the wear of its years.
+brassSkin.onBeforeCompile=shader=>castMetal(shader,polished)
 
 // Tooth pitch and phase are shared by the two shafts. The tips are
 // narrower than the hollows, with room for the brass bevel at full mesh.
