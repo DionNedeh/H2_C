@@ -1,13 +1,13 @@
 // Doors, the Skytrain map and rescues change the picture at once. A star of
 // night closes on Nyx, the new place is drawn behind it and the star opens
 // again. The veil is two layers of plain CSS, so it costs the scene nothing.
-const tau=Math.PI*2,count=48
+const tau=Math.PI*2,count=96
 const mix=(a,b,t)=>a+(b-a)*t
 
 // A hole in a sheet. Small it is the four-pointed star of the crest, and it
 // blooms into a circle as it grows, so the corners of the screen clear early.
 export function hole(x,y,radius,width,height,span=Math.hypot(width,height)){
-  const round=Math.min(1,Math.max(0,radius/(span*.42)-.12)),points=[]
+  const round=Math.min(1,Math.max(0,radius/(span*.62)-.2)),points=[]
   for(let i=0;i<=count;i++){
     const a=i/count*tau,along=Math.abs(Math.cos(2*a))
     const star=.24+.76*along**3.4
@@ -25,8 +25,8 @@ export function wipeFrames(x,y,width,height,opening,rim=0){
   const far=Math.max(Math.hypot(x,y),Math.hypot(width-x,y),Math.hypot(x,height-y),Math.hypot(width-x,height-y))
   const steps=opening?14:9
   return Array.from({length:steps+1},(_,i)=>{
-    const u=i/steps,size=(opening?open(u):close(u))*far*1.12
-    const radius=size&&size*(1+rim*.055)+rim*7
+    const u=i/steps,size=(opening?open(u):close(u))*far*1.52
+    const radius=size&&size*(1+rim*.03)+rim*6
     return {clipPath:hole(x,y,radius,width,height),offset:u}
   })
 }

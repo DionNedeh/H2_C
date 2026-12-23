@@ -117,6 +117,7 @@ const book=journalUI(el,player,{
   },
   celebrate(level){
     player.luna.cheer=level?1.25:.82
+    shot.marvel()
     if(level&&!player.room)fx.burst(player.p.clone().add(v(0,1,0)),60,0xffdc85,4)
     ;(level?[523,659,784,1047]:[740,988]).forEach((f,i)=>sound(f,.46,i*.103,.026))
   }
@@ -293,6 +294,7 @@ function event(kind,data){
     case 'weave':message('A new shortcut shimmers',1.75);break
     case 'ring':
       message('Sky ring  ✦  '+player.rings,1.4)
+      shot.rush()
       fx.burst(at,74,0x8efbff,5)
       ;[739,987,1479].forEach((n,i)=>sound(n,.56,.056*i))
       break
@@ -316,7 +318,7 @@ function event(kind,data){
       fx.burst(at,36,0xb784ff);break
     case 'complete':
       fx.burst(at.add(v(0,1,0)),150,0xffd76b,7)
-      message(data,6)
+      message(data,6);shot.marvel()
       ;[330,440,554,659,880,1109,1318].forEach((n,i)=>sound(n,1.5,.13*i))
   }
 }
@@ -334,6 +336,7 @@ function togglePause(value=!pause,journal=false){
     look.release()
     saves.flush()
     el('faceMarker').hidden=!canFaceMarker()
+    el('photoButton').disabled=!photoReady(player)
     if(journal){book.show();focusBook()}
     else{refreshMap();el('resume').focus()}
   }else{

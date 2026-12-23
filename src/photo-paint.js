@@ -102,24 +102,28 @@ export function paintFrame(ctx,w,h,id,place=''){
     ctx.shadowBlur=0
     star(ctx,cx,m,13*s,.24);star(ctx,cx,h-m,13*s,.24)
   }else if(id==='moon'){
-    const r=Math.min(w*.45,h*.445)
-    ctx.fillStyle='#0d0720'
-    outside(ctx,w,h,()=>ctx.arc(cx,cy,r,0,Math.PI*2,true))
+    // Rather an egg than a circle in a wide picture, to keep more of the view.
+    const ry=Math.min(w*.445,h*.44),rx=Math.min(w*.455,ry*1.42)
+    const oval=more=>ctx.ellipse(cx,cy,rx+more,ry+more,0,0,Math.PI*2)
+    const night=ctx.createRadialGradient(cx,cy,ry*.8,cx,cy,Math.hypot(cx,cy))
+    ;['#33205c','#1a1040','#0c0722'].forEach((c,i)=>night.addColorStop(i/2,c))
+    ctx.fillStyle=night
+    outside(ctx,w,h,()=>{ctx.moveTo(cx+rx,cy);oval(0)})
     // A quiet field of stars, the same on every picture.
     for(let i=0;i<150;i++){
       const u=(Math.sin(i*127.1)*43758.5453)%1,v=(Math.sin(i*311.7+4)*24634.6345)%1
       const x=Math.abs(u)*w,y=Math.abs(v)*h
-      if(Math.hypot(x-cx,y-cy)<r+26*s)continue
+      if(Math.hypot((x-cx)/(rx+30*s),(y-cy)/(ry+30*s))<1)continue
       ctx.globalAlpha=.25+.6*Math.abs((u*7)%1);ctx.fillStyle=i%5?'#cdbcff':'#ffd89a'
-      star(ctx,x,y,(1.6+3.4*Math.abs((v*9)%1))*s,.3)
+      star(ctx,x,y,(2+5.5*Math.abs((v*9)%1)**2)*s,.3)
     }
     ctx.globalAlpha=1;ctx.strokeStyle=ctx.fillStyle=gold(ctx,w,h)
     for(const [d,line] of [[5,5],[17,1.5]]){
-      ctx.lineWidth=Math.max(1,line*s);ctx.beginPath();ctx.arc(cx,cy,r+d*s,0,Math.PI*2);ctx.stroke()
+      ctx.lineWidth=Math.max(1,line*s);ctx.beginPath();oval(d*s);ctx.stroke()
     }
-    for(let i=0;i<24;i++){
-      const a=i*Math.PI/12,d=r+29*s
-      if(cy-Math.cos(a)*d>4*s&&cy-Math.cos(a)*d<h-4*s)star(ctx,cx+Math.sin(a)*d,cy-Math.cos(a)*d,(i%6?4:12)*s,.26)
+    for(let i=0;i<32;i++){
+      const a=i*Math.PI/16
+      star(ctx,cx+Math.sin(a)*(rx+32*s),cy-Math.cos(a)*(ry+32*s),(i%8?i%4?3.5:7:14)*s,.26)
     }
   }else if(id==='card'){
     const m=30*s,foot=112*s

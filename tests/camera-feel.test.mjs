@@ -173,10 +173,25 @@ test('hands the direction on the screen to the player after a rest',()=>{
   assert.ok(!w.shot.drifting&&Math.abs(w.shot.shown-shown)<1e-9)
 })
 
+test('leans in for a discovery and lets go again',()=>{
+  const w=town()
+  w.step(120)
+  const {fov}=w.camera,far=w.camera.position.distanceTo(w.player.p)
+  w.shot.marvel()
+  let last=fov,least=fov
+  for(let i=0;i<240;i++){
+    w.step();least=Math.min(least,w.camera.fov)
+    assert.ok(Math.abs(w.camera.fov-last)<.2,'the lens jumps');last=w.camera.fov
+  }
+  assert.ok(least<fov-2)
+  assert.ok(Math.abs(w.camera.fov-fov)<.01&&Math.abs(w.camera.position.distanceTo(w.player.p)-far)<.01)
+})
+
 test('waits without a drift when the camera is steady',()=>{
   const w=town({steady:true})
   w.step(60*3)
   const at=w.camera.position.clone()
+  w.shot.marvel();w.shot.rush()
   w.step(60*(dreamAfter+6))
   assert.ok(w.camera.position.distanceTo(at)<1e-6)
 })

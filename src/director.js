@@ -106,6 +106,11 @@ export function createDirector({camera,player,view,obstacles,walkers=[],clock:ti
     shot.pitch=lerp(orbit.previousPitch,orbit.pitch,f)
   }
 
+  // A star or a finished job draws the lens in for a breath, then lets go.
+  let wonder=9
+  const breath=3.4
+  function marvel(){if(wonder>breath)wonder=0}
+  function rush(){if(!calm())feel.rush()}
   // Talks and discoveries. `hold` eases towards a framing and away from it.
   const hold={x:seek(),z:seek(),yaw:seek(),pitch:seek(),pull:seek(),lens:seek()}
   const stage={key:null,age:0,free:false,turned:false,shot:null}
@@ -369,6 +374,9 @@ export function createDirector({camera,player,view,obstacles,walkers=[],clock:ti
     idle=still?idle+dt:0
     const o=feel.step(dt,s,shot.yaw,{calm:quiet,small,idle:shot.title&&!shot.framing?dreamAfter:idle})
     shot.drifting=o.dream>.5&&!shot.title
+    wonder+=dt
+    const awe=quiet||wonder>breath?0:Math.sin(Math.PI*(wonder/breath)**.6)**2
+    o.pull-=.4*awe;o.lens-=3*awe
     introduce(dt)
     compose(dt,s,shot.yaw+o.yaw+hold.yaw.value)
     const want=small&&['host','guest'].includes(s.visits.dialog?.target)
@@ -387,7 +395,7 @@ export function createDirector({camera,player,view,obstacles,walkers=[],clock:ti
     s.portrait=hides(s,want)
     finish()
   }
-  Object.assign(shot,{cut,settle,skip,face,turn,touch,zoomBy,blend,update,heard,present,begin,
+  Object.assign(shot,{cut,settle,skip,face,turn,touch,zoomBy,blend,update,heard,present,begin,marvel,rush,
     zoomTo(d){shot.distance=zoom=d}})
   // Whether the player has taken the camera on this ride, and the direction
   // on the screen including every offset.

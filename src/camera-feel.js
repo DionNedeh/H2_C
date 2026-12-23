@@ -148,5 +148,7 @@ export function cameraFeel(){
     drift.yaw.set();out.yaw=0;age=0
     return value
   }
-  return {step,reset,forget,release,out}
+  // A ring in the sky widens the lens for a moment.
+  const rush=()=>lens.kick(34)
+  return {step,reset,forget,release,rush,out}
 }
