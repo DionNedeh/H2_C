@@ -228,7 +228,9 @@ export function moonlight(scene,chest,g){
     const flying=g.visible?(1-flight.opening)*(1-.8*mood.sleep):0,fast=smooth(speed,1.6,7.5)*flying,tipsOut=wings.shine()
     points[0].copy(base);points[0].y-=.03
     for(let i=0;i<2;i++)body.localToWorld(bendMoon(points[i+1].copy(horns[i])))
-    if(tipsOut>0){points[3].copy(wings.tips[0]);points[4].copy(wings.tips[1])}
+    // Follow the tips from the moment the wings show, before they shed light,
+    // or the first lit mark is joined to wherever the last glide ended.
+    if(wings.wings.visible){points[3].copy(wings.tips[0]);points[4].copy(wings.tips[1])}
     power[0]=fast*.8;power[1]=power[2]=Math.max(fast*.62,.7*flight.arcing*flying);power[3]=power[4]=tipsOut*.8
     hues[3]=hues[4]=wings.aurora()?1:.2
     ribbon(t,dt,points,power,hues,camera.position,jumped)

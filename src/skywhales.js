@@ -342,7 +342,6 @@ const width=.46
 const out=a=>Math.atan2(Math.sin(a+Math.PI/2),Math.cos(a+Math.PI/2))/width
 function breach(a){
   const f=out(a)
-  if(Math.abs(f)>=1.5)return 0
   const rise=Math.max(0,Math.cos(Math.PI*f/2)),near=Math.abs(f)<1?rise*rise*rise:0
   return near-.17*Math.exp(-(((f+1)/.26)**2))-.1*Math.exp(-(((f-1.04)/.26)**2))
 }
@@ -446,7 +445,9 @@ export function whales(scene){
     const effort=.62+.38*Math.sin(phase*.19)+.35*smooth(out(a),-1.6,-.8)*(1-smooth(out(a),-.3,.3))
     mother.pose(beat+.5*Math.sin(phase*.19),effort,.12,leap,wink(t,0))
     sing(mother.song,t,14,0,.92)
-    const open=young(here,phase);young(next,phase+.02)
+    // It looks a few metres ahead: its path has a corner where it draws level
+    // with her brow or her flukes, and a nose held close to it would snap round.
+    const open=young(here,phase);young(next,phase+.4)
     // It leans into its loops, outward from the turn it is making.
     const curl=open*Math.sin(phase*.3)
     aim(calf.body,.14*Math.sin(phase*.31)+.85*curl+.6*Math.max(0,breach(a-.2)))

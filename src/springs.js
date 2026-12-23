@@ -1,4 +1,4 @@
-import {Quaternion,Vector3} from 'three'
+import {Vector3} from 'three'
 
 // Shared motion maths. Nothing here knows about Nyx, Luna or the frame rate:
 // every helper gives the same path at 30, 60 or 144 Hz.
@@ -119,10 +119,4 @@ export function chain(rest,{stiffness=90,drag=6,gravity=0,limit=1.2}={}){
     return points
   }
   return {step,reset,points,rest,lengths}
-}
-
-// The turn that carries one direction onto another, without allocating.
-const turn=new Quaternion(),u=new Vector3(),w=new Vector3()
-export function swing(from,to,out=turn){
-  return out.setFromUnitVectors(u.copy(from).normalize(),w.copy(to).normalize())
 }

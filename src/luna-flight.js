@@ -555,7 +555,7 @@ export function lunaFlight({gentle:mild=false,walls=obstacles,walkers=()=>[],hea
     const berth=room?-1:Math.abs(across)>.16?-Math.sign(across):alone>1.6?1:side
     if(berth!==side){
       side=berth;vault=reset?0:1
-      if(!reset&&!gentle)wind=windLength=.15
+      if(!reset&&!gentle())wind=windLength=.15
     }
     if(goal)toward=Math.atan2(goal.x-p.p.x,goal.z-p.p.z)
     // Change sides only once the old one is clearly the wrong one.

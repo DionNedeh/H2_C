@@ -187,7 +187,7 @@ function dweller(scene,entry,index,burst){
   const legs=paws?hopper(at):null,glide=paws?null:springPoint(kind==='moth'?3.4:2.3,.62)
   const mood={dt:0,look:{yaw:0,pitch:0},shy:0,joy:0,hop:0,stretch:1,pitch:0,bank:0,speed:0,surge:0,turn:0,rise:0,kick:0,tilt:0,
     flap:1,fold:0,sneeze:0,way:1,swim:0,wound:0,push:0}
-  let attention=0,fear=0,joy=0,spin=0,known=null,watched=false,wait=1,yaw=rnd()*tau,turning=0,noticed=false,ready=false
+  let attention=0,fear=0,joy=0,twirl=false,spin=0,known=null,watched=false,wait=1,yaw=rnd()*tau,turning=0,noticed=false,ready=false
   let sneeze=9+rnd()*9,perch=0,resting=0,hide=null
   return (t,cam,s,dt)=>{
     const d=s.p.distanceTo(p),near=d<(pet.root.parent?51:48)
@@ -206,9 +206,10 @@ function dweller(scene,entry,index,burst){
     const pace=dt>0?Math.min(16,Math.hypot(s.p.x-old.x,s.p.z-old.z)/dt):0
     old.copy(s.p)
     if(drawn&&!known||open&&!watched){
-      // The likeness is caught. A second look earns a smaller greeting.
-      joy=drawn&&!known?1:.62
-      if(drawn&&!known)burst.throw(before.set(at.x,elevation(at.x,at.z)+(hover||.35),at.z),hues[kind])
+      // The likeness is caught. A second look earns a smaller greeting: the
+      // last of the three springs, without the turn.
+      twirl=drawn&&!known;joy=twirl?1:1-.65*2/3
+      if(twirl)burst.throw(before.set(at.x,elevation(at.x,at.z)+(hover||.35),at.z),hues[kind])
       if(drawn)pet.startle(1.2);else joy=0
     }
     known=drawn;watched=open
@@ -267,7 +268,7 @@ function dweller(scene,entry,index,burst){
       at.x=flight.x;at.z=flight.z;lift=elevation(at.x,at.z)
       const speed=Math.hypot(q.x,q.z)
       heading=attention>.15||joy>.1||shy>.2?facing:speed>.12?Math.atan2(q.x,q.z):yaw
-      spin=joy>.3?tau*T.MathUtils.smootherstep((1-joy)/.7,.05,.95):0
+      spin=twirl&&joy>.3?tau*T.MathUtils.smootherstep((1-joy)/.7,.05,.95):0
       mood.speed=speed;mood.surge=q.y;mood.rise=q.y;mood.hop=0
       mood.pitch=T.MathUtils.clamp(-q.y*.32+speed*.1,-.6,.6)*(1-resting)
       mood.bank=T.MathUtils.clamp(-turning*.22,-.6,.6)+(kind==='ray'&&joy>.3?spin:0)
