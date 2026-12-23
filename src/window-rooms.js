@@ -393,7 +393,7 @@ vec3 roomLight(vec3 tint,vec3 sky,float along,float away,vec4 paneTo,vec4 slantT
   // shadow shows on them.
   float drawn=step(.86,fract(lodger*29.7))*home*float(!coach);
   vec2 hang=pane.xy+ray.xy*(-.055/ray.z);
-  float waist=(coach?.6:1.)-.58*exp(-pow((hang.y+.74)*(coach?2.2:4.),2.))*step(-.74,hang.y)-.42*step(hang.y,-.74);
+  float tie=(hang.y+.74)*(coach?2.2:4.),waist=(coach?.6:1.)-.58*exp(-tie*tie)*step(-.74,hang.y)-.42*step(hang.y,-.74);
   float edge=.5-(.12+.17*dice.y)*waist*step(.12,fract(lodger*7.7));
   float cloth=max(drawn,smoothstep(edge-.006,edge+.012,abs(hang.x)));
   float fold=.5+.5*sin(hang.x*(58.+12.*dice.x)+sin(hang.y*2.6+lodger*9.)*1.6);
