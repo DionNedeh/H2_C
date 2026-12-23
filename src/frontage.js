@@ -197,11 +197,11 @@ vec3 townHouse(vec3 painted,vec3 shade,vec2 cell,float id,float away,vec4 cellTo
   if(rose||ochre){
     // The awning hangs out over the lower windows and shades them.
     float top=${glsl(awning[1])}*slip.y,foot=${glsl(awning[0])}*slip.y,stripe=slip.x/floor(slip.x/.2+.5),s=m.x/stripe;
-    float hem=foot-.055*sqrt(max(0.,1.-pow(2.*fract(s)-1.,2.)));
+    float across=2.*fract(s)-1.,hem=foot-.055*sqrt(max(0.,1.-across*across));
     float fall=(m.y-foot)/(top-foot);
     wall*=1.-.42*smoothstep(foot-.5,foot-.05,m.y)*step(m.y,foot+.05)*(1.-.75*glazed);
     vec3 canvas=mod(floor(s),2.)<.5?vec3(.24,.036,.034):vec3(.72,.5,.33);
-    canvas*=(.5+.62*smoothstep(0.,1.,fall))*(.88+.2*fine)*(1.-.22*pow(abs(2.*fract(s)-1.),6.));
+    canvas*=(.5+.62*smoothstep(0.,1.,fall))*(.88+.2*fine)*(1.-.22*pow(abs(across),6.));
     canvas*=1.-.45*line(m.y-foot-.05,.012,aa);
     canvas+=canvas*warm*1.1*(1.-smoothstep(-.1,.35,fall));
     float cloth=smoothstep(hem-aa,hem+aa,m.y)*(1.-smoothstep(top-aa,top+aa,m.y))*step(.02,min(cell.x,1.-cell.x));
@@ -217,8 +217,8 @@ vec3 townHouse(vec3 painted,vec3 shade,vec2 cell,float id,float away,vec4 cellTo
 // Straps and copings: a moulded profile with a nail every other pace.
 vec3 moulding(vec3 flat_,vec2 cell,vec4 cellTo){
   vec2 m=cell*slip.xy;
-  float aa=finest(cellTo*slip.xyxy),v=cell.y;
-  float form=.44+.5*smoothstep(.0,.3,v)+.62*exp(-pow((v-.66)*7.,2.))-.4*smoothstep(.78,1.,v);
+  float aa=finest(cellTo*slip.xyxy),v=cell.y,ridge=(v-.66)*7.;
+  float form=.44+.5*smoothstep(.0,.3,v)+.62*exp(-ridge*ridge)-.4*smoothstep(.78,1.,v);
   form*=.9+.2*mist(m*vec2(4.,30.)+slip.z);
   vec2 nail=vec2((fract(m.x/.46)-.5)*.46,(v-.36)*slip.y);
   float head=length(nail)-.024;

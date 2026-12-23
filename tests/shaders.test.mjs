@@ -118,6 +118,11 @@ function lost(text){
 // A step whose first edge lies past its second. Most machines turn the curve
 // round as one would hope, but the language leaves it open.
 const backwards=text=>[...text.matchAll(/\bsmoothstep\(\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*,/g)].filter(m=>+m[1]>=+m[2]).map(m=>m[0]+'..)')
+// A power of a number that can fall below zero. The language leaves that open
+// too, even for a square, and it may come out as no number at all. A name is
+// taken at its word, and so are what is left of one and a wave lifted off zero.
+const sunken=text=>[...text.replace(/\/\/.*$/gm,'').matchAll(/\bpow\(((?:[^(),]|\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\))*),/g)].map(m=>m[1].trim())
+  .filter(base=>!/^(?:[\w.]+(?:\s*[*+]\s*[\w.]+)*$|1\.\d*-|\.5\+\.5\*|(?:abs|max|min|clamp|length|dot|sin)\()/.test(base))
 const count=list=>list.reduce((map,name)=>map.set(name,(map.get(name)??0)+1),new Map())
 const plain=new Map(),lacking=new Map()
 function stock(lib,stage){
@@ -147,6 +152,11 @@ test('the reader of shaders sees a call that nothing answers',()=>{
 
 test('the reader of shaders sees a step that runs backwards',()=>{
   assert.deepEqual(backwards('float a=smoothstep(0.,1.,x)+smoothstep(-.2,.0,x)+smoothstep(edge,.1,x)+smoothstep(.3, .22, x);'),['smoothstep(.3, .22,..)'])
+})
+
+test('the reader of shaders sees a power of something below zero',()=>{
+  assert.deepEqual(sunken('float a=pow(x-.5,2.)+pow(max(0.,x-.5),2.)+pow(1.-x,3.)+pow((x+.7)*(far?2.:4.),2.)+pow(abs(dot(l/(length(l)+.1),e)),7.)+pow(2.*fract(x)-1., 2.);'),
+    ['x-.5','(x+.7)*(far?2.:4.)','2.*fract(x)-1.'])
 })
 
 test('no two effects give one name to two things, or call what is not there, in any shader of the game',()=>{
@@ -186,6 +196,7 @@ test('no two effects give one name to two things, or call what is not there, in 
       const known=lib?stock(lib,stage):new Map(),whole=resolve(shader[stage],material.transmission>0)
       for(const [id,n] of count(twice(whole)))if(n>(known.get(id)??0))faults.push(`${name} ${rigged} ${stage}: ${id}`)
       for(const step of backwards(whole))faults.push(`${name} ${rigged} ${stage}: ${step} runs backwards`)
+      for(const base of sunken(whole))faults.push(`${name} ${rigged} ${stage}: a power of ${base}`)
       for(const call of lost(whole))if(!lib||!absent(lib,stage).has(call))faults.push(`${name} ${rigged} ${stage}: nothing answers ${call}`)
     }
   }

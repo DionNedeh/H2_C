@@ -88,7 +88,7 @@ function createRenderer({high,opaque}){
   canvas.setAttribute('aria-label',promptText(canvas.dataset.aria))
   return next
 }
-let detail=view.high,opaqueEdges=view.opaque,compiling=false,resizePending=false,keepSettings
+let detail=view.high,opaqueEdges=view.opaque,compiling=false,ahead=false,resizePending=false,keepSettings
 try{
   renderer=createRenderer(view)
 }catch(error){
@@ -220,10 +220,11 @@ function resize(){
   recount=measured=false
   if(tagX!==undefined)placeTag()
   const w=innerWidth,h=innerHeight
-  if(compiling){resizePending=true;return}
+  const change=detail!==view.high||!detail&&opaqueEdges!==view.opaque
+  // Work ahead only has to end before the canvas that it is for is exchanged.
+  if(compiling||ahead&&(change||spent||renewed)){resizePending=true;return}
   resizePending=false
   let swapped=renewed
-  const change=detail!==view.high||!detail&&opaqueEdges!==view.opaque
   if(change||spent){
     spent=false
     let next
@@ -482,7 +483,7 @@ photo=photoMode({el,camera,player,sound,plain:calm,mouse:view,canvas:()=>rendere
       refreshMap();el('photoButton').focus()
     }
   }})
-const canPhotograph=()=>!photo.open&&!title.open&&!greeting&&!wipe.busy&&!compiling&&!blackout.dark&&photoReady(player)
+const canPhotograph=()=>!photo.open&&!title.open&&!greeting&&!wipe.busy&&!compiling&&!resizePending&&!blackout.dark&&photoReady(player)
 // The menu can stay open while the picture comes and goes, so its button
 // follows from frame to frame. It never takes the focus away with it.
 function offerPhoto(){
@@ -844,7 +845,7 @@ function frame(now){
 function draw(now){
   const dt=Math.max(.001,Math.min((now-last)*.001,.085));last=now
   // Menus, wipes and what a door brings with it say nothing about the card.
-  pixelShare.frame(now,pause||photo.open||title.open||greeting||compiling||wipe.busy||wipe.fresh||blackout.dark||document.hidden)
+  pixelShare.frame(now,pause||photo.open||title.open||greeting||compiling||ahead||wipe.busy||wipe.fresh||blackout.dark||document.hidden)
   pollPad(now,dt)
   if(recount)resize()
   // Never play on unseen. While loading there is only the cover to look at.
@@ -939,8 +940,12 @@ function uploadTextures(root){
 }
 // Take the roots in turn as one job. Two jobs would clear each other's flag
 // and let a resize replace the renderer halfway through.
-async function warm(...roots){
-  compiling=true
+function warm(...roots){return prepare(roots)}
+// What is prepared `early` is nowhere in sight, so neither the picture nor
+// photo mode waits for it.
+async function prepare(roots,early=false){
+  if(early)ahead=true
+  else compiling=true
   try{
     for(const root of roots){
       await Promise.race([lights.compile(renderer,root,camera,detail),new Promise(done=>{giveUp=done})])
@@ -952,7 +957,9 @@ async function warm(...roots){
     if(__QA__)throw error
     console.warn('Could not warm shaders',error)
   }finally{
-    compiling=false;giveUp=null
+    if(early)ahead=false
+    else compiling=false
+    giveUp=null
     if(resizePending)resize()
   }
 }
@@ -969,7 +976,7 @@ function besidesStreets(){
   walk(scene,near)
   // Three only asks what there is to draw. It takes the lamps from the scene.
   const only=draws=>({traverse:visit=>draws.forEach(visit),traverseVisible(){}})
-  for(let i=0;i<others.length;i+=24)later(()=>warm(only(others.slice(i,i+24))))
+  for(let i=0;i<others.length;i+=24)later(()=>prepare([only(others.slice(i,i+24))],true))
   return only(near)
 }
 T.DefaultLoadingManager.onLoad=async()=>{
@@ -989,7 +996,7 @@ T.DefaultLoadingManager.onLoad=async()=>{
   requestAnimationFrame(()=>setTimeout(async()=>{
     const distance=r=>(r.door??player.quest.inn).distanceToSquared(player.p)
     const shop=rooms.preload(addresses.reduce((a,b)=>distance(a)<=distance(b)?a:b))
-    if(shop)await warm(shop)
+    if(shop)await prepare([shop],true)
     spareTime(()=>compiling)
   }))
 }

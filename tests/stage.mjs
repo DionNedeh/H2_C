@@ -17,8 +17,10 @@ const scenery={
     setSize(w,h){const c=this.domElement;c.width=w;c.height=h;c.picture=null}
   }`,
   './garden.js':`import {obstacles} from './src/motion.js'
-    export function createGarden({userData}){
-      Object.assign(userData,{lanterns:[],movingFacades:[],streets:[],firmament:{},releaseReflection(){}})
+    import {Group,Mesh} from 'three'
+    export function createGarden(outside){
+      const {userData}=outside,street=()=>{const s=new Group();for(let i=0;i<stage.far;i++)s.add(new Mesh());outside.add(s);return s}
+      Object.assign(userData,{lanterns:[],movingFacades:[],streets:stage.far?[street(),street()]:[],firmament:{},releaseReflection(){}})
       obstacles.length=0;obstacles.push(...stage.obstacles)
       return Object.assign(()=>{},{roadAt:()=>0})
     }`,
@@ -237,8 +239,9 @@ const printed={Space:' ',Escape:'Escape',Enter:'Enter',NumpadEnter:'Enter',Shift
 const letter=code=>printed[code]??(/^Key(.)$/.exec(code)?.[1].toLowerCase()??/^(?:Digit|Numpad)(\d)$/.exec(code)?.[1]??code)
 
 // Open the game. `obstacles` are the solid things of the real garden, for the
-// long runs that want them. Everything else starts as a browser would.
-export async function open({storage=drawer(),obstacles=[],reduced=false,width=1280,height=720,pads=[],compileTime=0,start=true}={}){
+// long runs that want them, and `far` is the number of things to draw in each
+// city out of range. Everything else starts as a browser would.
+export async function open({storage=drawer(),obstacles=[],reduced=false,width=1280,height=720,pads=[],compileTime=0,far=0,start=true}={}){
   program??=compile()
   const run=await program
   const timers=[],frames=[],observers=[],resizers=[]
@@ -279,12 +282,14 @@ export async function open({storage=drawer(),obstacles=[],reduced=false,width=12
     return e
   }
   page.fire=(target,type,more)=>page.send(target,{type,isTrusted:true,...more})
-  const stage={obstacles,cues:[],pictures:0,quiet:false,still:false,heard:0,compiles:0,
+  const stage={obstacles,cues:[],pictures:0,quiet:false,still:false,heard:0,compiles:0,busy:0,most:0,far,
     compile:renderer=>{
       stage.compiles++
       const {domElement:c}=renderer
       // Shaders of a canvas that has lost its context are never reported.
-      return stage.compileTime?new Promise(done=>{page.setTimeout(()=>{if(!c.lost)done()},stage.compileTime)}):Promise.resolve()
+      if(!stage.compileTime)return Promise.resolve()
+      stage.most=Math.max(stage.most,++stage.busy)
+      return new Promise(done=>{page.setTimeout(()=>{stage.busy--;if(!c.lost)done()},stage.compileTime)})
     },compileTime}
   Object.assign(win,{stage,document:doc,innerWidth:width,innerHeight:height,devicePixelRatio:1,localStorage:storage,console:{...console,warn:text=>game.warnings.push(text),error:text=>game.warnings.push(text)},
     performance:{now:()=>now},setTimeout:page.setTimeout,clearTimeout:page.clearTimeout,

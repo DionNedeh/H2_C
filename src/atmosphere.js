@@ -254,7 +254,10 @@ export function mistBanks(scene,spots,clock){
         vec3 slow=texture2D(eddies,cloth*.6).rgb;
         float wisp=texture2D(eddies,cloth*vec2(1.7,2.6)+.12*slow.gb).r;
         float body=sin(3.14159*at.x);
-        float crest=smoothstep(0.,.2,at.y)*(1.-smoothstep(.18+.5*slow.r,.42+.58*slow.g,at.y));
+        // Two eddies shape the top. Where they cross, the step would run
+        // backwards and fill the card up to its upper edge.
+        float brow=.18+.5*slow.r;
+        float crest=smoothstep(0.,.2,at.y)*(1.-smoothstep(brow,max(brow+.1,.42+.58*slow.g),at.y));
         float cover=body*body*crest*smoothstep(.2,.72,.55*wisp+.45*slow.r);
         float sunward=max(0.,dot(normalize(sight),air[3].xyz));
         vec3 tint=air[0].rgb*1.25+air[2].rgb*(.1+.9*sunward*sunward*sunward)+.035;
