@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import {registerHooks} from 'node:module'
 import * as T from 'three'
 import {globe,seaLevel} from '../src/world.js'
-import {elevation,tide} from '../src/land.js'
+import {elevation,tide,waterLevel} from '../src/land.js'
+import {lighting} from '../src/light.js'
 
 // The horizon and the air, built as in the game but without their pictures.
 const pictures=registerHooks({load(url,context,next){
@@ -80,6 +81,32 @@ test('mist lies on open water and lawns, clear of the lens, and is one draw',()=
     assert.ok(bank.getW(i)<=1)
   }
   assert.equal(banks[0].material.depthWrite,false)
+})
+
+test('sunbeams stand on the ground and lean the way the shadows of the low sun fall',()=>{
+  const scene=new T.Scene()
+  outerLands(scene)
+  const beams=scene.children.filter(o=>o.name==='Sunbeams')
+  assert.equal(beams.length,1)
+  const {position:p,lean}=beams[0].geometry.attributes
+  assert.ok(p.count/4>=24&&p.count/4<=48)
+  for(let i=0;i<p.count;i+=4){
+    const x=p.getX(i),z=p.getZ(i),above=p.getY(i)-Math.max(elevation(x,z),waterLevel(x,z)??-9)
+    assert.ok(above>0&&above<.1,[x,z,above].join(' '))
+    assert.ok(lean.getX(i)>7&&lean.getX(i)<14&&lean.getZ(i)<=1.3)
+  }
+  // The two ends of the walk that turns the sun, in the shader as in the light.
+  const [near,far]=[...beams[0].material.vertexShader.match(/mix\(vec3\(([^)]+)\),vec3\(([^)]+)\)/)].slice(1)
+    .map(v=>new T.Vector3(...v.split(',').map(Number)).normalize())
+  const lights=lighting(new T.Scene()),camera=new T.PerspectiveCamera(),way=new T.Vector3()
+  for(const [x,aim] of [[0,near],[-40,far]]){
+    const at=new T.Vector3(x,1,-20)
+    camera.position.set(x,3,-15);camera.lookAt(at);camera.updateMatrixWorld()
+    lights.prepareSun(at,false,false,camera)
+    way.subVectors(lights.sun.position,lights.sun.target.position).normalize()
+    assert.ok(way.distanceTo(aim)<1e-6)
+  }
+  lights.dispose()
 })
 
 test('a few windows burn on the lower slopes of the far mountains, none in front of the sunset',()=>{

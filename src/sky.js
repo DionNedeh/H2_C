@@ -210,14 +210,14 @@ function fallingStar(root){
       at=uv;
       vec3 ray=normalize(mix(tail,head,uv.x));
       vec3 side=normalize(cross(head-tail,ray));
-      gl_Position=projectionMatrix*modelViewMatrix*vec4((ray+side*(uv.y-.5)*.011)*314.,1.);
+      gl_Position=projectionMatrix*modelViewMatrix*vec4((ray+side*(uv.y-.5)*.016)*314.,1.);
       gl_Position.z=gl_Position.w;
     }`,
     fragmentShader:`uniform float power;varying vec2 at;void main(){
       float side=abs(at.y-.5)*2.,along=at.x*at.x*at.x;
       float line=(1.-smoothstep(.02,.1+.24*at.x,side))+.32*exp(-7.*side*side);
       float glow=line*along*(1.-smoothstep(.975,1.,at.x));
-      gl_FragColor=vec4(mix(vec3(.5,.42,1.),vec3(1.5,1.32,1.12),along),glow*power);
+      gl_FragColor=vec4(mix(vec3(.6,.5,1.25),vec3(2.4,2.15,1.8),along),glow*power);
       #include <colorspace_fragment>
     }`
   }))

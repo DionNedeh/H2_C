@@ -3,7 +3,8 @@ import {tileSurface} from './visibility.js'
 import {seaLevel,globe} from './world.js'
 import {elevation,tide,waterLevel} from './land.js'
 import {brass,pearl,spot} from './isles.js'
-import {mistBanks} from './atmosphere.js'
+import {mistBanks,sunBeams} from './atmosphere.js'
+import {parkTrees} from './vesper.js'
 import {mesh,random,rgb} from './art.js'
 import {tau} from './motion.js'
 import {cloudBanks} from './clouds.js'
@@ -245,11 +246,30 @@ function eveningMist(scene,clock){
     }
   mistBanks(scene,banks,clock)
 }
+
+// Three beams through every wisteria, and a few between the roofs of the town.
+function lowSun(scene,clock){
+  const rnd=random(27653),beams=[]
+  const beam=(x,z,length,width,strength)=>beams.push([x,Math.max(elevation(x,z),waterLevel(x,z)??-9)+.05,z,length,width,strength])
+  for(const [x,z,s,sign=1] of parkTrees){
+    // The crown hangs over the side the trunk leans to. Light comes from the
+    // north-west and lands beyond it.
+    for(const across of [-2.6,.3,2.9]){
+      const past=.6+1.6*rnd(),u=across*s+rnd()-.5
+      beam(x+sign*1.5*s+.61*past+.79*u,z+.79*past-.61*u,7.5+2.5*rnd(),.9+1.1*rnd(),.7+.5*rnd())
+    }
+  }
+  for(const [x,z] of [[3,-27],[8.5,-31],[-7,-28],[-13,-43],[13,-47],[17,-32],[24,-26],[-17,-37],[4,-42],[29,-38]])
+    beam(x,z,10+3*rnd(),1.5+1.2*rnd(),.55+.35*rnd())
+  sunBeams(scene,beams,clock)
+}
+
 export function outerLands(scene){
   const cull=mountains(scene)
   const clock={value:0}
   seaMist(scene,clock)
   eveningMist(scene,clock)
+  lowSun(scene,clock)
   const clouds=cloudBanks(scene)
   return (t,camera)=>{clock.value=t;clouds(t);cull(t,camera)}
 }

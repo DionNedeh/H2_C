@@ -153,7 +153,8 @@ export function createAirlight(){
         held*=(.55+.9*thick)*open*exp(-.075*height);
         full+=held;
         // Unseen clouds in the west break the light into broad, slow beams.
-        held*=.12+1.5*smoothstep(.44,.66,textureLod(eddies,vec2(dot(p,across),dot(p,up))*.043+.0009*clock,1.).r);
+        vec2 lane=vec2(dot(p,across),dot(p,up));
+        held*=.06+1.7*smoothstep(.4,.68,.6*textureLod(eddies,lane*.043+.0009*clock,1.).r+.4*textureLod(eddies,lane*.13-.0013*clock,1.).g);
         sun+=held*textureLod(sunDepth,vec3(q.xy,min(q.z,.9999)),0.);
       }
       // Air scatters most of the light straight on, so the shafts stand out
@@ -163,7 +164,7 @@ export function createAirlight(){
       // Open air would only veil the view. Most of its glow is held back,
       // so the light shows where a crown or a gable cuts it into beams.
       float share=sun/max(full,.001);
-      sun*=smoothstep(.04,.42,share)*(1.-.72*smoothstep(.5,1.2,share));
+      sun*=mix(1.7,.28,smoothstep(.2,1.1,share));
       // The sky has its own light in it already.
       sun*=1.-.9*smoothstep(120.,240.,reach);
       light+=(sunlight*phase*sun+mistlight*mist*(.75+.35*phase))*pace;
@@ -262,4 +263,69 @@ export function mistBanks(scene,spots,clock){
   banks.renderOrder=1
   scene.add(banks)
   return banks
+}
+
+// Where the low sun finds a gap in a crown or between two roofs, it leans a
+// long pale beam on the ground. Both presets draw these; the pass above adds
+// the shade of whatever really stands in the way on High. A spot is the foot
+// of a beam: x, y, z, its length, its width and its strength.
+export function sunBeams(scene,spots,clock){
+  const pos=[],lean=[],uv=[],ind=[]
+  spots.forEach(([x,y,z,length,width,strength=1],i)=>{
+    for(const [u,v] of [[0,0],[1,0],[1,1],[0,1]]){
+      pos.push(x,y,z);lean.push(length,width,strength,i*.371%1);uv.push(u,v)
+    }
+    ind.push(4*i,4*i+1,4*i+2,4*i,4*i+2,4*i+3)
+  })
+  const g=new T.BufferGeometry()
+  g.setAttribute('position',new T.Float32BufferAttribute(pos,3))
+  g.setAttribute('lean',new T.Float32BufferAttribute(lean,4))
+  g.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
+  g.setIndex(ind)
+  g.boundingSphere=new T.Sphere(new T.Vector3(),1e4)
+  const m=new T.ShaderMaterial({
+    transparent:true,depthWrite:false,side:T.DoubleSide,blending:T.AdditiveBlending,
+    uniforms:{clock,eddies:{value:weather()},air:{value:air},richness},
+    vertexShader:`
+      attribute vec4 lean;
+      varying vec2 at;
+      varying float power,own;
+      void main(){
+        // The sun of the shadow map sinks as the view nears the western shore.
+        vec3 sunward=normalize(mix(vec3(-14.,18.,-18.),vec3(-27.,9.,-6.),smoothstep(5.,29.,-cameraPosition.x)));
+        vec3 place=position+sunward*uv.y*lean.x,sight=place-cameraPosition;
+        vec3 side=cross(sunward,sight);
+        float d=length(sight),turned=length(side)/max(d,.001);
+        place+=side/max(length(side),.001)*(uv.x-.5)*lean.y*(1.25-.45*uv.y);
+        at=uv;own=lean.w;
+        // Like the shafts, they show best against the light.
+        power=lean.z*smoothstep(.12,.4,turned)*smoothstep(2.5,8.,d)*(1.-smoothstep(40.,64.,d))
+          *(.3+.7*smoothstep(-.3,.85,dot(sight,sunward)/max(d,.001)));
+        gl_Position=projectionMatrix*viewMatrix*vec4(place,1.);
+        if(power<=0.)gl_Position=vec4(2.,2.,2.,1.);
+      }`,
+    fragmentShader:`
+      uniform sampler2D eddies;
+      uniform vec4 air[5];
+      uniform float clock,richness;
+      varying vec2 at;
+      varying float power,own;
+      void main(){
+        // Leaves stir far above and let through now this strand, now that.
+        float strand=texture2D(eddies,vec2(at.x*.19+own,own*.7+at.y*.017+clock*.0031)).r;
+        float dust=texture2D(eddies,vec2(at.x*.6+own,at.y*.9-clock*.009)).g;
+        float edge=sin(3.14159*at.x);
+        float ends=smoothstep(0.,.3,at.y)*(1.-smoothstep(.45,1.,at.y));
+        float glow=edge*edge*ends*smoothstep(.3,.72,strand)*(.65+.7*dust);
+        // Light adds the beam to finished screen colours, where a little
+        // linear light goes a long way.
+        gl_FragColor=vec4((air[2].rgb+vec3(.12,.1,.12))*(mix(.14,.88,richness)*power*glow),1.);
+        #include <colorspace_fragment>
+      }`
+  })
+  const beams=new T.Mesh(g,m)
+  beams.name='Sunbeams'
+  beams.renderOrder=17
+  scene.add(beams)
+  return beams
 }
