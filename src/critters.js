@@ -294,7 +294,7 @@ const fishTint=rgb(0xff9a72)
 // Rings that open on the water wherever something goes in or comes out.
 function ripples(scene){
   const most=8,mesh=new T.InstancedMesh(new T.RingGeometry(.93,1,40,1).rotateX(-Math.PI/2),
-    new T.MeshBasicMaterial({transparent:true,depthWrite:false,blending:T.AdditiveBlending,side:T.DoubleSide}),most)
+    new T.MeshBasicMaterial({transparent:true,depthWrite:false,blending:T.AdditiveBlending,side:T.DoubleSide,forceSinglePass:true}),most)
   const rings=Array.from({length:most},()=>({p:v(),age:9,size:1})),m=new T.Matrix4(),tint=new T.Color()
   let next=0
   mesh.name='Water · rings';mesh.visible=false;mesh.renderOrder=11

@@ -189,7 +189,7 @@ export function windowPool(map){
     p.setXYZ(i,x,0,z)
   }
   g.computeVertexNormals()
-  const material=new T.MeshBasicMaterial({map,transparent:true,opacity:.3,depthWrite:false,side:T.DoubleSide,blending:T.AdditiveBlending})
+  const material=new T.MeshBasicMaterial({map,transparent:true,opacity:.3,depthWrite:false,side:T.DoubleSide,forceSinglePass:true,blending:T.AdditiveBlending})
   material.onBeforeCompile=shader=>{
     Object.assign(shader.uniforms,roomState)
     placeInRoom(shader)

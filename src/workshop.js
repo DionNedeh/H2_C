@@ -191,7 +191,7 @@ function oven({put,g,tick}){
   put('cube',0xff7f39,0,.198,.491,.938,.044,.227,0,0,0,true)
   const fire=halo(g,0,.472,.557,1.596,0xff7121,.53)
   const flames=joint(g,0,.215,.47),tongues=mesh(flames,blaze(),burning(new T.MeshBasicMaterial({vertexColors:true,
-    transparent:true,depthWrite:false,side:T.DoubleSide,blending:T.AdditiveBlending})))
+    transparent:true,depthWrite:false,side:T.DoubleSide,forceSinglePass:true,blending:T.AdditiveBlending})))
   tongues.name='Oven · flames'
   // A round loaf waits on the peel, deep in the arch.
   const peel=joint(g,0,.255,.32),tray=batcher(peel)
