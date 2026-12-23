@@ -8,6 +8,7 @@ import {localLights} from './lamplight.js'
 import {strays} from './strays.js'
 import {v,tau,angleDiff} from './motion.js'
 import {wander} from './springs.js'
+import {calm} from './comfort.js'
 
 // Small lives of the three towns. Each kind is a single instanced draw, sleeps
 // when nobody is near, and keeps to its own random stream so that nothing
@@ -661,7 +662,8 @@ export function critters(context){
       if(k<1){
         const reach=1.5,high=1.5+.5*wander(n,f.seed+3)
         p.set(x+Math.sin(a)*reach*(k-.5)*2,tide-.2+high*4*k*(1-k),z+Math.cos(a)*reach*(k-.5)*2)
-        shoal.put(p,a,-Math.atan2(high*4*(1-2*k),reach*2),.5*Math.sin(k*tau),.8,fishTint,0,.3*Math.sin(t*24),.55)
+        // In a calm picture it only stirs the surface and leaves its rings.
+        if(!calm())shoal.put(p,a,-Math.atan2(high*4*(1-2*k),reach*2),.5*Math.sin(k*tau),.8,fishTint,0,.3*Math.sin(t*24),.55)
         if(f.last<n){f.last=n;rings.drop(q.set(x-Math.sin(a)*reach,tide+.03,z-Math.cos(a)*reach),.9)}
       }else if(f.last===n&&k<1.2){f.last=n+.5;rings.drop(q.set(x+Math.sin(a)*1.5,tide+.03,z+Math.cos(a)*1.5),1.2)}
     }

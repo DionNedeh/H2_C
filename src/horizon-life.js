@@ -5,6 +5,7 @@ import {globe,seaLevel} from './world.js'
 import {harborAtlas,tile} from './harbor-atlas.js'
 import {masonry} from './harbor-mesh.js'
 import {pointScale} from './rendering.js'
+import {calm} from './comfort.js'
 
 // Everything that moves at the edge of the world: ships under lantern-lit
 // sails, skiffs that cross between the quays, balloons above the airship
@@ -319,10 +320,10 @@ function fireworks(group,updates,towns){
   const g=new T.BufferGeometry()
   g.setAttribute('position',new T.BufferAttribute(seed,3))
   g.setAttribute('kind',new T.BufferAttribute(kind,2))
-  const age={value:0},site={value:v()},show={value:0}
+  const age={value:0},site={value:v()},show={value:0},power={value:1}
   const sky=new T.Points(g,new T.ShaderMaterial({
-    uniforms:{age,site,show,pointScale},transparent:true,depthWrite:false,blending:T.AdditiveBlending,
-    vertexShader:`uniform float age,show,pointScale; uniform vec3 site; attribute vec2 kind; varying vec4 glow;
+    uniforms:{age,site,show,power,pointScale},transparent:true,depthWrite:false,blending:T.AdditiveBlending,
+    vertexShader:`uniform float age,show,power,pointScale; uniform vec3 site; attribute vec2 kind; varying vec4 glow;
       float lot(float n){return fract(sin(n*127.1+show*311.7)*43758.55);}
       void main(){
         float shell=kind.x,start=shell*2.7+.5*lot(shell),t=age-start;
@@ -345,7 +346,7 @@ function fireworks(group,updates,towns){
         gl_PointSize=pointScale*clamp(620./max(1.,-view.z),1.6,9.)*(.7+.6*kind.y);
         float hue=lot(shell+17.);
         vec3 c=hue<.34?vec3(1.,.62,.3):hue<.67?vec3(1.,.45,.68):vec3(.45,.85,1.);
-        glow=vec4(mix(c,vec3(1.,.9,.7),.5*exp(-1.4*max(0.,t-climb))),life*.8);
+        glow=vec4(mix(c,vec3(1.,.9,.7),.5*exp(-1.4*max(0.,t-climb))),life*.8*power);
       }`,
     fragmentShader:`varying vec4 glow;
       void main(){
@@ -357,11 +358,12 @@ function fireworks(group,updates,towns){
   sky.name='Horizon · fireworks';sky.frustumCulled=false;sky.visible=false
   group.add(sky)
   updates.push(t=>{
-    const n=Math.floor(t/shows.every),into=t-n*shows.every
+    // A calm show opens and falls at half the pace, in softer colours.
+    const mild=calm(),n=Math.floor(t/shows.every),into=(t-n*shows.every)*(mild?.5:1)
     sky.visible=n>0&&into<shows.lasts
     if(!sky.visible)return
     const town=towns[(n*5+2)%towns.length]
-    site.value.set(town.x,town.y+4,town.z);age.value=into;show.value=n%97
+    site.value.set(town.x,town.y+4,town.z);age.value=into;show.value=n%97;power.value=mild?.55:1
   })
 }
 

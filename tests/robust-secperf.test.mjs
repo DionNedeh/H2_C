@@ -85,7 +85,7 @@ test('the game holds while the picture is gone and prepares the scene again when
   // The hold comes before the frame takes its steps, so not one is lost.
   const frame=main.slice(main.indexOf('function draw(now){'),main.indexOf('visits.step(step,input)'))
   assert.match(frame,/if\(blackout\.dark&&!pause&&t>0\)\{photo\.leave\(\);togglePause\(true\)\}[\s\S]*if\(!pause&&!wipe\.covering\)\{[\s\S]*while\(debt/)
-  const create=main.slice(main.indexOf('function createRenderer('),main.indexOf('document.body.append(renderer.domElement)'))
+  const create=main.slice(main.indexOf('function createRenderer('),main.indexOf('document.body.prepend(renderer.domElement)'))
   assert.match(create,/new T\.WebGLRenderer\([\s\S]*blackout\.watch\(canvas\)/)
   // Three forgets the clear colour, and Light would show the page through it.
   assert.match(main,/restore\(\)\{renderer\.setClearColor\(night\);renewed=true;resize\(\)\}/)

@@ -31,8 +31,12 @@ export function fieldUI(el,s){
     if(dots.children.length!==want)dots.replaceChildren(...Array.from({length:want},()=>document.createElement('i')))
     ;[...dots.children].forEach((dot,i)=>{const name=i<done?'done':i===done?'next':'';if(dot.className!==name)dot.className=name})
   }
+  // Choices and turned hands are read out once. Notes that light up one after
+  // another are meant to be heard and would only be talked over.
   function dress(kind){
-    if(panel.dataset.kind!==kind)panel.dataset.kind=kind
+    if(panel.dataset.kind===kind)return
+    panel.dataset.kind=kind
+    tokens.ariaLive=['bells','berth','song'].includes(kind)?'off':'polite'
   }
   // The inn's call and the choice of a berth keep their text in main.js.
   // Their bells and pictures live here, beside the other instruments.

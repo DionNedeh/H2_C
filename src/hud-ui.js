@@ -3,11 +3,11 @@ import {courier,isle} from './puzzle-art.js'
 import {installInk} from './dialogue.js'
 import {comfortUI} from './ui-settings.js'
 import {cityOf} from './isles.js'
+import {lessMotion} from './comfort.js'
 
 // Everything in the corner of the eye: the crest, the marker, the small
 // clocks of an errand and the star that flies home to the journal. The
 // simulation never reads any of it.
-const still=()=>matchMedia('(prefers-reduced-motion: reduce)').matches
 const ease='cubic-bezier(.22,.8,.26,1)'
 
 // The marker keeps one plain string for its comparison in main.js. Give the
@@ -15,6 +15,12 @@ const ease='cubic-bezier(.22,.8,.26,1)'
 export function readTag(text){
   const m=/^(‹  )?(.*?)(?:  ·  (\d+) m)?(  ›)?$/.exec(text)
   return {left:!!m[1],label:m[2],metres:m[3]??'',right:!!m[4]}
+}
+// The foot of a card that the marker would touch from below, in pixels, or
+// nought when it stands clear to one side. `half` is half of its own width.
+export function footOver(card,x,half){
+  const {left,right,bottom}=card.getBoundingClientRect()
+  return left-8<x+half&&right+8>x-half?bottom:0
 }
 const tags=new WeakMap()
 export function markTag(node,text){
@@ -67,7 +73,7 @@ export function hudUI(el,s){
     header.classList.add('arriving')
     clearTimeout(settled)
     settled=setTimeout(()=>header.classList.remove('arriving'),4200)
-    if(still())return
+    if(lessMotion()){header.animate([{opacity:.2},{opacity:1}],{duration:760,easing:ease});return}
     region.animate([{clipPath:'inset(-20% 100% -20% 0)',transform:'translateX(-7px)'},{clipPath:'inset(-20% -4% -20% 0)',transform:'none'}],{duration:760,easing:ease})
     el('realm').animate([{opacity:0,letterSpacing:'.5em'},{opacity:1,letterSpacing:'.25em'}],{duration:820,easing:ease})
     el('ribbon').animate([{transform:'scaleX(0)'},{transform:'scaleX(1)'}],{duration:900,easing:ease})
@@ -104,28 +110,38 @@ export function hudUI(el,s){
       done=e.done
       ;[...pips.children].forEach((pip,i)=>{pip.className=i<done?'done':i===done?'next':''})
       timer.style.setProperty('--along',done/total)
-      if(step&&!still())timer.animate([{transform:'scale(1.045)'},{transform:'none'}],{duration:420,easing:ease})
+      if(step&&!lessMotion())timer.animate([{transform:'scale(1.045)'},{transform:'none'}],{duration:420,easing:ease})
     }
   }
 
   // ---- The objective changes its text in place. Let the new one breathe in. ----
-  const task=el('task')
-  let words=''
+  // A reader hears it once, when it has stood for a moment. The line itself
+  // follows Nyx past every door and counts, which nobody could listen to.
+  const task=el('task'),said=el('said')
+  let words='',telling=0
+  function tell(){
+    if(!el('title').hidden)telling=setTimeout(tell,900)
+    else if(said.textContent!==task.textContent)said.textContent=task.textContent
+  }
   new MutationObserver(()=>{
     const next=task.textContent.replace(/[\d.]+/g,'')
     if(next===words)return
     words=next
-    if(!still())task.animate([{opacity:.2,transform:'translateY(5px)'},{opacity:1,transform:'none'}],{duration:260,easing:ease})
+    task.animate([{opacity:.2,transform:lessMotion()?'none':'translateY(5px)'},{opacity:1,transform:'none'}],{duration:260,easing:ease})
+    clearTimeout(telling)
+    telling=setTimeout(tell,900)
   }).observe(task,{childList:true,characterData:true,subtree:true})
   return tick
 }
 
 // A won star leaves its card and lands on the journal. The level ring only
-// fills when it arrives. Without motion the ring simply fills.
+// fills when it arrives. With less motion the journal lights up at once.
 export function flyHome(el,from,arrive){
   const star=el('mote'),target=el('openBook')
   const a=from.getBoundingClientRect(),b=target.getBoundingClientRect()
-  if(still()||!a.width||!b.width){arrive();return}
+  const glow=(from,duration)=>target.animate([{boxShadow:'0 0 0 '+from+'px #ffdf9ecc'},{boxShadow:'0 0 0 '+(from||13)+'px #ffdf9e00'}],{duration,easing:'ease-out'})
+  if(!a.width||!b.width){arrive();return}
+  if(lessMotion()){arrive();glow(4,1200);return}
   const x=a.left+a.width/2,y=a.top+a.height/2,dx=b.left+18-x,dy=b.top+b.height/2-y
   star.hidden=false
   star.style.left=x+'px';star.style.top=y+'px'
@@ -135,8 +151,7 @@ export function flyHome(el,from,arrive){
     {transform:`translate(-50%,-50%) translate(${dx}px,${dy}px) rotate(200deg) scale(.45)`,opacity:.9}
   ],{duration:880,easing:'cubic-bezier(.45,.05,.3,1)'})
   const land=()=>{
-    star.hidden=true;arrive()
-    target.animate([{boxShadow:'0 0 0 0 #ffdf9ecc'},{boxShadow:'0 0 0 13px #ffdf9e00'}],{duration:720,easing:'ease-out'})
+    star.hidden=true;arrive();glow(0,720)
   }
   flight.onfinish=land;flight.oncancel=land
 }

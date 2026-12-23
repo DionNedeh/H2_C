@@ -6,6 +6,7 @@ import {localLights} from './lamplight.js'
 import {tide,roadPaths,plazas} from './land.js'
 import {tau} from './motion.js'
 import {chart} from './shoals.js'
+import {calm} from './comfort.js'
 
 // Everything that lives on the western lake: lilies that make way for Nyx,
 // reeds along the banks, fallen petals and paper lanterns on the slow
@@ -387,6 +388,8 @@ function leaper(scene,open){
         if(flight<0)return
       }
       flight+=dt
+      // In a calm picture nothing darts out of the water. The fish turns just
+      // below, and only the rings where it rose and where it sank are seen.
       const f=flight/length
       if(f>=1){
         scene.userData.ripple?.(x+span*Math.cos(turn),z-span*Math.sin(turn),1.8)
@@ -398,7 +401,7 @@ function leaper(scene,open){
       body.position.set(x+span*f*Math.cos(turn),tide-.12+height*(1-q*q),z-span*f*Math.sin(turn))
       body.rotation.set(.5*Math.sin(9*flight),turn,Math.atan2(-4*height*q,span))
       body.scale.setScalar(1.15)
-      body.visible=true
+      body.visible=!calm()
     }
   }
 }

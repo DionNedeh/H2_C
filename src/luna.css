@@ -10,6 +10,9 @@
 /* Luna keeps to her corner. Her face is drawn once with every mood in it. */
 #companion{position:absolute;left:3.2%;top:calc(4% + clamp(74px,5.6vw,96px));display:flex;gap:9px;align-items:center;color:#fff3db;max-width:min(355px,37vw);font-size:calc(var(--k)*14px);transition:top .6s var(--ease)}
 #hud.quiet header:not(.arriving)~#companion{top:calc(4% + 58px)}
+/* Indoors the crest has one more line. */
+header:has(#order:not([hidden]))~#companion{top:calc(4% + var(--k)*94px)}
+#hud.quiet header:not(.arriving):has(#order:not([hidden]))~#companion{top:calc(4% + var(--k)*62px)}
 #lunaFace{position:relative;width:54px;height:54px;flex:none}
 #lunaFace svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;stroke:none}
 #lunaFace>svg:first-child{animation:drift 3.4s ease-in-out infinite alternate;filter:drop-shadow(0 0 9px #ffc46d9c)}
@@ -49,6 +52,6 @@
   #lunaLine{font-size:calc(var(--k)*15px)}
 }
 @media(max-width:720px){
-  #companion.chatting{max-width:52vw}
+  #companion.chatting{max-width:50vw}
   #lunaLine{font-size:calc(var(--k)*14px)}
 }

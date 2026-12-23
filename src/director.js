@@ -398,6 +398,9 @@ export function createDirector({camera,player,view,obstacles,walkers=[],clock:ti
     // Whoever comes close to the lens or stands in front of Nyx makes room,
     // except for somebody this shot was composed around.
     s.framed=stage.shot?.range&&!stage.free?stage.key:null
+    // The talk is over before the lens is back behind Nyx. Whoever sat for
+    // the portrait stays its subject until then.
+    if(want)s.sitter=s.visits.dialog.target
     finish()
   }
   Object.assign(shot,{cut,settle,skip,face,turn,touch,zoomBy,blend,update,heard,present,begin,marvel,rush,

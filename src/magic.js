@@ -8,6 +8,7 @@ import {blended,recipes,sparkPool} from './fx.js'
 import {ribbonSet} from './trails.js'
 import {footwork,groundNormal} from './footwork.js'
 import {signatures} from './signatures.js'
+import {calm} from './comfort.js'
 
 function echoes(scene){
   const group=joint(scene),fry=Array.from({length:4},(_,i)=>fish(group,.41+.039*i))
@@ -143,13 +144,21 @@ export function magic(scene){
   const lines=new Map(),leaving=new Set(),school=echoes(scene),dust=motes(scene),shade=contactShade(scene),guide=leapGuide(scene)
   const sparks=sparkPool(world),ribbons=ribbonSet(world)
   const steps=footwork(sparks,ribbons),rewards=signatures(sparks)
-  const reduced=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')
   const tone=rgb(0),tint=rgb(0),white=rgb(0xffffff)
   let place=null,previous=null,ridden=null,stage=null
   const front=v()
+  // Some eyes cannot bear more than three wide flashes in a second. These are
+  // the seconds since the last three wide bursts. Another one in the same
+  // breath is part of the same flash, and a fourth in a second stays small.
+  const wide=[1,1,1],small=24
   // A breath of light in any colour, for the moments the game itself calls out.
   function burst(p,n=30,color=0xffd66f,force=3){
     const {rand,brush}=sparks
+    if(n>small&&Math.min(...wide)>.05){
+      const oldest=Math.max(...wide)
+      if(oldest<1)n=small
+      else wide[wide.indexOf(oldest)]=0
+    }
     tone.set(color);tint.copy(tone).lerp(white,.6)
     for(let i=0;i<Math.min(n,160);i++){
       sparks.plain(i%3?tone:tint,i%3===1?tint:tone)
@@ -164,7 +173,10 @@ export function magic(scene){
     if(place===room)return
     place=room;sparks.clear();ribbons.clear();steps.reset()
   }
-  function finish(){ribbons.show();sparks.show()}
+  function finish(dt){
+    for(let i=0;i<wide.length;i++)wide[i]+=dt
+    ribbons.show();sparks.show()
+  }
   function update(t,dt,s){
     enter(null)
     dust(t,s.p)
@@ -201,7 +213,7 @@ export function magic(scene){
     sparks.step(dt,s.p);ribbons.step(dt)
     steps.update(t,dt,s,fx)
     rewards.update(dt,s,fx.eye)
-    finish()
+    finish(dt)
   }
   // A room keeps its floor clean. Only landings and rewards show there.
   function indoors(t,dt,s){
@@ -215,10 +227,10 @@ export function magic(scene){
     }
     sparks.step(dt,stage.p);ribbons.step(dt)
     rewards.update(dt,stage,fx.eye)
-    finish()
+    finish(dt)
   }
   // `tail` and `eye` are the tip of Nyx's brush and the camera, handed over
   // once by the game. `calm` follows the steady view.
-  const fx={update,indoors,burst,sparks,ribbons,rewards,tail:null,eye:null,steady:false,get calm(){return fx.steady||!!reduced?.matches}}
+  const fx={update,indoors,burst,sparks,ribbons,rewards,tail:null,eye:null,steady:false,get calm(){return fx.steady||calm()}}
   return fx
 }

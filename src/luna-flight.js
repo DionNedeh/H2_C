@@ -55,7 +55,9 @@ export function toneOf(line){
   return 'warm'
 }
 
-export function lunaFlight({gentle=false,walls=obstacles,walkers=()=>[],head=null}={}){
+export function lunaFlight({gentle:mild=false,walls=obstacles,walkers=()=>[],head=null}={}){
+  // Asked before every trick. A gentle Luna leaves out what spins or races.
+  const gentle=typeof mild==='function'?mild:()=>mild
   const position=v(),velocity=v(),accel=v(),quaternion=new Quaternion(),axis=v(0,1,0)
   const spark=v(),burst=v(),gaze=v(),at=v(),palm=v()
   const mood={joy:0,sleep:0,shy:0,think:0,awe:0,effort:0,sing:0,sly:0,drowsy:0}
@@ -79,7 +81,7 @@ export function lunaFlight({gentle=false,walls=obstacles,walkers=()=>[],head=nul
   const trick={lap:{u:1,time:1,way:1},loop:{u:1,time:1,way:1,size:.34,turns:1},flip:{u:1,time:1},coin:{u:1,time:1,turns:2}}
   const busy=name=>trick[name].u<1
   // Finish the turn in hand before another. A restart half way would cut.
-  const start=(name,time,values)=>{if(!gentle&&!busy(name))Object.assign(trick[name],{u:0,time},values)}
+  const start=(name,time,values)=>{if(!gentle()&&!busy(name))Object.assign(trick[name],{u:0,time},values)}
   let lastLap=-9,party=0,partyLength=1,wiggle=0,hop=0,airborne=false
   let idle=null,wait=2.4,bag=[],previousIdle=''
   // Whoever Nyx is talking to, how long ago that was, and a hop to his other side.
@@ -393,7 +395,7 @@ export function lunaFlight({gentle=false,walls=obstacles,walkers=()=>[],head=nul
       if(bag[0]===previousIdle)bag.push(bag.shift())
     }
     do idle=bag.shift()
-    while(idle&&(gentle&&['coin','chase'].includes(idle)||room&&['inspect','chase'].includes(idle)))
+    while(idle&&(gentle()&&['coin','chase'].includes(idle)||room&&['inspect','chase'].includes(idle)))
     if(!idle){idle=null;return false}
     previousIdle=idle
     return true
@@ -411,7 +413,7 @@ export function lunaFlight({gentle=false,walls=obstacles,walkers=()=>[],head=nul
     if(next==='coin')start('coin',1.35,{turns:2})
     // Hold back and gather before a dash of her own choosing. Nothing that
     // has to keep up with Nyx may wait for this.
-    if(!gentle&&['chase','inspect','peek','ears','guide','cheer'].includes(next)&&before!=='jump'&&before!=='flip')wind=windLength=.15
+    if(!gentle()&&['chase','inspect','peek','ears','guide','cheer'].includes(next)&&before!=='jump'&&before!=='flip')wind=windLength=.15
   }
   let tailTip=null
 
@@ -784,7 +786,7 @@ export function lunaFlight({gentle=false,walls=obstacles,walkers=()=>[],head=nul
     // What to leave in the air.
     const braking=Math.max(0,-accel.dot(velocity)/Math.max(speed,.6)-16)
     out.dust=Math.min(70,braking*.9+(busy('lap')?42:0)+(busy('loop')&&trick.loop.u>0?30:0)+(busy('flip')?46:0)+(act==='sprint'?16:0)+(act==='ride'?26:0)+
-      (busy('coin')?20:0)+(p.aim?6:0))*(1-mood.sleep)*(gentle?.3:1)
+      (busy('coin')?20:0)+(p.aim?6:0))*(1-mood.sleep)*(gentle()?.3:1)
     out.sparkle=damp(out.sparkle,act==='chase'?1:act==='inspect'&&since<3.9?.8:0,9,dt)
     if(act==='chase'){
       runaway(since,wish3)

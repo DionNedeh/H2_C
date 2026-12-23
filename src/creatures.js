@@ -6,6 +6,7 @@ import {joint,mesh} from './art.js'
 import {batchRig} from './groom.js'
 import {queueRig} from './rig-batches.js'
 import {lunaFlight} from './luna-flight.js'
+import {calm} from './comfort.js'
 import {lunaFace} from './luna-face.js'
 import {bend,bendMoon,crescentSkin,diadem,flexible,glowUniforms,heartStar,starGlow} from './luna-body.js'
 
@@ -36,12 +37,11 @@ export function moon(scene,nyx){
   // ink. The bend then runs on finished positions in her own frame.
   queueRig(body,{height:0,radius:.8})
   const head=nyx?.root.getObjectByName('Nyx head')
-  const gentle=!!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches
   // The walking houses may be built after her, so look for them until found.
   const none=[]
   let outside=null
   const walkers=()=>(outside||=scene.children.find(o=>o.userData.movingFacades))?.userData.movingFacades||none
-  const flight=lunaFlight({gentle,head,walkers})
+  const flight=lunaFlight({gentle:calm,head,walkers})
   const effects=moonlight(scene,nyx?.chest,g)
   const along=v(0,1,0),seat=v()
   let spin=0,glow=0

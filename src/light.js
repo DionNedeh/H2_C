@@ -232,7 +232,7 @@ export function lighting(scene){
     skyRim.value.copy(skylit).lerp(shallows,.6*reef).lerp(dusky,.35*copper).lerp(hearth,inside?.6:0)
       .multiplyScalar(player.portrait?0:inside?.22:.6)
     if(player.portrait){
-      const role=player.visits.dialog.target
+      const role=player.sitter
       subject.copy(roomCast[role]).setY(role==='guest'?1.19:1.34)
       camera.getWorldDirection(side).cross(camera.up)
       aura.position.lerpVectors(camera.position,subject,.41).addScaledVector(side,-1.05);aura.position.y+=.68

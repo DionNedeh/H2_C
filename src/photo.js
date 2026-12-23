@@ -3,6 +3,7 @@ import {develop,fileName,frames,looks,paintFrame,tint} from './photo-paint.js'
 import {buttons as bit} from './bindings.js'
 import {usingPad,writePrompt} from './prompts.js'
 import {puzzleOpen} from './controls.js'
+import {holdTab} from './pad-menu.js'
 
 // Photo mode opens on anything that a pause can stop: a stroll, a leap, a
 // ride on a koi or the roof of the train. An open puzzle, a talk or a drawn
@@ -36,7 +37,7 @@ export function photoMode({el,camera,player,canvas,parts,world,redraw,sound,plai
   const root=el('photo'),bar=el('photoBar'),overlay=el('photoFrame'),reply=el('photoReply')
   const free=freeCamera(world),loan=borrow(camera,parts,free)
   const down=new Set(),speed={}
-  let open=false,look=0,frame=0,dirty=true,saving=false,count=0,drag=null,timer=0,url=null
+  let open=false,look=0,frame=0,dirty=true,saving=false,count=0,drag=null,timer=0,url=null,glint=null
   // Tints must sit next to the game's canvas. Inside the panel they would
   // blend with nothing.
   const tints=[0,1,2].map(()=>{
@@ -92,7 +93,7 @@ export function photoMode({el,camera,player,canvas,parts,world,redraw,sound,plai
   function panel(show=bar.hidden){
     bar.hidden=!show
     if(show)gauges()
-    else{document.activeElement?.blur();say((usingPad()?'[B]':'[H]')+'  ·  Show the panel')}
+    else{root.focus({preventScroll:true});say((usingPad()?'[B]':'[H]')+'  ·  Show the panel')}
   }
   function clear(){down.clear();drag=null;for(const key in speed)speed[key]=0}
 
@@ -105,6 +106,8 @@ export function photoMode({el,camera,player,canvas,parts,world,redraw,sound,plai
     document.body.classList.add('photographing')
     reply.classList.remove('shown')
     paint();gauges()
+    // The letters work at once, and Tab goes on to the first button.
+    root.focus({preventScroll:true})
     changed(true)
   }
   function leave(){
@@ -130,7 +133,8 @@ export function photoMode({el,camera,player,canvas,parts,world,redraw,sound,plai
   // of the panel keeps the few that it needs.
   function key(e){
     const {code,target}=e
-    if(code==='Tab')return
+    // Tab looks for the buttons, so it brings the panel back as well.
+    if(code==='Tab'){if(bar.hidden)panel(true);holdTab(root,e);return}
     if(target?.type==='range'&&/^(Arrow|Home|End|Page)/.test(code))return
     if(target?.tagName==='BUTTON'&&['Enter','NumpadEnter','Space'].includes(code)){if(e.repeat)e.preventDefault();return}
     if(held[code])down.add(code)
@@ -145,7 +149,7 @@ export function photoMode({el,camera,player,canvas,parts,world,redraw,sound,plai
     if(e.type==='pointerdown'){
       if(e.target!==canvas())return
       drag={id:e.pointerId,x:e.clientX,y:e.clientY,slide:e.button!==0||e.shiftKey}
-      document.activeElement?.blur()
+      root.focus({preventScroll:true})
       e.preventDefault()
     }else if(!drag||e.pointerId!==drag.id)return
     else if(e.type==='pointermove'){
@@ -223,7 +227,9 @@ export function photoMode({el,camera,player,canvas,parts,world,redraw,sound,plai
       },'image/png')
     }catch{say('This picture could not be saved');return}
     sound(1319,.09,0,.03);sound(1760,.22,.05,.02)
-    if(!plain())el('photoGlint').animate([{opacity:0},{opacity:.2,offset:.35},{opacity:0}],{duration:700,easing:'ease-out'})
+    // One soft glint, or in a calm picture a slow glow of a third of its light.
+    // A row of quick pictures shares it, so that it never flickers.
+    if(glint?.playState!=='running')glint=el('photoGlint').animate([{opacity:0},{opacity:plain()?.07:.2,offset:.35},{opacity:0}],{duration:plain()?1400:700,easing:'ease-out'})
   }
   // One frame. The town stands still, so draw it again only if the view did.
   function step(dt){

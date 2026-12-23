@@ -2,6 +2,8 @@
 // chart. The rules live in voyage.js, visits.js and journey.js. Everything here
 // only shows them. Each function draws once and hands back a setter, so a
 // moving needle costs one attribute a frame and never a rebuilt panel.
+import {lessMotion} from './comfort.js'
+
 const gold='#f3c06d',pale='#fff1cf',dark='#1b1030',dim='#6f5a86'
 const rad=Math.PI/180
 const polar=(cx,cy,r,deg)=>[+(cx+r*Math.sin(deg*rad)).toFixed(2),+(cy-r*Math.cos(deg*rad)).toFixed(2)]
@@ -98,7 +100,6 @@ export const bellsArt=()=>open(300,118,'bells')+`<path d="M22 14H278" stroke="#5
     <circle cx="${x}" cy="92" r="6" fill="#8c5524"/><path d="M${x-8} 36Q${x} 28 ${x+8} 36Q${x+18} 42 ${x+19} 62Q${x+20} 78 ${x+30} 86H${x-30}Q${x-20} 78 ${x-19} 62Q${x-18} 42 ${x-8} 36Z" fill="#dc9a45"/>
     <path d="M${x-6} 38Q${x-13} 44 ${x-13} 64Q${x-14} 78 ${x-20} 84H${x-12}Q${x-7} 74 ${x-7} 60Q${x-7} 46 ${x-2} 37Z" fill="#ffe0a0" opacity=".8"/>
     <path d="M${x-20} 66H${x+20}M${x-24} 78H${x+24}" stroke="#8c5524" stroke-width="1.6"/><path d="M${x-30} 84H${x+30}V89H${x-30}Z" fill="#f3c06d"/></g>`).join('')}</svg>`
-const still=()=>typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion: reduce)').matches
 export function bells(host){
   host.innerHTML=bellsArt()
   const list=[...host.querySelectorAll('.bell')]
@@ -106,7 +107,7 @@ export function bells(host){
     const bell=list[i]
     if(!bell)return
     bell.querySelector('.halo').animate([{opacity:.85},{opacity:0}],{duration:900,easing:'ease-out'})
-    if(!still())bell.animate([0,13,-10,7,-4.6,2.4,-1,0].map(a=>({transform:'rotate('+a+'deg)'})),{duration:1150,easing:'ease-out'})
+    if(!lessMotion())bell.animate([0,13,-10,7,-4.6,2.4,-1,0].map(a=>({transform:'rotate('+a+'deg)'})),{duration:1150,easing:'ease-out'})
   }
 }
 

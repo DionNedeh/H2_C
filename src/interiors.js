@@ -16,9 +16,10 @@ import {roomState,stirring,wax} from './roomlight.js'
 import {centrepieces} from './centrepieces.js'
 import {mementoes,gallery} from './mementoes.js'
 import {craftwork} from './craft.js'
+import {calm} from './comfort.js'
 
 // Slice out small obstructions between Nyx and the trailing camera.
-function sightLine(){
+export function sightLine(){
   const ray=v(),offset=v(),focus=v()
   function occluded(point,r,height){
     offset.subVectors(point,focus)
@@ -28,7 +29,7 @@ function sightLine(){
   }
   return (camera,player)=>{
     focus.copy(player.p).setY(player.p.y+1.17)
-    if(player.portrait)focus.copy(roomCast[player.visits.dialog.target]).setY(1.2)
+    if(player.portrait)focus.copy(roomCast[player.sitter]).setY(1.2)
     ray.subVectors(camera.position,focus)
     return occluded
   }
@@ -107,8 +108,6 @@ export function interiors(scene,firmament){
   const look=sightLine()
   const towns=[]
   let shell,fire,guide,current,host,footprint,sign,decor,showRoom,hang,work
-  // Whoever asked their system for less motion gets lamps that hardly sway.
-  const calm=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')
   function decorate(){
     const fabrics=maps()
     shell=parlour(root,fabrics,lamps)
@@ -171,7 +170,8 @@ export function interiors(scene,firmament){
     footprint.visible=!s.portrait
     footprint.material.opacity=.62/(1+Math.max(0,s.p.y))
     footprint.position.set(s.p.x,.022,s.p.z)
-    const {palette}=host,quiet=calm?.matches||s.steady
+    const {palette}=host,quiet=calm()
+    // In a calm picture the lamps hardly sway and the inn walks without a roll.
     roomState.time.value=t
     roomState.sway.value=quiet?.25:palette.sway
     roomState.walking.value=s.room.trade==='inn'&&!quiet?1:0
