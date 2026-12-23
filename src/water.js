@@ -253,7 +253,7 @@ void main(){
       bend+=ground.ba*sin(phase)*near*.052;
       if(closeUp>.004||nearView>.4){
         vec2 u=p*.41+.05*r2+.02*r3+.035*ground.ba*sin(phase-.8);
-        float net=textureGrad(bottom,u,alongX*.41,alongY*.41).b;
+        float net=readLong(bottom,u,alongX*.41,alongY*.41).b;
         float curl=pow(crest,11.)*near*near;
         // Behind a crest the foam opens into a net and thins away.
         float trail=pow(.5+.5*cos(phase-.75),3.)*near*near*near;
@@ -270,9 +270,9 @@ void main(){
     vec3 murk=mix(vec3(.12,.11,.15),veil,1.-through.g);
     if(through.g>.05&&distanceToEye<sounding){
       vec2 q=p+depth*sight*min(1.1,sqrt(1.-down*down)/down)+(bend+chop)*(1.1+2.6*depth);
-      vec3 grain=textureGrad(weather,q*.137,alongX*.137,alongY*.137).rgb;
+      vec3 grain=readAt(weather,q*.137,alongX*.137,alongY*.137).rgb;
       const mat2 turn=mat2(.291,.118,-.118,.291);
-      vec4 lie=textureGrad(bottom,turn*q+.021*grain.gb,turn*alongX,turn*alongY);
+      vec4 lie=readLong(bottom,turn*q+.021*grain.gb,turn*alongX,turn*alongY);
       // Shingle gathers in drifts, thickest on the shelf along each bank.
       float drifts=smoothstep(.44,.6,grain.r+.13*(1.-smoothstep(.1,1.7,offshore))-.05*depth);
       float cobble=smoothstep(.04,.3,lie.g*drifts);
@@ -287,8 +287,8 @@ void main(){
         // Two nets of light slide across each other, and only the places
         // where both are bright stay lit. It flows without repeating.
         const mat2 warp=mat2(.186,.067,-.067,.186),weft=mat2(-.079,.214,.214,.079);
-        float net=textureGrad(bottom,warp*q+2.1*drift+.055*r1,warp*alongX,warp*alongY).b;
-        net=min(net,textureGrad(bottom,weft*q-2.4*drift.yx-.055*r1.yx,weft*alongX,weft*alongY).b);
+        float net=readLong(bottom,warp*q+2.1*drift+.055*r1,warp*alongX,warp*alongY).b;
+        net=min(net,readLong(bottom,weft*q-2.4*drift.yx-.055*r1.yx,weft*alongX,weft*alongY).b);
         bed+=(bed+vec3(.03,.035,.04))*mix(vec3(1.5,2.6,2.7),vec3(3.6,2.5,1.75),west)*(net*(1.2+1.6*net))*focus;
       }
       // A film of shade where the water is thinnest reads as soaked sand.
@@ -371,8 +371,9 @@ void main(){
     lights[2]=vec3(24.,1.61,-14.);lights[3]=vec3(-36.,.94,-10.);
     for(int j=0;j<4;j++){
       vec3 from=lights[j]-pos;
-      float value=pow(max(0.,dot(reflectedRay,normalize(from))),88.);
-      color+=vec3(1.58,.813,.263)*value/(1.+dot(from,from)*.16);
+      float square=dot(from,from),aim=dot(reflectedRay,from)*inversesqrt(square);
+      // Below this the gleam is under a tenth of what a screen can show.
+      if(aim>.92)color+=vec3(1.58,.813,.263)*pow(aim,88.)/(1.+square*.16);
     }
   }
   float glimmer=dot(reflectedRay,normalize(vec3(-1.,.06,-.561)));
