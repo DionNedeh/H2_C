@@ -1,7 +1,7 @@
 import * as T from 'three'
-import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {express} from './express.js'
 import {guideways,railwayStructure} from './railway.js'
+import {overgrowth,nightPanels} from './townscape.js'
 import {leadingLights} from './seamarks.js'
 import {beam} from './structure.js'
 import {shops} from './places.js'
@@ -11,8 +11,11 @@ import {v,tau,damp,obstacles} from './motion.js'
 import {elevation,tide} from './land.js'
 import {mesh,lit,halo,staticHalo,batcher,joint,geo,random} from './art.js'
 import './joinery.js'
-import {hearth} from './finishes.js'
 import {resident} from './citizens.js'
+import {neighbourhood,lamplight,strollingHome} from './dwellings.js'
+import {gait} from './gait.js'
+import {spring} from './springs.js'
+import {plume,puff,valve} from './plume.js'
 
 const brass=0xc28549,lead=0x352736,ivory=0xeecba5,honey=0xffcc78,teal=0x204c64
 // Little narrow houses, with a curved mansard, a glazed shop and lamps.
@@ -43,7 +46,7 @@ export function townhouse(g,color,roof,detailed,block=batcher(g)){
   put('bud',brass,0,7.49,0,.143,.21,.143)
   const window=(x,y,z,turn,w,h,arch=1)=>{
     const f=Math.cos(turn),r=Math.sin(turn)
-    const pane=(type,col,dx,dy,dz,a,b,c,on=false)=>put(type,col,x+dx*f+dz*r,y+dy,z-dx*r+dz*f,a,b,c,0,turn,0,on)
+    const pane=(type,col,dx,dy,dz,a,b,c,on=false,rx=0,rz=0)=>put(type,col,x+dx*f+dz*r,y+dy,z-dx*r+dz*f,a,b,c,rx,turn,rz,on)
     pane('walnut',lead,0,0,0,w+.158,h+.148,.144)
     const lamp=lamplit(x,y,z)
     pane('pane',lamp,0,0,.066,w,h,.057,true)
@@ -69,8 +72,11 @@ export function townhouse(g,color,roof,detailed,block=batcher(g)){
     if(detailed&&y>3&&y<5){
       pane('cube',0x765244,0,-h*.61,.21,w+.041,.24,.341)
       for(let i=0;i<10;i++){
-        pane('leaf',i%2?0x3c6447:0x468652,(i*.096-.43)*w,-h*.42,.29,.126,.176,.167)
-        pane('bud',i%3?0xf797b4:0xeacaff,(i*.096-.43)*w,-h*.32+.065*Math.sin(i*2),.34,.117,.088,.11)
+        const u=(i*.096-.43)*w
+        pane('frond',i%2?0x3c6447:0x468652,u,-h*.36,.31,.12,.17,.14,false,.25,.5*Math.sin(i*2.3))
+        pane('frond',i%2?0x4f8a5a:0x356a52,u+.03,-h*.5,.4,.11,.16,.13,false,-.3,Math.PI+.5*Math.sin(i*3.1))
+        pane('bloom',i%3?0xf797b4:0xeacaff,u,-h*.32+.065*Math.sin(i*2),.36,.095,.095,.09,false,-.2,i)
+        if(i%2)pane('bloom',i%3?0xffc2d0:0xd9a6f2,u-.05,-h*.47+.04*Math.sin(i*5),.415,.07,.07,.07,false,0,i*2)
       }
     }
   }
@@ -87,7 +93,7 @@ export function townhouse(g,color,roof,detailed,block=batcher(g)){
   for(let i=-5;i<=5;i++){
     const c=i%2?(block.stripe??0xb43442):ivory
     put('printed',c,i*.331,2.313,1.84,.331,.093,1.125,.365)
-    put('bud',c,i*.331,2.018,2.35,.176,.237,.06)
+    put('awning',c,i*.331,2.018,2.335,.165,.237,.075)
   }
   put('walnut',lead,0,2.083,2.32,3.638,.072,.079)
   for(const s of [-1,1]){
@@ -99,8 +105,11 @@ export function townhouse(g,color,roof,detailed,block=batcher(g)){
       put('post',lead,s*1.45,7.236,.612,.168,.123,.168)
       for(let k=0;k<14;k++){
         const y=1.1+.293*k
-        put('leaf',k%2?0x356344:0x3e784c,1.77*s,y,1.488,.146,.232,.093,.29,0,.59*Math.sin(2*k))
-        if(k%3===1)put('bud',0xd284ba,1.77*s,y+.076,1.549,.127,.099,.12)
+        for(const e of [-1,1]){
+          put('frond',k%2?0x356344:0x3e784c,1.77*s+e*.07,y-.06*e,1.53,.12,.17,.13,-.25,e*.35,Math.PI+e*.5+.5*Math.sin(2*k))
+          put('frond',e>0?0x4f8a5a:0x2f6048,1.815*s,y+.05*e,1.42+e*.05,.12,.17,.13,-.25,s*Math.PI/2,Math.PI+e*.5+.4*Math.sin(3*k))
+        }
+        if(k%3===1)for(let j=0;j<3;j++)put('bloom',[0xd284ba,0xf0aecb,0xc48ae0][j],1.77*s+.1*Math.sin(j*2.1+k),y+.076+.09*Math.cos(j*2.1+k),1.6,.085,.085,.08,-.1,.3*s,j+k)
       }
     }
     put('walnut',lead,0,2.65,1.812,2.08,.118,.88)
@@ -118,17 +127,34 @@ export function townhouse(g,color,roof,detailed,block=batcher(g)){
   }
   flush()
 }
-// All six feet use the same rigid set of toes, including in the mirror
-// and shadow passes. The foot joints still move independently.
-const toes=mergeGeometries([-1,0,1].map(j=>new T.TubeGeometry(new T.CatmullRomCurve3([
-  v(0,.14,0),v(j*.148,.13,.179),v(j*.385,.047,.57),v(j*.476,.009,.74)
-]),8,.052,6)))
 
-function walker({scene},color,scale,offset,main){
+// Honey-coloured rings spread from every foot that stands in the shallows.
+// Six feet share one draw. A ring fades by its colour, as its light adds up.
+function footRings(scene){
+  const rings=new T.InstancedMesh(new T.RingGeometry(.972,1.012,44),new T.MeshBasicMaterial({transparent:true,depthWrite:false,blending:T.AdditiveBlending}),12)
+  const pose=new T.Object3D(),tint=new T.Color()
+  pose.rotation.x=-Math.PI/2
+  rings.name='Vesper · rings under the walking houses'
+  rings.instanceMatrix.setUsage(T.DynamicDrawUsage);rings.frustumCulled=false
+  for(let i=0;i<12;i++)rings.setColorAt(i,tint.set(0))
+  rings.instanceColor.setUsage(T.DynamicDrawUsage)
+  rings.count=0
+  scene.add(rings)
+  return {
+    clear(){rings.count=0},
+    lay(p,x,z,radius,light){
+      pose.position.set(p.x+x,p.y,p.z+z);pose.scale.set(radius,radius,1);pose.updateMatrix()
+      rings.setMatrixAt(rings.count,pose.matrix);rings.setColorAt(rings.count++,tint.set(honey).multiplyScalar(light))
+      rings.instanceMatrix.needsUpdate=rings.instanceColor.needsUpdate=true
+    }
+  }
+}
+function walker({scene,mist,rings},color,scale,offset,main){
   const group=joint(scene),house=joint(group)
   group.scale.setScalar(scale)
-  const {put,flush}=batcher(house)
-  townhouse(house,color,offset===1?0x524380:teal,main,{put,flush(){}})
+  const {put,flush}=batcher(house),lamplit=lamplight(31+offset)
+  townhouse(house,color,offset===1?0x524380:teal,main,{put,flush(){},lamplit})
+  const stack=strollingHome(put,{color,roof:offset===1?0x524380:teal,lamplit,main,seed:offset})
   const shell={r:2.09*scale,h:11.4*scale,koiOnly:true,x:0,y:-30,z:0}
   if(!main)obstacles.push(shell)
   const facade={x:0,y:-30,z:0,angle:0,scale}
@@ -161,28 +187,12 @@ function walker({scene},color,scale,offset,main){
   }
   flush()
   const invitation=main?foldingSteps(group):null
-  const legs=[]
-  for(const s of [-1,1]){
-    const leg=joint(group),foot=joint(leg),knee=joint(leg)
-    const shin=mesh(leg,'post',brass),thigh=mesh(leg,'post',brass)
-    mesh(knee,'post',lead,0,0,0,.27,.37,.27).rotation.z=Math.PI*.5
-    mesh(knee,'post',brass,0,0,0,.207,.42,.207).rotation.z=Math.PI*.5
-    mesh(knee,'orb',lit(0xffdb93),s*.214,0,0,.037,.092,.092)
-    mesh(foot,'orb',brass,0,.094,0,.164,.183,.171)
-    mesh(foot,toes,brass)
-    const ripples=[]
-    for(let k=0;k<2;k++){
-      const m=mesh(leg,'ring',new T.MeshBasicMaterial({color:honey,transparent:true,depthWrite:false}),0,.031,0,1)
-      m.rotation.x=-Math.PI/2;ripples.push(m)
-    }
-    legs.push({s,thigh,shin,foot,knee,ripples})
-  }
+  const machine=gait(group,house,{tint:offset===1?0x72456c:offset===2?0x218079:teal,main}),{legs}=machine
   group.traverse(o=>{o.layers.enable(2);if(o.isMesh&&!o.material.transparent&&!o.material.isMeshBasicMaterial)o.castShadow=true})
-  const axis=v(0,1,0),temp=v(),hip=v(),normal=v(),toe=v()
-  function rod(m,a,b,w){
-    m.position.lerpVectors(a,b,.5);temp.subVectors(b,a)
-    m.scale.set(w,temp.length(),w);m.quaternion.setFromUnitVectors(axis,temp.normalize())
-  }
+  const temp=v(),hip=v(),normal=v(),toe=v(),pot=v(),stepTo=v()
+  // The floor drops a little as each foot takes the weight and springs back.
+  const dip=spring(8.5,.3),sway=spring(4.6,.42),smoke=valve()
+  const down=[true,true]
   group.rotation.y=1.7
   let stride=0,last=0,stance=0
   return (t,camera,player)=>{
@@ -190,7 +200,9 @@ function walker({scene},color,scale,offset,main){
     const x=main?q.inn.x:-32-10*offset+4*Math.cos(t*.18+offset)
     const z=main?q.inn.z:-21-10*offset+Math.sin(t*.18+offset)*7
     const dt=Math.min(.08,t-last);last=t
+    const before=stride
     stride=damp(stride,move?1:0,6,dt)
+    sway.kick((stride-before)*.36)
     const phase=(main?q.steps/5.8:t*.31+offset)*tau
     group.position.set(x,Math.max(elevation(x,z),tide),z)
     if(!main){shell.x=x;shell.y=group.position.y;shell.z=z}
@@ -201,20 +213,22 @@ function walker({scene},color,scale,offset,main){
     const h=resting?1.67:3.66
     // Keep the floor, doorway, shell and leg bearings on the same frame.
     stance=damp(stance||h,h,3,dt)
-    const lift=stance+.117*stride*Math.cos(phase*2)
+    const lift=stance+.117*stride*Math.cos(phase*2)+dip(0,dt)
     house.position.y=lift
     house.rotation.z=.039*stride*Math.sin(phase)
+    // It leans into the first step and rocks back over its heels at the last.
+    house.rotation.x=T.MathUtils.clamp(sway(0,dt),-.06,.06)+.012*stride*Math.sin(phase*2+.7)
     facade.x=x;facade.z=z;facade.y=group.position.y+lift*scale;facade.angle=group.rotation.y
     keeper?.(t,player,0,q.stage==='choose')
     invitation?.(house.position.y,!move,Math.hypot(x-player.p.x,z-player.p.z),dt)
     toe.set(0,0,.74*scale).applyQuaternion(group.quaternion)
     for(let i=0;i<2;i++){
-      const {s,thigh,shin,foot,knee,ripples}=legs[i]
+      const leg=legs[i],{s,foot,knee}=leg
       const phaseU=((phase/tau+i*.5)%1)
       const flight=phaseU<.5?Math.sin(phaseU*2*Math.PI):0
       const dz=(phaseU<.5?2*ease(phaseU*2)-1:3-4*phaseU)*1.45*stride
       hip.set(s*.927,-.39,0).applyQuaternion(house.quaternion).add(house.position)
-      const pad=temp.set(s*.99,0,dz).applyQuaternion(group.quaternion).multiplyScalar(scale)
+      const pad=stepTo.set(s*.99,0,dz).applyQuaternion(group.quaternion).multiplyScalar(scale)
       const ground=elevation(x+pad.x,z+pad.z),wet=ground<=tide
       const grade=Math.max(tide,ground)
       const front=Math.max(tide,elevation(x+pad.x+toe.x,z+pad.z+toe.z))
@@ -225,16 +239,30 @@ function walker({scene},color,scale,offset,main){
       const bend=Math.sqrt(Math.max(0,2.18**2-diff.lengthSq()*.25))
       knee.position.lerpVectors(hip,foot.position,.5)
       knee.position.addScaledVector(normal.set(0,diff.z,-diff.y).normalize(),bend)
-      rod(thigh,hip,knee.position,.115);rod(shin,knee.position,foot.position,.084)
-      ripples.forEach((m,k)=>{
+      machine.pose(leg,hip,knee.position,foot.position,flight,stride)
+      const landed=flight<.08
+      if(landed&&!down[i]&&stride>.3){
+        dip.kick(-.62*stride);machine.knock(.5*stride)
+        if(wet){
+          const X=x+pad.x,Z=z+pad.z
+          pot.set(X,grade+.05,Z)
+          for(let k=0;k<9;k++)mist?.emit(puff.splash,pot,Math.sin(k*2.4)*1.5*scale,2.5*scale+.2*(k%3),Math.cos(k*2.4)*1.5*scale,.7)
+          // The lake keeps real rings of its own when it knows how.
+          scene.userData.ripple?.(X,Z,1.5*scale)
+        }
+      }
+      down[i]=landed
+      if(wet&&stride>.015&&flight<.972)for(let k=0;k<2;k++){
         const u=(phaseU+.5+k*.5)%1
-        m.visible=wet&&stride>.015&&flight<.972
-        if(!m.visible)return
-        m.position.set(foot.position.x,(grade-group.position.y)/scale+.035,dz)
-        m.scale.set(1.96*u+.14,1.96*u+.14,.63)
-        m.material.opacity=(1-u)*stride*(1-flight)
-      })
+        pot.copy(group.position).setY(grade+.035*scale)
+        rings.lay(pot,pad.x,pad.z,(1.96*u+.14)*scale,(1-u)*stride*(1-flight)*.8)
+      }
       if(main)scene.userData.steps[i].copy(foot.position).applyQuaternion(group.quaternion).add(group.position)
+    }
+    machine.hang(t,dt,.05*stride*Math.sin(phase*2))
+    if(mist){
+      pot.copy(stack).applyQuaternion(house.quaternion).add(house.position).multiplyScalar(scale).applyQuaternion(group.quaternion).add(group.position)
+      for(let n=smoke(main?3.2:1.8,dt);n>0;n--)mist.emit(puff.smoke,pot,.1,.75,.05,.35)
     }
   }
 }
@@ -280,6 +308,7 @@ function railway(context){
   const {scene,updates}=context
   platform(scene,updates)
   railwayStructure(context)
+  overgrowth(context)
   leadingLights(context)
   const loop=guideways[0]
   const cars=[],steam=[],coach=express()
@@ -361,16 +390,23 @@ function atticWall(){
 geo.gable=atticWall()
 export function town(context){
   const {scene,updates,solid,foliage,put,glow,lamp}=context
-  updates.push(t=>{hearth.value=t})
-  updates.push(walker(context,0xaf3544,1,0,true),walker(context,0x72456c,.69,1,false),walker(context,0x218079,.65,2,false))
+  // Everything in town that puffs, sparks or splashes shares these points.
+  const mist=context.mist=plume(scene),rings=context.rings=footRings(scene)
+  updates.push(t=>{mist.tick(t);rings.clear()},walker(context,0xaf3544,1,0,true),walker(context,0x72456c,.69,1,false),walker(context,0x218079,.65,2,false))
   const rnd=random(947)
-  // Fixed houses share draw calls. Keep each walking house in its own frame.
-  const facades=batcher(scene),street=highStreet(scene,updates)
-  for(const shop of shops){
+  // Fixed houses share the island's own draw calls, so that a leaf on a wall
+  // and a leaf on a tower are one batch. Keep each walking house in its frame.
+  const facades={inFrame:frame=>(type,col,x,y,z,a,b,c,rx,ry,rz,light)=>put(type,col,x,y,z,a,b,c,rx,ry,rz,light,frame)}
+  const street=highStreet(scene,updates)
+  const homes=neighbourhood(scene,updates,facades,context.air),built=[]
+  for(const [i,shop] of shops.entries()){
     const {x,z,angle}=shop
     const y=elevation(x,z),g=new T.Object3D()
     g.position.set(x,y-.12,z);g.rotation.y=angle;g.scale.set(.97,.971+rnd()*.276,.97);g.updateMatrix()
-    townhouse(g,[0x88506b,0xb05951,0x547285,0xb08268][Math.floor(rnd()*4)],rnd()>.46?teal:0x453864,false,{put:facades.inFrame(g.matrix),flush:()=>{}})
+    const color=[0x88506b,0xb05951,0x547285,0xb08268][Math.floor(rnd()*4)],roof=rnd()>.46?teal:0x453864
+    const lamplit=lamplight(i)
+    townhouse(g,color,roof,false,{put:facades.inFrame(g.matrix),flush:()=>{},lamplit})
+    homes.dress(shop,i,g,{color,roof,lamplit});built.push(g)
     street.hang(shop,g,facades.inFrame(g.matrix),foliage)
     solid(x,y-.54,z,2,7.34*g.scale.y+.46,{x,y:y-.12,z,angle,scale:.97,stretch:g.scale.y})
     // Anchor trailing flowers at the eave, not in the air past the awning.
@@ -381,7 +417,7 @@ export function town(context){
     const light=v(2.04,0,1.62).applyMatrix4(g.matrix)
     lamp(light.x,elevation(light.x,light.z),light.z,.84)
   }
-  facades.flush();street.finish()
+  street.finish()
   // Low upholstered seats and a brass floor-to-ceiling library at the orrery.
   for(let i=0;i<7;i++){
     const a=i*.435+.11,x=7.6+Math.sin(a)*3.18,z=-1.2+Math.cos(a)*3.18
@@ -394,6 +430,7 @@ export function town(context){
     put('gilt',brass,x+.196*dx,1.841,z+.196*dz,.663,.663,.031,0,a,.785)
     put('casing',teal,x+.219*dx,1.841,z+.219*dz,.597,.597,.034,0,a,.785)
     put('gem',honey,x+.244*dx,1.841,z+.244*dz,.094,.269,.055,0,a)
+    nightPanels(put,x,z,a,i)
     for(const s of [-1,1]){
       put('walnut',lead,x+.712*s*dz,1.797,z-.712*s*dx,.107,3.684,.538,0,a)
       put('gilt',brass,x+.712*s*dz+.271*dx,1.797,z-.712*s*dx+.271*dz,.036,3.585,.035,0,a)
@@ -444,4 +481,5 @@ export function town(context){
     put('gem',i%3?brass:honey,7.6+.832*Math.sin(a),1.161,-1.2+.832*Math.cos(a),.045,.014,i%3?.083:.185,0,a)
   }
   railway(context)
+  homes.finish(built)
 }

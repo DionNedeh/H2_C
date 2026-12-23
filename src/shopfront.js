@@ -1,4 +1,5 @@
 import * as T from 'three'
+import './joinery.js'
 import {shops} from './places.js'
 import {medallion} from './inlay.js'
 import {tradeSigns,fascia,signSheet} from './tradesigns.js'
@@ -98,8 +99,8 @@ export function highStreet(scene,updates,street=shops){
       put('gilt',gold,2.124*sign,2.772,0,.024,.041,1.45)
       for(let k=-3;k<=3;k++){
         const y=2.839+.044*Math.cos(k*2)
-        put('leaf',k%2?0x316569:0x55826a,2.044*sign,y,k*.185,.18,.21,.17,0,0,-.72*sign)
-        put('bud',k%2?shop.tint:0xf1c9ad,2.12*sign,y+.067,k*.185,.079,.082,.077)
+        for(const e of [-1,1])put('frond',e>0?0x55826a:0x316569,2.12*sign+.03*e*sign,y-.03+.07*e,k*.185+.04*e,.115,.16,.13,.3*e,sign*Math.PI/2,(e<0?Math.PI:0)+.5*Math.sin(k*2.7+e))
+        put('bloom',k%2?shop.tint:0xf1c9ad,2.175*sign,y+.067,k*.185,.082,.082,.08,-.2,sign*Math.PI/2,k)
       }
       put('casing',shop.tint,sign*1.586,3.554,1.571,.225,1.38,.082,0,sign*.38)
       for(let j=0;j<8;j++)put('walnut',wood,sign*1.586,3.013+.154*j,1.635,.203,.041,.061,.26,sign*.38)

@@ -25,7 +25,7 @@ export const guideways=[loop,...branches.map(({at,length,city},i)=>({
   paint:i?0x2a4164:0x593447,light:i?0x94f9ff:0xffbd71
 }))]
 
-function frame(line,d){
+export function frame(line,d){
   const p=line.at(d),t=line.at(d+.055).sub(line.at(d-.055)).normalize()
   const yaw=Math.atan2(t.x,t.z)
   return {x:p.x,y:p.y,z:p.z,nx:Math.cos(yaw),nz:-Math.sin(yaw),yaw,pitch:-Math.asin(t.y)}
