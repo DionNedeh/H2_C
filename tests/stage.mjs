@@ -118,6 +118,7 @@ class Element{
   drop(n){const i=this.childNodes.indexOf(n);if(i>=0)this.childNodes.splice(i,1);n.parentNode=null}
   adopt(n){const node=typeof n==='object'?n:new Text(String(n));node.parentNode?.drop(node);node.parentNode=this;return node}
   append(...list){for(const n of list){const node=this.adopt(n);this.childNodes.push(node)}}
+  prepend(...list){const first=this.firstChild;for(const n of list)this.insertBefore(n,first)}
   insertBefore(n,before){const node=this.adopt(n);this.childNodes.splice(before?this.childNodes.indexOf(before):this.childNodes.length,0,node);return node}
   replaceChildren(...list){for(const n of this.childNodes)n.parentNode=null;this.childNodes=[];this.append(...list)}
   replaceWith(n){const p=this.parentNode;p.insertBefore(n,this);p.drop(this)}

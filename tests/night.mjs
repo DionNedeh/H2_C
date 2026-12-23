@@ -50,8 +50,9 @@ export async function night({deep=false,storage=drawer(),each=()=>{},...how}={})
   const stars=new Set(['district/0']),lights=new Set(),told=new Set(),met=new Set(['nyx','luna'])
   let deeds=0,chapterAt=0,rung=0
   const s=()=>g.player,run=(...x)=>g.run(...x)
-  // The next deed waits until the star of a door or a rescue has closed.
-  const tap=(...x)=>{g.tap(...x);while(g.d.wipe.busy)g.frame()}
+  // The next deed waits until the star of a door or a rescue has closed, and
+  // until the doors take a knock again.
+  const tap=(...x)=>{g.tap(...x);while(g.d.wipe.busy||g.d.wipe.fresh)g.frame()}
   const E=()=>tap('KeyE')
   const lit=(...ids)=>{for(const id of ids){assert.ok(entryById.has(id),id);lights.add(id)}}
   const won=(...ids)=>{for(const id of ids){assert.ok(awardKeys.includes(id),id);stars.add(id)}}
