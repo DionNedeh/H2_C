@@ -6,6 +6,7 @@ import {belfryBell} from './orrery.js'
 import {elevation} from './land.js'
 import {random,texture,mesh,halo,staticHalo,lit,joint,staticShadow} from './art.js'
 import {lanterns,bellFrame} from './vesper.js'
+import './joinery.js'
 
 const blue=0x273457,stone=0xbb918b,copper=0xc68054,ink=0x342337,light=0xffcc8e
 const pi=Math.PI
@@ -74,14 +75,14 @@ export function harbor({scene,put,glow,foliage,updates}){
     for(const k of [.06,.36,.68,.98]){
       put('giltPost',0x654056,x,y+h*k,z,r*1.15,.144,r*1.15)
       glow('post',0xffd29b,x,y+h*k+.071,z,r*1.136,.031,r*1.136)
-      put('ring',copper,x,y+h*k+.37,z,r*1.139,r*1.139,r*.87,1.57)
+      put('handrail',copper,x,y+h*k+.37,z,r*1.139,r*1.139,r*.87,1.57)
       for(let j=0;j<36;j++){
         const a=tau*j/36
         if(j%4===0){
-          put('bud',copper,x+Math.sin(a)*r*1.13,y+h*k+.404,z+Math.cos(a)*r*1.13,.046,.067,.046)
+          put('knob',copper,x+Math.sin(a)*r*1.13,y+h*k+.404,z+Math.cos(a)*r*1.13,.046,.067,.046)
           if(k>.1)put('gilt',0xa16a5d,x+Math.sin(a)*r*1.067,y+h*k-.214,z+Math.cos(a)*r*1.067,.113,.456,.101,.661,a)
         }
-        put('pole',0x8f635b,x+Math.sin(a)*r*1.139,y+h*k+.216,z+Math.cos(a)*r*1.139,.017,.361,.017)
+        put('wire',0x8f635b,x+Math.sin(a)*r*1.139,y+h*k+.216,z+Math.cos(a)*r*1.139,.017,.361,.017)
       }
     }
     for(let j=0;j<9;j++){

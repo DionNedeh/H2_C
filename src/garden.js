@@ -31,6 +31,9 @@ import {orrery} from './orrery.js'
 import {highTide} from './high-tide.js'
 import {pathLamps} from './path-lamps.js'
 import {wisteria} from './wisteria.js'
+import {chimes} from './journey.js'
+import {breezeField} from './breeze.js'
+import {dressTower,dressStall,dressBells,dressPavilion} from './townscape.js'
 import {towers,stalls,pathLights,parkTrees,ribs,pavilionCrown,display} from './vesper.js'
 const warm=0xffce92,trim=0xcf8866
 const choose=(r,items)=>items[Math.floor(r()*items.length)]
@@ -229,17 +232,19 @@ export function createGarden(scene){
 function architecture(context){
   const {scene,put,glow,solid,lamp,plants,rnd,pick,updates,foliage}=context
   const stone=0xc19fa7,blue=0x345683
+  // Whatever the air moves in this quarter and in the streets is one field.
+  context.air=breezeField(scene)
   const port=harbor({scene,put,glow,foliage,updates})
   port.details()
   function tower(x,y,z,r,h,angle){
-    put('limestone',pick([0xae879b,0x696083,0x967f99]),x,y+h/2,z,r,h,r)
+    put('masonry',pick([0xae879b,0x696083,0x967f99]),x,y+h/2,z,r,h,r)
     let foot=y-.34
     for(let i=0;i<24;i++){
       const a=tau*i/24
       foot=Math.min(foot,elevation(x+Math.sin(a)*(r+.29),z+Math.cos(a)*(r+.29))-.14)
     }
     solid(x,foot,z,r+.23,y-foot+h+r*1.8)
-    put('limestone',0x80617a,x,(y+foot+.12)/2,z,r+.26,y-foot+.12,r+.26)
+    put('masonry',0x80617a,x,(y+foot+.12)/2,z,r+.26,y-foot+.12,r+.26)
     put('giltPost',trim,x,y+.088,z,r+.289,.093,r+.289)
     port.balcony(x,y,z,r,h)
     for(let i=0;i<9;i++){
@@ -247,7 +252,10 @@ function architecture(context){
       put('copper',trim,xx,y+h*.51,zz,.06,h,.06)
       const len=4+Math.floor(rnd()*12)
       for(let k=0;k<len;k++){
-        put('leaf',k%2?0x256668:0x407056,xx+Math.sin(a)*.113,y+h-.146*k,zz+Math.cos(a)*.113,.19-k*.007,.189,.055,.35,a,.75*Math.sin(k*3))
+        for(const s of [-1,1]){
+          const u=s*(.085-.004*k),out=.1+.03*((k+s)%2)
+          put('frond',[0x256668,0x407056,0x2f7a68][(k+s+3)%3],xx+Math.sin(a)*out+Math.cos(a)*u,y+h-.146*k-.04*s,zz+Math.cos(a)*out-Math.sin(a)*u,.135-k*.004,.155,.12,-.34,a,Math.PI+s*.42+.4*Math.sin(k*3))
+        }
       }
     }
     for(let i=0;i<4;i++){
@@ -265,20 +273,24 @@ function architecture(context){
         const shaded=rnd()<.22
         if(shaded){
           put('casing',blue,x+dx,y+h*w,z+dz,r*.186,h*.103,.085,0,a)
-          put('bud',blue,x+dx,y+h*(w+.052),z+dz,r*.095,r*.108,.048,0,a)
+          put('fanboard',blue,x+dx,y+h*(w+.0515),z+dz,r*.0885,r*.108,.085,0,a)
+          put('arch',0x352736,x+dx,y+h*(w+.0515),z+dz,r*.0885,r*.108,.17,0,a)
+          for(let k=-2;k<=2;k++)put('walnut',0x273457,x+dx*1.004,y+h*(w+k*.0185),z+dz*1.004,r*.15,.022,.1,0,a)
           continue
         }
         const pane=pick([0xffcc7c,0xffe9a1,0xf7a480])
         glow('pane',pane,x+dx,y+h*w,z+dz,r*.186,h*.103,.085,0,a)
-        glow('bud',pane,x+dx,y+h*(w+.052),z+dz,r*.095,r*.108,.048,0,a)
+        glow('fan',pane,x+dx,y+h*(w+.0515),z+dz,r*.0885,r*.108,.085,0,a)
+        put('arch',0x352736,x+dx,y+h*(w+.0515),z+dz,r*.0885,r*.108,.17,0,a)
       }
     }
-    put('lustre',blue,x,y+h,z,r*1.05,r*1.14,r*1.05)
+    put('scales',blue,x,y+h,z,r*1.05,r*1.14,r*1.05)
     ribs(put,x,y+h,z,r*1.058,1.145*r,6)
     put('spike',trim,x,y+h+r*1.57,z,.192*r,r*1.27,.192*r)
     put('giltPost',trim,x,y+h+r*1.13,z,.213*r,.154*r,.213*r)
     glow('bud',warm,x,y+h+r*2.23,z,.137*r)
     staticHalo(scene,x,y+h+r*2.23,z,3,0xffab54)
+    dressTower(context,[x,y,z,r,h,angle],towers.findIndex(site=>site[0]===x))
   }
   const canopy=new T.MeshStandardMaterial({color:0xe6bfb3,side:T.DoubleSide})
   function gazebo(x,y,z,r){
@@ -326,6 +338,7 @@ function architecture(context){
     for(const k of [.71,.73,1.16])mesh(rim,'ring',lit(0xffb366),x,y+4.18,z,r*k).rotation.x=Math.PI/2
     mergeFixed(rim,rim.children)
     pavilionCrown(context,x,y,z,r)
+    dressPavilion(context,x,y,z,r,y>1?1:0)
     orrery(context,x,y,z)
   }
   gazebo(7.6,0,-1.2,2.73)
@@ -334,7 +347,7 @@ function architecture(context){
   for(const [index,[x,y,z,color]] of stalls.entries()){
     for(let i=-4;i<=4;i++){
       put('printed',i%2?color:0xffce98,x+i*.316,y+2.35,z,.316,.16,2.28,.13)
-      put('bud',i%2?color:0xffb477,x+i*.316,y+2.16,z+1.11,.158,.242,.104)
+      put('awning',i%2?color:0xffb477,x+i*.316,y+2.16,z+1.09,.157,.242,.075)
     }
     let floor=y-.16
     for(const u of [-1.25,0,1.25])for(const w of [-.67,.67]){
@@ -371,10 +384,12 @@ function architecture(context){
     for(const i of [-1,0,1])solid(x+.672*i,floor,z,.698,y+.84-floor)
     obstacles.push({x,y:y+2.15,z,r:1.34,h:.43,koiOnly:true})
     display(context,x,y,z,color,index)
+    dressStall(context,[x,y,z,color],index)
     for(let i=-1;i<=1;i++)plants(x+i*.677,y+.951,z-.221,.5,10,true)
     const lanternX=x+(index===0?-1:1)*1.88
     lamp(lanternX,elevation(lanternX,z),z)
   }
+  dressBells(context,chimes)
   scene.userData.harbors=port.archipelago()
   updates.push(outerLands(scene))
   port.lighthouse(-10,elevation(-10,-44),-44)

@@ -62,7 +62,7 @@ export function berthDial({put,glow},x,y,z,moths){
 // One half-hoop batch forms ribs on both pavilions and all four domes.
 // The ends disappear into the sockets, never through the windows below.
 export function ribs(put,x,y,z,r,h,count){
-  geo.vesperRib??=new T.TorusGeometry(1,.016,6,36,Math.PI)
+  geo.vesperRib??=new T.TorusGeometry(1,.016,4,26,Math.PI)
   for(let i=0;i<count;i++)put('vesperRib',brass,x,y,z,r,h,r,0,i*Math.PI/count)
 }
 
