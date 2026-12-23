@@ -22,10 +22,13 @@ function rigidSurface(source){
     const material=source.clone(),key=source.customProgramCacheKey()
     material.onBeforeCompile=shader=>{
       source.onBeforeCompile(shader)
-      // Every vertex follows one joint. Inverse transpose also preserves
+      // Nearly every vertex follows one joint. Only a tail, an ear or a wing
+      // that bends pays for a second one. Inverse transpose also preserves
       // normals on a blinking eye, scaled ear or breathing torso.
       shader.vertexShader=shader.vertexShader
-        .replace('#include <skinbase_vertex>','mat4 joint = bindMatrixInverse * getBoneMatrix(skinIndex.x);')
+        .replace('#include <skinbase_vertex>',`mat4 joint = getBoneMatrix(skinIndex.x);
+          if(skinWeight.y>0.)joint=joint*skinWeight.x+getBoneMatrix(skinIndex.y)*skinWeight.y;
+          joint=bindMatrixInverse*joint;`)
         .replace('#include <skinnormal_vertex>','objectNormal = transpose(inverse(mat3(joint))) * objectNormal;')
         .replace('#include <skinning_vertex>','transformed = (joint * vec4(transformed, 1.)).xyz;')
     }
@@ -33,6 +36,24 @@ function rigidSurface(source){
     surfaces.set(source,material)
   }
   return surfaces.get(source)
+}
+
+// Bend one smooth surface over a row of joints, such as the length of a tail.
+// `joints` starts with the parent of the mesh and `rest` holds where each one
+// sits in that parent. The geometry carries two weights a vertex. The result
+// is drawn by Three as it is, or packed with the rigid parts of its rig.
+export function bend(mesh,joints,rest){
+  const {geometry,material,parent}=mesh
+  const skin=new T.SkinnedMesh(geometry,material)
+  skin.name=mesh.name
+  skin.castShadow=mesh.castShadow;skin.receiveShadow=mesh.receiveShadow
+  skin.layers.mask=mesh.layers.mask
+  skin.userData=mesh.userData
+  skin.userData.bends=true
+  skin.bind(new T.Skeleton(joints,rest.map(([x,y,z])=>new T.Matrix4().makeTranslation(-x,-y,-z))),new T.Matrix4())
+  parent.add(skin)
+  mesh.removeFromParent()
+  return skin
 }
 
 // Weld corners that follow the same joints and share a small cell, and drop
@@ -89,72 +110,86 @@ export function simplify({position,skinIndex,skinWeight},index,cell){
 // one range per material. The first caster draws the whole range for
 // depth, including the original weighted waist and coat seams, or a
 // simplified copy kept at the end of the same index.
+// Neighbours of the same build share all but what sets them apart, so a
+// dyed coat or a paler muzzle costs the colours and nothing else.
 const buffers=new WeakMap()
-function pack(pieces,weighted,cell){
-  const first=pieces[0].geometry
+function cached(first,key,build){
   let cache=buffers.get(first)
   if(!cache)buffers.set(first,cache=new Map())
-  const key=pieces.map(o=>o.geometry.id+':'+o.material.id).join('/')+'/'+cell
-  if(cache.has(key))return cache.get(key)
+  if(!cache.has(key))cache.set(key,build())
+  return cache.get(key)
+}
+function channel(pieces,name,size,count){
+  const source=o=>o.geometry.attributes[name]
+  const solid=o=>name==='color'&&(!source(o)||dyes.has(o.material))?o.material.color.toArray():null
+  const key=pieces.map(o=>(solid(o)?.join()??source(o)?.id??'')+'x'+o.geometry.attributes.position.count).join('/')
+  return cached(pieces[0].geometry.attributes.position,name+key,()=>{
+    const out=new T.BufferAttribute(new Float32Array(count*size),size)
+    let cursor=0
+    for(const part of pieces){
+      const n=part.geometry.attributes.position.count,tint=solid(part)
+      if(tint)for(let j=cursor;j<cursor+n;j++)out.setXYZ(j,...tint)
+      else if(source(part))out.array.set(source(part).array,cursor*size)
+      cursor+=n
+    }
+    return out
+  })
+}
+function pack(pieces,weighted,cell){
   let count=0,total=0
   for(const {geometry:g} of pieces){
     count+=g.attributes.position.count
     total+=g.index?.count??g.attributes.position.count
   }
   const attributes={}
-  let index=new T.BufferAttribute(count>65535?new Uint32Array(total):new Uint16Array(total),1)
   for(const [name,size] of [['position',3],['normal',3],['uv',2],['color',3]]){
-    if(name==='color'||pieces.some(o=>o.geometry.attributes[name]))
-      attributes[name]=new T.BufferAttribute(new Float32Array(count*size),size)
+    if(name==='color'||pieces.some(o=>o.geometry.attributes[name]))attributes[name]=channel(pieces,name,size,count)
   }
-  attributes.skinIndex=new T.BufferAttribute(new Uint16Array(count*4),4)
-  attributes.skinWeight=new T.BufferAttribute(weighted?new Float32Array(count*4):new Uint8Array(count*4),4,!weighted)
-  let start=0,cursor=0,bone=0
-  for(const part of pieces){
-    const g=part.geometry,a=g.attributes,n=a.position.count
-    for(const name of ['position','normal','uv','color']){
-      if(a[name])attributes[name].array.set(a[name].array,cursor*a[name].itemSize)
-    }
-    if(!a.color||dyes.has(part.material)){
-      const c=part.material.color
-      for(let j=cursor;j<cursor+n;j++)attributes.color.setXYZ(j,c.r,c.g,c.b)
-    }
-    if(weighted){
-      attributes.skinWeight.array.set(a.skinWeight.array,cursor*4)
-      for(let i=0;i<n*4;i++)attributes.skinIndex.array[cursor*4+i]=bone+a.skinIndex.array[i]
-      bone+=part.skeleton.bones.length
-    }else{
-      for(let j=cursor;j<cursor+n;j++){
-        attributes.skinIndex.array[j*4]=bone
-        attributes.skinWeight.array[j*4]=255
+  const shape=o=>[o.geometry.attributes.position.id,o.geometry.index?.id??'',o.userData.bends?o.geometry.attributes.skinIndex.id:''].join(':')
+  const {skinIndex,skinWeight,index,shadow}=cached(pieces[0].geometry.attributes.position,'joints'+pieces.map(shape).join('/')+'/'+weighted+'/'+(pieces[0].castShadow?cell:0),()=>{
+    const skinIndex=new T.BufferAttribute(new Uint16Array(count*4),4)
+    const skinWeight=new T.BufferAttribute(weighted?new Float32Array(count*4):new Uint8Array(count*4),4,!weighted)
+    let index=new T.BufferAttribute(count>65535?new Uint32Array(total):new Uint16Array(total),1)
+    let start=0,cursor=0,bone=0
+    for(const part of pieces){
+      const g=part.geometry,a=g.attributes,n=a.position.count
+      if(weighted||part.userData.bends){
+        skinWeight.array.set(a.skinWeight.array,cursor*4)
+        for(let i=0;i<n*4;i++)skinIndex.array[cursor*4+i]=bone+a.skinIndex.array[i]
+        bone+=part.skeleton.bones.length
+      }else{
+        for(let j=cursor;j<cursor+n;j++){
+          skinIndex.array[j*4]=bone
+          skinWeight.array[j*4]=255
+        }
+        bone++
       }
-      bone++
+      const length=g.index?.count??n
+      for(let j=0;j<length;j++)index.array[start++]=cursor+(g.index?g.index.array[j]:j)
+      cursor+=n
     }
-    const length=g.index?.count??n
-    for(let j=0;j<length;j++)index.array[start++]=cursor+(g.index?g.index.array[j]:j)
-    cursor+=n
-  }
-  let shadow={start:0,count:total}
-  const coarse=cell&&pieces[0].castShadow?simplify(attributes,index.array,cell):null
-  // Cloth is a sparse grid already. A copy that saves next to nothing there
-  // would only move the hem.
-  if(coarse&&coarse.length<total*.8){
-    const both=new index.array.constructor(total+coarse.length)
-    both.set(index.array);both.set(coarse,total)
-    index=new T.BufferAttribute(both,1)
-    shadow={start:total,count:coarse.length}
-  }
-  const block={attributes,index,shadow}
-  cache.set(key,block)
-  return block
+    let shadow={start:0,count:total}
+    const coarse=cell&&pieces[0].castShadow?simplify({position:attributes.position,skinIndex,skinWeight},index.array,cell):null
+    // Cloth is a sparse grid already. A copy that saves next to nothing there
+    // would only move the hem.
+    if(coarse&&coarse.length<total*.8){
+      const both=new index.array.constructor(total+coarse.length)
+      both.set(index.array);both.set(coarse,total)
+      index=new T.BufferAttribute(both,1)
+      shadow={start:total,count:coarse.length}
+    }
+    return {skinIndex,skinWeight,index,shadow}
+  })
+  Object.assign(attributes,{skinIndex,skinWeight})
+  return {attributes,index,shadow}
 }
 
 function combine(body,groups,{hairs,height=.8,radius=2.6,shadowCell=0}){
-  const pieces=[...groups.values()].flat(),weighted=!!pieces[0].isSkinnedMesh
+  const pieces=[...groups.values()].flat(),weighted=!!pieces[0].isSkinnedMesh&&!pieces[0].userData.bends
   if(pieces.length<2)return
   const bones=[],inverses=[]
   for(const part of pieces){
-    if(weighted){
+    if(part.isSkinnedMesh){
       bones.push(...part.skeleton.bones)
       for(const inverse of part.skeleton.boneInverses)inverses.push(inverse.clone().multiply(part.bindMatrix))
     }else{
@@ -210,7 +245,7 @@ export function packRig(body){
     if(!o.userData.rigid||o.morphTargetInfluences||o.customDepthMaterial||o.material.transparent)return
     const m=o.material
     const material=dyes.has(m)?(m.isMeshBasicMaterial?lit:plain):m
-    const key=[!!o.isSkinnedMesh,o.castShadow,o.receiveShadow,m.shadowSide??m.side,!!o.userData.fibres,o.layers.mask].join('/')
+    const key=[!!o.isSkinnedMesh&&!o.userData.bends,o.castShadow,o.receiveShadow,m.shadowSide??m.side,!!o.userData.fibres,o.layers.mask].join('/')
     if(!blocks.has(key))blocks.set(key,new Map())
     const group=blocks.get(key)
     if(!group.has(material))group.set(material,[])

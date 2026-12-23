@@ -310,7 +310,7 @@ function event(kind,data){
       fx.burst(at,74,0x8efbff,5)
       ;[739,987,1479].forEach((n,i)=>sound(n,.56,.056*i))
       break
-    case 'say':message(data,6);break
+    case 'say':message(data,6);player.heard={text:data};break
     case 'note':{
       const hz=[392,493.88,587.33][data]
       sound(hz,1);sound(hz*2,.75,.04,.029);sound(hz*3.01,.37,.024,.011)
