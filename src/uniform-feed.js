@@ -74,22 +74,35 @@ class Matrix{
 // Three compares single numbers, vectors and matrices, but never a list of
 // them. The air alone went to every material of every picture.
 const parts={0x1406:1,0x8b50:2,0x8b51:3,0x8b52:4,0x8b5c:16}
-function held(last,at,now,n){
-  let i=0
-  while(i<n&&last[at+i]===now[i])i++
-  if(i===n)return true
-  for(;i<n;i++)last[at+i]=now[i]
-  return false
+// Each make of list has a loop of its own. Where one loop reads several, every
+// number it looks at is made on the heap first. Worse, the engine turns each
+// matrix that passes into the slower kind, and from then on every write to it
+// makes garbage as well.
+function sameMatrices(last,list){
+  let same=true
+  for(let i=0,at=0;at<last.length;i++){
+    const {elements}=list[i]
+    for(let k=0;k<16;k++,at++)if(last[at]!==elements[k]){last[at]=elements[k];same=false}
+  }
+  return same
+}
+function sameFloats(last,list){
+  let same=true
+  for(let i=0;i<last.length;i++)if(last[i]!==list[i]){last[i]=list[i];same=false}
+  return same
+}
+function sameNumbers(last,list){
+  if(typeof list[0]!=='number')return false
+  let same=true
+  for(let i=0;i<last.length;i++)if(last[i]!==list[i]){last[i]=list[i];same=false}
+  return same
 }
 function listRow(u){
   const wide=parts[u.type],send=u.setValue
   if(!wide||!u.size)return
   const last=new Float64Array(wide*u.size).fill(NaN)
   u.setValue=(gl,list)=>{
-    const first=list[0]
-    let same=true
-    if(first?.isMatrix4)for(let i=0,at=0;i<u.size;i++,at+=16)same=held(last,at,list[i].elements,16)&&same
-    else same=typeof first==='number'&&held(last,0,list,last.length)
+    const same=list instanceof Float32Array?sameFloats(last,list):list[0]?.isMatrix4?sameMatrices(last,list):sameNumbers(last,list)
     if(!same)send.call(u,gl,list)
   }
 }
