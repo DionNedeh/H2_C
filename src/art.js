@@ -107,8 +107,9 @@ export const radial=sharp=>texture(128,c=>{
   for(const [x,k] of (sharp?sharpStops:[[0,1],[.1,.78],[.25,.37],[.54,.09],[1,0]]))grad.addColorStop(x,'rgba(255,255,255,'+k+')')
   c.fillStyle=grad;c.fillRect(0,0,128,128)
 })
+export const glowTexture=()=>glowMap??=radial(false)
 export function halo(g,x,y,z,size,color,opacity=.6,shared=false){
-  glowMap??=radial(false)
+  glowTexture()
   const key=color+'-'+opacity
   const material=shared&&glows.get(key)||new T.SpriteMaterial({color,map:glowMap,transparent:true,opacity,depthWrite:false,blending:T.AdditiveBlending})
   if(shared)glows.set(key,material)
@@ -121,8 +122,7 @@ export function staticHalo(g,x,y,z,size,color,opacity){
 // The same radial texture, opacity and camera-facing size as an ordinary
 // halo, without the lantern field's animated intensity.
 export function haloBatch(parent,count,size,color,opacity=.6){
-  glowMap??=radial(false)
-  const material=new T.MeshBasicMaterial({map:glowMap,color,opacity,transparent:true,depthWrite:false,blending:T.AdditiveBlending})
+  const material=new T.MeshBasicMaterial({map:glowTexture(),color,opacity,transparent:true,depthWrite:false,blending:T.AdditiveBlending})
   material.onBeforeCompile=shader=>{
     shader.vertexShader=shader.vertexShader.replace('#include <project_vertex>',`
       vec4 mvPosition=modelViewMatrix*instanceMatrix[3];
