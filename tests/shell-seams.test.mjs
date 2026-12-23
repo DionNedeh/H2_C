@@ -120,3 +120,31 @@ test('starting over only says that a journal is safe when it is',async()=>{
   assert.doesNotMatch(begin(await street({storage:kept})),/safe/)
   assert.equal(JSON.parse(kept.map.get(keepKey)).rings,3);assert.ok(!kept.map.has(saveKey))
 })
+
+test('shaders of far streets hold up neither the camera nor the window',async()=>{
+  const g=await street({compileTime:600,far:120}),{camera,photo}=g.d
+  const job=async()=>{for(let i=0;i<40&&!g.stage.busy;i++)await g.breathe();assert.ok(g.stage.busy)}
+  // Ten jobs are left behind the title, and this is in the middle of one.
+  await job()
+  g.tap('Escape');assert.ok(!g.el('photoButton').disabled)
+  g.el('photoButton').focus();await g.breathe(30)
+  assert.equal(g.page.document.activeElement.id,'photoButton','the focus stays where it was put')
+  g.tap('Escape');await job()
+  g.tap('KeyV');assert.ok(photo.open)
+  const at=camera.position.clone()
+  g.down('KeyW')
+  for(let i=0;i<20;i++){at.copy(camera.position);await g.breathe();assert.ok(camera.position.distanceTo(at)>1e-4,'the lens stands still')}
+  g.up('KeyW')
+  await job()
+  g.resize(800,600);g.frame();assert.equal(g.canvas.picture.shape,'800x600')
+  g.tap('Enter');assert.equal(g.page.saved.length,1);g.tap('KeyV')
+  // A new canvas still waits for the job that belongs to the old one, and no
+  // photograph is begun in between.
+  await job()
+  const old=g.canvas;settings(g);g.click('quality');g.frame()
+  assert.ok(g.canvas===old&&g.el('photoButton').disabled)
+  for(let i=0;i<60;i++)await g.breathe()
+  assert.ok(g.canvas!==old&&g.canvas.picture);assert.ok(!g.el('photoButton').disabled)
+  await g.breathe(140);assert.equal(g.stage.compiles,12)
+  assert.equal(g.stage.most,1,'two jobs at once');assert.deepEqual(g.warnings,[])
+})
