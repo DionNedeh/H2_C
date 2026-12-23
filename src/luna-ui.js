@@ -6,11 +6,7 @@ export function lunaUI(el,s,fx,sound,message){
   const l=s.luna,card=el('companion')
   function signal(kind,data){
     switch(kind){
-      case 'lunaVoice':{
-        const f=data==='Luna'?784:392
-        sound(f,.13,0,.018);sound(f*1.25,.21,.07,.016)
-        break
-      }
+      case 'lunaVoice':break // sound.js sings the line itself, a note for each syllable.
       case 'lunaEcho':sound([392,493.88,587.33][data],1);break
       case 'mooncall':sound(1046,.68,.17,.022);sound(1568,.86,.31,.015);break
       case 'memory':{

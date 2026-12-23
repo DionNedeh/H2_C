@@ -114,6 +114,7 @@ const book=journalUI(el,player,{
   },
   celebrate(level){
     player.luna.cheer=level?1.25:.82
+    audio.cue(level?'rank':'award',player)
     if(level&&!player.room)fx.burst(player.p.clone().add(v(0,1,0)),60,0xffdc85,4)
     ;(level?[523,659,784,1047]:[740,988]).forEach((f,i)=>sound(f,.46,i*.103,.026))
   }
@@ -226,7 +227,7 @@ function message(text,hold=2){
   messageUntil=t+hold;writePrompt(el('note'),text)
 }
 function event(kind,data){
-  audio.cue(kind,player)
+  audio.cue(kind,player,data)
   const at=player.p.clone()
   switch(kind){
     case 'crossing':
@@ -821,7 +822,7 @@ function frame(now){
     renderPose.title=framing<.001?0:framing
     const stride=nyx.animate(dt,time,renderPose)
     renderPose.stride=stride
-    audio.update(renderPose,stride)
+    audio.update(renderPose,stride,viewYaw+rideAngle)
     const lamps=rooms(time,dt,renderPose,camera)
     scene.userData.lanterns=player.room?lamps:outside.userData.lanterns
     scene.userData.reflect=player.room?null:outside.userData.reflect
