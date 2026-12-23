@@ -1,28 +1,18 @@
 import * as T from 'three'
 import {fixed} from './rendering.js'
+import {flatten,layPlanes,meets} from './sun-view.js'
 
-// The planes of a view as plain numbers, worked out once for all surfaces that
-// ask about the same view, and the boxes of a surface as six numbers in a row.
+// The planes of a view, worked out once for all surfaces that ask about it.
 const frustum=new T.Frustum(),clip=new T.Matrix4(),lastClip=new T.Matrix4().makeScale(0,0,0),planes=new Float64Array(24)
 function planesOf(camera){
   clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)
   if(!clip.equals(lastClip)){
     lastClip.copy(clip)
-    frustum.setFromProjectionMatrix(clip).planes.forEach(({normal:n,constant},i)=>{
-      planes[4*i]=n.x;planes[4*i+1]=n.y;planes[4*i+2]=n.z;planes[4*i+3]=constant
-    })
+    layPlanes(frustum.setFromProjectionMatrix(clip),planes)
   }
   return planes
 }
-const flatten=cells=>Float64Array.from(cells.flatMap(({box:{min,max}})=>[min.x,min.y,min.z,max.x,max.y,max.z]))
-// As Frustum.intersectsBox and Box3.distanceToPoint have it.
-export function meets(planes,boxes,i){
-  for(let k=0,b=6*i;k<24;k+=4){
-    const x=planes[k],y=planes[k+1],z=planes[k+2]
-    if(x*boxes[x>0?b+3:b]+y*boxes[y>0?b+4:b+1]+z*boxes[z>0?b+5:b+2]+planes[k+3]<0)return false
-  }
-  return true
-}
+// As Box3.distanceToPoint has it.
 function away(boxes,i,p){
   const b=6*i,x=Math.max(boxes[b],Math.min(boxes[b+3],p.x))-p.x
   const y=Math.max(boxes[b+1],Math.min(boxes[b+4],p.y))-p.y,z=Math.max(boxes[b+2],Math.min(boxes[b+5],p.z))-p.z
@@ -94,7 +84,7 @@ export function tileSurface(mesh,size,wind=0,cover=null,reach=null,thin=null){
     }
     return
   }
-  const boxes=flatten(cells)
+  const boxes=flatten(cells.map(c=>c.box))
   // Make the surface available to shader compilation before the first cull.
   addDraw().visible=false
   if(few)addDraw(fewDraws,few).visible=false
@@ -177,7 +167,7 @@ export function tileGround(mesh,columns,{span=20,mask,height}){
   }
   g.setIndex(new T.BufferAttribute(new Uint32Array(index),1))
   g.computeBoundingSphere()
-  const boxes=flatten(cells),draws=[],level=new Uint8Array(cells.length)
+  const boxes=flatten(cells.map(c=>c.box)),draws=[],level=new Uint8Array(cells.length)
   function addDraw(){
     const part=new T.BufferGeometry()
     for(const [name,attr] of Object.entries(g.attributes))part.setAttribute(name,attr)

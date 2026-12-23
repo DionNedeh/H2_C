@@ -2,7 +2,7 @@ import * as T from 'three'
 import {fixed,shadowLayer} from './rendering.js'
 import {geo} from './art.js'
 import {splitBuildings} from './visibility.js'
-import {RoomySun,encloses} from './sun-view.js'
+import {RoomySun,encloses,flatten,layPlanes,meets} from './sun-view.js'
 
 const shadowOnly=new T.MeshBasicMaterial()
 
@@ -94,7 +94,7 @@ function visibleBatches(scene,src,low,close,distant,{cell=2,ordered=false,roomy=
   // Pack plants and other loose shapes from near to far, so close leaves
   // hide the ones behind before they are lit. Leave buildings alone. Their
   // panels can share a plane, where the last one drawn has to stay on top.
-  const layered=roomy&&!ordered&&(low||sways),line=[]
+  const layered=roomy&&!ordered&&(low||sways)
   // Preserve the original order of overlapping shelf decorations and
   // atlas layers. Combine adjacent items on the same shelf into one run.
   for(const ids of ordered?[Array.from({length:src.count},(_,i)=>i)]:cellsOf(src)){
@@ -130,8 +130,10 @@ function visibleBatches(scene,src,low,close,distant,{cell=2,ordered=false,roomy=
   const finishes=finish&&new Float32Array(src.count)
   const color=new T.Color()
   let cursor=0
-  for(const level of levels)for(const bin of level.bins){
+  const all=levels.flatMap(level=>level.bins),boxes=flatten(all.map(bin=>bin.box))
+  for(const [i,bin] of all.entries()){
     const start=cursor
+    bin.i=i
     for(const id of bin.ids){
       src.getMatrixAt(id,m);m.toArray(matrices,16*cursor)
       src.getColorAt(id,color);color.toArray(colors,3*cursor)
@@ -166,8 +168,11 @@ function visibleBatches(scene,src,low,close,distant,{cell=2,ordered=false,roomy=
     scene.add(fixed(batch))
     return batch
   }
-  const draws=[null,ordered?src:draw(g,false)]
-  if(low)draws.push(draw(low,false))
+  // What each draw shows, nearest first or in the order of the shelves. From one
+  // choice to the next little changes, so each list is kept and only mended.
+  const draws=[null,ordered?src:draw(g,false)],lines=[null,[]]
+  if(low)draws.push(draw(low,false)),lines.push([])
+  const order=layered?(a,b)=>a.range-b.range||a.i-b.i:(a,b)=>a.i-b.i
   const caster=src.castShadow?draw(g,true):null
   let shadowCount=0
   if(caster){
@@ -204,7 +209,8 @@ function visibleBatches(scene,src,low,close,distant,{cell=2,ordered=false,roomy=
       attr.needsUpdate=true
     }
   }
-  return (p,light,changed,frustum,sun)=>{
+  return (p,light,changed,frustum,sun,planes)=>{
+    const swept=!!sun?.takes
     let dirty=0,shadows=0,start=Infinity,end=0
     for(const level of levels){
       if(changed){
@@ -222,7 +228,7 @@ function visibleBatches(scene,src,low,close,distant,{cell=2,ordered=false,roomy=
       const whole=level.visible&&level.box&&encloses(frustum,level.box)
       const cast=depth&&(!sun||level.box&&sun.containsBox?.(level.box))
       for(const bin of level.bins){
-        if(depth&&(cast||sun.intersectsBox(bin.box))){
+        if(depth&&(cast||(swept?sun.takes(boxes,bin.i):sun.intersectsBox(bin.box)))){
           if(bin.shadow!==shadows){
             caster.instanceMatrix.array.set(bin.matrices,16*shadows)
             bin.shadow=shadows
@@ -230,26 +236,24 @@ function visibleBatches(scene,src,low,close,distant,{cell=2,ordered=false,roomy=
           }
           shadows+=bin.count
         }else if(caster)bin.shadow=-1
-        const draw=whole||level.visible&&frustum.intersectsBox(bin.box)?level.draw:0
+        const draw=whole||level.visible&&meets(planes,boxes,bin.i)?level.draw:0
         if(bin.draw===draw)continue
         dirty|=bin.draw|draw
         bin.draw=draw;bin.offset=-1
+        if(draw)lines[draw].push(bin)
       }
     }
     if(caster)write(caster,shadows,start,end,true)
     for(let i=1;i<draws.length;i++){
       if(!(dirty&i))continue
-      const batch=draws[i]
-      let n=0,first=Infinity,last=0
-      line.length=0
-      for(const level of levels){
-        if(!level.visible||level.draw!==i)continue
-        for(const bin of level.bins)if(bin.draw===i)line.push(bin)
+      const batch=draws[i],line=lines[i]
+      let n=0,first=Infinity,last=0,held=0
+      for(const bin of line)if(bin.draw===i){
+        if(layered)bin.range=bin.center.distanceToSquared(p)
+        line[held++]=bin
       }
-      if(layered){
-        for(const bin of line)bin.range=bin.center.distanceToSquared(p)
-        line.sort((a,b)=>a.range-b.range)
-      }
+      line.length=held
+      line.sort(order)
       for(const bin of line){
         if(bin.offset!==n){
           first=Math.min(first,n);last=n+bin.count
@@ -350,12 +354,13 @@ export function prepareFixtures(root,{indoors=false,minimum=24,roomy=false}={}){
     if(indoors&&src.castShadow)continue
     packed.push(visibleBatches(root,src,null,Infinity,Infinity,{cell:indoors?.58:2,ordered:true}))
   }
-  const select=roomy?roomyView():staticView()
+  const select=roomy?roomyView():staticView(),planes=new Float64Array(24)
   let first=true
   return (camera,sun)=>{
     const picked=select(camera,sun,first)
     if(!picked)return
-    for(const pack of packed)pack(camera.position,!sun,first,picked.view,picked.sun)
+    layPlanes(picked.view,planes);picked.sun?.lay?.()
+    for(const pack of packed)pack(camera.position,!sun,first,picked.view,picked.sun,planes)
     first=false
   }
 }
@@ -401,7 +406,7 @@ export function prepareScenery(scene,{roomy=false}={}){
   }
   splitBuildings(scene)
   const last=new T.Vector3(1e5,0,0)
-  const select=roomy?roomyView():staticView()
+  const select=roomy?roomyView():staticView(),planes=new Float64Array(24)
   let prevLight
   return (t,camera,s,sun)=>{
     const p=camera.position,light=scene.userData.reduced
@@ -409,7 +414,10 @@ export function prepareScenery(scene,{roomy=false}={}){
     // Turns, changes of aspect and zoom can all reveal a cluster in place.
     if(packed.length){
       const picked=select(camera,sun,changed)
-      if(picked)for(const pack of packed)pack(p,light,changed,picked.view,picked.sun)
+      if(picked){
+        layPlanes(picked.view,planes);picked.sun?.lay?.()
+        for(const pack of packed)pack(p,light,changed,picked.view,picked.sun,planes)
+      }
     }
     if(!changed)return
     last.copy(p);prevLight=light

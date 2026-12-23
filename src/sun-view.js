@@ -3,6 +3,25 @@ import {Frustum,Matrix4,Vector3} from 'three'
 // Allow for the PCF footprint, bias and wind.
 const reach=.32
 
+// Long lists of boxes keep them as six numbers each, one after the other, and
+// a view as the four numbers of each of its planes.
+export const flatten=boxes=>Float64Array.from(boxes.flatMap(({min,max})=>[min.x,min.y,min.z,max.x,max.y,max.z]))
+export function layPlanes({planes},out){
+  for(let i=0,k=0;i<6;i++,k+=4){
+    const {normal:n,constant}=planes[i]
+    out[k]=n.x;out[k+1]=n.y;out[k+2]=n.z;out[k+3]=constant
+  }
+  return out
+}
+// As Frustum.intersectsBox has it.
+export function meets(planes,boxes,i){
+  for(let k=0,b=6*i;k<24;k+=4){
+    const x=planes[k],y=planes[k+1],z=planes[k+2]
+    if(x*boxes[x>0?b+3:b]+y*boxes[y>0?b+4:b+1]+z*boxes[z>0?b+5:b+2]+planes[k+3]<0)return false
+  }
+  return true
+}
+
 // The sun is directional. An object outside the view can still throw a
 // shadow into it. Sweep its bounds along the rays, clipping the possible
 // travel interval to all six camera planes. Reject only an empty interval.
@@ -17,6 +36,8 @@ export class SunView extends Frustum{
     this.slopes=new Float64Array(6)
     this.enabled=false
     this.slack=reach
+    this.flat=new Float64Array(24)
+    this.flatEye=new Float64Array(24)
   }
   aim(camera,sun,enabled){
     this.enabled=enabled
@@ -48,6 +69,27 @@ export class SunView extends Frustum{
   }
   intersectsBox(b){
     return super.intersectsBox(b)&&(!this.enabled||this.reaches(null,0,b))
+  }
+  // The same answer for one box of a long list. Call lay() first, whenever the
+  // light or the camera has moved.
+  lay(){
+    layPlanes(this,this.flat)
+    if(this.enabled)layPlanes(this.eye,this.flatEye)
+  }
+  takes(boxes,i){
+    if(!meets(this.flat,boxes,i))return false
+    if(!this.enabled)return true
+    const {flatEye:planes,slopes,slack}=this
+    let enter=0,leave=Infinity
+    for(let j=0,k=0,b=6*i;j<6;j++,k+=4){
+      const x=planes[k],y=planes[k+1],z=planes[k+2],slope=slopes[j]
+      const d=x*boxes[x>0?b+3:b]+y*boxes[y>0?b+4:b+1]+z*boxes[z>0?b+5:b+2]+planes[k+3]+slack
+      if(slope>0)enter=Math.max(enter,-d/slope)
+      else if(slope<0)leave=Math.min(leave,-d/slope)
+      else if(d<0)return false
+      if(enter>leave)return false
+    }
+    return true
   }
   // Nothing inside this box needs its own test.
   containsBox(b){
