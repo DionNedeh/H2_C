@@ -749,6 +749,8 @@ let last=performance.now(),debt=0
 const previous=player.p.clone(),renderPose=Object.create(player)
 renderPose.p=v()
 renderPose.deckUp=v(0,1,0)
+// A photographer may walk right up to people. See presence.js.
+Object.defineProperty(renderPose,'photo',{get:()=>photo.open})
 // For the scenery alone. The camera compares the ride itself to notice that
 // the player has taken over, so it keeps the plain pose, as do Nyx and Luna.
 const between=sceneBlend(player,renderPose),scenePose=between.view

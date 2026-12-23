@@ -8,6 +8,7 @@ import {elevation} from './land.js'
 import {v,tau,angleDiff} from './motion.js'
 import {weather} from './noise.js'
 import {spring,wander} from './springs.js'
+import {presence} from './presence.js'
 
 // Four cats that belong to nobody. Each has claimed a warm seat beside a road
 // and lets nothing pass without a look.
@@ -203,7 +204,7 @@ export function strays(context){
     const pet=cat(scene,seat,i*4.7+1)
     pet.root.position.set(seat.x,y+high,seat.z);pet.root.rotation.y=seat.yaw
     pet.root.scale.setScalar(.88)
-    return {pet,seat,p:pet.root.position,near:0,scare:0,calm:0}
+    return {pet,seat,there:presence(pet.root,{radius:.36,low:-.05,high:.82}),p:pet.root.position,near:0,scare:0,calm:0}
   })
   const manner={turn:0,rise:0,near:0,scare:0,calm:0,pace:0}
   return (t,dt,s,pace,quiet)=>{
@@ -223,6 +224,7 @@ export function strays(context){
       manner.rise=clamp((c.p.y+.6-s.p.y-1.5)/Math.max(1,d),-.5,.5)
       manner.near=c.near;manner.scare=c.scare;manner.calm=c.calm;manner.pace=pace
       c.pet.pose(t,dt,manner)
+      c.there(dt,s,c.p)
     }
   }
 }

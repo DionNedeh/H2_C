@@ -7,6 +7,7 @@ import {wildlife,chapter} from './almanac.js'
 import {brass,pearl,spot} from './isles.js'
 import {v,tau,angleDiff,obstacles} from './motion.js'
 import {springPoint,wander} from './springs.js'
+import {presence} from './presence.js'
 
 export {familiar}
 
@@ -169,12 +170,18 @@ function hopper(at){
     }}
 }
 
+// For the lens: how far each reaches to the sides, and from where to where.
+const reach={hare:[.42,0,1.2],mouse:[.45,0,1.05],moth:[.86,-.4,.5],bell:[.46,-.55,.5],ray:[.82,-.12,.24]}
+function melting({root},kind,size){
+  const [radius,low,high]=reach[kind]
+  return presence(root,{radius:radius*size,core:.4*size,low:low*size,high:high*size})
+}
 const hues={hare:0xffb6e1,mouse:0xffcf68,moth:0xff9c4a,bell:0xa8f6ff,ray:0x7bffee}
 // One creature of the field guide, at home around its own spot. It grazes,
 // notices Nyx, bolts when he charges in, and creeps back once he is quiet.
 function dweller(scene,entry,index,burst){
   const {kind,p,id}=entry,paws=kind==='hare'||kind==='mouse',hover=paws?0:1.23
-  const pet=familiar(scene,kind,kind==='ray'?1.12:1.25),rnd=random(6113+index*977)
+  const size=kind==='ray'?1.12:1.25,pet=familiar(scene,kind,size),there=melting(pet,kind,size),rnd=random(6113+index*977)
   const ground=shadow(scene,p.x,p.y+.014,p.z,1.49,1.08,.51)
   const at=p.clone(),goal=p.clone(),refuge=v(),away=v(),before=v(),old=p.clone()
   const legs=paws?hopper(at):null,glide=paws?null:springPoint(kind==='moth'?3.4:2.3,.62)
@@ -189,7 +196,8 @@ function dweller(scene,entry,index,burst){
     if(!near){ready=false;return}
     for(const hair of pet.hairs)hair.visible=d<13
     const marks=s.voyage.marks,drawn=marks.has(id),open=s.voyage.panel?.creature===entry
-    if(!ready){
+    const fresh=!ready
+    if(fresh){
       // Nobody saw it while it slept, so it starts from home.
       ready=true;known??=drawn;old.copy(s.p)
       at.copy(p);goal.copy(p);fear=joy=0;legs?.reset(at)
@@ -288,6 +296,7 @@ function dweller(scene,entry,index,burst){
     pet.root.position.copy(before)
     pet.root.rotation.y=yaw+spin
     pet.pose(time,attention,drawn,mood)
+    there(dt,s,pet.root.position,open,fresh)
     ground.position.set(at.x,lift+.026,at.z)
     ground.material.opacity=(hover?.26:.57)*(1-Math.min(.45,mood.hop))
   }
@@ -309,8 +318,11 @@ export function creatures({scene,updates}){
   const burst=sparkle(scene),sites=wildlife.map((entry,i)=>dweller(scene,entry,i,burst))
   // Three young rays that keep together, bank into their turns and lag a
   // little behind whoever they follow.
-  const school=Array.from({length:3},(_,i)=>({pet:familiar(scene,'ray',.53+.097*i),swim:springPoint(4.6-.5*i,.66),
-    yaw:0,turn:0,mood:{dt:0,look:{yaw:0,pitch:0},shy:0,joy:0,hop:0,stretch:1,pitch:0,bank:0,speed:0,turn:0,rise:0,flap:1}}))
+  const school=Array.from({length:3},(_,i)=>{
+    const size=.53+.097*i,pet=familiar(scene,'ray',size)
+    return {pet,there:melting(pet,'ray',size),swim:springPoint(4.6-.5*i,.66),
+      yaw:0,turn:0,mood:{dt:0,look:{yaw:0,pitch:0},shy:0,joy:0,hop:0,stretch:1,pitch:0,bank:0,speed:0,turn:0,rise:0,flap:1}}
+  })
   const slot=v()
   let previous=0
   updates.push((t,cam,s)=>{
@@ -340,6 +352,7 @@ export function creatures({scene,updates}){
       pet.root.position.copy(q)
       pet.root.rotation.y=ray.yaw
       pet.pose(t+i*1.7,0,false,mood)
+      ray.there(dt,s,q,false,fresh)
     })
   })
 }

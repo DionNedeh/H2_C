@@ -393,6 +393,7 @@ function neighbours({city:c,close,updates}){
       if(!animate){
         if(wait(t))return
         animate=resident(close,walk.kind,...p.toArray(),.87,{city:c.id,variant:walk.sketch%2,detail:false,who:walk.name})
+        animate.stand=local.p
         prepareDraws(animate.root)
         model=animate(t,s);model.name=walk.name
       }
@@ -419,6 +420,7 @@ function neighbours({city:c,close,updates}){
       if(!actor.animate){
         if(wait(t))continue
         actor.animate=resident(close,k.kind,...p.toArray(),i?1.03:1.16,{variant:i%2+1,detail:true,city:c.id,who:k.name})
+        actor.animate.stand=p
         prepareDraws(actor.animate.root)
         actor.root=actor.animate(t,s,i*2.4)
         actor.root.name=k.name

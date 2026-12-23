@@ -6,6 +6,7 @@ import {v,tau} from './motion.js'
 import {localLights} from './lamplight.js'
 import {weather} from './noise.js'
 import {spring,wander} from './springs.js'
+import {meltable} from './presence.js'
 
 const smooth=T.MathUtils.smoothstep,lerp=T.MathUtils.lerp
 // Rounder than a bud and a third of an orb, for paws, muzzles and eyes that
@@ -163,7 +164,7 @@ export function skin(kind,accent,u,fibres=false){
         outgoingLight+=(vec3(.22,.13,.39)+.16*mood*shine)*velvet*velvet*velvet*coat+glint*diffuseColor.rgb*3.;
         #include <opaque_fragment>`)
   }
-  return m
+  return meltable(m)
 }
 
 // Eyes, buttons and brass join the coat as well, each with its colour painted

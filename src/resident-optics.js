@@ -3,6 +3,7 @@ import {localLights} from './lamplight.js'
 import {mesh,rgb} from './art.js'
 import {v,tau} from './motion.js'
 import {latitudes,profile} from './groom.js'
+import {meltable} from './presence.js'
 
 // Concentric rings, from the rear leather cushion up to the gold lip.
 // The outside layer is machined brass over dark leather and a rubber seal.
@@ -32,6 +33,7 @@ optics.onBeforeCompile=shader=>{
     #include <opaque_fragment>`)
 }
 optics.customProgramCacheKey=()=>'otter-glass'
+meltable(optics)
 const leather=0x693340,brass=0xe1a55c,stitch=0xffdeac
 const radius=.119
 const dome=r=>.008+.034*(1-r*r/(radius*radius))
@@ -164,5 +166,5 @@ export function eyeglass(map,[w,h]){
       diffuseColor*=ink;`)
   }
   material.customProgramCacheKey=()=>'resident-eye'
-  return {material,seen}
+  return {material:meltable(material),seen}
 }

@@ -17,6 +17,8 @@ import {outfit,jobOf,dyeing,marking,everyKit} from './resident-cast.js'
 import {performer,footwork,straggler,clearance,stroll,speech,at} from './resident-motion.js'
 import {localLights,pavingRelief} from './lamplight.js'
 import {turned,opal} from './turnery.js'
+import {roomCast} from './resident-framing.js'
+import {meltable,presence} from './presence.js'
 import {bellCasting,bellClapper} from './orrery.js'
 
 const gold=0xe4a65a,silk=0xffddae,night=0x28192e,ivory=0xffecd1
@@ -32,7 +34,7 @@ const pelts={
 }
 const cloth=new T.MeshStandardMaterial({vertexColors:true,roughness:.88})
 const enamel=new T.MeshStandardMaterial({vertexColors:true,roughness:.32,metalness:.31})
-const luminous=new T.MeshBasicMaterial({vertexColors:true})
+const luminous=meltable(new T.MeshBasicMaterial({vertexColors:true}))
 const skin=cloth.clone(),fibres=cloth.clone()
 // A lamp right against the fur, or a bump map seen edge on, can come out as
 // not a number, and bloom spreads one bad pixel over half the screen.
@@ -98,6 +100,8 @@ function clothing(shader,uniforms){
 }
 cloth.onBeforeCompile=shader=>clothing(shader,weaving)
 cloth.customProgramCacheKey=()=>'resident-cloth'
+const woven=cloth.customProgramCacheKey
+meltable(cloth)
 // Cloth in one person's own weave and thread.
 const bolts=new Map()
 function bolt({weave,thread}){
@@ -105,8 +109,8 @@ function bolt({weave,thread}){
   if(!bolts.has(key)){
     const own=cloth.clone(),uniforms={weave:{value:weave},thread:{value:rgb(thread)}}
     own.onBeforeCompile=shader=>clothing(shader,uniforms)
-    own.customProgramCacheKey=cloth.customProgramCacheKey
-    bolts.set(key,own)
+    own.customProgramCacheKey=woven
+    bolts.set(key,meltable(own))
   }
   return bolts.get(key)
 }
@@ -115,6 +119,7 @@ enamel.onBeforeCompile=shader=>{
   shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',sane+'\n#include <opaque_fragment>')
 }
 enamel.customProgramCacheKey=()=>'resident-enamel'
+meltable(enamel)
 fibres.side=T.DoubleSide
 for(const mat of [skin,fibres]){
   mat.onBeforeCompile=shader=>{
@@ -134,6 +139,7 @@ for(const mat of [skin,fibres]){
       #include <opaque_fragment>`)
   }
   mat.customProgramCacheKey=()=>mat===fibres?'resident-fibres':'resident-skin'
+  meltable(mat)
 }
 function part(parent,name,...position){
   const g=joint(parent,...position)
@@ -1622,6 +1628,9 @@ function streetPlane(root,size,shade){
   }
 }
 const {max,min,abs,sin,cos,sqrt}=Math
+// How far each of them reaches to the sides and how tall it stands, for the
+// lens. A moth takes its wings along and hovers.
+const reach={owl:[.6,1.7],otter:[.66,1.62],cat:[.6,1.64],moth:[.95,2.02,.3],rabbit:[.6,2],mouse:[.6,1.62]}
 // What a resident is saying, wherever the words come from.
 function wordsOf(p,own){
   const d=p.voyage?.panel,person=p.visits?.speaking
@@ -1678,6 +1687,9 @@ export function resident(parent,kind,x,y,z,size=1,{trade='',variant=0,detail=tru
   for(const {arm,fore} of sides)arm.rotation.order=fore.rotation.order='YXZ'
 
   const act=performer({kind,role:job,seed:phase}),feet=footwork()
+  const [wide,high,low=0]=reach[kind],there=presence(root,{radius:wide*size,core:.48*size,low:low*size,high:high*size})
+  // Its shadows stay. They tell that somebody is still standing there.
+  if(shade)shade.userData.stays=true
   // Ears, feathers and hats answer quickly, tips and tails take their time.
   const crisp=straggler(17,.4,.2*size),loose=straggler(9.5,.3,.3*size),behind=straggler(8,.36,.3*size),swinging=straggler(10,.16,.3*size)
   const see={distance:99,yaw:0,pitch:0,talking:false,line:null,carry:false,pace:0,portrait:false,arrived:false,served:false,dance:false,quiet:false,clock:0}
@@ -1953,9 +1965,15 @@ export function resident(parent,kind,x,y,z,size=1,{trade='',variant=0,detail=tru
       }
     }
     if(shade)shade.scale.setScalar(T.MathUtils.clamp(1-1.5*hopping-(moth?.35*(lift-.34):0),.6,1.1))
+    if(p?.lens&&!aboard){
+      // In a portrait the lens is on whoever is speaking instead of Nyx.
+      const portrait=p.portrait&&roomCast[p.visits?.dialog?.target]
+      there(dt,p,root.position,talking&&(!!portrait||p.framed===animate.stand),arrived,portrait||p.p)
+    }
     return root
   }
-  return Object.assign(animate,{root,perform:act.cue,line:'Good evening! Mind the lamps, and do look up now and then.'})
+  // `stand` is the very vector that the camera frames when this one talks.
+  return Object.assign(animate,{root,presence:there.out,stand:root.position,perform:act.cue,line:'Good evening! Mind the lamps, and do look up now and then.'})
 }
 export function carillon({scene,put,glow}){
   const {x,y,z}=chimes,hang=[]
@@ -2010,6 +2028,7 @@ export function citizens(context){
     ['Pip',pip,'otter','lamplighter',[-4.5,2]],['Cato',conductor,'cat','conductor',[9,-52]],['Nell',nursery,'moth','nursery',[28,-10]]
   ]){
     const update=resident(scene,kind,...point.toArray(),1.11,{who,role}),delta=v()
+    update.stand=point
     const post=Math.atan2(view[0]-point.x,view[1]-point.z)
     let met=false
     updates.push((t,camera,s)=>{
@@ -2025,6 +2044,7 @@ export function citizens(context){
     let last=0
     updates.push((t,camera,s)=>{
       const local=s.visits?.locals?.[i]
+      animate.stand=local?.p
       const speaking=!!local&&s.visits.speaking===local
       const dt=Math.min(.1,t-last)
       last=t
