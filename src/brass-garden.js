@@ -296,7 +296,7 @@ function aboveGround(g){
 // Lay out every garden. `leaves` takes the sprays that soften the clipped
 // box and fill the beds, and `turns` whatever goes round on a pin.
 export function clockGardens(ctx,{leaves,turns,cards}){
-  const {close,put,lamps,source,solid,metal,roof}=ctx,rnd=random(77101)
+  const {close,put,lamps,source,metal,roof}=ctx,rnd=random(77101)
   const box=foundry(),sites=[],steam=[],bodies=[]
   const sun=v(),out=v(),face=v(),spot=v(),leaf=clippedBox()
   let ware=foundry()

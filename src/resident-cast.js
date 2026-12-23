@@ -5,7 +5,7 @@ import {chance} from './resident-motion.js'
 // Who everyone is. A species shares one sculpture, so what sets two of them
 // apart is written here: the colour and markings of a coat, the weave of a
 // waistcoat and whatever they carry about for their work.
-const {smoothstep:smooth,clamp}=MathUtils
+const {smoothstep:smooth}=MathUtils
 
 // Guard hair and undercoat. The first of each species is the one it came with.
 const coats={
@@ -184,4 +184,3 @@ export const marking={
   freckled:(joint,x,y,z)=>joint==='head'&&z>.1?-.55*Math.max(0,Math.sin(x*71+3*Math.sin(y*37))*Math.sin(y*83+2*Math.sin(x*29))-.45)*1.8*bump(y+.02,.16):0,
   spots:(joint,x,y,z)=>joint==='head'?.8*smooth(Math.sin(x*31+1.2)*Math.sin(y*34+x*9),.48,.8)*smooth(y,.02,.14)*(1-smooth(z,.34,.46)):0
 }
-export const clampMark=x=>clamp(x,-1,1)

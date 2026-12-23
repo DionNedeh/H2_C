@@ -1,7 +1,7 @@
 import * as T from 'three'
 import {tau} from './motion.js'
 import {random,rgb} from './art.js'
-import {elevation,tide,lotusPool,waterLevel} from './land.js'
+import {elevation,lotusPool,waterLevel} from './land.js'
 import {localLights} from './lamplight.js'
 import {pointScale} from './rendering.js'
 import {gustSource,windy,gustAt,windHeading} from './wind.js'
