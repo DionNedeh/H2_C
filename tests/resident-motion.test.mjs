@@ -308,3 +308,22 @@ test('whatever is being read is held level, whatever the arm is doing',()=>{
     assert.ok(seen>40,who+' puts it to use')
   }
 })
+
+test('people who pass the festival stop, dance to its tempo and then walk on',async()=>{
+  const {citizens}=await import('../src/citizens.js')
+  const {berths}=await import('../src/journey.js')
+  const updates=[],scene=new T.Group(),locals=residents()
+  citizens({scene,updates,put(){},glow(){}})
+  const s=visitor(0,60,{quest:{stage:'open',berth:0,inn:new T.Vector3(90,0,0)},visits:{locals,speaking:null}})
+  const camera=new T.PerspectiveCamera(),before=new T.Vector3()
+  const near=locals.findIndex(r=>r.name==='Dandy')
+  let still=0,moved=0
+  for(let i=1;i<60*24;i++){
+    for(const update of updates)update(i/60,camera,s)
+    const {p}=locals[near]
+    if(i>120)p.distanceTo(before)<.0004?still++:moved++
+    before.copy(p)
+  }
+  assert.ok(locals[near].p.distanceTo(berths[0].p)<20)
+  assert.ok(still>60*8,'danced for '+still/60);assert.ok(moved>60*3,'walked for '+moved/60)
+})

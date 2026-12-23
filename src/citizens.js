@@ -1772,7 +1772,7 @@ export function resident(parent,kind,x,y,z,size=1,{trade='',variant=0,detail=tru
     see.quiet=quest?.stage==='music'
     // The night of the festival belongs to the quarter that hosts it, and the
     // rest of Vesper joins in for a few bars at a time.
-    see.dance=!city&&!p?.room&&quest?.stage==='open'&&(root.position.distanceToSquared(berths[quest.berth].p)<400||(t/13+phase)%3<1)
+    see.dance=!city&&!p?.room&&quest?.stage==='open'&&(hosts(quest,root.position)||(t/13+phase)%3<1)
     const now=act(dt,time,see),X=now.x
     flutter=X[at.wings]
     hover=damp(hover,p?.portrait?.32:1,6,dt)
@@ -1987,6 +1987,8 @@ export function carillon({scene,put,glow}){
   }
 }
 const passers=residents().slice(0,6).map(r=>r.name)
+// Whether a place lies in the quarter where tonight's festival is held.
+const hosts=(quest,place)=>place.distanceToSquared(berths[quest.berth].p)<400
 export function citizens(context){
   const {scene,updates}=context
   updates.push(carillon(context))
@@ -2024,7 +2026,9 @@ export function citizens(context){
       const speaking=!!local&&s.visits.speaking===local
       const dt=Math.min(.1,t-last)
       last=t
-      const at=walk(dt,speaking),dx=s.p.x-at.x,dz=s.p.z-at.z
+      // Near the festival a walk is mostly an excuse to stop and dance.
+      const dancing=s.quest.stage==='open'&&hosts(s.quest,root.position)&&(t/11+i*.41)%1<.64
+      const at=walk(dt,speaking||dancing),dx=s.p.x-at.x,dz=s.p.z-at.z
       root.position.set(at.x,elevation(at.x,at.z),at.z)
       // Somebody who has stopped to look about turns to whoever comes by.
       const facing=speaking||at.resting&&dx*dx+dz*dz<30?Math.atan2(dx,dz):at.heading
