@@ -242,6 +242,28 @@ test('fireworks are rare, and nothing new blinks faster than twice a second',()=
   updates.forEach(f=>f(5));assert.ok(!sky.visible,'none as the game opens')
 })
 
+// The first name that a block of GLSL declares twice, arguments included.
+function declaredTwice(text){
+  const scopes=[new Set()]
+  let waiting=[]
+  for(const [part] of text.matchAll(/[{}]|\b(?:float|int|vec[234]|mat[234])\s+[^;{}]*?(?=[;{])/g)){
+    if(part==='{'){scopes.push(new Set(waiting));waiting=[];continue}
+    if(part==='}'){scopes.pop();continue}
+    // Drop what stands in brackets, so that only the names between commas stay.
+    const call=part.match(/^\w+\s+\w+\s*\(([^)]*)\)\s*$/)
+    if(call){waiting=[...call[1].matchAll(/\w+\s+(\w+)\s*(?:,|$)/g)].map(m=>m[1]);continue}
+    let flat=part.replace(/^\w+\s+/,''),last
+    do{last=flat;flat=flat.replace(/\([^()]*\)|\[[^[\]]*\]/g,'')}while(flat!==last)
+    for(const piece of flat.split(',')){
+      const name=piece.match(/^\s*(\w+)/)?.[1]
+      if(!name)continue
+      if(scopes.at(-1).has(name))return name
+      scopes.at(-1).add(name)
+    }
+  }
+  return null
+}
+
 test('new shaders finish in the same colour space, and models keep two matching poses',()=>{
   const context=garden();critters(context);whales(context.scene);archipelago(context.scene,[],null)
   let shaders=0
@@ -254,13 +276,19 @@ test('new shaders finish in the same colour space, and models keep two matching 
   // only fail on the player's machine, and take the whole mesh with it.
   const kept=/\b(?:float|int|bool|vec[234]|mat[234])\s+(?:[a-z]\w*(?:=[^,;]*)?,)*(patch|sample|flat|smooth|filter|input|output|common|partition|active|half|fixed|resource|texture|this|cast|using|union|template|goto|inline|noinline|volatile|public|static|extern|external|interface|long|short|double|unsigned|superp|class|enum|typedef|packed|subroutine|coherent|restrict|readonly|writeonly|centroid|precise|shared|buffer|layout|invariant|lowp|mediump|highp)\b/
   assert.match('float body=1.;float patch=2.;',kept)
+  assert.equal(declaredTwice('float f(float a){float b=1.;float a=max(b,2.);}'),'a')
+  assert.equal(declaredTwice('float f(float a){float b=vec2(a,a).x,c=b;}void main(){float a=1.;}'),null)
   let read=0
   context.scene.traverse(o=>{
     if(!o.isMesh&&!o.isPoints)return
     const shader={uniforms:{},vertexShader:'',fragmentShader:''}
     for(const [stage,lib] of [['vertexShader',T.ShaderLib.standard],['fragmentShader',T.ShaderLib.standard]])shader[stage]=o.material[stage]??lib[stage]
     if(!o.material.isShaderMaterial)o.material.onBeforeCompile?.(shader)
-    for(const text of [shader.vertexShader,shader.fragmentShader]){assert.doesNotMatch(text.replace(/\/\/.*$/gm,''),kept,o.name);read++}
+    for(const text of [shader.vertexShader,shader.fragmentShader]){
+      const plain=text.replace(/\/\/.*$/gm,'')
+      assert.doesNotMatch(plain,kept,o.name);read++
+      if(o.material.isShaderMaterial)assert.equal(declaredTwice(plain),null,o.name)
+    }
   })
   assert.ok(read>20)
   // A colour that lands in the wrong argument comes out black.

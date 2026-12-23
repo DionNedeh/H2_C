@@ -363,8 +363,8 @@ function starMist(scene){
       float leap(float a){
         float f=atan(sin(a+1.570796),cos(a+1.570796))/${width.toFixed(2)};
         float rise=abs(f)<1.?max(0.,cos(1.570796*f)):0.;
-        float a=(f+1.)/.26,b=(f-1.04)/.26;
-        return rise*rise*rise-.17*exp(-a*a)-.1*exp(-b*b);
+        float before=(f+1.)/.26,after=(f-1.04)/.26;
+        return rise*rise*rise-.17*exp(-before*before)-.1*exp(-after*after);
       }
       void main(){
         const float span=.66;
