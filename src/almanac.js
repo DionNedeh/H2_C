@@ -158,7 +158,10 @@ export function passageGoal(s,goal){
     const {p}=porters[current.id-1]
     return {p,label:'Skytrain · Vesper',hint:'Return to Vesper'+(to?' for the '+to.name+' line':'')}
   }
-  return {p:conductor,label:'Cato · '+to.name,hint:'Board the Skytrain to '+to.name+' at the High Belfry'}
+  // Cato only sells tickets across the sea while the inn is moored. Name
+  // the city as well, so that his window opens on the line to the marker.
+  return {p:conductor,label:'Cato · '+to.name,city:to,hint:s.quest.stage==='open'?'Board the Skytrain to '+to.name+' at the High Belfry':
+    'Moor the inn to reopen the Skytrain to '+to.name}
 }
 export function voyageGoal(s){
   const a=s.voyage

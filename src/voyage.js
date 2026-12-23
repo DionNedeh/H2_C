@@ -2,6 +2,8 @@ import {chapter,keepers,doors,wildlife,clock,shell,lens,prisms,chase,floats,vigi
 import {cities,cityOf,porters} from './isles.js'
 import {conductor} from './journey.js'
 import {depart} from './crossing.js'
+import {trackedGoal} from './progress.js'
+import {damp} from './motion.js'
 
 const near=(p,o,r=2.45)=>p.distanceToSquared(o)<r*r
 const canRail=s=>s.quest.stage==='open'&&s.quest.roundTrip
@@ -72,7 +74,7 @@ function begin(s,next){
   const {kind,door,creature}=next
   const d=a.panel={...next,index:0,time:0,error:''}
   if(kind==='rail'){
-    const city=s.visits.pin?.city
+    const {city}=trackedGoal(s)
     d.choice=city&&(city.id===1||a.stage>=5)?city.id:a.stage<5?1:a.stage<10?2:0
   }
   if(kind==='person')d.lines=[[next.person.name,next.person.line]]
@@ -106,6 +108,8 @@ function answer(s,dt,k,signal){
   const a=s.voyage,d=a.panel,e=k.catch&&!k.cast
   const {kind}=d
   d.time+=dt
+  // Finish the bend of a landing that led straight into the panel.
+  s.impact=damp(s.impact,0,10,dt)
   if(k.cancel||k.reset){
     // Leaving after the end card should count just like "Keep exploring".
     if(kind==='finale'&&a.stage===11&&d.index===d.lines.length-1)chime(s,signal)
@@ -118,6 +122,9 @@ function answer(s,dt,k,signal){
     if(++d.index<d.lines.length){
       d.time=0
       if(kind==='finale'&&d.index===3){a.flare=9;signal('aurora')}
+      // The story is over once the end card is on screen. Save its light now,
+      // because the player may close the tab or go home from the map here.
+      if(kind==='finale'&&d.index===d.lines.length-1)mark(s,chapter[11].id)
       signal('note',d.index%3);return
     }
     close(s)
@@ -213,7 +220,10 @@ function runStep(s,dt,k,signal){
     r.rest=gap>3?r.rest+dt:0
     if(gap>2.4)return
   }
-  if(!near(s.p,p,2.34))return
+  // The gold arches and the lanterns stand above the road, so a jump through
+  // them counts at any height up to the top of the ring. The pools lie flat.
+  const reached=r.kind==='nursery'?near(s.p,p,2.34):Math.hypot(s.p.x-p.x,s.p.z-p.z)<2.34&&Math.abs(s.p.y-p.y)<4.3
+  if(!reached)return
   signal('chime',++r.index)
   if(r.index<r.path.length)return
   a.run=null
@@ -233,6 +243,8 @@ export function stepVoyage(s,dt,k,signal){
   a.wait=s.vel.lengthSq()<.2&&s.ground?(a.wait||0)+dt:0
   a.still=a.wait>.44
   if(a.panel){answer(s,dt,k,signal);return true}
+  // Going home from the map closes the end card without a key press.
+  if(a.stage===11&&a.marks.has(chapter[11].id))finishStep(s)
   if(a.run){
     runStep(s,dt,k,signal)
     s.step(dt,{...k,catch:false,cast:false})

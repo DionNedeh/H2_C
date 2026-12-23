@@ -120,7 +120,8 @@ export function journey(signal){
     }else if(near(p,conductor)){
       if(q.finale){
         q.trip=callTrain(p,q.engine)
-        if(!destination)signal('say','Cato  ·  One loop of Vesper. Jump off wherever you like!')
+        if(!destination)signal('say',q.roundTrip&&q.stage!=='open'?'Cato  ·  One loop of Vesper. The sea lines open again once the inn is moored.':
+          'Cato  ·  One loop of Vesper. Jump off wherever you like!')
       }else signal('say','Cato  ·  The inn is lost! I’ll sound the whistle once it’s safe in port.')
     }else if(near(p,nursery)){
       q.nursery=!q.nursery
@@ -128,6 +129,8 @@ export function journey(signal){
     }else if(q.stage==='shoal'){
       school.add(p,true);q.round=0;listen()
     }else if(q.stage==='arrival'||q.stage==='open'){
+      // Orla offers another berth, so have that one ready to confirm.
+      if(q.stage==='open')q.berth=1-q.docked
       q.stage='choose'
     }else if(q.stage==='lead'){
       road.add(here(goal().p.x,goal().p.z),true)
