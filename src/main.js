@@ -366,7 +366,7 @@ function togglePause(value=!pause,journal=false){
     look.release()
     saves.flush()
     el('faceMarker').hidden=!canFaceMarker()
-    el('photoButton').disabled=!photoReady(player)
+    offerPhoto()
     if(journal){book.show();focusBook()}
     else{refreshMap();el('resume').focus()}
   }else{
@@ -456,7 +456,15 @@ photo=photoMode({el,camera,player,sound,plain:reduced,canvas:()=>renderer.domEle
     last=performance.now();stale=true
     if(menuBehind&&pause){el('overlay').hidden=false;el('photoButton').focus()}
   }})
-const canPhotograph=()=>!photo.open&&!title.open&&!greeting&&!wipe.busy&&!compiling&&photoReady(player)
+const canPhotograph=()=>!photo.open&&!title.open&&!greeting&&!wipe.busy&&!compiling&&!blackout.dark&&photoReady(player)
+// The menu can stay open while the picture comes and goes, so its button
+// follows from frame to frame. It never takes the focus away with it.
+function offerPhoto(){
+  const button=el('photoButton'),off=!canPhotograph()
+  if(photo.open||button.disabled===off)return
+  if(off&&document.activeElement===button)el('resume').focus()
+  button.disabled=off
+}
 function photograph(){
   if(canPhotograph()){unlock();photo.enter()}
   else if(!pause&&!title.open&&!greeting)message('The camera has to wait a moment',1.6)
@@ -795,6 +803,10 @@ function draw(now){
   if(recount)resize()
   // Never play on unseen. While loading there is only the cover to look at.
   if(blackout.dark&&!pause&&t>0){photo.leave();togglePause(true)}
+  // The camera may have come out of the menu. A photograph of a lost picture
+  // would be an empty sheet.
+  if(blackout.dark)photo.leave()
+  if(pause)offerPhoto()
   // Nothing moves while the star closes. The old picture stays behind it.
   if(photo.open){if(!compiling)photo.step(dt)}
   else if(!pause&&!wipe.covering){
