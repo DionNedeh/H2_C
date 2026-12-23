@@ -317,11 +317,17 @@ export function lunaFlight({gentle:mild=false,walls=obstacles,walkers=()=>[],hea
     if(Math.abs(nx)<1.7&&nz>-1.4&&nz<1.5)return
     const lx=nx+(o.x*c-o.z*n)/scale,lz=nz+(o.x*n+o.z*c)/scale
     const right=wide+m-lx,left=wide+m+lx,front=fore+m-lz,rear=lz-back+m
-    if(Math.min(right,left,front,rear)<-.4)return
-    // Never through the house to a side where he is not.
-    const a=right+(nx>1.8?0:9),e=left+(nx<-1.8?0:9),f=front+(nz>1.6?0:9),r=rear+(nz<-1.5?0:9),least=Math.min(a,e,f,r)
-    const push=scale*yielding(least===a?right:least===e?left:least===f?front:rear,give)*(1-smooth(h,7.5,7.9))
-    const sx=least===a?push:least===e?-push:0,sz=least===f?push:least===r?-push:0
+    const depth=Math.min(right,left,front,rear)
+    if(depth<-.4)return
+    // Never through the house to a side where he is not. Beside a corner two
+    // sides will do, and near the corner itself she goes out by both, so that
+    // the way round it is a curve and not a leap from one wall to the other.
+    const a=right+3*(1-smooth(nx,1.4,2.1)),e=left+3*(1-smooth(-nx,1.4,2.1))
+    const f=front+3*(1-smooth(nz,1.2,1.9)),r=rear+3*(1-smooth(-nz,1.1,1.8)),least=Math.min(a,e,f,r)
+    // A wall that she only brushes sends her to no other side of the house.
+    const brush=1-smooth(depth,0,.3)
+    const share=(way,short)=>yielding(short,give)*(1-smooth(way-least,0,.5))*(1-brush*smooth(short-depth,0,.3))
+    const off=scale*(1-smooth(h,7.5,7.9)),sx=off*(share(a,right)-share(e,left)),sz=off*(share(f,front)-share(r,rear))
     o.x+=sx*c+sz*n;o.z+=sz*c-sx*n
   }
   // Move a point, given from Nyx, out of everything solid.
@@ -415,13 +421,30 @@ export function lunaFlight({gentle:mild=false,walls=obstacles,walkers=()=>[],hea
     // has to keep up with Nyx may wait for this.
     if(!gentle()&&['chase','inspect','peek','ears','guide','cheer'].includes(next)&&before!=='jump'&&before!=='flip')wind=windLength=.15
   }
-  let tailTip=null
+  let tailTip=null,shove=0,over=0
+  const soon=v()
 
   // Out of whatever is solid. Pressed close to him she goes up over his ears,
   // not into them.
   function squeeze(p){
+    // Where he will be in a moment, too, or the corner of a house that he
+    // passes would only move her once it touches her.
+    soon.copy(p).addScaledVector(drift,.1)
+    if(!room)clear(soon,target,.36,.012)
     clear(p,target,.36,.012)
     if(!wish.snug)target.y+=Math.max(0,(1-smooth(Math.hypot(target.x,target.z),.5,.98))*(2.5-target.y))
+    target.y+=over*Math.max(0,2.85-target.y)
+  }
+  // Somebody stands between her and Nyx, who is on his way. Whoever has a
+  // wall behind them leaves no way round, so she takes the one over the hat.
+  function held(){
+    let most=0
+    if(!room)for(let i=0;i<company;i++){
+      const b=bodies[i],x=position.x-b.x,z=position.z-b.z,d=Math.max(1e-4,Math.hypot(x,z))
+      const beyond=-((target.x-off.x)*x+(target.z-off.z)*z)/d
+      most=Math.max(most,smooth(beyond,.35,.9)*(1-smooth(d,b.r+.4,b.r+.8)))
+    }
+    return most
   }
   function tick(h,s,p){
     clock+=h;since+=h
@@ -471,6 +494,9 @@ export function lunaFlight({gentle:mild=false,walls=obstacles,walkers=()=>[],hea
     let dx=off.x-brow.x,dy=off.y-brow.y,dz=off.z-brow.z,d=Math.hypot(dx,dy,dz)
     const soft=wish.snug?.02:.14
     if(d<headRoom+soft&&d>1e-4)vel.addScaledVector(point.set(dx,dy,dz),190*(headRoom+soft-d)/d*h)
+    // At speed that comes too late. Let her brake for him from further out.
+    const nearing=-(vel.x*dx+vel.y*dy+vel.z*dz)/Math.max(d,1e-4)-12*Math.max(0,d-headRoom)
+    if(nearing>0&&d>1e-4)vel.addScaledVector(point.set(dx,dy,dz),nearing/d*(1-Math.exp(-40*h)))
     off.addScaledVector(vel,h)
     dx=off.x-brow.x;dy=off.y-brow.y;dz=off.z-brow.z;d=Math.hypot(dx,dy,dz)
     if(d<headRoom){
@@ -555,7 +581,7 @@ export function lunaFlight({gentle:mild=false,walls=obstacles,walkers=()=>[],hea
     const berth=room?-1:Math.abs(across)>.16?-Math.sign(across):alone>1.6?1:side
     if(berth!==side){
       side=berth;vault=reset?0:1
-      if(!reset&&!gentle)wind=windLength=.15
+      if(!reset&&!gentle())wind=windLength=.15
     }
     if(goal)toward=Math.atan2(goal.x-p.p.x,goal.z-p.p.z)
     // Change sides only once the old one is clearly the wrong one.
@@ -592,7 +618,7 @@ export function lunaFlight({gentle:mild=false,walls=obstacles,walkers=()=>[],hea
       beat=key;progress=q.progress;echo=l.echo;ringing=key
     }else beat=ringing=-1
     if(reset){
-      idle=null;wait=2.4;party=wind=coil=hop=0;airborne=false
+      idle=null;wait=2.4;party=wind=coil=hop=over=0;airborne=false
       for(const k in trick)trick[k].u=1
       line=null
     }
@@ -640,18 +666,29 @@ export function lunaFlight({gentle:mild=false,walls=obstacles,walkers=()=>[],hea
       vel.x-=.86*point.x;vel.y-=.8*point.y;vel.z-=.86*point.z
       const n=Math.max(1,Math.round(dt*240)),h=dt/n
       for(let i=1;i<=n;i++)tick(h,i/n,p)
+      const stuck=held();over=damp(over,stuck,stuck>over?14:3.5,dt)
+      // What she is about to fly into turns her aside before she is there.
+      if(!room){
+        const ahead=.08
+        tip.copy(vel).add(drift).multiplyScalar(ahead).add(position).sub(p.p);point.copy(tip)
+        clear(p.p,point,.33,0)
+        vel.addScaledVector(point.sub(tip),(1-Math.exp(-18*dt))/ahead)
+      }
       // Whatever the body was doing, it ends the frame on this side of a wall.
       point.subVectors(position,p.p)
       const x=point.x,y=point.y,z=point.z
-      clear(p.p,point,.24,0)
+      clear(p.p,point,room?.24:.33,0)
       point.y=Math.max(point.y,floor+.32)
-      // At a corner the way out can change from one wall to the other. Better
-      // a wing in the plaster for a moment than a jump.
-      const shift=Math.hypot(point.x-x,point.y-y,point.z-z),most=11*dt
-      if(shift>most){const k=most/shift;point.set(x+(point.x-x)*k,y+(point.y-y)*k,z+(point.z-z)*k)}
-      if(point.x!==x||point.y!==y||point.z!==z){
-        off.x+=point.x-x;off.y+=point.y-y;off.z+=point.z-z
-        position.copy(p.p).add(point);lastPoint.copy(position)
+      // Better a wing in the plaster for a moment than a jump, so she is eased
+      // out of it, and no longer flies on into the wall.
+      const shift=Math.hypot(point.x-x,point.y-y,point.z-z)
+      shove=shift>1e-6?room?Math.min(11,shift/dt):Math.min(11,shift*(1-Math.exp(-20*dt))/dt,shove+130*dt):0
+      if(shove){
+        const k=shove*dt/shift,nx=(point.x-x)/shift,ny=(point.y-y)/shift,nz=(point.z-z)/shift
+        const into=(vel.x+drift.x)*nx+(vel.y+drift.y)*ny+(vel.z+drift.z)*nz
+        if(into<0)vel.addScaledVector(tip.set(nx,ny,nz),-into*(1-Math.exp(-22*dt)))
+        off.x+=(point.x-x)*k;off.y+=(point.y-y)*k;off.z+=(point.z-z)*k
+        position.set(x+(point.x-x)*k,y+(point.y-y)*k,z+(point.z-z)*k).add(p.p);lastPoint.copy(position)
       }
     }
     here0.copy(p.p)
