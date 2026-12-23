@@ -135,7 +135,7 @@ export function quays(ctx){
       // so the bands change sides as Nyx walks round them.
       vec3 toEye=(vec4(vViewPosition,0.)*viewMatrix).xyz;
       float comb=brassy*mown(lane,margin)*(1.-smoothstep(34.,70.,range));
-      float band=1.+comb*(.03-.33*dot(normalize(toEye.xz+1e-4),vec2(${-mower[1]},${mower[0]})));
+      float band=1.+comb*(.03-.48*dot(normalize(toEye.xz+1e-4),vec2(${-mower[1]},${mower[0]})));
       // Standing blades shade the soil between them, close to the eye.
       dirt*=1.-.36*sown.r*(1.-smoothstep(4.,11.,range));
       dirt+=dirt*vec3(1.1,1.2,.8)*smoothstep(.57,.68,stroke)*nearby;

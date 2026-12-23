@@ -307,7 +307,7 @@ export const mower=[.9,.436]
 export const mowing=`
 float mown(vec2 p,float edge){
   float rows=sin(dot(p,vec2(${mower}))*2.73);
-  return mix(1.,clamp(rows*3.2,-1.,1.),smoothstep(1.16,1.24,edge));
+  return mix(1.,clamp(rows*5.,-1.,1.),smoothstep(1.16,1.24,edge));
 }
 `
 // Where the near band ends and the far one takes over, and where that ends.
@@ -367,7 +367,7 @@ function blade(far,relief,survey,tones,stand,voice){
         float over=length(blown)*2.4;
         vec3 tip=mix(sod*1.8,crest,.2+.4*own)*mix(vec3(.82,1.,1.14),vec3(1.2,1.08,.8),own*.8+.2*drift);
         herb=mix(sod*.42,tip,blade.x*(.7+.3*blade.x))*(1.+.75*over*blade.x);
-        herb*=1.+.34*comb*dot(normalize(soil.xz-cameraPosition.xz+1e-4),vec2(${-mower[1]},${mower[0]}));
+        herb*=1.+.46*comb*dot(normalize(soil.xz-cameraPosition.xz+1e-4),vec2(${-mower[1]},${mower[0]}));
         herb=mix(herb,mix(blooms[0],blooms[1],fract(own*7.)),flower);
         herb=mix(herb,blooms[2],step(1.5,blade.z));
         herb*=lay.z;
