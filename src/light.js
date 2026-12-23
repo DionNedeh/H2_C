@@ -129,11 +129,14 @@ export function lighting(scene){
     sun.castShadow=high
     // Disabling shadows alone keeps the 2048² colour and depth targets.
     if(!high)freeShadow()
-    else if(!sun.shadow.map){
-      sun.shadow.map=shadowTarget()
+    else{
+      if(!sun.shadow.map){
+        sun.shadow.map=shadowTarget()
+        drawn=false
+      }
       // The lake can read the map before the first shadow pass draws it.
+      // A context that was lost and came back needs it made once more.
       renderer.initRenderTarget?.(sun.shadow.map)
-      drawn=false
     }
   }
   const amber=new T.Color(0xffac71),lagoon=new T.Color(0x83ecff),peach=new T.Color(0xffb4af)
@@ -176,7 +179,10 @@ export function lighting(scene){
     const previous=renderer.getRenderTarget()
     try{
       renderer.setRenderTarget(high?target:null)
-      return renderer.compileAsync(root,camera,scene)
+      // Three polls its shaders until all are ready. If the context is lost
+      // and comes back in between, they are gone and it never answers.
+      return Promise.race([renderer.compileAsync(root,camera,scene),new Promise(done=>
+        renderer.domElement?.addEventListener('webglcontextrestored',done,{once:true}))])
     }finally{renderer.setRenderTarget(previous)}
   }
   // The lake is drawn before this frame's shadow pass and reads the last map.
