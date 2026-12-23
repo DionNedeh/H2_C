@@ -125,6 +125,26 @@ function inject(shader,lights){
 export function localLights(shader){inject(shader,filtered)}
 export function groundLights(shader){inject(shader,softened)}
 
+// A bumped face seen exactly edge-on has no area on screen, and Three then
+// normalizes a vector of length zero. The result is not a number, which the
+// half-float picture keeps as 65504 and the bloom spreads over a third of
+// the screen. Keep the plain normal for such a pixel. This is the one
+// function behind every bump map, whichever material asks for it.
+export function steadyRelief(code){
+  return code
+    .replace('normalize( dFdx( surf_pos.xyz ) )','dFdx( surf_pos.xyz )')
+    .replace('normalize( dFdy( surf_pos.xyz ) )','dFdy( surf_pos.xyz )')
+    .replace('vec3 vN = surf_norm;',`
+      vSigmaX*=inversesqrt(max(dot(vSigmaX,vSigmaX),1e-20));
+      vSigmaY*=inversesqrt(max(dot(vSigmaY,vSigmaY),1e-20));
+      vec3 vN=surf_norm;`)
+    .replace('return normalize( abs( fDet ) * surf_norm - vGrad );',`
+      vec3 bent=abs(fDet)*surf_norm-vGrad;
+      float size=dot(bent,bent);
+      return size>1e-14?bent*inversesqrt(size):surf_norm;`)
+}
+ShaderChunk.bumpmap_pars_fragment=steadyRelief(ShaderChunk.bumpmap_pars_fragment)
+
 // Paving uses the same slate texture and UVs for colour and height.
 // Reuse the filtered centre sample for Three's forward bump gradient.
 export function pavingRelief(shader){
