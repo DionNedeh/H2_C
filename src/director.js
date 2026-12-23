@@ -129,7 +129,9 @@ export function createDirector({camera,player,view,obstacles,walkers=[],clock:ti
   }
   function compose(dt,s,angle){
     if(time()>saidUntil)said=null
-    const about=calm()||shot.title?null:subjectOf(s,said),key=about&&(about.p||player.luna)
+    const heard=shot.title?null:subjectOf(s,said),about=calm()?null:heard,key=about&&(about.p||player.luna)
+    // Luna looks for a place that leaves this face free. See luna-flight.js.
+    s.partner=heard?.kind==='person'?heard.p:null
     if(key!==stage.key){
       stage.key=key;stage.age=0;stage.free=false;stage.shot=null
       if(key&&about.kind==='person'){
@@ -349,7 +351,7 @@ export function createDirector({camera,player,view,obstacles,walkers=[],clock:ti
     const {steady}=view,quiet=calm()
     const panel=player.voyage.panel
     const reveal=panel?.kind==='finale'&&panel.index>=3
-    s.portrait=false
+    s.portrait=false;s.framed=s.partner=null;s.lens=camera.position
     if(reveal!==finalShot){
       finalShot=reveal
       boom.reset();feel.forget()
@@ -393,6 +395,9 @@ export function createDirector({camera,player,view,obstacles,walkers=[],clock:ti
     else outdoors(dt,s,o)
     pass(dt,s)
     s.portrait=hides(s,want)
+    // Whoever comes close to the lens or stands in front of Nyx makes room,
+    // except for somebody this shot was composed around.
+    s.framed=stage.shot?.range&&!stage.free?stage.key:null
     finish()
   }
   Object.assign(shot,{cut,settle,skip,face,turn,touch,zoomBy,blend,update,heard,present,begin,marvel,rush,

@@ -2,8 +2,9 @@ import {MathUtils,Matrix4,Quaternion,Vector3} from 'three'
 import {spring,wander,inertia} from './springs.js'
 import {obstacles,angleDiff,tau} from './motion.js'
 import {elevation} from './land.js'
-import {facadeDistance} from './sight.js'
 import {random} from './art.js'
+import {pip,conductor,nursery} from './journey.js'
+import {keepers} from './almanac.js'
 
 // How Luna moves. She is a small body with momentum on a loose thread to
 // Nyx: a behaviour says where she would like to be, that wish travels round
@@ -24,6 +25,11 @@ export const idles={coin:1.5,peek:3.9,inspect:4.3,shoulder:6.4,chase:3.4,ears:6.
 // How far the middle of the moon stays from the middle of Nyx's head.
 export const headRoom=.6
 const wall=6.04
+// The machines on either side of a room and at the back of it, the keeper and
+// the guest. Nyx walks round them on the floor and she does so in the air.
+const furnished=[[-5,0,.76,2.5],[5,0,.76,2.5],[-4,-4.65,.8,2.5],[0,-4.8,.45,2],[3.65,2.6,.45,1.9]].map(([x,z,r,h])=>({x,y:0,z,r,h}))
+// People who keep to one spot outdoors. The others are asked where they are.
+const settled=[pip,conductor,nursery,...keepers.map(k=>k.p)]
 
 // Ease in and out of a turn with a steady middle, like a real somersault.
 export function turnOver(u,ramp=.27){
@@ -65,7 +71,7 @@ export function lunaFlight({gentle=false,walls=obstacles,walkers=()=>[],head=nul
   const wish={phi:0,r:1,y:1,x:0,h:0,z:0,rate:9,w:12,drag:.52,roll:0,pitch:0,yaw:0,turn:1,scale:1,look:'viewer',curl:0,snug:false}
   const extra=v(),lastPoint=v(),lastVelocity=v()
   let ready=false,room=null,shown=true,clock=0,azimuth=0,heading=0,a0=0,da=0,h0=0,dh=0
-  let act='home',since=0,reach=9,lift=0,flank=1,toward=0,side=1
+  let act='home',since=0,lift=0,flank=1,toward=0,side=1
   let grounded=true,somersault=false,cheering=0,beat=-1,progress=0,echo=-1
   let wind=0,windLength=0,coil=0
   const windward=v()
@@ -76,6 +82,8 @@ export function lunaFlight({gentle=false,walls=obstacles,walkers=()=>[],head=nul
   const start=(name,time,values)=>{if(!gentle&&!busy(name))Object.assign(trick[name],{u:0,time},values)}
   let lastLap=-9,party=0,partyLength=1,wiggle=0,hop=0,airborne=false
   let idle=null,wait=2.4,bag=[],previousIdle=''
+  // Whoever Nyx is talking to, how long ago that was, and a hop to his other side.
+  let partner=null,alone=9,vault=0
   let glanceAt=0,glance='viewer',tone='',line=null
   const crown=v(0,2.32,0),brow=v(0,1.66,0),point=v()
 
@@ -107,7 +115,8 @@ export function lunaFlight({gentle=false,walls=obstacles,walkers=()=>[],head=nul
       wish.h+=out.run*.055*Math.cos(2*stride)
       wish.roll=.09*wander(.43*clock,3)+.05*Math.sin(1.13*clock)
       wish.look=glance
-      if(out.talking){
+      if(partner)wish.look='speaker'
+      else if(out.talking){
         // A remark in passing still gets a hop, a tilt and a look his way.
         const age=out.age
         wish.h+=.045*Math.sin(5.2*age)*Math.exp(-.7*age)
@@ -146,7 +155,7 @@ export function lunaFlight({gentle=false,walls=obstacles,walkers=()=>[],head=nul
         wish.h+=.055*Math.sin(5.2*age)*Math.exp(-.5*age)*(tone==='bright'?1.7:1)
         wish.roll=tone==='curious'?-.3*smooth(age,.1,.5):shy?.2+.06*Math.sin(1.6*age):.13*Math.sin(3.1*age)*Math.exp(-.35*age)
         wish.pitch=shy?.14:tone==='bright'?-.1:.02
-        wish.look=shy?(age%3.6<1.5?'away':'nyx'):age%4.1<2.6?'nyx':'viewer'
+        wish.look=shy?(age%3.6<1.5?'away':'nyx'):age%4.1<2.6?partner&&age%8.2>4.1?'speaker':'nyx':'viewer'
       }else{
         // Listening: lean in, nod now and then.
         wish.roll=-.13+.05*Math.sin(1.1*clock)
@@ -268,8 +277,7 @@ export function lunaFlight({gentle=false,walls=obstacles,walkers=()=>[],head=nul
     return to.set(corner()+side*.62*Math.sin(2.7*c),1.3+.26*Math.sin(3.9*c)*smooth(c,0,.6),1.7+.5*Math.sin(4.6*c)*(1-.6*smooth(c,2.1,2.75)))
   }
 
-  // Solid things near the two of them. A shop or a tree stops her short on
-  // the way out from Nyx. A lamp post is only stepped round.
+  // Solid things near the two of them.
   const near=[],surveyed=v(1e6,0,0)
   let surveyedAt=-9
   function survey(p){
@@ -281,42 +289,76 @@ export function lunaFlight({gentle=false,walls=obstacles,walkers=()=>[],head=nul
       if(Math.abs(o.x-p.x)<reach&&Math.abs(o.z-p.z)<reach)near.push(o)
     }
   }
-  const ray={x:0,y:0,z:0},eye={x:0,y:0,z:0}
-  function clearance(p,x,y,z){
-    // The share of the way from Nyx to this point that is clear, up to one.
-    let share=1
-    const length=Math.hypot(x,z)
-    if(length<1e-4)return 1
-    if(room){
-      if(Math.max(Math.abs(p.x),Math.abs(p.z))>wall)return 1
+  // How far one thing pushes. With some `give` it starts a little before they
+  // touch, and the way round is a curve. A clear cut would show as a jump.
+  const yielding=(short,give)=>give?.5*(short+Math.sqrt(short*short+give)):Math.max(0,short)
+  // A trunk, a post or a person: straight out from the middle. Nyx himself is
+  // sometimes let through, under an arch, and then it is no wall to her either.
+  function round(p,o,b,margin,give){
+    const y=p.y+o.y
+    if(y<b.y-.2)return
+    const dx=p.x+o.x-b.x,dz=p.z+o.z-b.z,d=Math.max(1e-4,Math.hypot(dx,dz)),short=b.r+margin-d
+    if(short<-.4)return
+    const push=yielding(short,give)*(1-smooth(y,b.y+b.h+.1,b.y+b.h+.5))*smooth(Math.hypot(p.x-b.x,p.z-b.z),.7*b.r,b.r)
+    o.x+=dx/d*push;o.z+=dz/d*push
+  }
+  // A shop with its awning, in its own frame: out through the side that Nyx
+  // is on. The sizes are those that stop the camera in sight.js.
+  function past(p,o,b,margin,give){
+    const {x,y=0,z,angle,scale=1,stretch=scale}=b,c=Math.cos(angle),n=Math.sin(angle)
+    const h=(p.y+o.y-y)/stretch
+    if(h<-.5||h>7.9)return
+    const m=margin/scale,awning=smooth(h,1.05,1.5)*(1-smooth(h,3.1,3.5)),eaves=smooth(h,4.3,4.7),gable=smooth(h,6.1,6.4)
+    const wide=1.98+.24*eaves-.63*gable,back=-1.679-.251*eaves,fore=Math.max(1.779+.8*awning,1.779+.151*eaves)
+    const px=p.x-x,pz=p.z-z,nx=(px*c-pz*n)/scale,nz=(px*n+pz*c)/scale
+    // The inn can walk right over him.
+    if(Math.abs(nx)<1.7&&nz>-1.4&&nz<1.5)return
+    const lx=nx+(o.x*c-o.z*n)/scale,lz=nz+(o.x*n+o.z*c)/scale
+    const right=wide+m-lx,left=wide+m+lx,front=fore+m-lz,rear=lz-back+m
+    if(Math.min(right,left,front,rear)<-.4)return
+    // Never through the house to a side where he is not.
+    const a=right+(nx>1.8?0:9),e=left+(nx<-1.8?0:9),f=front+(nz>1.6?0:9),r=rear+(nz<-1.5?0:9),least=Math.min(a,e,f,r)
+    const push=scale*yielding(least===a?right:least===e?left:least===f?front:rear,give)*(1-smooth(h,7.5,7.9))
+    const sx=least===a?push:least===e?-push:0,sz=least===f?push:least===r?-push:0
+    o.x+=sx*c+sz*n;o.z+=sz*c-sx*n
+  }
+  // Move a point, given from Nyx, out of everything solid.
+  function clear(p,o,margin,give){
+    if(!room){
+      for(let i=0;i<near.length;i++){
+        const b=near[i]
+        if(b.facade)past(p,o,b.facade,margin,give)
+        // A lamp post is only stepped round.
+        else if(b.r>=.55||!give)round(p,o,b,margin,b.r<.55?0:give)
+      }
+      const houses=walkers()
+      for(let i=0;i<houses.length;i++)if(Math.abs(houses[i].x-p.x)<8&&Math.abs(houses[i].z-p.z)<8)past(p,o,houses[i],margin,give)
+    }
+    for(let i=0;i<company;i++)round(p,o,bodies[i],margin,give)
+    if(room&&Math.max(Math.abs(p.x),Math.abs(p.z))<=wall){
       const edge=wall-.36
-      if(Math.abs(x)>1e-4)share=Math.min(share,Math.max(0,((x>0?edge:-edge)-p.x)/x))
-      if(Math.abs(z)>1e-4)share=Math.min(share,Math.max(0,((z>0?edge:-edge)-p.z)/z))
-      return share
-    }
-    eye.x=p.x;eye.y=p.y+1.35;eye.z=p.z;ray.x=x;ray.y=0;ray.z=z
-    for(const o of near){
-      if(p.y+y+.2<o.y||p.y+y-.2>o.y+o.h)continue
-      // A shop front has corners of its own. Its round shell is for paws.
-      if(o.facade){share=Math.min(share,facadeDistance(eye,ray,o.facade,.27,.3));continue}
-      if(o.r<.55)continue
-      const dx=o.x-p.x,dz=o.z-p.z,along=(dx*x+dz*z)/length,cross=(dx*z-dz*x)/length,r=o.r+.27
-      if(along<=0||Math.abs(cross)>=r)continue
-      share=Math.min(share,Math.max(0,(along-Math.sqrt(r*r-cross*cross))/length))
-    }
-    for(const house of walkers())if(Math.abs(house.x-p.x)<8&&Math.abs(house.z-p.z)<8)
-      share=Math.min(share,facadeDistance(eye,ray,house,.27,.3))
-    return share
-  }
-  // Slide a point out of a post without ever pushing it through the middle.
-  function skirt(p,o){
-    for(const post of near){
-      if(post.r>=.55||post.facade||p.y+o.y+.2<post.y||p.y+o.y-.2>post.y+post.h)continue
-      const dx=p.x+o.x-post.x,dz=p.z+o.z-post.z,d=Math.hypot(dx,dz),r=post.r+.25
-      if(d>=r||d<1e-5)continue
-      o.x+=dx/d*(r-d);o.z+=dz/d*(r-d)
+      o.x=clamp(o.x,-edge-p.x,edge-p.x);o.z=clamp(o.z,-edge-p.z,edge-p.z)
     }
   }
+
+  // Whoever and whatever she has to fly round. Refilled once a frame.
+  const people=Array.from({length:6},()=>({x:0,y:0,z:0,r:.42,h:1.95}))
+  let bodies=people,company=0
+  function gather(p){
+    if(room){bodies=furnished;company=furnished.length;return}
+    bodies=people;company=0
+    const meet=q=>{
+      if(company<people.length&&Math.abs(q.x-p.p.x)<3.4&&Math.abs(q.z-p.p.z)<3.4&&Math.abs(q.y-p.p.y)<3){
+        const b=people[company++];b.x=q.x;b.y=q.y;b.z=q.z
+      }
+    }
+    for(let i=0;i<settled.length;i++)meet(settled[i])
+    const locals=p.visits?.locals
+    if(locals)for(let i=0;i<locals.length;i++)meet(locals[i].p)
+  }
+  // How far to follow a direction in one frame. All of it, unless it comes
+  // from almost straight above.
+  const believe=(dt,{x,z})=>1-Math.exp(-dt*(3+900*smooth(Math.hypot(x,z),.3,1.4)**2))
 
   // Which behaviour, most pressing first.
   function choose(p,goal){
@@ -339,7 +381,7 @@ export function lunaFlight({gentle=false,walls=obstacles,walkers=()=>[],head=nul
   function amuse(p,dt,goal){
     const l=p.luna,trip=p.quest.trip
     const calm=p.ground&&p.vel.lengthSq()<.04&&!goal&&!close&&!p.aim&&!p.ride&&!trip&&!p.title&&!l.nap&&!p.portrait&&
-      party<=0&&p.quest.stage!=='music'&&!p.visits?.dialog&&!p.visits?.post&&!p.visits?.speaking&&!p.voyage?.panel&&!p.voyage?.run&&!busy('lap')
+      party<=0&&p.quest.stage!=='music'&&!p.visits?.dialog&&!p.visits?.post&&!p.visits?.speaking&&!partner&&!p.voyage?.panel&&!p.voyage?.run&&!busy('lap')
     if(!calm){idle=null;wait=Math.max(wait,1.9);return false}
     wait-=dt
     if(wait>0)return false
@@ -373,14 +415,22 @@ export function lunaFlight({gentle=false,walls=obstacles,walkers=()=>[],head=nul
   }
   let tailTip=null
 
+  // Out of whatever is solid. Pressed close to him she goes up over his ears,
+  // not into them.
+  function squeeze(p){
+    clear(p,target,.36,.012)
+    if(!wish.snug)target.y+=Math.max(0,(1-smooth(Math.hypot(target.x,target.z),.5,.98))*(2.5-target.y))
+  }
   function tick(h,s,p){
     clock+=h;since+=h
     azimuth=a0+da*s;heading=h0+dh*s
     Object.assign(wish,neutral)
     plan[act](since)
-    const y=wish.y
     phi=wrap(phi)
     const away=angleDiff(phi,wish.phi)
+    // To his other side the short way leads round behind his head. Leap over it.
+    if(vault&&Math.abs(away)<.3)vault=0
+    const y=wish.y+vault*.95*smooth(Math.abs(away),.4,1.7)
     const rate=wish.rate
     if(wind<=0){
       vphi+=(rate*rate*away-2*.9*rate*vphi)*h;phi+=vphi*h
@@ -397,10 +447,8 @@ export function lunaFlight({gentle=false,walls=obstacles,walkers=()=>[],head=nul
       wind=Math.max(0,wind-h);coil=damp(coil,1,18,h)
       if(!wind)vel.addScaledVector(windward,1.7)
     }
-    // Her reach shrinks beside a wall. Go up over his ears, not into them.
-    const r=Math.min(radius,reach),climb=wish.snug?0:Math.max(0,(1-smooth(r,.5,.98))*(2.5-height))
     extra.set(wish.x+blends[0].step(h),wish.h+blends[1].step(h),wish.z+blends[2].step(h))
-    target.set(Math.sin(phi)*r,height+climb+lift,Math.cos(phi)*r).add(extra).addScaledVector(windward,-.17*coil)
+    target.set(Math.sin(phi)*radius,height+lift,Math.cos(phi)*radius).add(extra).addScaledVector(windward,-.17*coil)
     // Behind his head from where the player sits, slide out to one side of
     // it. He leans a long way into a turn, so ask where the head really is.
     if(!wish.snug){
@@ -409,6 +457,7 @@ export function lunaFlight({gentle=false,walls=obstacles,walkers=()=>[],head=nul
       const short=.94-shelter*across,slide=.5*(short+Math.sqrt(short*short+.012))*smooth(back,-.05,.35)*(1-smooth(target.y,2.35,2.75))
       target.x+=shelter*slide*c;target.z-=shelter*slide*n
     }
+    squeeze(p.p)
     const w=wish.w,damping=2*wish.drag*w,feed=.8/h
     let ax=w*w*(target.x-off.x)-damping*(vel.x-feed*(target.x-lastTarget.x))
     let ay=w*w*(target.y-off.y)-damping*(vel.y-feed*(target.y-lastTarget.y))
@@ -442,7 +491,7 @@ export function lunaFlight({gentle=false,walls=obstacles,walkers=()=>[],head=nul
   const wrap=a=>a-tau*Math.round(a/tau)
   // Everything that is choreographed rather than chased. Leaves the finished
   // offset from Nyx in `point`.
-  let cartwheel=0,somersaulted=0,pirouette=0
+  let cartwheel=0,somersaulted=0,pirouette=0,veil=0
   function tricks(h){
     const {lap,loop,flip,coin}=trick
     for(const k in trick)trick[k].u=Math.min(1,trick[k].u+h/trick[k].time)
@@ -468,7 +517,8 @@ export function lunaFlight({gentle=false,walls=obstacles,walkers=()=>[],head=nul
     // A lap crosses at speed, so it starts to climb sooner.
     const a=Math.atan2(point.x,point.z)-azimuth,r=Math.hypot(point.x,point.z),k=Math.sin(Math.PI*lap.u)
     const cover=smooth(r*Math.cos(a),lerp(.02,-.6,k),lerp(.4,.85,k))*(1-smooth(Math.abs(r*Math.sin(a)),lerp(.52,.35,k),lerp(.92,1.35,k)))
-    point.y+=cover*Math.max(0,2.5-point.y)
+    veil=damp(veil,cover,16,h)
+    point.y+=veil*Math.max(0,2.5-point.y)
   }
 
   // Lean on every part of the state once a frame, then step the body in
@@ -483,15 +533,28 @@ export function lunaFlight({gentle=false,walls=obstacles,walkers=()=>[],head=nul
     from.copy(reset||carried?p.p:here)
     if(dt>0){raw.subVectors(p.p,from).divideScalar(dt).clampLength(0,26)}
     if(carried)raw.copy(drift)
-    here.copy(p.p);room=p.room;shown=visible;ready=true;side=room?-1:1
+    here.copy(p.p);room=p.room;shown=visible;ready=true
 
     aimed.copy(camera.position).sub(p.p)
     const sight=Math.hypot(aimed.x,aimed.z)>.12?Math.atan2(aimed.x,aimed.z):a0+da
     // Come towards the lens to talk, unless a wall has pushed the lens in.
     forward=lerp(1.75,.958,smooth(aimed.length(),1.7,3.1))
-    a0=reset?sight:a0+da;da=reset?0:angleDiff(a0,sight)
+    // A lens pinned right above him looks from every side at once. She takes
+    // her time to believe it, or she would be thrown about.
+    const sure=believe(dt,aimed)
+    a0=reset?sight:a0+da;da=reset?0:angleDiff(a0,sight)*sure
     h0=reset?p.yaw:h0+dh;dh=reset?0:angleDiff(h0,p.yaw)
     azimuth=a0;heading=h0
+    // Outdoors her corner is on the right. In company she goes where nobody
+    // stands, so that both faces stay free, and returns a while later.
+    partner=!room&&!riding&&p.partner||null
+    alone=partner?0:reset?9:alone+dt
+    const across=partner?Math.sin(Math.atan2(partner.x-p.p.x,partner.z-p.p.z)-azimuth):0
+    const berth=room?-1:Math.abs(across)>.16?-Math.sign(across):alone>1.6?1:side
+    if(berth!==side){
+      side=berth;vault=reset?0:1
+      if(!reset&&!gentle)wind=windLength=.15
+    }
     if(goal)toward=Math.atan2(goal.x-p.p.x,goal.z-p.p.z)
     // Change sides only once the old one is clearly the wrong one.
     if(reset||flank*Math.sin(corner()-heading)<-.34)flank=Math.sin(corner()-heading)>=0?1:-1
@@ -542,7 +605,7 @@ export function lunaFlight({gentle=false,walls=obstacles,walkers=()=>[],head=nul
     }else{brow.set(0,1.66,0);crown.set(0,2.32,0)}
     floor=room||riding?0:elevation(position.x,position.z)-p.p.y
     if(!(floor>-9))floor=0
-    survey(p.p)
+    survey(p.p);gather(p)
 
     const fresh=amuse(p,dt,goal)
     const next=choose(p,goal)
@@ -551,11 +614,10 @@ export function lunaFlight({gentle=false,walls=obstacles,walkers=()=>[],head=nul
       clock+=dt
       Object.assign(wish,neutral);plan[act](0)
       phi=wish.phi;radius=wish.r;height=wish.y;vphi=vradius=vheight=0
-      reach=radius*clearance(p.p,Math.sin(phi)*radius,height,Math.cos(phi)*radius)
-      const r=Math.min(radius,reach)
-      lift=0;target.set(Math.sin(phi)*r,height,Math.cos(phi)*r);lift=clearTail(camera,p.p)
-      off.set(Math.sin(phi)*r+wish.x,height+wish.h+lift+(wish.snug?0:Math.max(0,(1-smooth(r,.5,.98))*(2.5-height))),Math.cos(phi)*r+wish.z)
-      lastTarget.copy(off);target.copy(off);vel.set(0,0,0);drift.set(0,0,0);raw.set(0,0,0)
+      lift=0;target.set(Math.sin(phi)*radius,height,Math.cos(phi)*radius);lift=clearTail(camera,p.p)
+      target.y+=lift+wish.h;target.x+=wish.x;target.z+=wish.z
+      squeeze(p.p);veil=0
+      off.copy(target);lastTarget.copy(target);vel.set(0,0,0);drift.set(0,0,0);raw.set(0,0,0)
       for(const b of blends)b.clear()
       position.copy(p.p).add(off);lastPoint.copy(position);velocity.set(0,0,0);accel.set(0,0,0)
     }else if(next!==act||fresh){
@@ -569,8 +631,6 @@ export function lunaFlight({gentle=false,walls=obstacles,walkers=()=>[],head=nul
     }
     if(!reset&&dt>0){
       if(carried)lastPoint.add(point.copy(p.p).sub(here0))
-      const share=clearance(p.p,Math.sin(phi)*radius,height,Math.cos(phi)*radius)
-      reach=damp(reach,share<1?radius*share:Math.max(radius,1.5),share*radius<reach?30:6,dt)
       lift=clearTail(camera,p.p)
       // Nearly all of a change in his speed is left behind in her body: he
       // springs away, she hangs back a moment and then hurls herself after.
@@ -580,11 +640,13 @@ export function lunaFlight({gentle=false,walls=obstacles,walkers=()=>[],head=nul
       for(let i=1;i<=n;i++)tick(h,i/n,p)
       // Whatever the body was doing, it ends the frame on this side of a wall.
       point.subVectors(position,p.p)
-      const clear=clearance(p.p,point.x,point.y,point.z)
       const x=point.x,y=point.y,z=point.z
-      if(clear<1){point.x*=clear;point.z*=clear}
-      if(!room)skirt(p.p,point)
+      clear(p.p,point,.24,0)
       point.y=Math.max(point.y,floor+.32)
+      // At a corner the way out can change from one wall to the other. Better
+      // a wing in the plaster for a moment than a jump.
+      const shift=Math.hypot(point.x-x,point.y-y,point.z-z),most=11*dt
+      if(shift>most){const k=most/shift;point.set(x+(point.x-x)*k,y+(point.y-y)*k,z+(point.z-z)*k)}
       if(point.x!==x||point.y!==y||point.z!==z){
         off.x+=point.x-x;off.y+=point.y-y;off.z+=point.z-z
         position.copy(p.p).add(point);lastPoint.copy(position)
@@ -648,7 +710,9 @@ export function lunaFlight({gentle=false,walls=obstacles,walkers=()=>[],head=nul
       palm.copy(hand).y+=.283+.026*Math.sin(2.31*clock)+.012*wander(.9*clock,22)
       at.lerp(palm,opening)
     }
-    matrix.lookAt(camera.position,at,up);base.setFromRotationMatrix(matrix)
+    matrix.lookAt(camera.position,at,up);part.setFromRotationMatrix(matrix)
+    // A lens that brushes past her may turn her round, but never in one frame.
+    base.slerp(part,out.reset?1:Math.min(believe(dt,point.subVectors(camera.position,at)),17*dt/Math.max(.001,base.angleTo(part))))
     inverse.copy(base).invert()
     attend(p,camera,goal,panel,actor)
     local.subVectors(lookAt,at)
@@ -747,7 +811,7 @@ export function lunaFlight({gentle=false,walls=obstacles,walkers=()=>[],head=nul
       glance=r<.46?'viewer':r<.76?'nyx':r<.9?'far':'away'
       glanceAt+=glance==='viewer'?1.5+2.2*dice():.7+1.3*dice()
     }
-    const speaker=p.visits?.speaking?.p||panel?.creature?.p
+    const speaker=partner||p.visits?.speaking?.p||panel?.creature?.p
     let kind=wish.look
     if(out.opening>.2)kind=clock%5.4<2.2?'nyx':'viewer'
     if(act==='home'&&(p.visits?.dialog))kind='nyx'

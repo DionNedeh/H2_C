@@ -2,6 +2,7 @@ import * as T from 'three'
 import {rgb,random} from './art.js'
 import {localLights} from './lamplight.js'
 import {batchRig,latitudes} from './groom.js'
+import {meltable} from './presence.js'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 
 // The things people wear and carry: scarves, satchels, keys and tools. One
@@ -24,6 +25,7 @@ trinket.onBeforeCompile=shader=>{
       #include <opaque_fragment>`)
 }
 trinket.customProgramCacheKey=()=>'resident-kit'
+meltable(trinket)
 
 const items=new Map()
 // `tools` are the helpers and finishes of citizens.js. The kit is sculpted in

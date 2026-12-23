@@ -17,6 +17,8 @@ import {outfit,jobOf,dyeing,marking,everyKit} from './resident-cast.js'
 import {performer,footwork,straggler,clearance,stroll,speech,at} from './resident-motion.js'
 import {localLights,pavingRelief} from './lamplight.js'
 import {turned,opal} from './turnery.js'
+import {roomCast} from './resident-framing.js'
+import {meltable,presence} from './presence.js'
 import {bellCasting,bellClapper} from './orrery.js'
 
 const gold=0xe4a65a,silk=0xffddae,night=0x28192e,ivory=0xffecd1
@@ -32,7 +34,7 @@ const pelts={
 }
 const cloth=new T.MeshStandardMaterial({vertexColors:true,roughness:.88})
 const enamel=new T.MeshStandardMaterial({vertexColors:true,roughness:.32,metalness:.31})
-const luminous=new T.MeshBasicMaterial({vertexColors:true})
+const luminous=meltable(new T.MeshBasicMaterial({vertexColors:true}))
 const skin=cloth.clone(),fibres=cloth.clone()
 // A lamp right against the fur, or a bump map seen edge on, can come out as
 // not a number, and bloom spreads one bad pixel over half the screen.
@@ -98,6 +100,8 @@ function clothing(shader,uniforms){
 }
 cloth.onBeforeCompile=shader=>clothing(shader,weaving)
 cloth.customProgramCacheKey=()=>'resident-cloth'
+const woven=cloth.customProgramCacheKey
+meltable(cloth)
 // Cloth in one person's own weave and thread.
 const bolts=new Map()
 function bolt({weave,thread}){
@@ -105,8 +109,8 @@ function bolt({weave,thread}){
   if(!bolts.has(key)){
     const own=cloth.clone(),uniforms={weave:{value:weave},thread:{value:rgb(thread)}}
     own.onBeforeCompile=shader=>clothing(shader,uniforms)
-    own.customProgramCacheKey=cloth.customProgramCacheKey
-    bolts.set(key,own)
+    own.customProgramCacheKey=woven
+    bolts.set(key,meltable(own))
   }
   return bolts.get(key)
 }
@@ -115,6 +119,7 @@ enamel.onBeforeCompile=shader=>{
   shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',sane+'\n#include <opaque_fragment>')
 }
 enamel.customProgramCacheKey=()=>'resident-enamel'
+meltable(enamel)
 fibres.side=T.DoubleSide
 for(const mat of [skin,fibres]){
   mat.onBeforeCompile=shader=>{
@@ -134,6 +139,7 @@ for(const mat of [skin,fibres]){
       #include <opaque_fragment>`)
   }
   mat.customProgramCacheKey=()=>mat===fibres?'resident-fibres':'resident-skin'
+  meltable(mat)
 }
 function part(parent,name,...position){
   const g=joint(parent,...position)
@@ -1622,6 +1628,9 @@ function streetPlane(root,size,shade){
   }
 }
 const {max,min,abs,sin,cos,sqrt}=Math
+// How far each of them reaches to the sides and how tall it stands, for the
+// lens. A moth takes its wings along and hovers.
+const reach={owl:[.6,1.7],otter:[.66,1.62],cat:[.6,1.64],moth:[.95,2.02,.3],rabbit:[.6,2],mouse:[.6,1.62]}
 // What a resident is saying, wherever the words come from.
 function wordsOf(p,own){
   const d=p.voyage?.panel,person=p.visits?.speaking
@@ -1678,10 +1687,13 @@ export function resident(parent,kind,x,y,z,size=1,{trade='',variant=0,detail=tru
   for(const {arm,fore} of sides)arm.rotation.order=fore.rotation.order='YXZ'
 
   const act=performer({kind,role:job,seed:phase}),feet=footwork()
+  const [wide,high,low=0]=reach[kind],there=presence(root,{radius:wide*size,core:.48*size,low:low*size,high:high*size})
+  // Its shadows stay. They tell that somebody is still standing there.
+  if(shade)shade.userData.stays=true
   // Ears, feathers and hats answer quickly, tips and tails take their time.
   const crisp=straggler(17,.4,.2*size),loose=straggler(9.5,.3,.3*size),behind=straggler(8,.36,.3*size),swinging=straggler(10,.16,.3*size)
   const see={distance:99,yaw:0,pitch:0,talking:false,line:null,carry:false,pace:0,portrait:false,arrived:false,served:false,dance:false,quiet:false,clock:0}
-  let last=null,hover=1,carry=0,voice=0,spin=0,flap=phase*8.07,tall=1,flutter=0,orders=null,heard=null,said=null,until=0
+  let last=null,hover=1,carry=0,holding=0,voice=0,spin=0,flap=phase*8.07,tall=1,flutter=0,orders=null,heard=null,said=null,until=0
   // From the frame of the model out to the world, by the root alone.
   function outside(q){
     const a=root.rotation.y,sx=q.x,sz=q.z
@@ -1776,12 +1788,14 @@ export function resident(parent,kind,x,y,z,size=1,{trade='',variant=0,detail=tru
     const now=act(dt,time,see),X=now.x
     flutter=X[at.wings]
     hover=damp(hover,p?.portrait?.32:1,6,dt)
-    carry=damp(carry,gift?1:0,14,dt)
+    const posed=(1-hover)/.68
+    // Both arms close round a parcel. They start gently, like everything else.
+    holding=T.MathUtils.clamp(holding+(gift?dt:-dt)/.36,0,1);carry=smooth(holding,0,1)
 
     // --- the body
     const lively=gait.lively,sway=X[at.sway],rise=X[at.rise],bank=T.MathUtils.clamp(-gait.turn*gait.ahead*.035,-.16,.16)
     const hopping=max(0,rise-.075)
-    const lift=moth?.34+.11*hover*sin(time*2.53)-.022*beat*(p?.portrait?.4:1):0
+    const lift=moth?.34+.11*hover*sin(time*2.53)-.022*beat*(1-.6*posed):0
     tall=T.MathUtils.clamp(1+X[at.squash]+(moth?.012*beat:.062*(gait.bob-.42)*lively),.82,1.2)
     body.position.set(-sway-.022*gait.roll,lift+rise+.052*gait.bob,X[at.push])
     body.rotation.set(X[at.lean]+(moth?.2:.085)*gait.ahead+.012*gait.push,X[at.twist]+.2*gait.stride,X[at.tilt]+.055*gait.roll+bank)
@@ -1792,7 +1806,7 @@ export function resident(parent,kind,x,y,z,size=1,{trade='',variant=0,detail=tru
       if(gift.parent!==body)body.add(gift)
       gift.position.set(0,.524+.012*breath-.091*(1-carry)+.668*(tall-1),.534)
       gift.rotation.z=.042*sin(time*2.41)
-      gift.scale.setScalar(.25+.75*carry)
+      gift.scale.setScalar(max(.01,smooth(holding,0,.7)))
     }
     // The head rides level through a stride and counters most of the twist.
     head.position.set(0,1.116+X[at.neck]+.78*(tall-1)-.016*lively*gait.bob,.024)
@@ -1871,7 +1885,7 @@ export function resident(parent,kind,x,y,z,size=1,{trade='',variant=0,detail=tru
         shoe.position.set(s*.17,.1+.014*sin(time*2.5+s)+.35*ty,-.012+.5*tz)
         shoe.rotation.set(.58+1.9*tz+.08*sin(time*1.9+s),0,s*.05-1.4*tx)
         // In a portrait the wings frame the face: held wider, on a softer beat.
-        const spread=X[at.spread]+(see.portrait?.26:0),reach=(see.portrait?.27:.42)*(1+.2*X[at.wings])
+        const spread=X[at.spread]+.26*posed,reach=(.42-.15*posed)*(1+.2*X[at.wings])
         wing.rotation.y=s*(.55-spread+reach*beat)
         wing.rotation.z=s*(.05*cos(flap)+.6*ty)-.1*gait.roll
         wing.rotation.x=.12*cos(flap)
@@ -1951,9 +1965,15 @@ export function resident(parent,kind,x,y,z,size=1,{trade='',variant=0,detail=tru
       }
     }
     if(shade)shade.scale.setScalar(T.MathUtils.clamp(1-1.5*hopping-(moth?.35*(lift-.34):0),.6,1.1))
+    if(p?.lens&&!aboard){
+      // In a portrait the lens is on whoever is speaking instead of Nyx.
+      const portrait=p.portrait&&roomCast[p.visits?.dialog?.target]
+      there(dt,p,root.position,talking&&(!!portrait||p.framed===animate.stand),arrived,portrait||p.p)
+    }
     return root
   }
-  return Object.assign(animate,{root,perform:act.cue,line:'Good evening! Mind the lamps, and do look up now and then.'})
+  // `stand` is the very vector that the camera frames when this one talks.
+  return Object.assign(animate,{root,presence:there.out,stand:root.position,perform:act.cue,line:'Good evening! Mind the lamps, and do look up now and then.'})
 }
 export function carillon({scene,put,glow}){
   const {x,y,z}=chimes,hang=[]
@@ -1987,6 +2007,15 @@ export function carillon({scene,put,glow}){
   }
 }
 const passers=residents().slice(0,6).map(r=>r.name)
+// Port residents stroll between shop fronts, independent of the quest.
+// Keep these in the same order as residents() in places.js. Each has
+// enough clearance for wings, a tail or Skiff's lantern, even if a
+// neighbour stops to talk in the middle of a walk.
+export const walks=[
+  [-18,-51.54,3.6,.64,'cat'],[-17.8,-54.49,2.8,.68,'otter'],
+  [16,-60.89,1.68,.91,'moth'],[10.2,-29.47,1.76,.74,'cat'],
+  [7.2,4.3,2.36,.84,'moth'],[-5.4,-13.4,3,1,'moth']
+]
 // Whether a place lies in the quarter where tonight's festival is held.
 const hosts=(quest,place)=>place.distanceToSquared(berths[quest.berth].p)<400
 export function citizens(context){
@@ -1999,6 +2028,7 @@ export function citizens(context){
     ['Pip',pip,'otter','lamplighter',[-4.5,2]],['Cato',conductor,'cat','conductor',[9,-52]],['Nell',nursery,'moth','nursery',[28,-10]]
   ]){
     const update=resident(scene,kind,...point.toArray(),1.11,{who,role}),delta=v()
+    update.stand=point
     const post=Math.atan2(view[0]-point.x,view[1]-point.z)
     let met=false
     updates.push((t,camera,s)=>{
@@ -2008,30 +2038,22 @@ export function citizens(context){
       update(t,s,met?Math.atan2(delta.x,delta.z):post+.2*wander(t*.13,point.x),talking&&near<14)
     })
   }
-  // Port residents stroll between shop fronts, independent of the quest.
-  // Keep these in the same order as residents() in places.js. Each has
-  // enough clearance for wings, a tail or Skiff's lantern, even if a
-  // neighbour stops to talk in the middle of a walk.
-  const walks=[
-    [-18,-51.54,3.6,.64,'cat'],[-17.8,-54.49,2.8,.68,'otter'],
-    [16,-60.89,1.68,.91,'moth'],[10.2,-29.47,1.76,.74,'cat'],
-    [7.2,4.3,2.36,.84,'moth'],[-5.4,-13.4,3,1,'moth']
-  ]
   walks.forEach(([x,z,a,b,kind],i)=>{
     const animate=resident(scene,kind,x,elevation(x,z),z,.83,{detail:false,variant:1+i%2,who:passers[i]})
     const root=animate(0,null),walk=stroll({x,z,a,b,seed:i+.37})
     let last=0
     updates.push((t,camera,s)=>{
       const local=s.visits?.locals?.[i]
+      animate.stand=local?.p
       const speaking=!!local&&s.visits.speaking===local
       const dt=Math.min(.1,t-last)
       last=t
       // Near the festival a walk is mostly an excuse to stop and dance.
       const dancing=s.quest.stage==='open'&&hosts(s.quest,root.position)&&(t/11+i*.41)%1<.64
-      const at=walk(dt,speaking||dancing),dx=s.p.x-at.x,dz=s.p.z-at.z
+      const at=walk(dt,speaking||dancing,s,root.position.y),dx=s.p.x-at.x,dz=s.p.z-at.z
       root.position.set(at.x,elevation(at.x,at.z),at.z)
       // Somebody who has stopped to look about turns to whoever comes by.
-      const facing=speaking||at.resting&&dx*dx+dz*dz<30?Math.atan2(dx,dz):at.heading
+      const facing=speaking||at.met||at.resting&&dx*dx+dz*dz<30?Math.atan2(dx,dz):at.heading
       animate(t,s,facing,speaking)
       local?.p.copy(root.position)
     })

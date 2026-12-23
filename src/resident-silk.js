@@ -3,6 +3,7 @@ import {luminousMap} from './lamplight.js'
 import {mesh,texture,random,rgb} from './art.js'
 import {latitudes} from './groom.js'
 import {tau,v} from './motion.js'
+import {meltable} from './presence.js'
 
 // The outline and all the markings share this profile. A wing vein
 // can't float free of the underlying silk when the wing beats.
@@ -93,6 +94,7 @@ function scales(){
   map.anisotropy=4
   silk=new T.MeshStandardMaterial({map,emissiveMap:map,emissive:0x603654,roughness:.69,vertexColors:true})
   silk.onBeforeCompile=luminousMap
+  meltable(silk)
   silk.name='Moth silk'
   return silk
 }

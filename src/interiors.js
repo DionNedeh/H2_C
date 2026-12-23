@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {mergeFixed,prepareDraws,showBranch} from './rendering.js'
+import {mergeFixed,prepareDraws} from './rendering.js'
 import {v,damp} from './motion.js'
 import {joint,mesh,lit,shadow,staticShadow,halo,batcher,geo,finishes} from './art.js'
 import {resident,orderParcel} from './citizens.js'
@@ -38,11 +38,9 @@ function actor(g,room,host){
   const animate=resident(g,kind,p.x,0,p.z,host?1.18:1.07,
     {trade:host?room.trade:'',variant:host?room.variant:1,detail:true,city:room.city?.id,who:host?room.host:room.guest})
   const root=animate(0,true,0),gift=host?null:orderParcel(root,room.city?.id)
-  return (t,s,occluded)=>{
+  return (t,s)=>{
     const talking=s.visits.dialog?.target===target
     const direction=faceVisitor(s.p,target,talking&&s.portrait)
-    showBranch(g,root,talking||!occluded(p,.641,2.31))
-    if(!root.visible)return
     if(gift)gift.visible=s.visits.done.has(s.room.id)
     animate(t,s,direction,talking,0,gift?.visible?gift:null)
   }
@@ -185,8 +183,8 @@ export function interiors(scene,firmament){
     fire(t)
     current.stands(t,s.visits.dialog,occluded,s.room.variant,work(t,dt,s,camera))
     current.display(t,camera)
-    host.guest(t,s,occluded)
-    host.update(t,s,occluded)
+    host.guest(t,s)
+    host.update(t,s)
     guide(t,dt,s)
     return lamps
   }
