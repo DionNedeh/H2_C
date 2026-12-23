@@ -29,16 +29,20 @@ function session(storage={raw:null,getItem(){return this.raw},setItem(_,raw){thi
   const reach=p=>{s.restore(p.x,p.z,0);step()}
   return {s,a:s.visits,visits,save,storage,events,step,enter,reach}
 }
-// The pause map only writes to its elements, so plain objects will do.
+// The pause map only writes to its elements, so plain objects will do. Its
+// moving dots are drawn on a second canvas, whose brush can ignore every call.
+const brush=new Proxy({},{get:(target,name)=>target[name]??(()=>{}),set:(target,name,value)=>{target[name]=value;return true}})
 function pauseMap(s){
   globalThis.Option??=class{constructor(text,value){this.text=text;this.value=value}}
   const page=new Map()
   const el=id=>{
     if(!page.has(id))page.set(id,{style:{},dataset:{},textContent:'',options:[],
-      append(){},replaceChildren(...options){this.options=options}})
+      getContext:()=>brush,addEventListener(){},append(){},replaceChildren(...options){this.options=options}})
     return page.get(id)
   }
   globalThis.document??={createElement:()=>({append(){}}),createTextNode:text=>text}
+  // Ask for less motion, so the map holds still and schedules no frames.
+  globalThis.matchMedia??=()=>({matches:true})
   const show=mapChoices(el,s,Object.assign(()=>{},{pick:()=>null}))
   return id=>{show(0);return el(id).textContent}
 }

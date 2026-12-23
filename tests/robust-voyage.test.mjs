@@ -279,7 +279,8 @@ test('while the inn is on the move, the marker and Cato explain why the sea line
 })
 
 test('the prism panel offers E to leave only when E leaves',t=>{
-  const node=()=>({dataset:{},style:{},textContent:'',classList:{toggle(){}},replaceChildren(){}})
+  const node=()=>({dataset:{},style:{},textContent:'',classList:{add(){},remove(){},toggle(){}},children:[],append(){},animate(){},
+    replaceChildren(...list){this.children=list},querySelector:node,querySelectorAll:()=>[],get firstElementChild(){return node()}})
   const before=globalThis.document
   t.after(()=>{globalThis.document=before})
   globalThis.document={createElement:node}
