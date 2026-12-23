@@ -40,7 +40,7 @@ export function subjectOf(s,said=null){
 }
 
 export function createDirector({camera,player,view,obstacles,walkers=[],clock:time=()=>0,reduced=()=>false,fade=()=>{}}){
-  const boom=cameraBoom({obstacles,walkers}),roomBoom=cameraBoom({range:roomRange})
+  const boom=cameraBoom({obstacles,walkers,slim:true}),roomBoom=cameraBoom({range:roomRange})
   const raise=lensHeight(obstacles,terrainY),climb=lookout(obstacles)
   const orbit=createOrbit(Math.PI,.245),feel=cameraFeel()
   // `yaw` and `pitch` are the orbit blended to the frame on the screen.
