@@ -123,6 +123,9 @@ const backwards=text=>[...text.matchAll(/\bsmoothstep\(\s*(-?[\d.]+)\s*,\s*(-?[\
 // taken at its word, and so are what is left of one and a wave lifted off zero.
 const sunken=text=>[...text.replace(/\/\/.*$/gm,'').matchAll(/\bpow\(((?:[^(),]|\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\))*),/g)].map(m=>m[1].trim())
   .filter(base=>!/^(?:[\w.]+(?:\s*[*+]\s*[\w.]+)*$|1\.\d*-|\.5\+\.5\*|(?:abs|max|min|clamp|length|dot|sin)\()/.test(base))
+// Where each thing that runs from corner to corner is taken.
+const handed=text=>new Map([...text.replace(/\/\/.*$/gm,'').matchAll(/(centroid\s+)?\bvarying\s+(?:highp\s+|mediump\s+)?\w+\s+([^;]+);/g)]
+  .flatMap(m=>m[2].split(',').map(id=>[id.trim(),m[1]?'centroid':'middle'])))
 const count=list=>list.reduce((map,name)=>map.set(name,(map.get(name)??0)+1),new Map())
 const plain=new Map(),lacking=new Map()
 function stock(lib,stage){
@@ -199,6 +202,14 @@ test('no two effects give one name to two things, or call what is not there, in 
       for(const base of sunken(whole))faults.push(`${name} ${rigged} ${stage}: a power of ${base}`)
       for(const call of lost(whole))if(!lib||!absent(lib,stage).has(call))faults.push(`${name} ${rigged} ${stage}: nothing answers ${call}`)
     }
+    // Both ends of what is handed from corner to pixel must agree on where it
+    // is taken, or the two will not link. Paint is taken within the shape.
+    const [given,taken]=stages.map(stage=>handed(resolve(shader[stage],material.transmission>0)))
+    for(const [id,place] of taken){
+      if(given.has(id)&&given.get(id)!==place)faults.push(`${name} ${rigged}: ${id} is taken in two places`)
+      if(id==='vColor'&&place!=='centroid')faults.push(`${name} ${rigged}: paint is carried on past the edge`)
+    }
+    if(lib&&!/gl_FragColor\s*=\s*vec4\(clamp\(outgoingLight,0\.,\d+\.\)/.test(resolve(shader.fragmentShader,false))&&!/Depth|Shadow|Points|Sprite|Line/.test(material.type))faults.push(`${name} ${rigged}: light without bounds`)
   }
   const walk=(root,label)=>root.traverse(o=>{
     for(const m of [o.material,o.customDepthMaterial,o.customDistanceMaterial].flat())check(m,label+(o.name||o.parent?.name||o.type),o.isInstancedMesh?'instanced':o.isSkinnedMesh?'skinned':'')

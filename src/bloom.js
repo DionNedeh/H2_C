@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {UnrealBloomPass} from 'three/addons/postprocessing/UnrealBloomPass.js'
 import {FullScreenQuad} from 'three/addons/postprocessing/Pass.js'
+import {brightest,unsound} from './sound-light.js'
 
 // Pair adjacent taps of the same Gaussian. Linear filtering at the weighted
 // offset returns their weighted average, so neither sample is discarded.
@@ -60,12 +61,14 @@ export function createBloom(){
     uniform float luminosityThreshold,smoothWidth;
     uniform vec2 spread;
     varying vec2 vUv;
+    ${unsound}
     vec4 bright(vec2 uv){
       vec3 c=texture2D(tDiffuse,uv).rgb;
+      // One endless pixel, or one that is no number, would spread through
+      // every blur and black out half the picture. A light below nothing
+      // could divide by zero further down.
+      c=unsound(c)?vec3(0.):clamp(c,0.,${brightest}.);
       float light=luminance(c);
-      // A pixel that is no number would spread through every blur and blot
-      // out half the picture. The comparison is false for one, so it goes dark.
-      if(!(light<1e4)){c=vec3(0.);light=0.;}
       return vec4(c*smoothstep(luminosityThreshold,luminosityThreshold+smoothWidth,light),light/(1.+light));
     }
     void main(){

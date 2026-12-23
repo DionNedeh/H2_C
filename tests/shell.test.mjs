@@ -6,6 +6,7 @@ import {hole,pace,wipeFrames,createWipe} from '../src/wipe.js'
 import {letterFrom,whereabouts} from '../src/title.js'
 import {createPlayer} from '../src/motion.js'
 import {installVisits} from '../src/visits.js'
+import {readFileSync} from 'node:fs'
 
 function drawer(entries={},room=Infinity){
   const map=new Map(Object.entries(entries))
@@ -99,6 +100,15 @@ test('lifts the lettering from its place in the painting',()=>{
     const {scale,x,y}=letterFrom(w,h,{left:60,top:80,width:400})
     assert.ok(scale>0&&scale<4&&[x,y].every(Number.isFinite))
   }
+})
+
+test('the title painting has the size that every crop of it counts on',()=>{
+  const file=readFileSync(new URL('../assets/nyx-and-luna-title.webp',import.meta.url))
+  assert.equal(file.toString('latin1',0,4)+file.toString('latin1',8,12),'RIFFWEBP')
+  // The picture itself starts with a frame tag and three fixed bytes.
+  const at=file.indexOf('VP8 ')+8
+  assert.deepEqual([...file.subarray(at+3,at+6)],[0x9d,1,0x2a])
+  assert.deepEqual([file.readUInt16LE(at+6)&0x3fff,file.readUInt16LE(at+8)&0x3fff],[1672,941])
 })
 
 test('closes a star over the whole screen and opens it again',()=>{

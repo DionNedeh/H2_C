@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {rgb,random} from './art.js'
 import {localLights} from './lamplight.js'
+import {sane} from './sound-light.js'
 import {batchRig,latitudes} from './groom.js'
 import {meltable} from './presence.js'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
@@ -21,7 +22,7 @@ trinket.onBeforeCompile=shader=>{
       float nap=pow(1.-clamp(abs(dot(normal,normalize(vViewPosition))),0.,1.),3.);
       outgoingLight+=nap*(1.-vTrim.x)*(vec3(.07,.045,.11)+diffuseColor.rgb*.42);
       outgoingLight=mix(outgoingLight,diffuseColor.rgb,vTrim.y);
-      if(!(dot(outgoingLight,vec3(1.))<60.))outgoingLight=diffuseColor.rgb*.4;
+      ${sane}
       #include <opaque_fragment>`)
 }
 trinket.customProgramCacheKey=()=>'resident-kit'
