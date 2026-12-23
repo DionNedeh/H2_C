@@ -51,8 +51,8 @@ function bindEar(ear){
 export function followThrough({tail,ears,locks,tails}){
   const body=tail.root.parent,roll=body.parent
   const bones=find(body)
-  const solids=[capsule(.235,{far:.25,from:1,reach:.55}),capsule(.13,{far:.115,from:1,reach:.62}),capsule(.13,{far:.115,from:1,reach:.62}),
-    capsule(.105,{far:.12,from:1,reach:.62}),capsule(.105,{far:.12,from:1,reach:.62}),capsule(.36,{from:2,reach:.5})]
+  const solids=[capsule(.235,{far:.25,from:1,reach:.95}),capsule(.13,{far:.115,from:1,reach:.62}),capsule(.13,{far:.115,from:1,reach:.62}),
+    capsule(.105,{far:.12,from:1,reach:.62}),capsule(.105,{far:.12,from:1,reach:.62}),capsule(.45,{from:2,reach:1})]
   const from=v(),to=v(),origin=v(),lean=new T.Quaternion(),upright=new T.Quaternion(),frame=new T.Quaternion(),air=v(),flow=v()
   const ground={x:0,z:0,y:0,dx:0,dz:0,real:0}
   const floor=(x,z)=>ground.y+(x-ground.x)*ground.dx+(z-ground.z)*ground.dz
@@ -99,7 +99,7 @@ export function followThrough({tail,ears,locks,tails}){
       from.setFromMatrixPosition(paw.matrixWorld)
       solids[3+i].place(to,from,reset)
     })
-    from.set(0,.03,.01).applyMatrix4(head.matrixWorld)
+    from.set(0,.12,-.03).applyMatrix4(head.matrixWorld)
     solids[5].place(from,from,reset)
   }
   // Direct the tail: choose a silhouette for what he is doing, then add the
@@ -173,25 +173,38 @@ export function followThrough({tail,ears,locks,tails}){
   }
   // The skirts hang from the waist as cloth. Lean them only as far as intent
   // goes. Speed, knees, spins and landings move them by themselves.
-  const cloth={reset:false,solids:null,floor,wind:air,rush:0},strands={reset:false,solids,floor:clearance,wind:air,plump:null,tense:0,hold:0}
+  const cloth={reset:false,solids:null,floor,wind:air,stream:v(),core:v(),ripple:1},strands={reset:false,solids,floor:clearance,wind:air,plump:null,tense:0,hold:0}
   const brush=Array.from({length:4},()=>Object.assign(capsule(.1),{part:true}))
   const hips=capsule(.155),wraps=[hips,...solids.slice(1,5),...brush]
+  // The air going past his hips. It takes a moment to seize the cloth, and
+  // when he stops short it rolls on past him and carries the skirts along.
+  const gusts=[spring(12,.55),spring(12,.7),spring(12,.55)],last=v()
+  function blow(dt,reset){
+    const {core,stream}=cloth
+    from.set(0,.66,.01).applyMatrix4(body.matrixWorld)
+    core.copy(from)
+    if(reset)last.copy(core)
+    to.subVectors(last,core).divideScalar(Math.max(dt,1e-4));last.copy(core)
+    // From below he shelters them with his own legs.
+    to.y*=.45
+    stream.set(gusts[0](to.x,dt,reset),gusts[1](to.y,dt,reset),gusts[2](to.z,dt,reset))
+  }
   function hang(dt,t,m){
     const {run,lean:sprint,fly,lift,skate,glide,settle,brake,spin,aboard,drive=m.push-m.brake,turn,follow,sweep,reset,pace}=m
     from.set(-.07,.66,.01).applyMatrix4(body.matrixWorld);to.set(.07,.66,.01).applyMatrix4(body.matrixWorld)
     hips.place(from,to,reset)
     for(let i=0;i<brush.length;i++){
-      brush[i].r=.84*tail.width((i+.35)/links);brush[i].far=.84*tail.width((i+1)/links)
+      brush[i].r=.86*tail.width((i+.35)/links);brush[i].far=.86*tail.width((i+1)/links)
       brush[i].place(tail.chain.points[i],tail.chain.points[i+1],reset)
     }
-    const speed=tail.chain.speed[0].length()
-    cloth.reset=reset;cloth.solids=wraps;cloth.rush=Math.min(1,speed*speed/190)*(1-.6*glide)
+    cloth.reset=reset;cloth.solids=wraps;cloth.ripple=1-.55*glide
+    blow(dt,reset)
     for(let i=0;i<2;i++){
       const s=i*2-1,panel=tails[i]
-      panel.swing.rotation.x=.03+.15*run*pace+.3*sprint+.2*fly+.28*skate+.2*aboard+.14*glide+.05*drive-.05*spin
+      panel.swing.rotation.x=.03+.15*run*pace+.3*sprint+.2*fly+.2*aboard+.14*glide+.05*drive-.05*spin
       panel.swing.rotation.z=s*(.02+.05*fly*(1-lift)+.05*brake+.16*spin+.07*settle+.05*skate)+.05*follow
       panel.swing.rotation.y=-.04*turn
-      panel.hem.rotation.x=.14*sprint+.05*run*pace+.08*skate+.06*sweep+.012*Math.sin(t*1.7+s)*(1-run)
+      panel.hem.rotation.x=.14*sprint+.05*run*pace+.06*sweep+.012*Math.sin(t*1.7+s)*(1-run)
       panel.hem.rotation.z=s*(.04*settle+.07*spin)+.012*Math.sin(t*1.3+2*s)*(1-run)
       panel.swing.parent.parent.updateWorldMatrix(false,false)
       panel.step(dt,t,cloth)

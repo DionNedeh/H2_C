@@ -12,6 +12,18 @@ import {director} from './acting.js'
 import {makeTail,bindHem,skinPart,followThrough} from './follow.js'
 export {bindHem}
 
+// The end of his brush shines in its own colour. Whatever lamps stand over it
+// as well, the sum must stay violet and pink: it closes in on a ceiling instead
+// of running past it, and green, which alone can turn it white, stays behind.
+// Only the brightest hairs keep a pale heart. The colour of a hair thinner than
+// a pixel can fall below zero at its edge, so that is mended first.
+const lantern=`{
+            outgoingLight=max(outgoingLight,vec3(0.));
+            float top=max(outgoingLight.r,outgoingLight.b);
+            float held=top>.7?.7+.42*(1.-exp((.7-top)/.42)):top;
+            outgoingLight*=held/max(top,1e-4);
+            outgoingLight.g=min(outgoingLight.g,held*mix(.27,.55,smoothstep(1.2,3.,top)));
+          }`
 function shade(root,moonLight){
   // Share one shader per surface type. Small fibres use the unflipped skin
   // normal on both sides, so the face stays soft as the camera orbits.
@@ -49,6 +61,7 @@ function shade(root,moonLight){
           float d2Moon=dot(toMoon,toMoon);
           float gold=(1.-smoothstep(.03,.62,d2Moon))*max(0.,dot(normal,toMoon))*inversesqrt(d2Moon+.0025);
           outgoingLight+=gold*(vec3(.069,.024,.005)+diffuseColor.rgb*vec3(.39,.17,.044));
+          ${plume?lantern:''}
           #include <opaque_fragment>`)
       }
       next.customProgramCacheKey=()=>'nyx-'+Number(hair)+Number(plume)
@@ -57,7 +70,7 @@ function shade(root,moonLight){
     m.material=materials.get(old)
   })
 }
-const ankle=.078,fold=.2,taut=.96
+const ankle=.078,fold=.2,taut=.96,soften=.03
 const joint3=v(),pivot=v()
 // Solve the leg in body space from a floor-relative ankle target. Compensate
 // for roll, crouch and yaw before bending the knee, then set the sole level
@@ -72,9 +85,14 @@ export function footSolver(body){
     target.set(s*(.151+spread)-body.position.x,ankle+raise-body.position.y,stride-body.position.z)
       .applyQuaternion(inverse).divide(body.scale).sub(leg.position)
     // A knee folds only so far, and it never snaps straight. Ease into the last
-    // centimetres of the reach instead.
-    const flat=target.x*target.x+target.z*target.z,most=-2*shin.position.y
-    if(flat+target.y*target.y<fold*fold&&flat<fold*fold)target.y=-Math.sqrt(fold*fold-flat)
+    // centimetres of the reach instead. Where a high heel comes too close to
+    // the hip it is led round it, mostly from below, and never let go of at a
+    // corner.
+    const near=target.length(),most=-2*shin.position.y,spare=near-fold+.05
+    if(spare<.1){
+      const apart=fold+(spare>0?spare*spare/.2:0)
+      target.y-=.8*(apart-near);target.multiplyScalar(apart/Math.max(1e-6,target.length()))
+    }
     const far=target.length()/most,slack=1-length
     const span=far>length&&slack?length+slack*(1-Math.exp((length-far)/slack)):far
     const bend=2*Math.acos(clamp(span,0,1))
@@ -130,7 +148,9 @@ function slack(body,rig,foot,share){
   joint3.set(rig.leg.position.x,0,0).multiply(body.scale).applyQuaternion(body.quaternion)
   const x=rig.s*(.151+foot.spread)-pivot.x-joint3.x,z=foot.stride-pivot.z-joint3.z
   const limit=taut*.558*Math.min(1,body.scale.y),high=pivot.y+joint3.y-ankle-foot.raise
-  return Math.max(0,high-Math.sqrt(Math.max(.03,limit*limit-x*x-z*z)))*share
+  // They start to go a little before they must, or every stride would knock.
+  const short=high-Math.sqrt(Math.max(.03,limit*limit-x*x-z*z))+soften
+  return (short<0?0:short<2*soften?short*short/(4*soften):short-soften)*share
 }
 // Split the rigid coat at the waist. The skirt and legs inherit the pelvis,
 // the cuffs and collar follow the ribs, and the vest bends between them.

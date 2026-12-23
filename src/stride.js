@@ -40,10 +40,10 @@ function landingTime({p,vel,room}){
 const gaits=[
   {duty:.565,split:[.14,.25,.24,.37],roll:.92,heel:.33,span:.8,
     swing:[[.27,-.27,.15,.98],[.56,.06,.1,.22],[.82,.31,.075,-.4]]},
-  {duty:.2,split:[0,.33,.33,.34],roll:1.02,heel:0,span:.632,
+  {duty:.21,split:[0,.3,.31,.39],roll:1.1,heel:0,span:.664,
     swing:[[.24,-.4,.25,1.5],[.55,.06,.19,.6],[.8,.31,.14,-.22]]},
-  {duty:.155,split:[0,.39,.28,.33],roll:1.12,heel:0,span:.77,
-    swing:[[.2,-.46,.31,1.8],[.5,.05,.2,1],[.77,.42,.26,-.1]]}
+  {duty:.175,split:[0,.39,.2,.41],roll:1.25,heel:0,span:.87,
+    swing:[[.2,-.5,.31,1.8],[.5,.05,.2,1],[.77,.42,.26,-.1]]}
 ]
 const ankle=.078,ball=.185,heel=.075
 // Radians of stride per metre, longer with speed. A straight line in pace, so
@@ -230,6 +230,7 @@ export function strideController(){
   const pullX=spring(23,.72),pullZ=spring(23,.72),slide=spring(24,.92)
   const knees=spring(19,.72),surge=spring(15,.6),rock=spring(11.5,.3),pivot=spring(44,.94)
   // The three gaits as the trunk and arms feel them, a moment behind the paws.
+  const airborne=spring(26,1),legs=spring(26,1)
   const beats=[spring(30,1),spring(30,1),spring(30,1)]
   const m={feet:[{},{}],beat:[0,0,0],heading:null,phase:0,sway:0,run:0,lean:0,fly:0,skate:0,glide:0,focus:0,
     aboard:0,transfer:0,relax:1,lift:0,lead:1,reach:0,brace:1,
@@ -248,11 +249,11 @@ export function strideController(){
   const mixGait=gaitMixer()
   let room,facing=0,pace=0,cruise=0,wasGrounded=false,wasJumping=false
   let launchSide=1,second=false,rotation=1,cadence=0,coast=0
-  let fastX=0,fastZ=0,slowX=0,slowZ=0,rise=0,trend=0,falling=0,kneel=0
+  let fastX=0,fastZ=0,slowX=0,slowZ=0,rise=0,trend=0,falling=0,kneel=0,sliding=0
   return (dt,state)=>{
     const {p,yaw,vel}=state,trip=state.quest?.trip
     const dx=p.x-previous.x,dz=p.z-previous.z,travel=Math.hypot(dx,dz),climbed=p.y-previous.y
-    const reset=m.heading===null||state.room!==room||travel>Math.max(2.8,dt*40)||Math.abs(previous.y-p.y)>3.6
+    const reset=m.heading===null||state.room!==room||travel>.35+dt*40||Math.abs(climbed)>.6+dt*70
     const rooftop=trip?.phase==='cruise',grounded=state.ground&&!rooftop&&!state.ride
     m.reset=reset;m.grounded=grounded
     previous.copy(p);room=state.room
@@ -287,7 +288,10 @@ export function strideController(){
     const worldX=pullX(accelX*much,dt,reset),worldZ=pullZ(accelZ*much,dt,reset)
     const sn=Math.sin(m.heading),cs=Math.cos(m.heading)
     m.pullX=clamp(cs*worldX-sn*worldZ,-1,1);m.pullZ=clamp(sn*worldX+cs*worldZ,-1,1)
-    if(slow>.6)m.slip=angleDiff(m.heading,Math.atan2(slowX,slowZ))
+    // Turning back, he is soon faster the new way than he still slides the
+    // old. Let him finish the slide he began, it must not swing round with him.
+    if(slow>.6&&(slow>fast||m.skid<.02))sliding=Math.atan2(slowX,slowZ)
+    m.slip=angleDiff(m.heading,sliding)
     m.skid=clamp(slide(reset||!grounded||!wasGrounded?0:clamp((slow-fast-2)/3,0,1),dt,reset),0,1)
     m.recoil=clamp(rock(Math.max(m.skid,.5*m.brake),dt,reset),-1,1)
     m.turn=clamp(bank(reset?0:clamp(.84*delta+.74*state.bank,-1,1),dt,reset),-1,1)
@@ -326,7 +330,9 @@ export function strideController(){
     m.sway=m.phase+coast
     const blend=(key,target,rate)=>m[key]=reset?target:damp(m[key],target,rate,dt)
     blend('run',grounded?smoothstep(speed,.15,3.2):0,grounded?19:15)
-    blend('step',grounded?smoothstep(speed,.05,.9):0,grounded?24:15)
+    // Turning back on his heel passes through a standstill for a moment. The
+    // stride must not collapse and spring open again for that.
+    blend('step',grounded?smoothstep(Math.max(speed,pace),.05,.9):0,grounded?24:15)
     const carry=jumping&&!trip ? .35*m.pace : 0
     blend('lean',(state.sprint||0)*Math.max(m.run,carry),12)
     blend('skate',state.ride?1:0,12)
@@ -397,10 +403,14 @@ export function strideController(){
       }
     }
     blend('reach',touch,26)
-    blend('fly',jumping?1:0,17)
+    // He gathers for the flight and leaves it on a spring. A plain fade starts
+    // at its full speed, and his paws jumped as he stepped off a ride.
+    m.fly=airborne(jumping?1:0,dt,reset)
     // A late air jump can start with both soles already reaching down.
     // Ease back into flight from that exact pose, keeping the landing exact.
-    m.legFlight=jumping?Math.min(m.fly*(1-touch),reset?1:damp(m.legFlight??0,1,17,dt)):0
+    const held=jumping?m.fly*(1-touch):0
+    m.legFlight=Math.min(held,legs(1,dt,reset))
+    if(m.legFlight<legs.value)legs(m.legFlight,0,true)
     m.tuck=m.legFlight*(1-m.glide)
     m.apex=m.tuck*(1-smoothstep(Math.abs(m.lift),.025,.62))
     m.extend=m.tuck*m.lift
