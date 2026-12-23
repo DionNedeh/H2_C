@@ -70,7 +70,7 @@ export function terrain(context){
     return (list[n]*(1-u)+list[n+stride]*u)*(1-w)+(list[below]*(1-u)+list[below+stride]*u)*w
   }
   roadAt.fine=(x,z)=>between(field,1,0,x,z)
-  const colors=[],depth=new Uint8Array(p.count),submerged=new Uint8Array(p.count)
+  const colors=[],submerged=new Uint8Array(p.count)
   // Slate, the two greens of the lawns and the rose of the western heath.
   const [slate,shade,blade,heather]=[0xb5acc1,0x334453,0x587554,0x965672].map(c=>rgb(c))
   for(let i=0;i<p.count;i++){
@@ -91,14 +91,8 @@ export function terrain(context){
     // The opaque sea covers this skirt. Allow for curvature between the
     // sea mesh's rings and depth precision at the far side of the island.
     if(y<seaLevel(x,z)-.18)submerged[i]=1
-    const water=(x-27)**2+(z+11)**2<4.15**2?.934:tide
-    depth[i]=255*T.MathUtils.clamp((water-y+.09)/.58,0,1)
     uv.setXY(i,x/6.9,z/6.9)
   }
-  const contour=new T.DataTexture(depth,341,326,T.RedFormat)
-  contour.magFilter=contour.minFilter=T.LinearFilter
-  contour.needsUpdate=true
-  scene.userData.contour=contour
   land.setAttribute('color',new T.Float32BufferAttribute(colors,3))
   land.computeVertexNormals()
   // What lies on the ground is surveyed once the garden is laid out. Until
