@@ -17,6 +17,7 @@ import {borders,teaTables,paperFlights} from './streets.js'
 import {brassworks} from './brass-works.js'
 import {makeRoom,inGarden} from './brass-garden.js'
 import {resident} from './citizens.js'
+import {stroll} from './resident-motion.js'
 import {geo,lit,joint,mesh,batcher,random,texture,sweep,rgb} from './art.js'
 import {masonry} from './harbor-mesh.js'
 import {harborMaterial,tile} from './harbor-atlas.js'
@@ -379,12 +380,12 @@ function neighbours({city:c,close,updates}){
   let dressing
   const wait=t=>dressing===t||(dressing=t,false)
   for(const walk of ramblers.filter(r=>r.city===c)){
-    let phase=walk.sketch,last=0,feet=0,animate,model,local
+    const {center:p,dx,dz}=walk,stroller=stroll({x:p.x,z:p.z,along:[dx,dz],across:[.47,-.53],start:walk.sketch,seed:walk.sketch+.71})
+    let last=0,animate,model,local
     updates.push((t,cam,s)=>{
       local??=s.visits.locals.find(r=>r.name===walk.name)
       if(!local)return
       const dt=Math.min(.08,t-last);last=t
-      const {center:p,dx,dz}=walk
       if(!close.parent){
         if(model)showBranch(close,model,false)
         return
@@ -397,17 +398,11 @@ function neighbours({city:c,close,updates}){
       }
       showBranch(close,model,true)
       const talk=s.visits.speaking===local
-      if(!talk)phase+=dt*.41
-      const x=p.x+dx*Math.sin(phase)+.47*Math.cos(phase)
-      const z=p.z+dz*Math.sin(phase)-.53*Math.cos(phase)
-      const vx=dx*Math.cos(phase)-.47*Math.sin(phase)
-      const vz=dz*Math.cos(phase)+.53*Math.sin(phase)
-      const speed=talk?0:.41*Math.hypot(vx,vz)
-      const angle=talk?Math.atan2(s.p.x-x,s.p.z-z):Math.atan2(vx,vz)
-      feet+=dt*speed*6.83
-      local.p.set(x,elevation(x,z),z)
+      const at=stroller(dt,talk,s,model.position.y),ox=s.p.x-at.x,oz=s.p.z-at.z
+      const facing=talk||at.met||at.resting&&ox*ox+oz*oz<30?Math.atan2(ox,oz):at.heading
+      local.p.set(at.x,elevation(at.x,at.z),at.z)
       model.position.copy(local.p)
-      animate(t,s,angle,talk,Math.sin(feet)*Math.min(1,speed),null,Math.cos(feet)*Math.min(1,speed))
+      animate(t,s,facing,talk)
     })
   }
   const cast=keepers.filter(k=>k.city===c).map((k,i)=>({k,i}))

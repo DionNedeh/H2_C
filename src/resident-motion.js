@@ -419,7 +419,7 @@ const ears=[[0,'earA'],[1,'earB']]
 // Lengths are in units of the model.
 const home=.063,hipWidth=.18
 export function footwork(){
-  const feet=[-1,1].map(s=>({s,wx:0,wz:0,wy:0,fromX:0,fromZ:0,fromY:0,swing:-1,x:s*hipWidth,z:home,yaw:0,lift:0,pitch:0,heel:0}))
+  const feet=[-1,1].map(s=>({s,wx:0,wz:0,wy:0,fromX:0,fromZ:0,fromY:0,fromPitch:0,round:0,swing:-1,x:s*hipWidth,z:home,yaw:0,lift:0,pitch:0,heel:0}))
   const gait={feet,pace:0,turn:0,ahead:0,side:0,bob:0,roll:0,stride:0,push:0,lively:0,landed:0}
   let px=0,pz=0,py=0,vx=0,vz=0,ready=false,next=0,stepTime=.24
   function rest(f,x,z,yaw,size){
@@ -461,11 +461,15 @@ export function footwork(){
         const e=w*w*(3-2*w)
         const tx=goal.wx+vx*(left+reach),tz=goal.wz+vz*(left+reach)
         f.wx=f.fromX+(tx-f.fromX)*e;f.wz=f.fromZ+(tz-f.fromZ)*e
-        f.wy=f.fromY+between(f.fromY,goal.wy+gait.turn*left)*e
+        // Somebody who spins right round aims past half a turn. Keep counting,
+        // or the paw would go back the other way, and never far from the body.
+        const ahead=gait.turn*left,aim=between(f.fromY,goal.wy+ahead)
+        f.round=aim+2*Math.PI*Math.round((f.round-aim)/(2*Math.PI))
+        f.wy=f.fromY+f.round-ahead-clamp(f.round*(1-e)-ahead,-.8,.8)
         const high=gait.lively*(.052+.045*Math.min(1.8,pace))
         f.lift=high*Math.sin(Math.PI*w)**.8
         // Peel off heel first, reach with the toes up, then slap down flat.
-        f.pitch=gait.lively*Math.min(1,pace*1.4)*(.62*smooth(w,0,.12)*(1-smooth(w,.2,.56))-.4*smooth(w,.5,.78)*(1-smooth(w,.9,1)))
+        f.pitch=gait.lively*Math.min(1,pace*1.4)*(.62*smooth(w,0,.12)*(1-smooth(w,.2,.56))-.4*smooth(w,.5,.78)*(1-smooth(w,.9,1)))+f.fromPitch*(1-smooth(w,0,.12))
         if(w>=1){f.swing=-1;f.lift=0;f.pitch=0;next=-f.s;gait.landed=f.s}
       }else{
         // Late in the stance the heel comes up and the weight rolls forward.
@@ -482,6 +486,7 @@ export function footwork(){
     }
     if(worst&&most>1&&feet[0].swing<0&&feet[1].swing<0){
       worst.swing=0;worst.fromX=worst.wx;worst.fromZ=worst.wz;worst.fromY=worst.wy
+      worst.fromPitch=worst.pitch;worst.round=between(worst.wy,yaw)
     }
     const up=feet[0].swing>=0?feet[0]:feet[1].swing>=0?feet[1]:null
     const arc=up?Math.sin(Math.PI*Math.min(1,up.swing)):0,stir=gait.lively*Math.min(1,.35+pace*.75)
@@ -516,26 +521,56 @@ export function straggler(rate,drag,most){
 }
 
 // A walk with somewhere to be: along the same loop as ever, but at the pace of
-// a stroll, slowing for the bends and stopping to look at things.
-export function stroll({x,z,a,b,seed}){
-  let phase=x,speed=0,left=5+4*chance(seed,0),n=0,resting=false
-  const place={x:0,z:0,heading:0,resting:false}
+// a stroll, slowing for the bends and stopping to look at things. `a` and `b`
+// are half the length and width of a loop that lies along the axes. One that
+// lies across them gives both half ways as `along` and `across`.
+//
+// Nobody walks through Nyx either. Whoever meets him stops, waits for a while
+// and turns back, and hops out of his way along its own loop if he keeps on
+// coming, since only the loop is known to be free of lamps and shop fronts.
+const polite=1.45,close=.95
+export function stroll({x,z,a=0,b=0,along=[a,0],across=[0,b],start=x,seed}){
+  const [ax,az]=along,[bx,bz]=across,long=Math.hypot(ax,az),wide=Math.hypot(bx,bz)
+  let phase=start,speed=0,left=5+4*chance(seed,0),n=0,resting=false,way=1,patience=0
+  const place={x:0,z:0,heading:0,resting:false,met:false}
   function put(){
     const s=Math.sin(phase),c=Math.cos(phase)
-    place.x=x+a*s;place.z=z+b*c;place.resting=resting
-    place.heading=Math.atan2(a*c,-b*s)
+    place.x=x+ax*s+bx*c;place.z=z+az*s+bz*c;place.resting=resting
+    place.heading=Math.atan2(way*(ax*c-bx*s),way*(az*c-bz*s))
   }
   put()
-  return Object.assign((dt,busy)=>{
+  // `y` is where the walker stands. Nyx on the roof above is in nobody's way.
+  return Object.assign((dt,busy,visitor=null,y=visitor?.p.y)=>{
     if(!busy)left-=dt
     if(left<0){
       n++;resting=!resting
       left=resting?3.2+3.4*chance(seed,n):6+7*chance(seed,n)
     }
-    const run=Math.hypot(a*Math.cos(phase),b*Math.sin(phase))
+    const s=Math.sin(phase),c=Math.cos(phase),fx=ax*c-bx*s,fz=az*c-bz*s,run=Math.hypot(fx,fz)
     // Ease off where the path bends hardest, at the narrow ends of the loop.
-    const top=.62+.42*smooth(run,Math.min(a,b)*.9,Math.max(a,b)*.8)
-    speed=damp(speed,busy||resting?0:top,busy?9:3.4,dt)
+    const top=.62+.42*smooth(run,Math.min(long,wide)*.9,Math.max(long,wide)*.8)
+    let goal=busy||resting?0:top*way,rate=busy?9:3.4
+    place.met=false
+    if(visitor&&!busy&&Math.abs(visitor.p.y-y)<1.7){
+      const {p,vel}=visitor,fast=vel?vel.x*vel.x+vel.z*vel.z:0
+      let dx=p.x-place.x,dz=p.z-place.z
+      // One who runs counts from where he will come closest in half a second.
+      const soon=fast>1?clamp(-(dx*vel.x+dz*vel.z)/fast,0,.5):0
+      if(soon){dx+=vel.x*soon;dz+=vel.z*soon}
+      const gap=Math.hypot(dx,dz)
+      if(gap<polite){
+        const toward=dx*fx+dz*fz
+        if(goal*toward>0){goal*=smooth(gap,close,polite);place.met=true}
+        if(gap<close){
+          const hop=2.6*(1-smooth(gap,.5,close))
+          goal+=toward>0?-hop:hop;rate=9
+          if(hop>.4)place.met=true
+        }
+      }
+      patience=place.met?patience+dt:0
+      if(patience>3.4){way=-way;patience=0}
+    }
+    speed=damp(speed,goal,rate,dt)
     phase+=dt*speed/Math.max(.35,run)
     put()
     return place

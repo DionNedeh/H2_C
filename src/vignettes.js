@@ -11,7 +11,7 @@ import {sprout} from './flora.js'
 // can be used. They only say that people were here a moment ago.
 export const corners={
   can:[3.72,13.6,.5],picnic:[-7.2,12.7,.7],bath:[5.6,10.6,0],stones:[-3.05,3.95,0],
-  spinners:[[4.55,5.35],[-4.1,14.7],[5.4,-7.4],[-3.9,-12.6],[-8.6,-24],[11.8,-26.5],[-22.4,-47.6],[24.6,-6.2]],
+  spinners:[[4.55,5.35],[-4.1,14.7],[5.4,-7.4],[-4.55,-11.55],[-8.6,-24],[11.8,-26.5],[-22.4,-47.6],[24.6,-6.2]],
   boats:[[-3.05,3.15,.6],[lotusPool.x+1.9,lotusPool.z+1.55,2.2],[-12.4,3.4,1.1]]
 }
 // No grass comes up through what lies on it.
