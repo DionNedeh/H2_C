@@ -1,6 +1,34 @@
 import * as T from 'three'
 import {fixed} from './rendering.js'
 
+// The planes of a view as plain numbers, worked out once for all surfaces that
+// ask about the same view, and the boxes of a surface as six numbers in a row.
+const frustum=new T.Frustum(),clip=new T.Matrix4(),lastClip=new T.Matrix4().makeScale(0,0,0),planes=new Float64Array(24)
+function planesOf(camera){
+  clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)
+  if(!clip.equals(lastClip)){
+    lastClip.copy(clip)
+    frustum.setFromProjectionMatrix(clip).planes.forEach(({normal:n,constant},i)=>{
+      planes[4*i]=n.x;planes[4*i+1]=n.y;planes[4*i+2]=n.z;planes[4*i+3]=constant
+    })
+  }
+  return planes
+}
+const flatten=cells=>Float64Array.from(cells.flatMap(({box:{min,max}})=>[min.x,min.y,min.z,max.x,max.y,max.z]))
+// As Frustum.intersectsBox and Box3.distanceToPoint have it.
+export function meets(planes,boxes,i){
+  for(let k=0,b=6*i;k<24;k+=4){
+    const x=planes[k],y=planes[k+1],z=planes[k+2]
+    if(x*boxes[x>0?b+3:b]+y*boxes[y>0?b+4:b+1]+z*boxes[z>0?b+5:b+2]+planes[k+3]<0)return false
+  }
+  return true
+}
+function away(boxes,i,p){
+  const b=6*i,x=Math.max(boxes[b],Math.min(boxes[b+3],p.x))-p.x
+  const y=Math.max(boxes[b+1],Math.min(boxes[b+4],p.y))-p.y,z=Math.max(boxes[b+2],Math.min(boxes[b+5],p.z))-p.z
+  return Math.sqrt(x*x+y*y+z*z)
+}
+
 // Static, indexed surfaces in world space. Share all vertex attributes,
 // including smoothed normals at the seams. Sort just the triangles into
 // neighbouring patches once, then submit contiguous visible runs without
@@ -66,7 +94,7 @@ export function tileSurface(mesh,size,wind=0,cover=null,reach=null,thin=null){
     }
     return
   }
-  const frustum=new T.Frustum(),clip=new T.Matrix4()
+  const boxes=flatten(cells)
   // Make the surface available to shader compilation before the first cull.
   addDraw().visible=false
   if(few)addDraw(fewDraws,few).visible=false
@@ -80,12 +108,13 @@ export function tileSurface(mesh,size,wind=0,cover=null,reach=null,thin=null){
     return draw.geometry.drawRange
   }
   return (t,camera)=>{
-    frustum.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
+    const view=planesOf(camera),eye=camera.position
     let n=0,m=0,run=null,thinRun=null
-    for(const cell of cells){
-      if(cover&&cell.covered&&camera.position.y>cover.height)break
-      const d=reach||thin?cell.box.distanceToPoint(camera.position):0
-      if(!frustum.intersectsBox(cell.box)||reach&&d>reach.value){
+    for(let i=0;i<cells.length;i++){
+      const cell=cells[i]
+      if(cover&&cell.covered&&eye.y>cover.height)break
+      const seen=meets(view,boxes,i),d=seen&&(reach||thin)?away(boxes,i,eye):0
+      if(!seen||reach&&d>reach.value){
         if(!thin)run=null
         continue
       }
@@ -148,7 +177,7 @@ export function tileGround(mesh,columns,{span=20,mask,height}){
   }
   g.setIndex(new T.BufferAttribute(new Uint32Array(index),1))
   g.computeBoundingSphere()
-  const frustum=new T.Frustum(),clip=new T.Matrix4(),draws=[],level=new Uint8Array(cells.length)
+  const boxes=flatten(cells),draws=[],level=new Uint8Array(cells.length)
   function addDraw(){
     const part=new T.BufferGeometry()
     for(const [name,attr] of Object.entries(g.attributes))part.setAttribute(name,attr)
@@ -163,13 +192,14 @@ export function tileGround(mesh,columns,{span=20,mask,height}){
   addDraw().visible=false
   let used=0
   return (t,camera)=>{
-    const eye=camera.position,under=eye.y<=height
-    frustum.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
+    const eye=camera.position,under=eye.y<=height,view=planesOf(camera)
     for(let i=0;i<cells.length;i++){
       // One spare metre keeps a patch on the line from changing its mind.
-      const {box}=cells[i],d=box.distanceToPoint(eye)-(level[i]?1:0)
       let k=0
-      if(frustum.intersectsBox(box))for(k=1;k<groundSteps.length&&d>=groundSteps[k-1][1];)k++
+      if(meets(view,boxes,i)){
+        const d=away(boxes,i,eye)-(level[i]?1:0)
+        for(k=1;k<groundSteps.length&&d>=groundSteps[k-1][1];)k++
+      }
       level[i]=k
     }
     let n=0
