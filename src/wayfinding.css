@@ -135,7 +135,8 @@ body.pad footer{gap:5px 14px}
 }
 @media(max-width:1130px){
   #hud.announcing header .place{opacity:0}
-  [data-kind=pick] .words kbd{display:table;margin:0 auto 4px}
+  #items .words{text-align:center}
+  [data-kind=pick]#service #items kbd{display:table;margin:0 auto 4px}
 }
 @media(max-width:1010px){
   footer{gap:8px 11px;font-size:calc(var(--k)*11.5px)}
@@ -145,14 +146,24 @@ body.pad footer{gap:5px 14px}
 @media(max-width:850px){
   nav{gap:5px}#hud nav button{height:38px}
   #crest{width:38px}header{gap:9px}
-  footer span:nth-last-child(-n+2){display:none}
+  footer>span:nth-last-child(-n+2){display:none}
+  #note.spoken{max-width:calc(100vw - 416px)}
   #encounter#encounter,#service#service{left:50%;right:auto;transform:translateX(-50%);width:min(560px,94vw)}
 }
 @media(max-width:790px){
   #overlay article{display:block;width:min(96%,520px)}
   #overview{margin:0 6px 6px;border-radius:7px}
 }
-@media(max-width:560px){#openBook kbd{display:none}#note.spoken{max-width:86vw}#hud.announcing header{opacity:0}}
+@media(max-width:740px){#note.spoken{top:calc(4.2% + 50px);max-width:86vw}}
+@media(max-height:430px){
+  footer{flex-wrap:nowrap}footer>span:nth-child(n+7){display:none}
+  #guide{bottom:46px}#hud.quiet #guide{transform:translateY(18px)}
+  #fieldArt svg,#serviceArt svg{max-height:27vh}
+  #encounter,#service{padding-block:8px 9px;bottom:86px}
+  #items .ware{width:38px;height:38px}
+  #companion{top:62px}
+}
+@media(max-width:560px){#openBook kbd{display:none}#hud.announcing header{opacity:0}}
 
 /* Reading: solid ground under every caption. */
 .highContrast #note .line,.highContrast #task,.highContrast #tag,.highContrast #encounter,.highContrast #service,.highContrast #note.spoken,.highContrast #companion.chatting,.highContrast #award,.highContrast #errand,.highContrast #companion:not(.chatting) #lunaKey{background:#07040f;color:#fff;border-color:#ffe2a8}
