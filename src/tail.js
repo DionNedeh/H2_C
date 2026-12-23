@@ -4,6 +4,7 @@ import {mesh,joint,sweep,halo,rgb,random} from './art.js'
 import {v,tau} from './motion.js'
 import {comb} from './groom.js'
 import {strand} from './tethers.js'
+import {spline} from './forms.js'
 
 const {clamp,smoothstep:smooth,lerp}=T.MathUtils
 export const links=10
@@ -95,7 +96,7 @@ export function makeTail(body){
   const coat=new T.MeshStandardMaterial({vertexColors:true,roughness:.91})
   const fibres=coat.clone();fibres.side=T.DoubleSide
   const geometry=sweep(path,girth,1.04,48,56,colors)
-  const spine=new T.CatmullRomCurve3(path)
+  const spine=spline(path)
   const {position,uv}=geometry.attributes,spinePoint=v(),delta=v()
   for(let i=0;i<position.count;i++){
     const t=uv.getY(i),a=tau*uv.getX(i)
