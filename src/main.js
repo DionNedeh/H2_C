@@ -224,7 +224,7 @@ function resize(){
     next.domElement.onwheel=old.domElement.onwheel
     old.domElement.replaceWith(next.domElement)
     blackout.clear()
-    releaseDraws()
+    releaseDraws(old)
     lights.dispose()
     outside.userData.releaseReflection()
     old.dispose();old.forceContextLoss()
@@ -898,11 +898,16 @@ T.DefaultLoadingManager.onLoad=async()=>{
   T.DefaultLoadingManager.onLoad=undefined
   dressCast()
   prepareDraws(scene)
-  // Have one nearby shop ready too. Other addresses keep their lazy
-  // construction. All of this takes a moment, so do it under the cover.
-  const distance=r=>(r.door??player.quest.inn).distanceToSquared(player.p)
-  const shop=rooms.preload(addresses.reduce((a,b)=>distance(a)<=distance(b)?a:b))
-  await warm(scene,...(shop?[shop]:[]))
+  // All of this takes a moment, so do it under the cover.
+  await warm(scene)
   last=performance.now()
   requestAnimationFrame(frame)
+  // Have one nearby shop ready too. Other addresses keep their lazy
+  // construction. Nobody can reach a door before the title has opened, so
+  // the first picture does not wait for it.
+  requestAnimationFrame(()=>setTimeout(()=>{
+    const distance=r=>(r.door??player.quest.inn).distanceToSquared(player.p)
+    const shop=rooms.preload(addresses.reduce((a,b)=>distance(a)<=distance(b)?a:b))
+    if(shop)warm(shop)
+  }))
 }
