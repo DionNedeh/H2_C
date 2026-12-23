@@ -3,7 +3,7 @@ import {BufferGeometry,Color,DataTexture,DoubleSide,Float32BufferAttribute,Insta
 import {localLights} from './lamplight.js'
 import {geo,random} from './art.js'
 import {tau} from './motion.js'
-import {gustSource,intoLeaf,windy,lensFade} from './breeze.js'
+import {gustSource,intoLeaf,windy,lensFade} from './wind.js'
 
 // In a jump the camera can pass right through the flowers. Open a narrow,
 // feathered sightline to the shoulders without moving the boom. Both the sun
@@ -194,7 +194,7 @@ export function sprigLeaves(tip,lamp=0){
         hue=fract(dot(rootAt,vec3(1.37,2.11,1.73)));
         // The crowns answer a gust a moment after the grass below them.
         vec2 blown=breeze(rootAt.xz,rootAt.y*.35);
-        float rustle=sin(air.x*4.3+dot(position,vec3(5.,3.,4.))+hue*40.);
+        float rustle=sin(gale.x*4.3+dot(position,vec3(5.,3.,4.))+hue*40.);
         vec3 shove=vec3(blown.x,.3*blown.x*rustle,blown.y)*(.55*sway);
         shove+=vec3(.012,.022,.012)*rustle*sway*(.5+gustAt(rootAt.xz)*2.);
         transformed+=intoLeaf(instanceMatrix,shove);

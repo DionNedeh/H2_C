@@ -2,7 +2,7 @@ import * as T from 'three'
 import {rgb,random} from './art.js'
 import {v,tau} from './motion.js'
 import {canopyLight} from './canopy.js'
-import {gustSource,intoLeaf,windy,lensFade} from './breeze.js'
+import {gustSource,intoLeaf,windy,lensFade} from './wind.js'
 
 // Wisteria opens from the branch down. Give the mature flowers a flared
 // banner, two curled wings and a pale keel. The tip still holds closed buds.
@@ -115,7 +115,7 @@ export function wisteria(scene){
         float swing=position.y*position.y;
         vec3 shove=vec3(blown.x,.4*length(blown),blown.y)*swing*length(instanceMatrix[1].xyz);
         // Single flowers tremble on their stalks.
-        shove+=.006*sin(air.x*vec3(6.1,7.3,5.7)+position.y*31.+position.zxy*40.)*(.3+2.*gustAt(root));
+        shove+=.006*sin(gale.x*vec3(6.1,7.3,5.7)+position.y*31.+position.zxy*40.)*(.3+2.*gustAt(root));
         transformed+=intoLeaf(instanceMatrix,shove);
         float blush=.5+.5*sin(dot(root,vec2(2.36,1.29)));
         vColor.rgb*=mix(vec3(.81,.94,1.17),vec3(1.19,1.,.92),blush);

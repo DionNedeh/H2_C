@@ -3,7 +3,7 @@ import {tau} from './motion.js'
 import {geo,rgb} from './art.js'
 import {localLights} from './lamplight.js'
 import {canopyLight} from './canopy.js'
-import {stirSource,intoLeaf,windy,lensFade,glade} from './breeze.js'
+import {stirSource,intoLeaf,windy,lensFade,glade} from './wind.js'
 
 // Every plant here is one small mesh with its stem, leaves and flowers in it,
 // so a whole bed of them moves as one thing in the wind and costs one draw.
@@ -492,7 +492,7 @@ export function living(folds=false){
           transformed=mix(shut,transformed,open);
           // Eyes are told from petals by their light. They blink.
           if(sway.y>1.4){
-            open*=1.-smoothstep(.988,.996,sin(air.x*.83+shy*40.));
+            open*=1.-smoothstep(.988,.996,sin(gale.x*.83+shy*40.));
             transformed=mix(shut,position,open);
             gleam=1.1*open;
           }

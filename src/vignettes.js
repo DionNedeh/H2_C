@@ -4,7 +4,7 @@ import {random,rgb} from './art.js'
 import {elevation,tide,lotusPool,waterLevel} from './land.js'
 import {localLights} from './lamplight.js'
 import {pointScale} from './rendering.js'
-import {gustSource,windy,gustAt,windHeading} from './breeze.js'
+import {gustSource,windy,gustAt,windHeading} from './wind.js'
 import {sprout} from './flora.js'
 
 // Small things somebody left lying in the garden. None is explained and none
@@ -180,15 +180,15 @@ function airborne(parent,clocks,trees){
       attribute vec3 lot;attribute float fall;uniform float pointScale;varying float power,petal,spin;varying vec3 tint;
       void main(){
         petal=step(.01,fall);
-        float span=mix(9.,7.,petal)+6.*lot.x,life=fract(air.x/span+lot.y),since=life*span;
-        float gust=gustThen(position.xz,air.x-since);
+        float span=mix(9.,7.,petal)+6.*lot.x,life=fract(gale.x/span+lot.y),since=life*span;
+        float gust=gustThen(position.xz,gale.x-since);
         vec3 at=position;
         at.xz+=vec2(${windHeading})*since*(.16+.5*gust)*mix(1.,.62,petal)+vec2(sin(since*1.1+lot.z*20.),cos(since*.9+lot.x*20.))*.26*min(1.,since*.4);
         at.y+=mix(.11*since+.16*sin(since*.8+lot.z*9.)*min(1.,since*.5),-fall*min(1.,life*1.12)+.12*sin(since*1.9+lot.z*9.)*(1.-life),petal);
         vec4 view=modelViewMatrix*vec4(at,1.);
         gl_Position=projectionMatrix*view;
         float shown=smoothstep(0.,.08,life)*(1.-smoothstep(mix(.62,.94,petal),1.,life))*(1.-smoothstep(26.,40.,-view.z))*smoothstep(.5,1.4,-view.z);
-        power=shown*mix((.45+.75*gust)*(.8+.2*sin(air.x*2.1+lot.z*30.)),.4+.6*smoothstep(.03,.3,gust),petal);
+        power=shown*mix((.45+.75*gust)*(.8+.2*sin(gale.x*2.1+lot.z*30.)),.4+.6*smoothstep(.03,.3,gust),petal);
         tint=mix(mix(vec3(1.,.83,.55),vec3(.72,.8,1.),lot.z),mix(vec3(.46,.22,.66),vec3(.92,.55,.72),lot.z),petal);
         spin=since*(1.6+2.*lot.x)+lot.z*9.;
         gl_PointSize=pointScale*min(12.,mix(.06+.035*lot.x,.036+.02*lot.x,petal)*160./max(1.,-view.z));
@@ -229,7 +229,7 @@ export function vignettes({scene,put,glow,updates,clocks,trees}){
       .replace('#include <begin_vertex>',`
         #include <begin_vertex>
         vec2 stood=instanceMatrix[3].xz;
-        float whirl=air.x*2.4*air.y+1.5*sin(air.x*.71+stood.x)+2.2*sin(air.x*.31+stood.y);
+        float whirl=gale.x*2.4*gale.y+1.5*sin(gale.x*.71+stood.x)+2.2*sin(gale.x*.31+stood.y);
         mat2 whirling=mat2(cos(whirl),sin(whirl),-sin(whirl),cos(whirl));
         transformed.xy=whirling*transformed.xy;
       `)

@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {canopyLight} from './canopy.js'
-import {stirSource,intoLeaf,windy,lensFade} from './breeze.js'
+import {stirSource,intoLeaf,windy,lensFade} from './wind.js'
 import {random,rgb} from './art.js'
 import {tau} from './motion.js'
 import {elevation} from './land.js'

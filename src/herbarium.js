@@ -1,7 +1,7 @@
 import * as T from 'three'
 import {localLights} from './lamplight.js'
 import {canopyLight} from './canopy.js'
-import {stirSource,intoLeaf,windy,lensFade} from './breeze.js'
+import {stirSource,intoLeaf,windy,lensFade} from './wind.js'
 import {tau} from './motion.js'
 import {random,rgb,geo} from './art.js'
 import {weather,lichen} from './noise.js'

@@ -6,7 +6,7 @@ import {obstacles} from '../src/motion.js'
 import {elevation,plazas,tide,waterLevel} from '../src/land.js'
 import {shops} from '../src/places.js'
 import {moorings,parkTrees} from '../src/vesper.js'
-import {air,treads,thump,stirred,glade,footpath,gustSource,stirSource,gustAt,lensFade} from '../src/breeze.js'
+import {gale,treads,thump,stirred,glade,footpath,gustSource,stirSource,gustAt,lensFade} from '../src/wind.js'
 import {flowerKinds,shapeOf,living,beds,leafBlades} from '../src/flora.js'
 import {batcher,geo} from '../src/art.js'
 import {prepareScenery} from '../src/distance.js'
@@ -77,7 +77,7 @@ test('grass bends where Nyx treads, swings back and comes to rest',()=>{
   const pressed=marks.slice(1).filter(m=>Math.abs(m.w)>.02)
   assert.ok(pressed.length>=3)
   for(const m of pressed)assert.ok(m.z>=s.p.z-1e-6&&m.z<9&&Math.abs(m.x)<1e-6)
-  assert.deepEqual(air.value.toArray().slice(2),[s.p.x,s.p.z])
+  assert.deepEqual(gale.value.toArray().slice(2),[s.p.x,s.p.z])
   // A stem swings past upright before it stands still.
   let below=0
   const still={p:s.p.clone(),vel:new T.Vector3(),ground:true,sprint:0,ride:null},step=footpath()
@@ -159,7 +159,7 @@ test('the living shaders find every seam and keep the local lights',()=>{
   for(const folds of [false,true]){
     const {vertexShader,fragmentShader}=T.ShaderLib.lambert,shader={vertexShader,fragmentShader,uniforms:{}}
     living(folds).onBeforeCompile(shader)
-    for(const name of ['air','treads','thump','stirred','localVolume'])assert.ok(shader.uniforms[name],name)
+    for(const name of ['gale','treads','thump','stirred','localVolume'])assert.ok(shader.uniforms[name],name)
     assert.equal(!!shader.uniforms.glade,folds)
     assert.match(shader.vertexShader,/gleam=sway\.y;/)
     assert.match(shader.vertexShader,/transformed\+=intoLeaf\(/)
@@ -390,7 +390,7 @@ test('the broad blades of a bed get veins, wind and a soft end at the lens, and 
   const shader={vertexShader,fragmentShader,uniforms:{}}
   blades.material.onBeforeCompile(shader)
   // Leaves on the ground never part for the view of Nyx, only for the lens.
-  assert.ok(shader.uniforms.air&&shader.uniforms.localVolume&&!shader.uniforms.branchView)
+  assert.ok(shader.uniforms.gale&&shader.uniforms.localVolume&&!shader.uniforms.branchView)
   for(const seam of [/blade=vec3\(/,/transformed\+=intoLeaf\(/])assert.match(shader.vertexShader,seam)
   for(const seam of [/if\(melt<=/,/float rib=/,/outgoingLight\+=diffuseColor\.rgb\*vec3/])assert.match(shader.fragmentShader,seam)
   // They swing, so a bed is kept until the whole of its sway has left view.

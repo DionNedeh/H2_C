@@ -6,7 +6,7 @@ import {tileSurface} from './visibility.js'
 import {moorings} from './vesper.js'
 import {founded,contactReach,contactShade} from './terrain.js'
 import {dusk} from './lanterns.js'
-import {stirSource,gustSource,intoLeaf,windy,air,windHeading} from './breeze.js'
+import {stirSource,gustSource,intoLeaf,windy,gale,windHeading} from './wind.js'
 
 const clock={value:0}
 // Field blades share the wind of the whole garden, and part around Nyx. Anchor
@@ -173,7 +173,7 @@ export function meadow(scene,roadAt,lamps){
   const m=new T.MeshBasicMaterial({side:T.DoubleSide,vertexColors:true})
   m.onBeforeCompile=shader=>{
     shader.uniforms.wind=clock
-    shader.uniforms.air=air
+    shader.uniforms.gale=gale
     shader.vertexShader='uniform float wind;\n'+gustSource+intoLeaf+shader.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
       float phase=instanceMatrix[3].z+wind*1.87;

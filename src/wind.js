@@ -9,7 +9,7 @@ const heading=[.83,.558]
 const {smoothstep:fade}=MathUtils
 
 // The time, how hard it blows in all, and where Nyx stands.
-export const air={value:new Vector4(0,1,0,1e4)}
+export const gale={value:new Vector4(0,1,0,1e4)}
 // Places something has just pushed the plants aside: x, height, z, how far.
 export const treads={value:Array.from({length:8},()=>new Vector4(0,-50,0,0))}
 // The last landing: x, height, z and its age. How hard is kept beside it.
@@ -18,7 +18,7 @@ export const thump={value:new Vector4(0,-50,0,9)},stirred={value:new Vector4(0,0
 export const glade={value:new Vector3(0,-50,0)}
 
 export const gustSource=`
-uniform vec4 air;
+uniform vec4 gale;
 float gustThen(vec2 p,float t){
   float along=dot(p,vec2(${heading})),across=dot(p,vec2(${-heading[1]},${heading[0]}));
   float front=sin(along*.41-t*1.42+1.25*sin(across*.17+t*.09)+.55*sin(across*.46-along*.12));
@@ -26,14 +26,14 @@ float gustThen(vec2 p,float t){
   front=.5+.5*front;
   return front*front*(.28+.72*spell);
 }
-float gustAt(vec2 p){return gustThen(p,air.x);}
+float gustAt(vec2 p){return gustThen(p,gale.x);}
 // A push along the ground, in metres at the tip of a slender stem.
 vec2 breeze(vec2 p,float lag){
   float blow=gustAt(p-lag*vec2(${heading}));
-  float sway=air.x*1.9+p.x*.93+p.y*.71-lag*2.;
+  float sway=gale.x*1.9+p.x*.93+p.y*.71-lag*2.;
   vec2 calm=vec2(.034*sin(sway)+.02*sin(sway*2.3),.03*cos(sway*.83));
-  float flutter=sin(air.x*7.1+p.x*5.3+p.y*4.1-lag*5.);
-  return air.y*(calm+vec2(${heading})*(.29*blow+.034*blow*flutter)+vec2(${-heading[1]},${heading[0]})*.05*blow*flutter);
+  float flutter=sin(gale.x*7.1+p.x*5.3+p.y*4.1-lag*5.);
+  return gale.y*(calm+vec2(${heading})*(.29*blow+.034*blow*flutter)+vec2(${-heading[1]},${heading[0]})*.05*blow*flutter);
 }
 `
 // What Nyx does to the plants around him. Stems lean out of his way, swing
@@ -42,7 +42,7 @@ export const stirSource=gustSource+`
 uniform vec4 treads[8],thump,stirred;
 vec3 stir(vec3 at,float height){
   vec3 push=vec3(0.);
-  vec2 off=at.xz-air.zw;
+  vec2 off=at.xz-gale.zw;
   float near=dot(off,off);
   if(near<90.){
     for(int i=0;i<8;i++){
@@ -60,7 +60,7 @@ vec3 stir(vec3 at,float height){
     push.xz+=ring/max(d,.1)*shake*sin(front*5.+thump.w*17.);
     // The rush of a sprint combs whatever he passes.
     float rush=stirred.y*(1.-smoothstep(.4,2.7,sqrt(near)));
-    push.xz+=rush*(stirred.zw*.34+.14*vec2(sin(air.x*23.+at.x*9.),cos(air.x*21.+at.z*9.)));
+    push.xz+=rush*(stirred.zw*.34+.14*vec2(sin(gale.x*23.+at.x*9.),cos(gale.x*21.+at.z*9.)));
   }
   return push*height;
 }
@@ -74,7 +74,7 @@ vec3 intoLeaf(mat4 m,vec3 push){
 }
 `
 export function windy(shader){
-  Object.assign(shader.uniforms,{air,treads,thump,stirred})
+  Object.assign(shader.uniforms,{gale,treads,thump,stirred})
 }
 
 // Whatever grows close to the lens melts away there, so that a camera that
@@ -109,7 +109,7 @@ export function footpath(){
     const {p}=s,dt=Math.min(.1,Math.max(0,t-before));before=t
     const vx=s.vel?.x??0,vy=s.vel?.y??0,vz=s.vel?.z??0,speed=Math.hypot(vx,vz)
     const down=s.ground!==false
-    air.value.set(t,calm,p.x,p.z)
+    gale.value.set(t,calm,p.x,p.z)
     // A cut to another place leaves no trail between the two.
     if(first||p.distanceToSquared(last)>36){
       for(const m of marks){m.swing(0,0,true);m.slot.w=0;m.held=0}

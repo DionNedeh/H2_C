@@ -4,7 +4,7 @@ import {tidepools} from './tidepools.js'
 import {tileGround} from './visibility.js'
 import {weather} from './noise.js'
 import {plot,fallen,clover,groundSurvey,groundRelief,carpet} from './turf.js'
-import {windy} from './breeze.js'
+import {windy} from './wind.js'
 import {tau,obstacles} from './motion.js'
 import {paving,pavingRelief} from './grove.js'
 import {inlaidStone} from './inlay.js'
@@ -136,7 +136,7 @@ export function terrain(context){
       vec3 sod=mix(mix(${tone(shade)},${tone(blade)},drift),${tone(heather)},.49*smoothstep(11.,38.,-position.x));
       lawn=color*sod/mix(${tone(slate)},sod,smoothstep(-.16,.29,edge));
     `)
-    shader.fragmentShader=(vault?.dusk??'')+'uniform sampler2D loam,survey,fallen,clover;uniform vec4 air;varying vec3 verge,lawn;varying vec2 site;varying float lampGlow;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+    shader.fragmentShader=(vault?.dusk??'')+'uniform sampler2D loam,survey,fallen,clover;uniform vec4 gale;varying vec3 verge,lawn;varying vec2 site;varying float lampGlow;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
       vec4 tint=diffuseColor;
       #include <map_fragment>
       vec4 motes=texture2D(loam,site*.27);
@@ -286,7 +286,7 @@ export function terrain(context){
           // A puddle holds the evening: rose low down, violet overhead, the
           // glow of the sun to the west and a few stars. Wind rides over it.
           vec3 eye=normalize(vViewPosition);
-          vec2 riffle=vec2(sin(site.x*19.+air.x*2.3+3.*motes.g),cos(site.y*23.-air.x*1.9+3.*motes.b))*(.006+.012*motes.a);
+          vec2 riffle=vec2(sin(site.x*19.+gale.x*2.3+3.*motes.g),cos(site.y*23.-gale.x*1.9+3.*motes.b))*(.006+.012*motes.a);
           vec3 surf=normalize(mat3(viewMatrix)*vec3(riffle.x,1.,riffle.y));
           vec3 ray=(vec4(reflect(-eye,surf),0.)*viewMatrix).xyz;
           float sheen=.12+.88*pow(1.-clamp(dot(eye,surf),0.,1.),3.);
@@ -294,7 +294,7 @@ export function terrain(context){
           vec3 evening=${vault?'heavens(ray)':'mix(vec3(.6,.3,.43),vec3(.085,.07,.24),smoothstep(-.02,.55,ray.y))'};
           vec2 vault=ray.xz/(ray.y+.35)*17.,cell=floor(vault);
           float lot=fract(sin(dot(cell,vec2(41.3,289.1)))*45758.5);
-          float spark=(1.-smoothstep(.03,.16,length(fract(vault)-.5)))*step(.88,lot)*(.6+.4*sin(air.x*1.7+lot*80.));
+          float spark=(1.-smoothstep(.03,.16,length(fract(vault)-.5)))*step(.88,lot)*(.6+.4*sin(gale.x*1.7+lot*80.));
           totalEmissiveRadiance+=puddle*(evening*sheen*.92+vec3(.7,.75,1.)*spark*.55*close);
           normal=normalize(mix(normal,surf,puddle));
         }

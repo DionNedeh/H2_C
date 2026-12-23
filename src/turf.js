@@ -2,7 +2,7 @@ import * as T from 'three'
 import {tau} from './motion.js'
 import {random} from './art.js'
 import {localLights} from './lamplight.js'
-import {stirSource,intoLeaf,windy,lensFade} from './breeze.js'
+import {stirSource,intoLeaf,windy,lensFade} from './wind.js'
 
 // What lies on Vesper's ground and what grows out of it close to the eye.
 const {smoothstep:fade,clamp}=T.MathUtils
@@ -246,7 +246,7 @@ function blade(far,relief,survey,[shade,sward,heather]){
         tuftLight=.2+.42*blade.x+.55*flower;
         // A bead of dew here and there, lit for a moment as the air moves it.
         float bead=step(.93,own)*step(.99,blade.x)*(1.-flower);
-        herb+=bead*vec3(1.1,1.3,1.5)*pow(max(0.,sin(air.x*1.3+own*900.+soil.x*4.)),14.)*(1.-smoothstep(3.,8.,away));
+        herb+=bead*vec3(1.1,1.3,1.5)*pow(max(0.,sin(gale.x*1.3+own*900.+soil.x*4.)),14.)*(1.-smoothstep(3.,8.,away));
       `)
     shader.fragmentShader='varying vec3 herb;varying float tuftLight;\n'+shader.fragmentShader
       .replace('#include <color_fragment>','diffuseColor.rgb=herb;')
