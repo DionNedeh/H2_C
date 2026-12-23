@@ -435,7 +435,7 @@ function porthole(firmament,maps){
         color=beyond(color,look,pane);
         color=mix(color,color*1.25+vec3(.05,.06,.1),wet.z);
         // Old glass: thicker at the rim, with one long gleam across it.
-        float gleam=smoothstep(.012,0.,abs(pane.x+pane.y*.6+.17))+.5*smoothstep(.006,0.,abs(pane.x+pane.y*.6+.125));
+        float gleam=(1.-smoothstep(0.,.012,abs(pane.x+pane.y*.6+.17)))+.5*(1.-smoothstep(0.,.006,abs(pane.x+pane.y*.6+.125)));
         color+=vec3(.13,.13,.2)*gleam*(1.-edge)+vec3(.09,.075,.17)*edge;
         gl_FragColor=vec4(color,1.);
         #include <colorspace_fragment>

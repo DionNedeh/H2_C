@@ -243,7 +243,7 @@ export function sprigLeaves(tip,lamp=0){
         #endif
         outgoingLight+=(leafTip*.055+diffuseColor.rgb*.5)*pow(hem,2.6)*smoothstep(-.35,.75,skyward)*(.4+sprig.r);
         outgoingLight+=diffuseColor.rgb*vec3(.2,.19,.32);
-        outgoingLight+=leafLamp*diffuseColor.rgb*(.55*smoothstep(.1,-.8,skyward));
+        outgoingLight+=leafLamp*diffuseColor.rgb*(.55*(1.-smoothstep(-.8,.1,skyward)));
         #include <opaque_fragment>
       `)
   }

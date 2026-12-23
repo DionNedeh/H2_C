@@ -125,10 +125,10 @@ function medallion(root){
       uniform float open,sour,time;varying vec2 at;
       void main(){
         float r=length(at),a=atan(at.y,at.x);
-        float rim=smoothstep(.035,.012,abs(r-.84)),thread=smoothstep(.018,.004,abs(r-.75));
+        float rim=1.-smoothstep(.012,.035,abs(r-.84)),thread=1.-smoothstep(.004,.018,abs(r-.75));
         // Twelve studs walk round the rim, once in half a minute.
-        float walk=fract((a+time*.2)*1.9098593)-.5,stud=smoothstep(.062,.03,length(vec2(walk*.44,r-.795)));
-        float shine=.72+.28*sin(a*2.-time*.9),face=smoothstep(.86,.8,r);
+        float walk=fract((a+time*.2)*1.9098593)-.5,stud=1.-smoothstep(.03,.062,length(vec2(walk*.44,r-.795)));
+        float shine=.72+.28*sin(a*2.-time*.9),face=1.-smoothstep(.8,.86,r);
         vec3 gold=mix(vec3(1.1,.66,.24),vec3(.72,.16,.24),sour);
         vec3 c=mix(vec3(.1,.045,.2),vec3(.028,.014,.07),r)+gold*(rim+.5*thread)*shine+vec3(1.,.86,.6)*stud*face*.8;
         gl_FragColor=vec4(c,open*max(.84*face,rim));

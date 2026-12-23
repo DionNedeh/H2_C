@@ -53,8 +53,8 @@ function steamWorks(parent,vents){
       float r=length(mist),life=airing.x;
       vec4 curl=texture2D(oldAge,mist*.16+vec2(airing.z*.37,-tempo*.021));
       vec4 wisp=texture2D(oldAge,mist*.36+curl.rg*.2+airing.z);
-      float puffed=smoothstep(1.,.1,r+.8*(wisp.r-.5)+1.1*life*curl.b);
-      float thick=mix(.4,.26,life),hoop=smoothstep(thick,0.,abs(r-.7+.1*(curl.g-.5)));
+      float puffed=1.-smoothstep(.1,1.,r+.8*(wisp.r-.5)+1.1*life*curl.b);
+      float thick=mix(.4,.26,life),hoop=1.-smoothstep(0.,thick,abs(r-.7+.1*(curl.g-.5)));
       float body=mix(puffed*(.45+.8*wisp.g),hoop*(.65+.6*wisp.b),airing.y);
       diffuseColor.a=body*smoothstep(0.,.07,life)*(1.-smoothstep(mix(.12,.45,airing.y),1.,life))*mix(.54,.62,airing.y);
       // Lit from below by the lamps while it is young, by the dusk later.
@@ -85,10 +85,10 @@ function letterTube(parent,points){
       float s=runAt.x*${length.toFixed(2)},facing=clamp(abs(dot(normalize(glassUp),normalize(glassEye))),0.,1.);
       // Every thirteen metres a letter, nine metres a second.
       float near=(fract((s-tempo*9.)/13.)-.5)*13.;
-      float pod=smoothstep(.36,.3,abs(near))*smoothstep(.3,.6,facing);
+      float pod=(1.-smoothstep(.3,.36,abs(near)))*smoothstep(.3,.6,facing);
       float caps=pod*smoothstep(.19,.23,abs(near));
       float wake=exp(-1.7*max(0.,-near-.3))*step(near,0.)*facing;
-      float collar=smoothstep(.075,.06,abs(fract(s/1.7+.5)-.5)*1.7);
+      float collar=1.-smoothstep(.06,.075,abs(fract(s/1.7+.5)-.5)*1.7);
       float rim=pow(1.-facing,2.);
       vec3 glass=vec3(.62,.74,.95)*(.16+.9*rim)+vec3(1.5,.7,.22)*.8*wake;
       glass+=vec3(1.,.9,.8)*smoothstep(.93,.985,dot(normalize(glassUp),normalize(vec3(-.35,.85,.4))));
@@ -251,7 +251,7 @@ function minuteRails(parent,street){
       float cut=clamp(.5-track/fine.y,0.,1.);
       cut=max(cut,clamp(.5-tick/max(fine.x,fine.y),0.,1.));
       float stone=clamp(.5-jewel/max(fine.x,fine.y),0.,1.);
-      float groove=smoothstep(.05,.0,min(track,min(tick,jewel)))*(1.-max(cut,stone));
+      float groove=(1.-smoothstep(.0,.05,min(track,min(tick,jewel))))*(1.-max(cut,stone));
       // The bead rests on each mark and hurries over to the next.
       float beat=tempo*1.7,step=floor(beat)+smoothstep(.55,1.,fract(beat));
       float off=(fract((s-step*.5)/11.)-.5)*11.;

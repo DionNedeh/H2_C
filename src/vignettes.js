@@ -139,6 +139,8 @@ function paperBoat(){
     const p=g.dot(s*.012,.05,l*.5,fold),q=g.dot(s*.012,.05,-l*.5,fold),top=g.dot(0,.185,0,paper,0,.1)
     g.face(p,top,q)
   }
+  // A floor above the waterline, or the pond would show inside the hull.
+  g.face(...[[0,.144],[.04,.084],[.04,-.084],[0,-.144],[-.04,-.084],[-.04,.084]].map(([x,z])=>g.dot(x,.02,z,fold)))
   g.face(g.dot(0,.17,0,rgb(0x9b6d4d)),g.dot(.004,.27,0,rgb(0x9b6d4d)),g.dot(-.004,.27,0,rgb(0x9b6d4d)))
   g.face(g.dot(0,.265,0,rgb(0xff8fae),0,.3),g.dot(0,.215,0,rgb(0xff8fae),0,.3),g.dot(0,.235,-.085,rgb(0xffc4d3),0,.4))
   // Three staves with their notes, along either side.

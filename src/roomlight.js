@@ -270,7 +270,7 @@ export function draught(material){
     Object.assign(shader.uniforms,roomState)
     shader.vertexShader='uniform float time,sway;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
-      float drop=smoothstep(6.05,.2,position.y);
+      float drop=1.-smoothstep(.2,6.05,position.y);
       transformed.z+=drop*drop*(.05*sin(time*.83+position.x*2.1)+.028*sin(time*1.71+position.y*2.3+position.x*4.));
       transformed.x+=sign(position.x)*drop*drop*.02*(1.+sin(time*.61+position.y*1.2))*sway;`)
     shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
@@ -297,7 +297,7 @@ export function stirring(material){
       .replace('#include <project_vertex>',`
         #include <project_vertex>
         vec3 hung=(modelMatrix*instanceMatrix*vec4(0.,0.,0.,1.)).xyz;
-        float strung=smoothstep(5.38,5.05,hung.y)*smoothstep(3.7,4.3,hung.y)*step(3.6,max(abs(hung.x),0.));
+        float strung=(1.-smoothstep(5.05,5.38,hung.y))*smoothstep(3.7,4.3,hung.y)*step(3.6,max(abs(hung.x),0.));
         float fern=step(6.,abs(hung.x))*step(3.9,abs(hung.z))*smoothstep(.9,2.,hung.y)*step(hung.y,2.7);
         vec3 push=(.016*strung+.011*fern)*vec3(sin(time*1.13+hung.z*2.+hung.y*3.),.4*sin(time*1.9+hung.x*5.),sin(time*1.37+hung.x*2.+hung.y*3.));
         mvPosition.xyz+=(viewMatrix*vec4(push,0.)).xyz;
@@ -408,8 +408,8 @@ export const weathered=`
       float h=chance(cell+float(i)*31.);
       f.x+=.24*(h-.5)+.05*sin(p.y*9.);
       vec2 d=vec2(f.x,(f.y+.14)*2.2);
-      float r=.15+.12*h,bead=smoothstep(r,r*.45,length(d))*step(.34,h);
-      float trail=smoothstep(.075,.01,abs(f.x))*smoothstep(-.16,.02,f.y)*smoothstep(.5,.0,f.y)*step(.34,h)*.35;
+      float r=.15+.12*h,bead=(1.-smoothstep(r*.45,r,length(d)))*step(.34,h);
+      float trail=(1.-smoothstep(.01,.075,abs(f.x)))*smoothstep(-.16,.02,f.y)*(1.-smoothstep(.0,.5,f.y))*step(.34,h)*.35;
       sum.xy+=bead*d/r;sum.z+=.5*bead+trail*.5;
     }
     return sum;
@@ -421,13 +421,13 @@ export const weathered=`
       float h=chance(vec2(id,float(i)+street)),wide=.34+.15*h;
       float wall=(i==0?.075:.022)+.055*h,peak=wall+.062*max(0.,1.-abs(f)/wide)*step(.2,fract(h*7.));
       peak=max(peak,(wall+.075+.02*h)*step(abs(f-.18),.045));
-      float body=step(abs(f),wide)*smoothstep(peak+.0025,peak-.0025,look.y);
-      body=max(body,smoothstep(.012,-.004,look.y-(i==0?.045:.008)));
+      float body=step(abs(f),wide)*(1.-smoothstep(peak-.0025,peak+.0025,look.y));
+      body=max(body,(1.-smoothstep(-.004,.012,look.y-(i==0?.045:.008))));
       vec3 brick=i==0?vec3(.115,.082,.24):vec3(.04,.024,.092);
       vec2 room=vec2(f*4.2+.5,(wall-look.y)*(i==0?62.:46.));
       vec2 w=abs(fract(room)-.5),cell=floor(room);
       float lamp=chance(cell+id*3.1)*step(0.,room.y)*step(room.y,3.)*step(abs(f),wide-.06);
-      float glow=step(.52,lamp)*smoothstep(.3,.22,w.x)*smoothstep(.36,.27,w.y)*(.8+.2*sin(time*.7+lamp*70.));
+      float glow=step(.52,lamp)*(1.-smoothstep(.22,.3,w.x))*(1.-smoothstep(.27,.36,w.y))*(.8+.2*sin(time*.7+lamp*70.));
       brick+=vec3(1.5,.6,.13)*glow*(i==0?.6:1.);
       color=mix(color,brick,body);
     }
@@ -435,7 +435,7 @@ export const weathered=`
       float turn=floor(time/11.),k=fract(time/11.)*7.;
       vec2 from=vec2(chance(vec2(turn,1.))-.8,.15+.4*chance(vec2(turn,2.))),q=pane-from-vec2(.8,-.35)*k*.6;
       float along=dot(q,normalize(vec2(-.8,.35))),off=abs(dot(q,normalize(vec2(.35,.8))));
-      color+=vec3(1.3,1.15,1.5)*step(0.,along)*smoothstep(.24,0.,along)*smoothstep(.0055,0.,off)*step(k,1.5);
+      color+=vec3(1.3,1.15,1.5)*step(0.,along)*(1.-smoothstep(0.,.24,along))*(1.-smoothstep(0.,.0055,off))*step(k,1.5);
     }else if(outside>1.5){
       for(int i=0;i<3;i++){
         float n=4.+2.2*float(i);
@@ -444,7 +444,7 @@ export const weathered=`
         float h=chance(cell);
         f+=.24*vec2(sin(time*1.1+h*30.),cos(time*.9+h*50.));
         float a=time*(1.+h)+h*20.;f=mat2(cos(a),-sin(a),sin(a),cos(a))*f;
-        float petal=smoothstep(.11,.07,length(f*vec2(1.,1.9)))*step(.42,h);
+        float petal=(1.-smoothstep(.07,.11,length(f*vec2(1.,1.9))))*step(.42,h);
         color=mix(color,blossom*(.95+.5*h),petal*.85);
       }
     }else color=mix(color,color*.82+vec3(.02,.03,.06),.7)+vec3(.12,.14,.22)*smoothstep(.985,1.,chance(vec2(floor(pane.x*60.+pane.y*8.),floor(pane.y*3.+time*9.))))*.5;

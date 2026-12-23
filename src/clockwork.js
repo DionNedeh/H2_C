@@ -39,7 +39,7 @@ const sheen=`
     vec4 hand=texture2D(oldAge,(i+.5)*.0371);
     vec2 f=g-i-.34*(hand.rg-.5);
     float r=length(f),petal=.36+.1*cos(6.*atan(f.y,f.x)+hand.b*20.)*close+.12*(hand.a-.5),soft=.05+.12*(1.-close);
-    float bloom=smoothstep(petal+soft,petal-soft,r),eye=smoothstep(.12+soft,.1-soft*.5,r);
+    float bloom=1.-smoothstep(petal-soft,petal+soft,r),eye=1.-smoothstep(.1-soft*.5,.12+soft,r);
     vec3 leaf=vec3(.018,.075,.04)*(.6+1.1*fleck.g);
     vec3 face=diffuseColor.rgb*(.55+.9*hand.g)*(1.05-.9*r*r)*(.72+.6*smoothstep(0.,petal,r));
     diffuseColor.rgb=mix(leaf,mix(face,vec3(.95,.62,.16),eye*close),mix(.72,bloom,.35+.65*close));

@@ -372,7 +372,7 @@ vec3 roomLight(vec3 tint,vec3 sky,float along,float away,vec4 paneTo,vec4 slantT
   // The lamp itself, by the closest pass of the ray.
   vec3 offset=lamp-vec3(pane.xy,0.);
   float pass=length(offset-ray*dot(offset,ray));
-  room+=lampTint*power*home*(.2*exp(-pass*pass*11.)+(coach?.5:.95)*smoothstep(.082,.05,pass));
+  room+=lampTint*power*home*(.2*exp(-pass*pass*11.)+(coach?.5:.95)*(1.-smoothstep(.05,.082,pass)));
   // Somebody crosses the room in front of the lamp, turns and comes back.
   bool guest=!arch&&(coach?dice.x>.3:dice.w<.5)&&home>.5;
   float shade=0.;

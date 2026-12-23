@@ -179,7 +179,7 @@ export function terrain(context){
       float worn=1.-.135*loamMap.g+.104*motes.b;
       // Feet have paled the crown of the road and rounded its slabs. Damp
       // has darkened others in broad stains, some violet and some rose.
-      worn*=1.+.15*smoothstep(-.5,-1.5,verge.x)*loamMap.r;
+      worn*=1.+.15*(1.-smoothstep(-1.5,-.5,verge.x))*loamMap.r;
       diffuseColor.rgb*=mix(vec3(.84,.88,1.06),vec3(1.12,1.03,.95),smoothstep(.25,.75,loamMap.b+.3*(motes.g-.5)));
       diffuseColor.rgb=mix(diffuseColor.rgb*worn*(1.-.35*eave),dirt,turf);
       diffuseColor.rgb+=vec3(.04,.031,.03)*(1.-turf)*pollen;

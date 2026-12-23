@@ -54,7 +54,7 @@ vec3 townHouse(vec3 painted,vec3 shade,vec2 cell,float id,float away,vec4 cellTo
 
   // The wall itself.
   vec3 coat=rose?vec3(.34,.093,.062):lilac?vec3(.2,.115,.27):ochre?vec3(.53,.235,.14):vec3(.07,.115,.2);
-  coat*=mix(.42,1.,smoothstep(1.,.72,cell.y))*mix(.62,1.,smoothstep(0.,.24,cell.y));
+  coat*=mix(.42,1.,(1.-smoothstep(.72,1.,cell.y)))*mix(.62,1.,smoothstep(0.,.24,cell.y));
   if(rose||!ochre&&!lilac){
     vec3 lay=courses(m,rose?vec2(.29,.105):vec2(.62,.3),rose?.011:.014,aa);
     coat*=.7+.6*lay.g+.25*lay.b;
@@ -119,7 +119,7 @@ vec3 townHouse(vec3 painted,vec3 shade,vec2 cell,float id,float away,vec4 cellTo
   vec3 trim=ochre?vec3(.34,.17,.1):rose?vec3(.42,.27,.2):vec3(.42,.36,.5);
   vec3 arch=trim*(.7+.45*dice3(vec3(floor(stones),number,house))+.2*fine);
   arch*=1.-.5*smoothstep(.46-aa*3.,.5,rib)*(1.-smoothstep(.04,.12,aa));
-  arch*=.72+.55*smoothstep(ring+.02,.03,d);
+  arch*=.72+.55*(1.-smoothstep(.03,ring+.02,d));
   arch+=arch*warm*home*2.2*exp(-9.*max(0.,d-.03));
   wall*=1.-.5*(1.-smoothstep(rim-.01,rim+.13,d))*smoothstep(-.3,-.05,p.y);
   wall=mix(wall,arch,(1.-smoothstep(rim-aa,rim+aa,d))*step(-.02,p.y));
@@ -140,7 +140,7 @@ vec3 townHouse(vec3 painted,vec3 shade,vec2 cell,float id,float away,vec4 cellTo
       vec2 rose4=abs(q-vec2(half_*.5,spring*.73));
       leaf=mix(leaf,vec3(.85,.48,.17),1.-smoothstep(-aa,aa,rose4.x*1.8+rose4.y-.1));
       float knob=length(p-vec2(.07,spring*.47))-.034;
-      leaf=mix(leaf,vec3(1.,.66,.26)*(1.+.5*smoothstep(.0,-.03,knob+.4*(p.y-spring*.47))),1.-smoothstep(-aa,aa,knob));
+      leaf=mix(leaf,vec3(1.,.66,.26)*(1.+.5*(1.-smoothstep(-.03,.0,knob+.4*(p.y-spring*.47)))),1.-smoothstep(-aa,aa,knob));
       if(p.y>spring){
         float a=atan(p.x,p.y-spring)*2.55,r=length(vec2(p.x,p.y-spring))/half_;
         float bar=max(line((fract(a+.5)-.5)*r*.36,.011,aa),line((r-.42)*half_,.014,aa));
@@ -150,7 +150,7 @@ vec3 townHouse(vec3 painted,vec3 shade,vec2 cell,float id,float away,vec4 cellTo
         glazed=(1.-smoothstep(-.06,-.05,d))*(1.-bar);
       }
       leaf=mix(leaf,vec3(.07,.032,.034),max(line(p.y-spring,.045,aa),smoothstep(-.06,-.05,d)));
-      leaf*=.55+.45*smoothstep(0.,-.12,d);
+      leaf*=.55+.45*(1.-smoothstep(-.12,0.,d));
       wall=mix(wall,leaf,1.-smoothstep(-aa,aa,d));
     }
   }else if(d<.02+3.*aa){
@@ -165,7 +165,7 @@ vec3 townHouse(vec3 painted,vec3 shade,vec2 cell,float id,float away,vec4 cellTo
     float bars=max(line(p.x,.017,aa),line(p.y-spring,.022,aa));
     bars=max(bars,line(p.y-spring*.5,.013,aa));
     bars=max(bars,smoothstep(-.05,-.04,d));
-    vec3 sash=vec3(.12,.055,.045)*(1.+warm*home*(.9+1.2*smoothstep(.2,0.,abs(p.x))));
+    vec3 sash=vec3(.12,.055,.045)*(1.+warm*home*(.9+1.2*(1.-smoothstep(0.,.2,abs(p.x)))));
     wall=mix(wall,mix(glass,sash,bars),1.-smoothstep(-aa,aa,d));
     glazed=(1.-bars)*(1.-smoothstep(-aa,aa,d));
   }
@@ -173,7 +173,7 @@ vec3 townHouse(vec3 painted,vec3 shade,vec2 cell,float id,float away,vec4 cellTo
   if(!entry&&!blank){
     float reach=half_+.17,ledge=max(abs(p.x)-reach,abs(p.y+.055)-.05);
     float under=max(abs(p.x)-reach,abs(p.y+.2)-.12);
-    wall*=1.-.5*smoothstep(.02,-.08,under);
+    wall*=1.-.5*(1.-smoothstep(-.08,.02,under));
     wall=mix(wall,trim*(.8+.9*smoothstep(-.06,-.01,p.y))+warm*home*.12*smoothstep(-.03,-.005,p.y),1.-smoothstep(-aa,aa,ledge));
     if(upper>.5&&dice3(vec3(number,house,8.))>.34){
       float box=max(abs(p.x)-half_-.06,abs(p.y+.0)-.085);
@@ -203,12 +203,12 @@ vec3 townHouse(vec3 painted,vec3 shade,vec2 cell,float id,float away,vec4 cellTo
     vec3 canvas=mod(floor(s),2.)<.5?vec3(.24,.036,.034):vec3(.72,.5,.33);
     canvas*=(.5+.62*smoothstep(0.,1.,fall))*(.88+.2*fine)*(1.-.22*pow(abs(2.*fract(s)-1.),6.));
     canvas*=1.-.45*line(m.y-foot-.05,.012,aa);
-    canvas+=canvas*warm*1.1*smoothstep(.35,-.1,fall);
+    canvas+=canvas*warm*1.1*(1.-smoothstep(-.1,.35,fall));
     float cloth=smoothstep(hem-aa,hem+aa,m.y)*(1.-smoothstep(top-aa,top+aa,m.y))*step(.02,min(cell.x,1.-cell.x));
     wall=mix(wall,canvas,cloth);glazed*=1.-cloth;
   }
   // Damp climbs from the ground, and the eaves keep their own dusk.
-  float damp=smoothstep(.55+.35*grain,.0,m.y);
+  float damp=1.-smoothstep(.0,.55+.35*grain,m.y);
   wall=mix(wall,wall*vec3(.5,.62,.6)+vec3(.0,.008,.005),damp*.75*step(aa,d));
   // The house is dyed, but not so deeply up close, and lamplight is its own.
   vec3 dyed=mix(vec3(dot(shade,vec3(.3,.6,.1))),shade,.5);

@@ -115,6 +115,9 @@ function lost(text){
   }
   return [...found]
 }
+// A step whose first edge lies past its second. Most machines turn the curve
+// round as one would hope, but the language leaves it open.
+const backwards=text=>[...text.matchAll(/\bsmoothstep\(\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*,/g)].filter(m=>+m[1]>=+m[2]).map(m=>m[0]+'..)')
 const count=list=>list.reduce((map,name)=>map.set(name,(map.get(name)??0)+1),new Map())
 const plain=new Map(),lacking=new Map()
 function stock(lib,stage){
@@ -140,6 +143,10 @@ test('the reader of shaders sees a call that nothing answers',()=>{
   assert.deepEqual(lost('float f(float a,vec2 b){return a+b.x;}\nvoid main(){float x=f(1.,vec2(2.,min(1.,3.)));}'),[])
   assert.deepEqual(lost('float f(float a,vec2 b){return a+b.x;}\nvoid main(){float x=f(1.);if(x>0.)x=g(x);}'),['f(1)','g(1)'])
   assert.deepEqual(lost('#define PI2 6.\n#define twice(a) (a+a)\nfloat h(){return 1.;}\nvoid main(){float x=twice(h())+mat2(1.,0.,0.,1.)[0].x;}'),[])
+})
+
+test('the reader of shaders sees a step that runs backwards',()=>{
+  assert.deepEqual(backwards('float a=smoothstep(0.,1.,x)+smoothstep(-.2,.0,x)+smoothstep(edge,.1,x)+smoothstep(.3, .22, x);'),['smoothstep(.3, .22,..)'])
 })
 
 test('no two effects give one name to two things, or call what is not there, in any shader of the game',()=>{
@@ -178,6 +185,7 @@ test('no two effects give one name to two things, or call what is not there, in 
     for(const stage of stages){
       const known=lib?stock(lib,stage):new Map(),whole=resolve(shader[stage],material.transmission>0)
       for(const [id,n] of count(twice(whole)))if(n>(known.get(id)??0))faults.push(`${name} ${rigged} ${stage}: ${id}`)
+      for(const step of backwards(whole))faults.push(`${name} ${rigged} ${stage}: ${step} runs backwards`)
       for(const call of lost(whole))if(!lib||!absent(lib,stage).has(call))faults.push(`${name} ${rigged} ${stage}: nothing answers ${call}`)
     }
   }
