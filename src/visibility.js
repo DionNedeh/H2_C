@@ -5,10 +5,12 @@ import {fixed} from './rendering.js'
 // including smoothed normals at the seams. Sort just the triangles into
 // neighbouring patches once, then submit contiguous visible runs without
 // changing a GPU buffer as the camera moves. A surface with a reach leaves
-// out the patches that lie wholly beyond it.
-export function tileSurface(mesh,size,wind=0,cover=null,reach=null){
+// out the patches that lie wholly beyond it. One made of many small pieces
+// may thin out: past `thin.from` only the faces that `thin.keep` picks are
+// drawn.
+export function tileSurface(mesh,size,wind=0,cover=null,reach=null,thin=null){
   const {geometry:g,parent}=mesh,position=g.attributes.position
-  const groups=new Map(),index=g.index.array
+  const groups=new Map(),index=g.index.array,sparse=[]
   for(let i=0;i<index.length;i+=3){
     const u=index[i]
     // Snake through adjacent columns so a visible edge continues into
@@ -26,14 +28,21 @@ export function tileSurface(mesh,size,wind=0,cover=null,reach=null){
     const ids=groups.get(key),box=new T.Box3()
     index.set(ids,cursor)
     for(const id of ids)box.expandByPoint(p.fromBufferAttribute(position,id))
-    cells.push({box:box.expandByScalar(wind),start:cursor,count:ids.length,covered:key>=2**31})
+    const cell={box:box.expandByScalar(wind),start:cursor,count:ids.length,covered:key>=2**31}
+    cells.push(cell)
     cursor+=ids.length
+    if(!thin)continue
+    cell.far=sparse.length
+    for(let i=0;i<ids.length;i+=3)if(thin.keep(ids[i]))sparse.push(ids[i],ids[i+1],ids[i+2])
+    cell.few=sparse.length-cell.far
   }
+  // The thinned patches read the same vertices through a list of their own.
+  const few=thin&&new T.BufferAttribute(new index.constructor(sparse),1),fewDraws=[]
   g.computeBoundingSphere()
-  function addDraw(){
+  function addDraw(pool=draws,ids=g.index){
     const part=new T.BufferGeometry()
     for(const [name,attr] of Object.entries(g.attributes))part.setAttribute(name,attr)
-    part.setIndex(g.index)
+    part.setIndex(ids)
     part.boundingSphere=g.boundingSphere
     const draw=new T.Mesh(part,mesh.material)
     draw.layers.mask=mesh.layers.mask
@@ -42,7 +51,7 @@ export function tileSurface(mesh,size,wind=0,cover=null,reach=null){
     draw.name=mesh.name
     draw.frustumCulled=false
     parent.add(fixed(draw))
-    draws.push(draw)
+    pool.push(draw)
     return draw
   }
   parent.remove(mesh)
@@ -60,20 +69,128 @@ export function tileSurface(mesh,size,wind=0,cover=null,reach=null){
   const frustum=new T.Frustum(),clip=new T.Matrix4()
   // Make the surface available to shader compilation before the first cull.
   addDraw().visible=false
-  let used=0
+  if(few)addDraw(fewDraws,few).visible=false
+  // Where a surface is broken up by its thin patches, a few faces out of
+  // sight cost less than another draw.
+  const spill=thin?1500:0
+  let used=0,usedFew=0
+  const show=(draw,start,count)=>{
+    draw.visible=true
+    draw.geometry.drawRange.start=start;draw.geometry.drawRange.count=count
+    return draw.geometry.drawRange
+  }
   return (t,camera)=>{
     frustum.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
-    let n=0,run
+    let n=0,m=0,run=null,thinRun=null
     for(const cell of cells){
       if(cover&&cell.covered&&camera.position.y>cover.height)break
-      if(!frustum.intersectsBox(cell.box)||reach&&cell.box.distanceToPoint(camera.position)>reach.value){run=null;continue}
-      if(!run){
-        const draw=draws[n++]??addDraw()
-        draw.visible=true
-        run=draw.geometry.drawRange
-        run.start=cell.start;run.count=0
+      const d=reach||thin?cell.box.distanceToPoint(camera.position):0
+      if(!frustum.intersectsBox(cell.box)||reach&&d>reach.value){
+        if(!thin)run=null
+        continue
       }
-      run.count+=cell.count
+      // One spare metre keeps a patch on the line from changing its mind.
+      cell.thinned=!!thin&&d>thin.from-(cell.thinned?1:0)
+      if(cell.thinned){
+        if(!thinRun||cell.far-thinRun.start-thinRun.count>4*spill)thinRun=show(fewDraws[m++]??addDraw(fewDraws,few),cell.far,0)
+        thinRun.count=cell.far+cell.few-thinRun.start
+        continue
+      }
+      if(!run||cell.start-run.start-run.count>spill)run=show(draws[n++]??addDraw(),cell.start,0)
+      run.count=cell.start+cell.count-run.start
+    }
+    for(let i=n;i<used;i++)draws[i].visible=false
+    for(let i=m;i<usedFew;i++)fewDraws[i].visible=false
+    used=n;usedFew=m
+  }
+}
+
+// The ground of an island is a grid of even squares. Near the eye all of its
+// corners are drawn, and farther off every second one. The rim of a patch
+// always keeps all of its corners, so two neighbours meet without a gap
+// whatever each of them has chosen.
+export const groundSteps=[[1,34],[2,Infinity]]
+export function patchFaces(columns,x,z,w,d,step,visit){
+  const at=(i,j)=>(z+Math.min(j,d))*columns+x+Math.min(i,w)
+  for(let j=0;j<d;j+=step)for(let i=0;i<w;i+=step){
+    const r=Math.min(w,i+step),b=Math.min(d,j+step),near=j===0,far=b===d,left=i===0,right=r===w
+    // Walk round the square, with every corner of the grid along an outer
+    // side, and fan out from one that lies on no such side if there is one.
+    const loop=[]
+    if(left)for(let q=j;q<b;q++)loop.push(at(i,q));else loop.push(at(i,j))
+    if(far)for(let q=i;q<r;q++)loop.push(at(q,b));else loop.push(at(i,b))
+    if(right)for(let q=b;q>j;q--)loop.push(at(r,q));else loop.push(at(r,b))
+    if(near)for(let q=r;q>i;q--)loop.push(at(q,j));else loop.push(at(r,j))
+    const heart=loop.indexOf(at(left?r:i,near?b:j)),n=loop.length
+    for(let k=1;k<n-1;k++)visit(loop[heart],loop[(heart+k)%n],loop[(heart+k+1)%n])
+  }
+}
+export function tileGround(mesh,columns,{span=20,mask,height}){
+  const {geometry:g,parent}=mesh,position=g.attributes.position,rows=position.count/columns
+  const cells=[],p=new T.Vector3(),index=[]
+  for(let cx=0,x=0;x<columns-1;cx++,x+=span){
+    const line=[]
+    for(let z=0;z<rows-1;z+=span){
+      const w=Math.min(span,columns-1-x),d=Math.min(span,rows-1-z),box=new T.Box3()
+      for(let j=z;j<=z+d;j++)for(let i=x;i<=x+w;i++)box.expandByPoint(p.fromBufferAttribute(position,j*columns+i))
+      line.push({x,z,w,d,box,ranges:[]})
+    }
+    // Go up one column and down the next, so that runs carry on.
+    cells.push(...cx%2?line.reverse():line)
+  }
+  // What the opaque sea hides follows after the rest of each level.
+  for(const [step] of groundSteps)for(const sunk of [0,1]){
+    for(const cell of cells){
+      const start=index.length
+      patchFaces(columns,cell.x,cell.z,cell.w,cell.d,step,(a,b,c)=>{if(+!!(mask[a]&&mask[b]&&mask[c])===sunk)index.push(a,b,c)})
+      cell.ranges.push([start,index.length-start])
+    }
+  }
+  g.setIndex(new T.BufferAttribute(new Uint32Array(index),1))
+  g.computeBoundingSphere()
+  const frustum=new T.Frustum(),clip=new T.Matrix4(),draws=[],level=new Uint8Array(cells.length)
+  function addDraw(){
+    const part=new T.BufferGeometry()
+    for(const [name,attr] of Object.entries(g.attributes))part.setAttribute(name,attr)
+    part.setIndex(g.index);part.boundingSphere=g.boundingSphere
+    const draw=new T.Mesh(part,mesh.material)
+    draw.layers.mask=mesh.layers.mask;draw.renderOrder=mesh.renderOrder;draw.receiveShadow=mesh.receiveShadow
+    draw.name=mesh.name;draw.frustumCulled=false
+    parent.add(fixed(draw));draws.push(draw)
+    return draw
+  }
+  parent.remove(mesh)
+  addDraw().visible=false
+  let used=0
+  return (t,camera)=>{
+    const eye=camera.position,under=eye.y<=height
+    frustum.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
+    for(let i=0;i<cells.length;i++){
+      // One spare metre keeps a patch on the line from changing its mind.
+      const {box}=cells[i],d=box.distanceToPoint(eye)-(level[i]?1:0)
+      level[i]=frustum.intersectsBox(box)?1+groundSteps.findIndex(([,far])=>d<far):0
+    }
+    let n=0
+    for(let k=0;k<groundSteps.length;k++)for(let sunk=0;sunk<=+under;sunk++){
+      let run=null,gap=0
+      for(let i=0;i<cells.length;i++){
+        const [start,count]=cells[i].ranges[2*k+sunk]
+        if(level[i]!==k+1){
+          // A few patches out of sight cost less than another draw, once
+          // they are down to a handful of triangles each.
+          if((gap+=count)>(k?6000:1500))run=null
+          continue
+        }
+        if(!count)continue
+        gap=0
+        if(!run){
+          const draw=draws[n++]??addDraw()
+          draw.visible=true
+          run=draw.geometry.drawRange
+          run.start=start
+        }
+        run.count=start+count-run.start
+      }
     }
     for(let i=n;i<used;i++)draws[i].visible=false
     used=n

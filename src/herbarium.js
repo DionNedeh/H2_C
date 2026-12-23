@@ -4,7 +4,7 @@ import {canopyLight} from './canopy.js'
 import {stirSource,intoLeaf,windy,lensFade} from './breeze.js'
 import {tau} from './motion.js'
 import {random,rgb,geo} from './art.js'
-import {weather} from './noise.js'
+import {weather,lichen} from './noise.js'
 import {elevation} from './land.js'
 
 // Build folded blades as small indexed surfaces. The center vein is a
@@ -261,7 +261,7 @@ stone.onBeforeCompile=s=>{
     granite=(modelMatrix*instanceMatrix*vec4(position,1.)).xyz;
     upward=(modelMatrix*instanceMatrix*vec4(normal,0.)).y/max(.0001,length(instanceMatrix[1].xyz));
   `)
-  s.fragmentShader='uniform sampler2D field; varying vec3 granite; varying float upward;\n'+s.fragmentShader.replace('#include <map_fragment>',`
+  s.fragmentShader='uniform sampler2D field; varying vec3 granite; varying float upward;\n'+lichen+s.fragmentShader.replace('#include <map_fragment>',`
     vec2 tile=granite.xz+granite.y*vec2(.641,.47);
     vec4 fleck=texture2D(field,tile*.33);
     vec4 crag=texture2D(field,tile*.095+.027*fleck.r);
@@ -277,7 +277,14 @@ stone.onBeforeCompile=s=>{
   `).replace('#include <color_fragment>',`
     #include <color_fragment>
     // Painted after the stone's own tint, so every rock grows the same green.
-    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.04,.1,.07)*(.48+fleck.g),moss*.714);
+    vec4 tuft=texture2D(field,tile*1.9);
+    // Fine cracks run through the bare stone, and lichen settles beside them.
+    float crack=1.-smoothstep(.02,.02+.05*clarity+fwidth(trace),abs(trace-.31));
+    diffuseColor.rgb*=1.-.3*crack*clarity*dry;
+    float coin=lichen(tile*4.3,.6*(tuft.g-.5))*clarity*dry*(1.-moss);
+    diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.26,.34,.32),vec3(.42,.36,.26),fleck.b),.46*coin);
+    vec3 velvet=mix(vec3(.03,.085,.06),vec3(.15,.24,.1),clamp(1.6*tuft.r-.4+.3*fleck.b,0.,1.));
+    diffuseColor.rgb=mix(diffuseColor.rgb,velvet*(.62+.7*fleck.g),moss*.8);
   `).replace('#include <roughnessmap_fragment>',`
     #include <roughnessmap_fragment>
     roughnessFactor*=.336+.531*dry+.136*crag.r;

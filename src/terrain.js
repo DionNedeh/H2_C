@@ -1,12 +1,14 @@
 import * as T from 'three'
 import {groundLights} from './lamplight.js'
 import {tidepools} from './tidepools.js'
-import {tileSurface} from './visibility.js'
+import {tileGround} from './visibility.js'
 import {weather} from './noise.js'
+import {plot,fallen,clover,groundSurvey,groundRelief,carpet} from './turf.js'
+import {windy} from './breeze.js'
 import {tau,obstacles} from './motion.js'
 import {paving,pavingRelief} from './grove.js'
 import {inlaidStone} from './inlay.js'
-import {elevation,here,plazas,roadPaths as paths,shore,tide} from './land.js'
+import {elevation,here,plazas,roadPaths as paths,shore,tide,waterLevel} from './land.js'
 import {seaLevel} from './world.js'
 import {shops,shopWalks} from './places.js'
 import {mesh,random,rgb} from './art.js'
@@ -20,7 +22,23 @@ export const founded=o=>!o.koiOnly&&o.h>=.54&&o.y<=elevation(o.x,o.z)+.44
 export const contactReach=r=>r+Math.min(1.17,.34+r*.56)
 export const contactShade=(d,r)=>.412+.588*fade(d,r*.62,contactReach(r))
 
-export function terrain({scene,foliage,put,lamp,plants,glow,tree,updates}){
+// The last tide left water where the paving dips. A puddle needs a level bed
+// and room between it and the next, and keeps off the doorsteps.
+export function hollows(roadAt){
+  const rnd=random(61420),found=[]
+  for(const {width,route} of paths)for(let j=6;j<route.length-6;j+=3){
+    const a=route[j],t=route[j+1].clone().sub(route[j-1]).normalize(),off=(2*rnd()-1)*(width-.5),r=.32+.5*rnd()**1.6,luck=rnd()
+    const x=a.x+off*t.z,z=a.z-off*t.x,h=elevation(x,z),lie=(u,w)=>elevation(x+u,z+w)
+    const steep=Math.hypot(lie(.5,0)-lie(-.5,0),lie(0,.5)-lie(0,-.5)),dip=lie(1.2,0)+lie(-1.2,0)+lie(0,1.2)+lie(0,-1.2)-4*h
+    if(h<waterLevel(x,z)+.1||steep>.055||roadAt.fine(x,z)>-.42||luck>.34+dip*9)continue
+    if(shops.some(s=>s.door.distanceToSquared(a)<5)||found.some(([u,w,q])=>Math.hypot(u-x,w-z)<1.6+q+r))continue
+    found.push([x,z,r])
+  }
+  return found
+}
+
+export function terrain(context){
+  const {scene,foliage,put,lamp,plants,glow,tree,poppy,updates}=context
   const rnd=random(437)
   const map=paving()
   const land=new T.PlaneGeometry(136,130,340,325)
@@ -43,7 +61,15 @@ export function terrain({scene,foliage,put,lamp,plants,glow,tree,updates}){
     pave([shop.door],1.32)
     pave([shop],2.18)
   }
-  const roadAt=(x,z)=>field[Math.round((z+94)*2.5)*341+Math.round((x+70)*2.5)]
+  // Whoever plants a tree asks where its roots may run.
+  const roadAt=context.roadAt=(x,z)=>field[Math.round((z+94)*2.5)*341+Math.round((x+70)*2.5)]
+  // The same distance without its steps, for whatever is laid by the inch.
+  function between(list,stride,first,x,z){
+    const a=Math.min(339.99,Math.max(0,(x+70)*2.5)),b=Math.min(324.99,Math.max(0,(z+94)*2.5)),i=Math.floor(a),j=Math.floor(b)
+    const n=(j*341+i)*stride+first,u=a-i,w=b-j,below=n+341*stride
+    return (list[n]*(1-u)+list[n+stride]*u)*(1-w)+(list[below]*(1-u)+list[below+stride]*u)*w
+  }
+  roadAt.fine=(x,z)=>between(field,1,0,x,z)
   const colors=[],depth=new Uint8Array(p.count),submerged=new Uint8Array(p.count)
   // Slate, the two greens of the lawns and the rose of the western heath.
   const [slate,shade,blade,heather]=[0xb5acc1,0x334453,0x587554,0x965672].map(c=>rgb(c))
@@ -75,6 +101,11 @@ export function terrain({scene,foliage,put,lamp,plants,glow,tree,updates}){
   scene.userData.contour=contour
   land.setAttribute('color',new T.Float32BufferAttribute(colors,3))
   land.computeVertexNormals()
+  // What lies on the ground is surveyed once the garden is laid out. Until
+  // then the shader reads an empty page.
+  const survey={value:null},wear=new Float32Array(p.count).fill(1)
+  // Puddles mirror the painted sky itself, where there is one.
+  const vault=scene.userData.firmament
   const ground=mesh(scene,land,new T.MeshStandardMaterial({map,bumpMap:map,bumpScale:.071,vertexColors:true,
     roughness:.77,metalness:.14}))
   // Share the unfiltered distance so the inlay follows the paving through
@@ -87,7 +118,9 @@ export function terrain({scene,foliage,put,lamp,plants,glow,tree,updates}){
     groundLights(shader)
     inlaidStone(shader)
     // The slate's joints stop at the grass.
-    pavingRelief(shader,{over:'slope*=1.-turf;'})
+    pavingRelief(shader,{over:'slope*=1.-turf;slope*=1.-.94*puddle;'})
+    windy(shader)
+    Object.assign(shader.uniforms,vault?.common,{survey,fallen:{value:fallen()},clover:{value:clover()}})
     shader.uniforms.loam={value:weather()}
     shader.uniforms.waterline={value:tide}
     const tone=c=>`vec3(${c.toArray()})`
@@ -103,7 +136,7 @@ export function terrain({scene,foliage,put,lamp,plants,glow,tree,updates}){
       vec3 sod=mix(mix(${tone(shade)},${tone(blade)},drift),${tone(heather)},.49*smoothstep(11.,38.,-position.x));
       lawn=color*sod/mix(${tone(slate)},sod,smoothstep(-.16,.29,edge));
     `)
-    shader.fragmentShader='uniform sampler2D loam;varying vec3 verge,lawn;varying vec2 site;varying float lampGlow;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+    shader.fragmentShader=(vault?.dusk??'')+'uniform sampler2D loam,survey,fallen,clover;uniform vec4 air;varying vec3 verge,lawn;varying vec2 site;varying float lampGlow;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
       vec4 tint=diffuseColor;
       #include <map_fragment>
       vec4 motes=texture2D(loam,site*.27);
@@ -148,18 +181,93 @@ export function terrain({scene,foliage,put,lamp,plants,glow,tree,updates}){
       // Blades lean every way, and each catches the light on one side.
       vec2 lean=(blades.gb-.5)*(.35*nearby*turf);
       float worn=1.-.135*loamMap.g+.104*motes.b;
+      // Feet have paled the crown of the road and rounded its slabs. Damp
+      // has darkened others in broad stains, some violet and some rose.
+      worn*=1.+.15*smoothstep(-.5,-1.5,verge.x)*loamMap.r;
+      diffuseColor.rgb*=mix(vec3(.84,.88,1.06),vec3(1.12,1.03,.95),smoothstep(.25,.75,loamMap.b+.3*(motes.g-.5)));
       diffuseColor.rgb=mix(diffuseColor.rgb*worn*(1.-.35*eave),dirt,turf);
       diffuseColor.rgb+=vec3(.04,.031,.03)*(1.-turf)*pollen;
+      // Read what has come down on the ground: petals, leaves and puddles.
+      vec2 pageX=dFdx(site),pageY=dFdy(site);
+      vec4 strewn=texture2D(survey,(site-vec2(${plot.x}.,${plot.z}.))/vec2(${plot.w}.,${plot.d}.));
+      float close=1.-smoothstep(9.,24.,range);
+      float puddle=smoothstep(.44,.58,strewn.a+.09*(motes.r-.5))*(1.-turf);
+      float damp=smoothstep(.1,.5,strewn.a)*(1.-turf);
+      // Moss fills the joints that are seldom trodden, and swells out of
+      // them toward the grass.
+      float shy=smoothstep(.34,.7,.62*loamMap.b+.2*motes.g+.42*smoothstep(-1.15,-.1,verge.x)+.12*damp);
+      float cleft=1.-smoothstep(.1,.165+.075*shy+.03*motes.b,sampledDiffuseColor.r);
+      float cushion=smoothstep(.6,.74,motes.r+.33*smoothstep(-.62,.04,verge.x)-.1*(1.-shy))*smoothstep(-.7,-.1,verge.x);
+      float moss=max(cleft*shy,cushion*.9)*(1.-turf)*(1.-puddle)*smoothstep(.055,.12,bank);
+      vec3 velvet=mix(vec3(.05,.14,.1),vec3(.2,.34,.14),motes.r*.7+.5*(stroke-.2));
+      diffuseColor.rgb=mix(diffuseColor.rgb,velvet*1.35,moss*.86);
+      matte=max(matte,moss);
+      lean+=(blades.gb-.5)*.5*moss*nearby;
+      // Pebbles are kicked to the edge of the road and lie there in grit.
+      vec2 grit=vec2(0.);
+      float strip=smoothstep(-.5,-.02,verge.x)*(1.-smoothstep(.06,.42,verge.x))*(1.-puddle);
+      if(range<15.&&strip>.01)for(int k=0;k<2;k++){
+        vec2 at=site*(k==0?7.3:15.1)+float(k)*3.7,cell=floor(at);
+        vec3 roll=fract(sin(vec3(dot(cell,vec2(127.1,311.7)),dot(cell,vec2(269.5,183.3)),dot(cell,vec2(419.2,371.9))))*43758.5453);
+        vec2 off=fract(at)-.5-.24*(roll.xy-.5);
+        float size=.16+.19*roll.z,d=length(off*vec2(1.,1.+.5*roll.x))/size;
+        float pebble=(1.-smoothstep(.86,1.02,d))*step(roll.y*1.08,strip*(.3+.7*motes.g))*(1.-smoothstep(9.,15.,range));
+        vec3 shell=mix(mix(vec3(.3,.31,.42),vec3(.46,.36,.4),roll.x),vec3(.62,.58,.62),step(.86,roll.z));
+        diffuseColor.rgb=mix(diffuseColor.rgb*(1.-.45*strip*(1.-smoothstep(.9,1.5,d))*step(roll.y*1.08,strip)*close),shell*(.75+.4*(1.-d*d)),pebble);
+        grit=mix(grit,off/size*d*.85,pebble);
+        moss*=1.-pebble;turf*=1.-.8*pebble;
+      }
+      // Clover and star-flowers fill the lawn between the beds.
+      vec3 sprig=vec3(0.);float sprigCover=0.,bloom=0.;
+      if(range<26.&&turf>.1){
+        float bed=smoothstep(.46,.66,loamMap.b*.75+.32*motes.g)*(1.-.8*heath)*smoothstep(.07,.13,bank)*step(.05,strewn.r);
+        float field=smoothstep(.5,.74,loamMap.g*.8+.26*motes.b)*(1.-.5*heath)*smoothstep(.07,.13,bank);
+        vec4 sown=textureGrad(clover,site*.53,pageX*.53,pageY*.53);
+        float blur=smoothstep(6.,17.,range);
+        float trefoil=smoothstep(-.03,.03,bed*.9-sown.g)*step(.02,sown.r);
+        float star=smoothstep(-.03,.03,field*.72-sown.a)*step(.03,sown.b);
+        sprigCover=turf*close*mix(trefoil,.34*bed,blur);
+        sprig=mix(vec3(.035,.13,.085),vec3(.13,.3,.17),mix(sown.r,.5,blur));
+        bloom=turf*close*mix(star,.09*field,blur);
+        sprig=mix(sprig,mix(vec3(.95,.62,.2),mix(vec3(.55,.5,.86),vec3(.86,.72,.84),fract(sown.a*7.7)),smoothstep(.3,.46,mix(sown.b,.8,blur))),bloom);
+        sprigCover=max(sprigCover,bloom);
+      }
+      // Petals and leaves lie over everything, and float on the puddles.
+      vec3 drop=vec3(0.);float dropCover=0.;
+      if(range<30.&&strewn.g+strewn.b>.015){
+        vec4 fell=textureGrad(fallen,site*.47,pageX*.47,pageY*.47);
+        float blur=smoothstep(7.,19.,range),aloft=1.-smoothstep(20.,30.,range);
+        float brown=mix(smoothstep(-.03,.03,strewn.b*.85-fell.a)*step(.03,fell.b),strewn.b*.3,blur)*aloft;
+        float mauve=mix(smoothstep(-.03,.03,strewn.g*.95-fell.g)*step(.03,fell.r),strewn.g*.42,blur)*aloft;
+        float kind=fract(fell.a*9.7),hue=fract(fell.g*7.3);
+        drop=mix(vec3(.15,.075,.085),mix(vec3(.36,.15,.07),vec3(.3,.21,.09),kind),mix(fell.b,.6,blur))*(.5+.8*mix(fell.b,.6,blur));
+        drop=mix(drop,mix(vec3(.4,.17,.56),vec3(.8,.44,.64),mix(hue,.5,blur))*(.3+.9*mix(fell.r,.7,blur)),mauve/max(.001,max(mauve,brown)));
+        dropCover=max(mauve,brown)*smoothstep(-.02,.04,bank);
+      }
       vec2 cuts=roadInlay(verge.x)+.24*(1.-verge.y);
       vec3 alloy=vec3(1.,.49,.174)*(.86+.26*loamMap.g);
       float gleam=.62;
     `)
     shader.fragmentShader=shader.fragmentShader
-      .replace('#include <color_fragment>','diffuseColor.rgb*=paint;')
+      .replace('#include <color_fragment>',`
+        diffuseColor.rgb*=paint;
+        // Wet slate is darker, and more so under standing water.
+        diffuseColor.rgb*=1.-.3*damp-.55*puddle;
+        // What has fallen keeps its own colour, and only the shade it lies in.
+        float dim=clamp(dot(paint,vec3(.7,1.,.6))/mix(1.02,.17,smoothstep(-.16,.29,verge.x)),.35,1.12);
+        diffuseColor.rgb=mix(diffuseColor.rgb,sprig*dim*.8,sprigCover);
+        diffuseColor.rgb=mix(diffuseColor.rgb*(1.-.3*dropCover),drop*dim*.8,dropCover);
+        matte=max(matte,dropCover);
+        puddle*=1.-dropCover;
+        // The moon reaches the lawn between the lamps.
+        diffuseColor.rgb*=1.+.3*turf*(1.-dropCover);
+      `)
       .replace('#include <roughnessmap_fragment>',`
         float roughnessFactor=roughness*sampledDiffuseColor.g;
         roughnessFactor=mix(clamp(roughnessFactor+.068*loamMap.g,.27,.65),.852,matte);
         roughnessFactor=mix(roughnessFactor,.33,wet*turf);
+        roughnessFactor=mix(roughnessFactor,.3,.6*damp*(1.-dropCover));
+        roughnessFactor=mix(roughnessFactor,.07,puddle);
       `)
       .replace('#include <metalnessmap_fragment>',`
         #include <metalnessmap_fragment>
@@ -171,13 +279,31 @@ export function terrain({scene,foliage,put,lamp,plants,glow,tree,updates}){
       .replace('#include <emissivemap_fragment>',`
         #include <emissivemap_fragment>
         if(lean!=vec2(0.))normal=normalize(normal+mat3(viewMatrix)*vec3(-.61*lean.x-.79*lean.y,0.,.61*lean.y-.79*lean.x));
+        if(grit!=vec2(0.))normal=normalize(normal+mat3(viewMatrix)*vec3(grit.x,0.,grit.y));
         totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.44,.13)*lampGlow*(1.2+.2*turf);
+        totalEmissiveRadiance+=diffuseColor.rgb*(vec3(.5,.46,.6)*(bloom*.8+dropCover*.14)+vec3(.12,.17,.2)*turf);
+        if(puddle>.01){
+          // A puddle holds the evening: rose low down, violet overhead, the
+          // glow of the sun to the west and a few stars. Wind rides over it.
+          vec3 eye=normalize(vViewPosition);
+          vec2 riffle=vec2(sin(site.x*19.+air.x*2.3+3.*motes.g),cos(site.y*23.-air.x*1.9+3.*motes.b))*(.006+.012*motes.a);
+          vec3 surf=normalize(mat3(viewMatrix)*vec3(riffle.x,1.,riffle.y));
+          vec3 ray=(vec4(reflect(-eye,surf),0.)*viewMatrix).xyz;
+          float sheen=.12+.88*pow(1.-clamp(dot(eye,surf),0.,1.),3.);
+          ray=normalize(vec3(ray.x,max(ray.y,.02),ray.z));
+          vec3 evening=${vault?'heavens(ray)':'mix(vec3(.6,.3,.43),vec3(.085,.07,.24),smoothstep(-.02,.55,ray.y))'};
+          vec2 vault=ray.xz/(ray.y+.35)*17.,cell=floor(vault);
+          float lot=fract(sin(dot(cell,vec2(41.3,289.1)))*45758.5);
+          float spark=(1.-smoothstep(.03,.16,length(fract(vault)-.5)))*step(.88,lot)*(.6+.4*sin(air.x*1.7+lot*80.));
+          totalEmissiveRadiance+=puddle*(evening*sheen*.92+vec3(.7,.75,1.)*spark*.55*close);
+          normal=normalize(mix(normal,surf,puddle));
+        }
       `)
   }
   ground.receiveShadow=true
   // Below the foliage and buildings that hide it, and before the water (9).
   ground.renderOrder=8
-  updates.push(tileSurface(ground,8,0,{mask:submerged,height:tide+.5}))
+  updates.push(tileGround(ground,341,{mask:submerged,height:tide+.5}))
   const stones=[]
   for(const {width,route} of paths){
     for(const s of [-1,1]){
@@ -221,6 +347,7 @@ export function terrain({scene,foliage,put,lamp,plants,glow,tree,updates}){
     // Report a move, or that the only free spot was on a path.
     return [u,w,a,moved&&roadAt(u,w)<.1?-1:moved]
   }
+  Object.assign(roadAt,{clear,stones})
   // Different districts share the road network, but the banks change palette.
   const tufts=[],shrubs=[]
   for(let i=0;i<2550;i++){
@@ -262,19 +389,9 @@ export function terrain({scene,foliage,put,lamp,plants,glow,tree,updates}){
     // A poppy that came up under a stone flowers at its foot. One with no
     // room still takes its size, so the plants after it keep theirs.
     const [x,z,,moved]=clear(u,w,a),y=elevation(x,z)
-    const size=.44+rnd()*.67,h=y+size*.49
+    const size=.44+rnd()*.67
     if(moved<0)continue
-    put('pole',0x385e41,x,(h+y)/2,z,.012,h-y,.012)
-    for(let j=0;j<2;j++){
-      const b=a+2.6*j+i
-      put('leaf',j?0x4f8f66:0x437f63,x+.06*size*Math.sin(b),y+.075*size,z+.06*size*Math.cos(b),.06*size,.15*size,.014,1,b)
-    }
-    for(let j=0;j<5;j++){
-      const f=j*tau/5
-      put('leaf',j%2?0xff5332:0xd72840,x+.065*size*Math.sin(f),h,z+.065*size*Math.cos(f),.084*size,.103*size,.04,.93,f)
-    }
-    put('bud',0x4e1d34,x,h+.025,z,.049*size)
-    glow('bud',0xffc432,x,h+.061,z,.025*size)
+    poppy(x,y,z,size,a+i)
   }
   const fringe=tidepools({scene,put,glow})
   for(const i of [2,4]){
@@ -309,7 +426,10 @@ export function terrain({scene,foliage,put,lamp,plants,glow,tree,updates}){
   // outside the live shadow map and in the light graphics preset.
   roadAt.groundContacts=()=>{
     const color=land.getAttribute('color'),lit=new Float32Array(color.count).fill(1),seat=lit.slice()
-    const dim=(v,k)=>color.setXYZ(v,color.getX(v)*k,color.getY(v)*k,color.getZ(v)*(.29+.71*k))
+    const dim=(v,k)=>{
+      color.setXYZ(v,color.getX(v)*k,color.getY(v)*k,color.getZ(v)*(.29+.71*k))
+      wear[v]*=k
+    }
     for(const {x,z,r} of obstacles.filter(founded)){
       around(x,z,contactReach(r),(v,d)=>{
         const k=contactShade(d,r)
@@ -343,6 +463,14 @@ export function terrain({scene,foliage,put,lamp,plants,glow,tree,updates}){
       })
     }
     land.getAttribute('lamp').needsUpdate=true
+  }
+  // Last of all, note where grass may grow and what has fallen, and lay the
+  // lawn. It takes its height, shade and lamplight from the finished ground.
+  roadAt.turf=trees=>{
+    survey.value=groundSurvey({height:(x,z)=>between(p.array,3,1,x,z),still:waterLevel,paths:roadAt.fine,stones,trees,
+      solids:obstacles.filter(founded),puddles:hollows(roadAt)})
+    const relief=groundRelief(p,land.getAttribute('edge'),land.getAttribute('lamp'),wear,341)
+    return carpet(scene,{relief,survey:survey.value,tones:[shade,blade,heather],height:elevation})
   }
   return roadAt
 }

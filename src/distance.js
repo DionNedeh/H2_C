@@ -12,8 +12,8 @@ const shadowOnly=new T.MeshBasicMaterial()
 const leaves=[()=>new T.OctahedronGeometry(1),24,102]
 const lowPlans=new Map([
   [geo.leaf,leaves],[geo.shard,leaves],
-  [geo.bud,[()=>new T.SphereGeometry(1,5,3),27,Infinity]],
-  [geo.crown,[()=>new T.IcosahedronGeometry(1),31,Infinity]],
+  [geo.bud,[()=>new T.SphereGeometry(1,5,3),19,Infinity]],
+  [geo.crown,[()=>new T.IcosahedronGeometry(1),23,Infinity]],
   [geo.ring,[()=>new T.TorusGeometry(1,.018,4,26),19,Infinity]],
   [geo.orb,[()=>new T.SphereGeometry(1,9,6),26,Infinity]]
 ])
@@ -90,7 +90,7 @@ function visibleBatches(scene,src,low,close,distant,{cell=2,ordered=false,roomy=
     extent.union(low.boundingBox)
   }
   const levels=[]
-  const sways=!!(g.attributes.bend||g.attributes.sway)||src.userData.rosettes||src.userData.aquatic
+  const sways=!!(g.attributes.bend||g.attributes.sway)||src.userData.rosettes||src.userData.aquatic||src.userData.sways
   // Pack plants and other loose shapes from near to far, so close leaves
   // hide the ones behind before they are lit. Leave buildings alone. Their
   // panels can share a plane, where the last one drawn has to stay on top.
@@ -366,7 +366,7 @@ export function prepareScenery(scene,{roomy=false}={}){
     const g=source.geometry
     let plan=source.userData.detailPlan||lowPlans.get(g)
     if(g.type==='PlaneGeometry'&&g.attributes.bend&&g.parameters.widthSegments===5){
-      plan=[()=>coarsePatch(g,5,6,2,2),29,Infinity]
+      plan=[()=>coarsePatch(g,5,6,2,2),22,Infinity]
     }
     if(source.userData.rosettes)plan=[()=>coarsePatch(g,4,6,2,2),25,98]
     if(source.userData.flowers)plan=[()=>coarsePatch(g,15,3,5,2),22,102]

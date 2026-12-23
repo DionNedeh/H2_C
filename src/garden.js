@@ -7,7 +7,7 @@ import {mesh,lit,staticHalo,haloBatch,random,batcher,joint,sweep,rgb} from './ar
 import {elevation,tide,lotusPool} from './land.js'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {botany,weatherStone} from './herbarium.js'
-import {weather} from './noise.js'
+import {weather,lichen} from './noise.js'
 import {lanternField} from './lanterns.js'
 import {prepareScenery} from './distance.js'
 import {terrain} from './terrain.js'
@@ -30,6 +30,10 @@ import {orrery} from './orrery.js'
 import {pathLamps} from './path-lamps.js'
 import {wisteria} from './wisteria.js'
 import {footpath} from './breeze.js'
+import {beds,leafBlades} from './flora.js'
+import {plantings} from './plantings.js'
+import {treefolk} from './treefolk.js'
+import {vignettes} from './vignettes.js'
 import {towers,stalls,pathLights,parkTrees,ribs,pavilionCrown,display} from './vesper.js'
 const warm=0xffce92,trim=0xcf8866
 const choose=(r,items)=>items[Math.floor(r()*items.length)]
@@ -38,6 +42,7 @@ export function createGarden(scene){
   const lamps=lanternField(scene),flowers=wisteria(scene),wood=barkDetail()
   const rnd=random(738),pick=items=>choose(rnd,items)
   const {put,flush}=batcher(scene),updates=[footpath(),skyAndWater(scene)],foliage=grove(scene),garden=botany(scene)
+  const flora=beds(scene),trunks=[],dyes=random(70100)
   obstacles.length=0
   scene.userData.lanterns=[]
   scene.userData.movingFacades=[]
@@ -80,12 +85,10 @@ export function createGarden(scene){
     for(let j=0;j<5;j++){
       const a=rnd()*tau,l=rnd()*s*.57,b=x+Math.cos(a)*l,c=z+Math.sin(a)*l,h=y+s*(.21+rnd()*.19)
       const bottom=tray?y-.07*s:Math.min(y-.042*s,elevation(b,c))
-      put('cube',0x3c775c,b,(h+bottom)/2,c,.014*s,h-bottom,.014*s)
-      glow('bud',warm,b,h+.023*s,c,.041*s)
-      for(let k=0;k<5;k++){
-        const ph=tau*k/5
-        put('leaf',petal,b+.068*s*Math.cos(ph),h,c+.068*s*Math.sin(ph),.037*s,.024*s,.049*s,.36,1.57-ph,0)
-      }
+      // One little plant with its stem and all its petals, a shade apart from
+      // its sisters. The stem is stretched to reach the soil below it.
+      const size=s*(.94+.24*dyes())
+      flora.add('bloom',b,h,c,size,dyes()*tau,rgb(petal).multiplyScalar(.82+.36*dyes()),.24*dyes()-.12,.24*dyes()-.12,Math.max(1,(h-bottom)/(.38*size)))
     }
   }
   const goldWake=natural.curve.getSpacedPoints(98)
@@ -93,8 +96,10 @@ export function createGarden(scene){
   bark.onBeforeCompile=shader=>{
     canopyLight(shader)
     shader.uniforms.barkField={value:weather()}
-    shader.vertexShader='varying vec2 trunkUV;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\ntrunkUV=uv;')
-    shader.fragmentShader='uniform sampler2D barkField; varying vec2 trunkUV;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+    // Moss keeps to the side that never sees the sun. The timber is built in
+    // place, so its normals already look the way they do in the garden.
+    shader.vertexShader='varying vec2 trunkUV;varying vec3 trunkAt,trunkOut;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\ntrunkUV=uv;trunkAt=position;trunkOut=normal;')
+    shader.fragmentShader='uniform sampler2D barkField; varying vec2 trunkUV;varying vec3 trunkAt,trunkOut;\n'+lichen+shader.fragmentShader.replace('#include <color_fragment>',`
       #include <color_fragment>
       float v=trunkUV.y;
       vec3 swirl=texture2D(barkField,trunkUV*vec2(.96,.316)).rgb-.5;
@@ -105,6 +110,35 @@ export function createGarden(scene){
       diffuseColor.rgb+=vec3(.044,.02,.017)*pow(.5+.5*cos(grain*17.),9.)*fade;
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.033,.071,.055),
         .73*(1.-smoothstep(.04,.17,v+.19*swirl.z)));
+      // It lies thickest in the furrows, and frays out along the ridges.
+      vec3 pile=texture2D(barkField,trunkAt.xy*.61+trunkAt.zy*.47).rgb;
+      vec3 tufts=texture2D(barkField,trunkAt.xy*2.3+trunkAt.zy*1.9).rgb;
+      float north=dot(trunkOut,vec3(.64,.3,.7));
+      float moss=smoothstep(.36,.74,north+1.1*(pile.r-.5)+.7*(pile.g-.5)-.34*ridge)*(1.-smoothstep(.3,.62,v+.36*swirl.z));
+      vec3 velvet=mix(vec3(.022,.058,.044),vec3(.13,.21,.075),clamp(1.5*tufts.r-.35+.3*pile.b,0.,1.));
+      diffuseColor.rgb=mix(diffuseColor.rgb,velvet*(1.+.22*ridge*fade),moss*.84);
+      // Lichen makes pale coins on the other sides, seen from close by.
+      vec3 side=abs(trunkOut);
+      vec2 flank=side.y>max(side.x,side.z)?trunkAt.xz:side.x>side.z?trunkAt.zy:trunkAt.xy;
+      float coin=lichen(flank*5.6,.5*(tufts.g-.5)+.4*(pile.r-.5))*(1.-moss)*(1.-smoothstep(5.,14.,length(vViewPosition)));
+      diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.17,.25,.23),vec3(.34,.33,.22),tufts.b),.5*coin);
+    `).replace('#include <normal_fragment_maps>',`
+      #include <normal_fragment_maps>
+      if(fade>.01){
+        // The furrows are cut, not painted. Moss fills them in again.
+        // Only the broad ones, and only while each spans several pixels. The
+        // slope is read from blocks of four, which would show as a weave.
+        float near=(1.-smoothstep(2.5,11.,length(vViewPosition)))*(1.-smoothstep(.12,.42,fwidth(26.*grain)));
+        float depth=(.009*sin(26.*grain)*(1.-.75*moss)+.012*moss*tufts.r)*near;
+        vec3 px=dFdx(-vViewPosition),py=dFdy(-vViewPosition),r1=cross(py,normal),r2=cross(normal,px);
+        float det=dot(px,r1);
+        normal=normalize(max(abs(det),1e-9)*normal-sign(det)*(dFdx(depth)*r1+dFdy(depth)*r2));
+      }
+    `).replace('#include <opaque_fragment>',`
+      // The evening catches the edge of a bough before it catches its face.
+      float hem=pow(1.-min(1.,abs(dot(normal,normalize(vViewPosition)))),3.);
+      outgoingLight+=vec3(.12,.075,.13)*hem*smoothstep(-.4,.5,-north)+vec3(.05,.045,.1)*hem;
+      #include <opaque_fragment>
     `)
   }
   function tree(x,y,z,s,sign=1){
@@ -116,12 +150,21 @@ export function createGarden(scene){
     const b=(pts,rs)=>{
       limbs.push(sweep(pts,rs.map(v=>v*s),1,wood.sides,wood.steps,(t,a)=>rgb(0x24142d).lerp(rgb(0x995757),.21+.187*Math.cos(a*6+t)+t*.165)))
     }
-    b(trunk,[.55,.35,.24,.164,.04])
+    const radii=[.55,.35,.24,.164,.04],boughs=[]
+    b(trunk,radii)
+    trunks.push({x,z,s,trunk,radii,boughs})
     for(let k=0;k<5;k++){
-      const a=tau*k/5
-      const end=point(1.25*Math.cos(a),0,1.22*Math.sin(a))
-      end.y=elevation(end.x,end.z)-.046
-      b([point(-.05,.85,0),point(.38*Math.cos(a),.25,.38*Math.sin(a)),end],[.26,.222,.015])
+      // A root leaves the trunk as a buttress, winds over the turf half sunk
+      // in it and goes under. It stops short of any paving.
+      const a=tau*k/5,own=Math.sin(x*3.1+z*1.7+k*2.9),hug=(d,turn,lift)=>{
+        const p=point(d*Math.cos(a+turn),0,d*Math.sin(a+turn))
+        p.y=elevation(p.x,p.z)+lift*s
+        return p
+      }
+      let l=1.56+.24*own
+      while(l>1.25&&[l,.8*l].some(d=>{const p=hug(d,.3*own,0);return context.roadAt(p.x,p.z)<.12}))l-=.1
+      b([point(-.05,.85,0),point(.38*Math.cos(a),.25,.38*Math.sin(a)),hug(.5*l,-.14*own,.045),hug(.77*l,.2*own,.008),hug(l,.3*own,-.075)],
+        [.26,.215,.135,.085,.015])
     }
     for(let i=0;i<8;i++){
       const angle=i*2.4, dx=1+Math.sin(angle)*2.27,dz=Math.cos(angle)*1.76,h=3.64+rnd()*.98
@@ -139,6 +182,7 @@ export function createGarden(scene){
       obstacles.push({x:tip.x,y:tip.y-.41*s,z:tip.z,r:.82*s,h:1.05*s,koiOnly:true})
       const branch=[trunk[2],point(.64+dx*.21,3.18,dz*.35),point(.55+dx*.65,h-.4,dz*.7),tip]
       b(branch,[.192,.149,.094,.016])
+      boughs.push(branch)
       if(i%2===0&&z> -3&&Math.abs(x)<10)flowers.drape(branch,s,i)
       for(let j=0;j<9;j++){
         const a=rnd()*tau,l=rnd()*1.16,xx=tip.x+s*Math.cos(a)*l,zz=tip.z+s*Math.sin(a)*l
@@ -167,7 +211,9 @@ export function createGarden(scene){
     glow('bud',warm,x,y+.22*s,z,.102*s)
     lamps.light(x,y+.26*s,z,1.17*s,0xff9ad6,.8)
   }
-  const context={scene,put,glow,solid,lamp,plants,rnd,pick,updates,foliage,tree,garden,lamps}
+  const poppies=random(70110)
+  const poppy=(x,y,z,size,turn)=>flora.add('poppy',x,y,z,size,turn,choose(poppies,[0xffffff,0xffe2c8,0xffd0d6,0xffb98a]),.2*poppies()-.1,.2*poppies()-.1)
+  const context={scene,put,glow,solid,lamp,plants,rnd,pick,updates,foliage,tree,poppy,garden,lamps}
   const roadAt=terrain(context)
   updates.push(meadow(scene,roadAt,lamps))
   for(const [x,z,s,sign] of parkTrees)tree(x,elevation(x,z),z,s,sign)
@@ -213,14 +259,21 @@ export function createGarden(scene){
   creatures(context)
   keepsakes(context)
   teaTables(context)
+  // Everything that has a door, a bed or a berth is in its place. What grows
+  // wild and what was left lying about fills the ground between.
+  const woods=trunks.map(({x,z,s})=>[x,z,s]),{clocks}=plantings({beds:flora,roadAt,trees:woods})
+  treefolk({beds:flora,put,glow,roadAt,trunks})
+  vignettes({scene,put,glow,updates,clocks,trees:woods})
   updates.push(highTide(scene),wood.update,flowers.bloom(),garden.build(roadAt))
-  foliage.build()
+  foliage.build();flora.build()
   flush()
   dressCanopy(scene.children,0x5f9c8c)
   updates.push(aimThroughBranches)
-  weatherStone(scene)
+  weatherStone(scene);leafBlades(scene)
   roadAt.groundContacts()
   roadAt.lamplight(lanterns)
+  const grass=roadAt.turf(woods)
+  updates.push((t,camera)=>grass(t,camera,scene.userData.reduced))
   updates.push(lamps.finish(),prepareScenery(scene,{roomy:true}))
   const update=(t,camera,s,sun)=>updates.forEach(draw=>draw(t,camera,s,sun))
   return Object.assign(update,{roadAt})

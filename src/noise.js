@@ -37,3 +37,14 @@ export function weather(){
   field.generateMipmaps=field.needsUpdate=true
   return field
 }
+
+// Lichen grows in round coins, a little ragged and brightest at the rim. The
+// place is counted in cells, and about every other cell holds one.
+export const lichen=`
+float lichen(vec2 p,float ragged){
+  vec2 cell=floor(p);
+  vec3 lot=fract(sin(vec3(dot(cell,vec2(127.1,311.7)),dot(cell,vec2(269.5,183.3)),dot(cell,vec2(419.2,371.9))))*43758.5453);
+  float r=.12+.3*lot.z*lot.z,d=length(fract(p)-.5-(lot.xy-.5)*(1.-2.*r)*.9)/r+ragged;
+  return (1.-smoothstep(.82,1.,d))*(.5+.5*smoothstep(.4,.8,d))*step(.52,fract(lot.z*7.31+lot.x));
+}
+`

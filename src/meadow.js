@@ -12,9 +12,9 @@ const clock={value:0}
 // Field blades share the wind of the whole garden, and part around Nyx. Anchor
 // the root and bend only the upper half of each blade. A gust turns the blades
 // over, so a paler wave runs across the lawn with it. The band nearest a path
-// stays short and thin. Blades
-// with a reach sink into their turf over the last part of it, so that the
-// patches beyond can be left out without one being seen to go.
+// stays short and thin. Blades with a reach sink into their turf over the last
+// part of it, so that the patches beyond can be left out without one being
+// seen to go.
 function blades(reach){
   const m=new T.MeshBasicMaterial({side:T.DoubleSide,vertexColors:true})
   m.customProgramCacheKey=()=>reach?'lawn':'meadow'
@@ -81,13 +81,13 @@ function sward(){
       indices.push(at,at+1,at+2,at+2,at+1,at+3,at+2,at+3,at+4)
     }
   }
-  function grow(parent,size,reach){
+  function grow(parent,size,reach,thin){
     const field=new T.BufferGeometry()
     field.setAttribute('position',new T.Float32BufferAttribute(pos,3))
     field.setAttribute('color',paint=new T.Float32BufferAttribute(tint,3))
     field.setAttribute('bend',new T.Float32BufferAttribute(bend,1))
     field.setIndex(indices)
-    return tileSurface(mesh(parent,field,blades(reach)),size,.24,null,reach)
+    return tileSurface(mesh(parent,field,blades(reach)),size,.4,null,reach,thin)
   }
   // The lantern field hands out its pools once they are laid, each with the
   // axes it is measured along. Given the lamplight of the ground and its
@@ -157,7 +157,9 @@ export function meadow(scene,roadAt,lamps){
     if(base<-.08||d<.06||moorings.some(([u,w])=>Math.hypot(x-u,z-w)<2.9)||d>3&&shoreRnd()<.52)continue
     tuft(shoreRnd,x,z,d)
   }
-  const cull=turf.grow(scene,7)
+  // Past thirty-odd metres a blade is a third of a pixel wide, and every
+  // other one is enough.
+  const cull=turf.grow(scene,7,undefined,{from:32,keep:v=>Math.floor(v/5)%2===0})
   // Flutter individual blossom petals below the wisteria.
   const g=new T.PlaneGeometry(1,1,3,3),p=g.attributes.position,colors=[]
   for(let i=0;i<p.count;i++){
