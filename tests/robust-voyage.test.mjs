@@ -2,11 +2,12 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {createPlayer,v,forward,natural} from '../src/motion.js'
 import {berths,conductor} from '../src/journey.js'
-import {guestHouses} from '../src/places.js'
-import {installVisits} from '../src/visits.js'
+import {brass,pearl} from '../src/isles.js'
+import {allAddresses,guestHouses,shops} from '../src/places.js'
+import {installVisits,visitGoal} from '../src/visits.js'
 import {installSave} from '../src/save.js'
-import {chapter,chase,clock,lens,prisms,vigil} from '../src/almanac.js'
-import {lunaStep,memories} from '../src/luna.js'
+import {chapter,chase,clock,doors,entryById,keepers,lens,prisms,vigil,wildlife} from '../src/almanac.js'
+import {conversations,lunaAction,lunaStep,memories,postcards} from '../src/luna.js'
 
 // A session with the inn at home, a full circuit behind it and the first
 // chapters done, driven by the same steps as the running game.
@@ -196,4 +197,82 @@ test('sprinting and jumping through the first arch advances the chase at every t
     }
     assert.ok(jumped&&run.index===1,'jumping '+lead+' m before the arch')
   }
+})
+
+test('Luna talks at every conversation spot, whatever else is tracked',()=>{
+  for(const spot of conversations)for(const pin of [doors[2],shops[3],keepers[1],memories.find(m=>m!==spot)]){
+    const g=fixture(5),{s}=g
+    s.visits.pin=pin
+    s.restore(spot.p.x,spot.p.z,0)
+    assert.equal(lunaAction(s),'Talk to Luna',spot.name)
+    for(let i=0;i<3;i++)lunaStep(s,1/120,{call:true},()=>{})
+    assert.ok((spot.city?s.luna.postcards:s.luna.memories).has(spot.region),spot.name)
+    assert.equal(s.visits.pin,pin)
+    for(let i=0;i<9&&s.luna.chat;i++)lunaStep(s,1/120,{call:true},()=>{})
+    assert.equal(lunaAction(s),'Mooncall')
+  }
+  assert.equal(conversations.length,memories.length+postcards.length)
+})
+
+function ticket(g){
+  g.at(conductor);g.E()
+  assert.equal(g.s.voyage.panel.kind,'rail')
+  return g.s.voyage.panel.choice
+}
+test('Cato opens his window on the line to the marker in the HUD',()=>{
+  // The story is over and Vesper is complete. Only city lights are left.
+  for(const city of [brass,pearl]){
+    const g=fixture(chapter.length),{s,q}=g
+    for(const id of entryById.keys())s.voyage.marks.add(id)
+    s.voyage.marks.delete(wildlife.find(e=>e.city===city).id)
+    for(const key of ['pip','leap','bells','moor','rail','festival','tide','weave','ring',1,2,3,4,5,6])
+      s.journal.earned.set(Number.isInteger(key)?'district/'+key:key,0)
+    for(const r of allAddresses){s.visits.done.add(r.id);s.visits.best.set(r.id,40)}
+    g.at(conductor)
+    assert.equal(s.visits.pin,null)
+    assert.equal(visitGoal(s).label,'Cato · '+city.name)
+    assert.equal(ticket(g),city.id)
+    g.E()
+    assert.equal(q.trip.line.city,city)
+  }
+  for(const [stage,pin,choice] of [
+    [0,null,1],[5,null,2],[10,null,0],[chapter.length,null,0],
+    [chapter.length,doors[2],1],[chapter.length,doors[4],2],[0,doors[4],1],[6,doors[2],1],[6,doors[0],2]
+  ]){
+    const g=fixture(stage)
+    g.s.visits.pin=pin
+    assert.equal(ticket(g),choice,'chapter '+stage+' with '+(pin?.name||'no marker'))
+  }
+})
+
+test('Orla offers the other berth first and leaving her menu keeps the present one',()=>{
+  for(const docked of [0,1]){
+    const g=fixture(),{s,q,E,step,reload}=g
+    q.docked=q.berth=docked;q.inn.copy(berths[docked].p)
+    const talk=()=>{s.restore(q.inn.x+3.2,q.inn.z,0);step();E();assert.equal(q.stage,'choose')}
+    talk()
+    assert.equal(q.berth,1-docked)
+    assert.deepEqual([reload().quest.stage,reload().quest.berth],['open',docked])
+    step({cancel:true})
+    assert.deepEqual([q.stage,q.berth],['open',docked])
+    talk();step({choice:docked});E()
+    assert.deepEqual([q.stage,q.berth],['lead',docked])
+  }
+})
+test('while the inn is on the move, the marker and Cato explain why the sea lines wait',()=>{
+  const g=fixture(),{s,q,E,step,at,events}=g
+  s.visits.pin=keepers[0]
+  assert.match(visitGoal(s).hint,/^Board the Skytrain to Brasswick/)
+  s.restore(q.inn.x+3.2,q.inn.z,0);step();E();E()
+  assert.equal(q.stage,'lead')
+  assert.match(visitGoal(s).hint,/^Moor the inn .*Brasswick/)
+  const cato=()=>{
+    events.length=0
+    at(conductor);E()
+    assert.ok(q.trip&&!q.trip.line)
+    return events.find(e=>e[0]==='say')[1]
+  }
+  assert.match(cato(),/sea lines .* moored/)
+  s.rescue();q.roundTrip=false
+  assert.match(cato(),/Jump off wherever you like/)
 })

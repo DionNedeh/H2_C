@@ -2,6 +2,7 @@ import {chapter,keepers,doors,wildlife,clock,shell,lens,prisms,chase,floats,vigi
 import {cities,cityOf,porters} from './isles.js'
 import {conductor} from './journey.js'
 import {depart} from './crossing.js'
+import {trackedGoal} from './progress.js'
 
 const near=(p,o,r=2.45)=>p.distanceToSquared(o)<r*r
 const canRail=s=>s.quest.stage==='open'&&s.quest.roundTrip
@@ -72,7 +73,7 @@ function begin(s,next){
   const {kind,door,creature}=next
   const d=a.panel={...next,index:0,time:0,error:''}
   if(kind==='rail'){
-    const city=s.visits.pin?.city
+    const {city}=trackedGoal(s)
     d.choice=city&&(city.id===1||a.stage>=5)?city.id:a.stage<5?1:a.stage<10?2:0
   }
   if(kind==='person')d.lines=[[next.person.name,next.person.line]]

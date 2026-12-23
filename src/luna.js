@@ -73,7 +73,6 @@ export function newLuna(){
 export function nearMemory(s){
   const m=conversations[s.last]
   if(!m||heard(s.luna,m)||s.visits.post||s.voyage?.run||s.room||!s.ground||s.ride||s.quest.trip)return null
-  if(s.visits.pin&&s.visits.pin!==m)return null
   return m.p.distanceToSquared(s.p)<3.5**2?m:null
 }
 export function lunaAction(s){
