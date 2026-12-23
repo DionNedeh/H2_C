@@ -38,11 +38,11 @@ function landingTime({p,vel,room}){
 //   span   the contact length the swing below was drawn for
 //   swing  three points of the free paw's arc: time, reach, height, pitch
 const gaits=[
-  {duty:.565,split:[.07,.3,.25,.38],roll:.92,heel:.36,span:.8,
+  {duty:.565,split:[.14,.25,.24,.37],roll:.92,heel:.33,span:.8,
     swing:[[.27,-.27,.15,.98],[.56,.06,.1,.22],[.82,.31,.075,-.4]]},
   {duty:.2,split:[0,.33,.33,.34],roll:1.02,heel:0,span:.632,
     swing:[[.24,-.4,.25,1.5],[.55,.06,.19,.6],[.8,.31,.14,-.22]]},
-  {duty:.155,split:[0,.36,.33,.31],roll:1.12,heel:0,span:.77,
+  {duty:.155,split:[0,.39,.28,.33],roll:1.12,heel:0,span:.77,
     swing:[[.2,-.46,.31,1.8],[.5,.05,.2,1],[.77,.42,.26,-.1]]}
 ]
 const ankle=.078,ball=.185,heel=.075
@@ -228,8 +228,10 @@ export function strideController(){
   const twist=spring(20,.69),brush=spring(14,.62),coat=spring(17,.69)
   const clothLag=spring(27,.72),tipLag=spring(19,.64)
   const pullX=spring(23,.72),pullZ=spring(23,.72),slide=spring(24,.92)
-  const knees=spring(19,.72),surge=spring(15,.6),rock=spring(11.5,.3)
-  const m={feet:[{},{}],heading:null,phase:0,run:0,lean:0,fly:0,skate:0,glide:0,focus:0,
+  const knees=spring(19,.72),surge=spring(15,.6),rock=spring(11.5,.3),pivot=spring(44,.94)
+  // The three gaits as the trunk and arms feel them, a moment behind the paws.
+  const beats=[spring(30,1),spring(30,1),spring(30,1)]
+  const m={feet:[{},{}],beat:[0,0,0],heading:null,phase:0,sway:0,run:0,lean:0,fly:0,skate:0,glide:0,focus:0,
     aboard:0,transfer:0,relax:1,lift:0,lead:1,reach:0,brace:1,
     // Which of the three gaits this pace belongs to, and how far the paws
     // have left their resting stance.
@@ -244,8 +246,8 @@ export function strideController(){
     // Riding: the angle of the wake underfoot and the push of its dips.
     climb:0,heave:0}
   const mixGait=gaitMixer()
-  let room,pace=0,cruise=0,wasGrounded=false,wasJumping=false
-  let launchSide=1,second=false,rotation=1
+  let room,facing=0,pace=0,cruise=0,wasGrounded=false,wasJumping=false
+  let launchSide=1,second=false,rotation=1,cadence=0,coast=0
   let fastX=0,fastZ=0,slowX=0,slowZ=0,rise=0,trend=0,falling=0,kneel=0
   return (dt,state)=>{
     const {p,yaw,vel}=state,trip=state.quest?.trip
@@ -254,8 +256,11 @@ export function strideController(){
     const rooftop=trip?.phase==='cruise',grounded=state.ground&&!rooftop&&!state.ride
     m.reset=reset;m.grounded=grounded
     previous.copy(p);room=state.room
-    const delta=reset?0:angleDiff(m.heading,yaw)
-    m.heading=reset?yaw:m.heading+delta*(1-Math.exp(-30*dt))
+    // Come round on a spring. A pivot winds up and unwinds instead of
+    // snapping to its full speed, and still takes no longer than a stride.
+    facing=reset?yaw:facing+angleDiff(facing,yaw)
+    const delta=reset?0:facing-m.heading
+    m.heading=pivot(facing,dt,reset)
     // Velocity is still nonzero while pushing against a wall. Only actual
     // displacement can turn the walk cycle, even while holding sprint.
     // Keep the length of a running stride in flight. The first footfall
@@ -299,8 +304,26 @@ export function strideController(){
     // Integrate speed / stride length while the cadence catches up.
     // This keeps a takeoff on the same foot across different refresh rates.
     const elapsed=dt+Math.log(m.metres/strideLength(previousPace))/23
-    if(reset)m.phase=0
-    else if(grounded&&wasGrounded)m.phase=(m.phase+speed*elapsed/strideLength(speed))%(tau*2)
+    // Count only the part of the frame he spent on the ground. A takeoff or
+    // a landing falls somewhere inside it, and how high he is says where.
+    let share=grounded&&wasGrounded?1:0
+    if(jumping&&wasGrounded&&climbed>0&&vel.y>0)share=clamp(1-climbed/(vel.y*dt),0,1)
+    else if(grounded&&wasJumping&&falling>0)share=clamp(1+climbed/(falling*dt),0,1)
+    // The paws stop with the ground. His shoulders and arms do not, so let
+    // their share of the stride coast on while it fades out.
+    if(reset)m.phase=coast=cadence=0
+    else{
+      if(share>0){
+        cadence=speed*elapsed/strideLength(speed)/Math.max(1e-5,dt)
+        m.phase=(m.phase+share*cadence*dt)%(tau*2)
+      }
+      if(share===1)coast=damp(coast,0,20,dt)
+      else{
+        const fall=Math.exp(-6*(1-share)*dt)
+        coast+=cadence*(1-fall)/6;cadence*=fall
+      }
+    }
+    m.sway=m.phase+coast
     const blend=(key,target,rate)=>m[key]=reset?target:damp(m[key],target,rate,dt)
     blend('run',grounded?smoothstep(speed,.15,3.2):0,grounded?19:15)
     blend('step',grounded?smoothstep(speed,.05,.9):0,grounded?24:15)
@@ -312,6 +335,9 @@ export function strideController(){
     blend('transfer',state.transfer||0,18)
     blend('glide',state.luna?.gliding?1:0,12)
     blend('lift',clamp(vel.y/10,-1,1),16)
+    m.beat[0]=beats[0](m.run*m.walk,dt,reset)
+    m.beat[1]=beats[1](m.run*m.jog,dt,reset)
+    m.beat[2]=beats[2](m.run*m.dash,dt,reset)
     m.rest=grounded&&!state.aim&&speed<.12
     blend('relax',m.rest?1:0,m.rest?4.5:14)
     const road=grounded&&!state.room&&!trip

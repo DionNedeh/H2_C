@@ -362,11 +362,11 @@ export function posture(o,m,t,c){
   // Down hard, one hand on the ground and the other flung back.
   if(crouch>.001){
     const w=clamp(crouch,0,1),high=lead>0?1:0
-    hips(o.hips,w,-.03*lead,-.3,-.05,.42,-.22*lead,.06*lead,-.03)
-    turnTo(o.ribs,w,.62,.12*lead,-.1*lead)
+    hips(o.hips,w,-.03*lead,-.31,-.05,.5,-.22*lead,.06*lead,-.03)
+    turnTo(o.ribs,w,.72,.12*lead,-.13*lead)
     turnTo(o.look,w,.22,-.05*lead,.04*lead)
     o.neck.z+=.03*w
-    hang(o.arms[high],w,1.1,.28,.1,0,.9,-.75,0,.05,.2)
+    hang(o.arms[high],w,1.12,.22,.06,0,.9,-.55,0,.05,.2,0,-.02)
     hang(o.arms[1-high],w,-1.05,.95,.35,0,.4,-.3,0,.35,.1)
     cue.wince+=.5*w;cue.effort+=.6*w;cue.droop+=.6*w;cue.hush+=.7*w
   }
@@ -387,8 +387,8 @@ const spring=x=>Math.cos(x)+.2*Math.cos(2*x)
 // springs, so that it never smears, and each joint reads the same beat a
 // little later than the one before it.
 export function gait(o,m){
-  const {phase,run}=m,walk=run*m.walk,jog=run*m.jog,dash=run*m.dash
-  if(run<1e-4)return
+  const phase=m.sway,[walk,jog,dash]=m.beat
+  if(walk+jog+dash<1e-4)return
   const on=Math.cos(phase),hip=Math.sin(phase-.1)
   // The walk rides up over a straight leg. Both runs sink onto a bent one and
   // are thrown clear.
