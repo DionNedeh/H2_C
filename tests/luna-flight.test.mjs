@@ -301,7 +301,14 @@ test('Her features stay seated on the bending crescent through every behaviour',
   stubDocument(t)
   const scene=new T.Scene(),update=moon(scene),w=stage()
   const body=scene.getObjectByName('Crescent face'),skin=body.children.find(o=>o.material?.isMeshStandardMaterial)
-  const face=new T.Mesh(skin.geometry,skin.material),ray=new T.Raycaster(v(),v(0,0,-1))
+  // Only the front of the cheek matters. Casting at all of her takes seconds.
+  const cheek=skin.geometry.clone(),{position}=cheek.attributes,ids=skin.geometry.index.array,front=[]
+  for(let i=0;i<ids.length;i+=3){
+    const near=[0,1,2].map(k=>ids[i+k])
+    if(near.some(n=>position.getZ(n)>0&&position.getX(n)<-.05&&Math.abs(position.getY(n))<.13))front.push(...near)
+  }
+  cheek.setIndex(front)
+  const face=new T.Mesh(cheek,skin.material),ray=new T.Raycaster(v(),v(0,0,-1))
   const names=['Luna left eye','Luna right eye','Luna left brow','Luna right brow','Luna smile','Luna lips']
   const parts=names.map(n=>body.getObjectByName(n)),here=v(),skinAt=v(),seen=new Set()
   function check(label){
