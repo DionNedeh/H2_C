@@ -6,23 +6,27 @@ import {tileSurface} from './visibility.js'
 import {moorings} from './vesper.js'
 import {founded,contactReach,contactShade} from './terrain.js'
 import {dusk} from './lanterns.js'
+import {stirSource,gustSource,intoLeaf,windy,air,windHeading} from './breeze.js'
 
 const clock={value:0}
-// Field blades share a wind field. Anchor the root and bend only the upper
-// half of each blade. The band nearest a path stays short and thin. Blades
+// Field blades share the wind of the whole garden, and part around Nyx. Anchor
+// the root and bend only the upper half of each blade. A gust turns the blades
+// over, so a paler wave runs across the lawn with it. The band nearest a path
+// stays short and thin. Blades
 // with a reach sink into their turf over the last part of it, so that the
 // patches beyond can be left out without one being seen to go.
 function blades(reach){
   const m=new T.MeshBasicMaterial({side:T.DoubleSide,vertexColors:true})
   m.customProgramCacheKey=()=>reach?'lawn':'meadow'
   m.onBeforeCompile=shader=>{
-    shader.uniforms.wind=clock
+    windy(shader)
     if(reach)shader.uniforms.reach=reach
-    shader.vertexShader=`attribute float bend;uniform float wind${reach?',reach':''};\n`+shader.vertexShader.replace('#include <begin_vertex>',`
+    shader.vertexShader=`attribute float bend;${reach?'uniform float reach;':''}\n`+stirSource+shader.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
-      float phase=wind*1.82+position.x*1.41+position.z*.85;
-      transformed.x+=bend*(.148*sin(phase)+.115*sin(phase*.53));
-      transformed.z+=bend*.103*cos(phase*.758);
+      vec2 blown=breeze(position.xz,bend);
+      vec3 shove=(vec3(blown.x,-.3*length(blown),blown.y)*2.1+stir(position,1.))*bend;
+      transformed+=shove;
+      vColor.rgb*=1.+bend*2.3*length(blown);
       ${reach?'transformed.y-=.45*smoothstep(.72*reach,reach,distance(transformed,cameraPosition));':''}
     `)
   }
@@ -130,11 +134,11 @@ function sward(){
 }
 
 export function meadow(scene,roadAt,lamps){
-  const rnd=random(8701),turf=sward(),low=rgb(0x102939)
+  const rnd=random(8701),turf=sward(),low=rgb(0x122e39)
   function tuft(rnd,x,z,d){
     const height=(.109+rnd()*.315)*Math.min(1,d+.32)
-    const tip=rgb(0x245769).lerp(rgb(0x90ab7e),.47+.42*Math.sin(x*2.714+z*1.23))
-    if(rnd()<.16)tip.set(0x9471b6)
+    const tip=rgb(0x276067).lerp(rgb(0x9cbe82),.47+.42*Math.sin(x*2.714+z*1.23))
+    if(rnd()<.16)tip.set(0xa382cc)
     turf.tuft(rnd,x,z,height,low,tip,d<1.6?10:6)
   }
   for(let i=0;i<8840;i++){
@@ -167,16 +171,25 @@ export function meadow(scene,roadAt,lamps){
   const m=new T.MeshBasicMaterial({side:T.DoubleSide,vertexColors:true})
   m.onBeforeCompile=shader=>{
     shader.uniforms.wind=clock
-    shader.vertexShader='uniform float wind;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+    shader.uniforms.air=air
+    shader.vertexShader='uniform float wind;\n'+gustSource+intoLeaf+shader.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
       float phase=instanceMatrix[3].z+wind*1.87;
       float h=1.-fract(wind*.107+instanceMatrix[3].x*.689);
-      transformed*=smoothstep(0.,.058,h)*(1.-smoothstep(.89,1.,h));
+      // Each was let go when this one's gust reached its branch, or hung on
+      // through a lull and comes down small and late.
+      float gust=gustThen(instanceMatrix[3].xz,wind-(1.-h)/.107);
+      transformed*=smoothstep(0.,.058,h)*(1.-smoothstep(.89,1.,h))*mix(.72,1.2,smoothstep(.08,.45,gust));
+      // One that sails right past the lens would hide what is behind it.
+      transformed*=smoothstep(.8,2.6,distance(instanceMatrix[3].xyz+vec3(0.,h*3.,0.)-h*vec3(${windHeading[0]},0.,${windHeading[1]})*(1.4+2.4*gust),cameraPosition));
       float pitch=1.3*sin(phase*1.54)+.61;
       transformed.yz=mat2(cos(pitch),sin(pitch),-sin(pitch),cos(pitch))*transformed.yz;
       transformed.xz=mat2(cos(phase),sin(phase),-sin(phase),cos(phase))*transformed.xz;
-      transformed.x+=11.*sin(phase*.62);
-      transformed.z+=6.*cos(phase);
+      vec2 sail=vec2(${windHeading})*(1.4+2.4*gust);
+      vec3 drift=vec3(.34*sin(phase*.62),0.,.2*cos(phase));
+      // It comes down wind of its tree, and lands where it always has.
+      drift.xz-=h*sail;
+      transformed+=intoLeaf(instanceMatrix,drift);
       transformed.y+=h*125.;
     `)
   }
@@ -188,7 +201,7 @@ export function meadow(scene,roadAt,lamps){
     petals.setColorAt(i,rgb(i%2?0xe8b8ff:0xffdbbc))
   }
   petals.computeBoundingSphere()
-  petals.boundingSphere.radius+=5.74
+  petals.boundingSphere.radius+=7.2
   scene.add(petals)
   // The lantern pools are laid after the last tree and lamp are placed.
   // These tufts take their lamplight from the pools alone. The ground keeps

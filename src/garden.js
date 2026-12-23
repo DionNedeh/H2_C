@@ -29,6 +29,7 @@ import {medallion} from './inlay.js'
 import {orrery} from './orrery.js'
 import {pathLamps} from './path-lamps.js'
 import {wisteria} from './wisteria.js'
+import {footpath} from './breeze.js'
 import {towers,stalls,pathLights,parkTrees,ribs,pavilionCrown,display} from './vesper.js'
 const warm=0xffce92,trim=0xcf8866
 const choose=(r,items)=>items[Math.floor(r()*items.length)]
@@ -36,7 +37,7 @@ export function createGarden(scene){
   installFinishes()
   const lamps=lanternField(scene),flowers=wisteria(scene),wood=barkDetail()
   const rnd=random(738),pick=items=>choose(rnd,items)
-  const {put,flush}=batcher(scene),updates=[skyAndWater(scene)],foliage=grove(scene),garden=botany(scene)
+  const {put,flush}=batcher(scene),updates=[footpath(),skyAndWater(scene)],foliage=grove(scene),garden=botany(scene)
   obstacles.length=0
   scene.userData.lanterns=[]
   scene.userData.movingFacades=[]
@@ -212,7 +213,8 @@ export function createGarden(scene){
   creatures(context)
   keepsakes(context)
   teaTables(context)
-  updates.push(highTide(scene),wood.update,flowers.bloom(),foliage.build(),garden.build(roadAt))
+  updates.push(highTide(scene),wood.update,flowers.bloom(),garden.build(roadAt))
+  foliage.build()
   flush()
   dressCanopy(scene.children,0x5f9c8c)
   updates.push(aimThroughBranches)

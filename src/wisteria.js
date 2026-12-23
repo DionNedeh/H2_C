@@ -2,6 +2,7 @@ import * as T from 'three'
 import {rgb,random} from './art.js'
 import {v,tau} from './motion.js'
 import {canopyLight} from './canopy.js'
+import {gustSource,intoLeaf,windy,lensFade} from './breeze.js'
 
 // Wisteria opens from the branch down. Give the mature flowers a flared
 // banner, two curled wings and a pale keel. The tip still holds closed buds.
@@ -99,20 +100,23 @@ export function wisteria(scene){
     }
   }
   function bloom(){
-    const clock={value:0}
     const silk=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide,emissive:0x261023})
     silk.onBeforeCompile=shader=>{
       canopyLight(shader)
-      shader.uniforms.gardenWind=clock
-      shader.vertexShader='uniform float gardenWind; varying vec2 silkUV;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+      windy(shader)
+      lensFade(shader,.45,1.4)
+      shader.vertexShader='varying vec2 silkUV;\n'+gustSource+intoLeaf+shader.vertexShader.replace('#include <begin_vertex>',`
         #include <begin_vertex>
         silkUV=uv;
         vec2 root=instanceMatrix[3].xz;
-        float gust=1.53*gardenWind+dot(root,vec2(.82,.74))+.76*position.y;
-        vec2 wind=vec2(.061*sin(gust)+.013*sin(gust*2.32),.037*cos(.75*gust));
-        // Turn a shared breeze into the local frame of each hanging spray.
-        vec2 dir=normalize(instanceMatrix[0].xz);
-        transformed.xz+=position.y*position.y*vec2(dot(dir,wind),dot(vec2(-dir.y,dir.x),wind));
+        // A tassel hangs from its branch and swings like a rope: the tip
+        // follows late, and lifts a little as it goes out.
+        vec2 blown=breeze(root,-position.y*1.5+instanceMatrix[3].y*.2);
+        float swing=position.y*position.y;
+        vec3 shove=vec3(blown.x,.4*length(blown),blown.y)*swing*length(instanceMatrix[1].xyz);
+        // Single flowers tremble on their stalks.
+        shove+=.006*sin(air.x*vec3(6.1,7.3,5.7)+position.y*31.+position.zxy*40.)*(.3+2.*gustAt(root));
+        transformed+=intoLeaf(instanceMatrix,shove);
         float blush=.5+.5*sin(dot(root,vec2(2.36,1.29)));
         vColor.rgb*=mix(vec3(.81,.94,1.17),vec3(1.19,1.,.92),blush);
       `)
@@ -131,14 +135,13 @@ export function wisteria(scene){
     roots.forEach((m,i)=>bunches.setMatrixAt(i,m))
     bunches.receiveShadow=true
     bunches.computeBoundingSphere()
-    bunches.boundingSphere.radius+=.27
+    bunches.boundingSphere.radius+=.7
     bunches.instanceMatrix.setUsage(T.DynamicDrawUsage)
     bunches.geometry.computeBoundingBox()
-    const bounds=roots.map(m=>bunches.geometry.boundingBox.clone().applyMatrix4(m).expandByScalar(.27))
+    const bounds=roots.map(m=>bunches.geometry.boundingBox.clone().applyMatrix4(m).expandByScalar(.7))
     const view=new T.Frustum(),clip=new T.Matrix4(),slots=roots.slice()
     scene.add(bunches)
     return (t,camera)=>{
-      clock.value=t
       bunches.visible=bunches.boundingSphere.distanceToPoint(camera.position)<42
       if(!bunches.visible)return
       view.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
