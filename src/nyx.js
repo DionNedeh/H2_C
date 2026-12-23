@@ -189,7 +189,7 @@ export function createNyx(scene){
     smile:0,wonder:0,effort:0,sleepy:0,wince:0,gazeX:0,gazeY:0}
   const trailing={breath:0,drift:0,bounce:0,drive:0,beat:0,working:0,listen:0,lookUp:0,attend:0,
     perk:0,droop:0,wag:0,hush:0,act:''}
-  let toolAngle=0,lookUp=0,joy=0
+  let toolAngle=0,lookUp=0,joy=0,sunk=0
   // How far the drawn arc bows to one side, as a share of the most it can.
   function bow(aim){
     const points=aim?.curve?.points
@@ -290,7 +290,12 @@ export function createNyx(scene){
       f.raise+=Math.max(0,l.up);f.stride+=l.fore;f.spread+=l.wide
       sink=Math.max(sink,slack(body,rig,f,ground*f.load))
     }
-    pivot.y-=sink
+    // A first push leaves a paw far behind for a moment. The heel comes up
+    // before the hips are dragged all the way down after it, and they rise
+    // again over a few frames once that paw lets go.
+    if(sink>.03)sink=.03+.035*(1-Math.exp((.03-sink)/.035))
+    sunk=m.reset?sink:damp(sunk,sink,sink>sunk?200:15,dt)
+    pivot.y-=sunk
     body.position.set(0,.597*body.scale.y,0).applyQuaternion(body.quaternion).negate().add(pivot)
     chest.rotation.set(ribs.pitch,ribs.yaw,ribs.roll,'YXZ')
     // The face is set against the world and the neck makes up the difference.

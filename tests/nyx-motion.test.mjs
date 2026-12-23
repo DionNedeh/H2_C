@@ -73,6 +73,26 @@ test('a sprint leaves the ground between strides, a walk never does, and neither
   assert.ok(dash.lean>jog.lean+.12&&jog.lean>walk.lean+.1)
 })
 
+test('the hips sink into a push-off and rise from it without a jolt',()=>{
+  // A paw left behind by the first stride used to hold them down until it let
+  // go, and they sprang back six centimetres in a single frame.
+  for(const [speed,sprint] of [[3.25,0],[7.8,0],[12.5,1]]){
+    const a=actor(),{s}=a,dt=1/144
+    s.room={};s.p.set(0,0,0);s.yaw=0;s.ground=true
+    let pace=0,last=0,up=0,down=0
+    for(let i=0;i<288;i++){
+      const t=i*dt-.5,go=t>0
+      pace=T.MathUtils.damp(pace,go?speed:0,12,dt)
+      s.sprint=go?sprint*Math.min(1,4*t):0;s.p.z+=pace*dt
+      a.animate(dt,i*dt)
+      const y=a.at('hips',0,.6,0).y
+      if(go){up=Math.max(up,y-last);down=Math.max(down,last-y)}
+      last=y
+    }
+    assert.ok(up<.021&&down<.033,`${speed} m/s: up ${up.toFixed(4)}, down ${down.toFixed(4)}`)
+  }
+})
+
 const ahead=v(0,0,-1),inside=(t,a,b)=>t>=a&&t<b
 const talk=(s,t,from,to)=>{
   const l=s.luna;l.look=v(s.p.x+1.2,s.p.y+1.7,s.p.z+.3)
