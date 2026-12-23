@@ -119,7 +119,8 @@ export function groundSurvey({height,paths,stones,trees,solids,puddles,still}){
     const d=Math.hypot(u-x,w-z)/s,edge=paths(u,w),n=noise(u*1.1,w*1.1)
     // Petals fall under the boughs, and are swept against the kerb.
     const under=(1-fade(d,2.2,5.4))*(.16+.5*fade(n,.3,.85)),kerb=Math.exp(-((edge+.1)**2)*13)*(1-fade(d,3.4,5.6))
-    data[k+1]=Math.min(236,data[k+1]+255*(under*.62+kerb*.5))
+    // The middle of a path is trodden half clear.
+    data[k+1]=Math.min(236,data[k+1]+255*(under*(.38+.24*fade(edge,-.7,.1))+kerb*.5))
     data[k+2]=Math.min(236,data[k+2]+255*(1-fade(d,.8,3.2))*(.22+.5*n)*fade(edge,-.4,.2))
     data[k]*=.2+.8*fade(d,.55,2.4)
   })
