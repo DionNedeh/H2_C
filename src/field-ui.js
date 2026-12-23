@@ -63,7 +63,6 @@ export function fieldUI(el,s){
     const calling=q.stage==='music'||q.stage==='choose'
     if(!active&&!d&&!calling)return
     active=!!d||calling
-    panel.classList.toggle('field',!!d)
     panel.classList.toggle('ending',d?.kind==='finale')
     // The inn's call and the choice of a berth open in the same box.
     if(!d?.lines)panel.classList.remove('sketched')
@@ -139,7 +138,6 @@ export function fieldUI(el,s){
       state=i=>d.listen?i===d.beat?'lit':'':i>=tune.length-d.index?'lit':i===tune.length-1-d.index?'echo':''
       help=d.listen?'Listen':'[A] / [S] / [D]  ·  Play     [L]  ·  Hint     [E]  ·  Replay'
       dress('song');stage('song',()=>{art.innerHTML=shellArt()});steps(d.round,3);look('')
-      art.classList.toggle('answer',!d.listen)
     }
     const key=[heading,text,d.error,labels.join(),...labels.map((_,i)=>state(i))].join('|')
     if(panel.dataset.active!==key){

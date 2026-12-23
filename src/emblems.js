@@ -1,5 +1,4 @@
 import {roomCast} from './resident-framing.js'
-import {trades} from './places.js'
 
 // Cut-paper portraits for speech panels and the "Who's who" pages. They are
 // drawn from the same dyes, hats and spectacles as the residents outside, so
@@ -161,4 +160,3 @@ function shade(tint){
   const part=k=>Math.round((tint>>k&255)*.58+14).toString(16).padStart(2,'0')
   return '#'+part(16)+part(8)+part(0)
 }
-export const tradeKinds=Object.keys(trades)
