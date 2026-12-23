@@ -188,7 +188,7 @@ test('No change of behaviour ever cuts: her path, turn, size and bend stay conti
 
 test('Every behaviour is reachable, and idle play works through the whole list',()=>{
   const seen=new Set()
-  for(const [seconds,script] of Object.values(scenes))stage().run(seconds,script,w=>seen.add(w.flight.act))
+  for(const [name,[seconds,script]] of Object.entries(scenes))stage().run(name==='idle'?90:seconds,script,w=>seen.add(w.flight.act))
   assert.deepEqual(behaviours.filter(b=>!seen.has(b)),[])
   assert.deepEqual([...seen].filter(b=>!behaviours.includes(b)),[])
   const w=stage(),played=[]

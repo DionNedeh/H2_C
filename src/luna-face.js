@@ -192,13 +192,13 @@ export function lunaFace(body,skin,gold,ink){
     const closing=blink<1?smooth(blink,0,.32)*(1-smooth(blink,.46,1)):0
     // One cheeky wink at the end of every celebration, and now and then on
     // the palm.
-    const cue=l.cheer>0&&l.cheer<.17&&joy>.5||opening>.9&&clock%8.6>6.2
+    const cue=l.cheer>0&&l.cheer<.17&&joy>.5||opening>.9&&clock%8.6>6.2||flight.wink>0
     if(cue&&!winked)wink=0
     winked=cue;wink=Math.min(1,wink+dt/.55)
     const winking=smooth(wink,.05,.2)*(1-smooth(wink,.7,.95))
     // A yawn on the way to sleep.
     const yawn=drowsy>0&&sleep<.3?smooth(l.idle,15,15.7)*(1-smooth(l.idle,16.5,17.2)):0
-    const beam=Math.max(flight.wiggle,flight.act==='shoulder'?smooth(Math.sin(clock*.9),.35,.6):0)
+    const beam=Math.max(flight.wiggle,flight.bliss,flight.act==='shoulder'?smooth(Math.sin(clock*.9),.35,.6):0)
     for(const e of eyes){
       const right=e.sign>0
       let top=.84+.17*awe+.1*joy-.5*drowsy-.34*shy-.36*sly-.3*effort-.12*think*(right?1.8:0)+.13*gy
