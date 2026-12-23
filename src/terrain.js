@@ -50,8 +50,8 @@ export function terrain(context){
     for(const {x,z} of route){
       const cx=Math.round((x+70)*2.5),cz=Math.round((z+94)*2.5)
       for(let j=cz-12;j<=cz+12;j++)for(let i=cx-12;i<=cx+12;i++){
-        const n=j*341+i
-        field[n]=Math.min(field[n],Math.hypot(p.getX(n)-x,p.getZ(n)-z)-width)
+        const n=j*341+i,dx=p.getX(n)-x,dz=p.getZ(n)-z
+        field[n]=Math.min(field[n],Math.sqrt(dx*dx+dz*dz)-width)
       }
     }
   }
@@ -73,15 +73,16 @@ export function terrain(context){
   const colors=[],depth=new Uint8Array(p.count),submerged=new Uint8Array(p.count)
   // Slate, the two greens of the lawns and the rose of the western heath.
   const [slate,shade,blade,heather]=[0xb5acc1,0x334453,0x587554,0x965672].map(c=>rgb(c))
+  const grass=new T.Color(),col=new T.Color()
   for(let i=0;i<p.count;i++){
     const x=p.getX(i),z=p.getZ(i),h=elevation(x,z)
     let d=field[i]
-    for(const [a,b,r] of plazas)d=Math.min(d,Math.hypot(x-a,z-b)-r)
+    for(let k=0;k<plazas.length;k++){const q=plazas[k];d=Math.min(d,Math.hypot(x-q[0],z-q[1])-q[2])}
     field[i]=d
     const f=fade(d,-.16,.29)
     const noise=.5+.25*Math.sin(x*1.3+Math.sin(z))+.25*Math.cos(.5*z+.38*x)
-    const grass=shade.clone().lerp(blade,noise).lerp(heather,fade(-x,11,38)*.49)
-    const col=slate.clone().lerp(grass,f).multiplyScalar(.95+.12*rnd())
+    grass.copy(shade).lerp(blade,noise).lerp(heather,fade(-x,11,38)*.49)
+    col.copy(slate).lerp(grass,f).multiplyScalar(.95+.12*rnd())
     if(h<tide+.09)col.lerp(rgb(0x60758c),.6)
     colors.push(col.r,col.g,col.b)
     // Sink only the non-walkable skirt. It must stay below the curved sea
@@ -291,7 +292,7 @@ export function terrain(context){
           vec3 ray=(vec4(reflect(-eye,surf),0.)*viewMatrix).xyz;
           float sheen=.12+.88*pow(1.-clamp(dot(eye,surf),0.,1.),3.);
           ray=normalize(vec3(ray.x,max(ray.y,.02),ray.z));
-          vec3 evening=${vault?'heavens(ray)':'mix(vec3(.6,.3,.43),vec3(.085,.07,.24),smoothstep(-.02,.55,ray.y))'};
+          vec3 evening=${vault?'heavens(ray,vec3(.002,0.,0.),vec3(0.,.002,.002))':'mix(vec3(.6,.3,.43),vec3(.085,.07,.24),smoothstep(-.02,.55,ray.y))'};
           vec2 vault=ray.xz/(ray.y+.35)*17.,cell=floor(vault);
           float lot=fract(sin(dot(cell,vec2(41.3,289.1)))*45758.5);
           float spark=(1.-smoothstep(.03,.16,length(fract(vault)-.5)))*step(.88,lot)*(.6+.4*sin(gale.x*1.7+lot*80.));

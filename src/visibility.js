@@ -168,7 +168,9 @@ export function tileGround(mesh,columns,{span=20,mask,height}){
     for(let i=0;i<cells.length;i++){
       // One spare metre keeps a patch on the line from changing its mind.
       const {box}=cells[i],d=box.distanceToPoint(eye)-(level[i]?1:0)
-      level[i]=frustum.intersectsBox(box)?1+groundSteps.findIndex(([,far])=>d<far):0
+      let k=0
+      if(frustum.intersectsBox(box))for(k=1;k<groundSteps.length&&d>=groundSteps[k-1][1];)k++
+      level[i]=k
     }
     let n=0
     for(let k=0;k<groundSteps.length;k++)for(let sunk=0;sunk<=+under;sunk++){
