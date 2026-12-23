@@ -125,7 +125,7 @@ function walker({scene},color,scale,offset,main){
   const facade={x:0,y:-30,z:0,angle:0,scale}
   scene.userData.movingFacades.push(facade)
   scene.userData.reflectors.push(group)
-  const keeper=main?resident(house,'owl',0,2.67,1.94,.88):null
+  const keeper=main?resident(house,'owl',0,2.67,1.94,.88,{who:'Orla'}):null
   if(main){
     doorway(put,0x754158)
     const seal=tradeSigns(house)

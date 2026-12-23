@@ -117,3 +117,52 @@ export function goggles(head,skull,detail,tools){
   line(head,[left,[-.022,.374,.319],[0,.38,.325],[.022,.374,.319],right],
     [.013,.008,.011,.008,.013],brass,1,enamel,14)
 }
+
+// An eye with some depth to it. The painted iris lies behind a clear cornea and
+// slides under it as the view moves round. What the cornea reflects belongs to
+// the room, so it holds still while the iris looks about underneath: a tall
+// window up in the corner, a little of the floor and one star.
+export function eyeglass(map,[w,h]){
+  const seen={socket:{value:new T.Vector2(w,h)},pupil:{value:1},open:{value:1}}
+  const material=new T.MeshBasicMaterial({map,side:T.DoubleSide})
+  material.onBeforeCompile=shader=>{
+    Object.assign(shader.uniforms,seen)
+    shader.vertexShader='varying vec3 vEye,vLook;\n'+shader.vertexShader.replace('#include <project_vertex>',`
+      #include <project_vertex>
+      vEye=transformed;
+      vLook=(inverse(modelViewMatrix)*vec4(0.,0.,0.,1.)).xyz-transformed;`)
+    shader.fragmentShader='uniform vec2 socket;uniform float pupil,open;varying vec3 vEye,vLook;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+      vec3 look=normalize(vLook);
+      vec2 e=vEye.xy/socket,centre=vec2(.5,.535),disc=vec2(.344,.426),at=vMapUv;
+      float r=length((at-centre)/disc);
+      at-=look.xy/max(.42,look.z)*(1.-smoothstep(.72,1.12,r))*.0168/socket;
+      vec2 q=(at-centre)/disc;
+      r=length(q);
+      at=centre+(at-centre)*mix(1./pupil,1.,smoothstep(.16,.92,r));
+      vec4 ink=texture2D(map,at);
+      float iris=1.-smoothstep(.95,1.03,r);
+      // Light from the window crosses the iris and gathers on the far side.
+      float pool=pow(max(0.,dot(q,vec2(.38,-.925))),1.6)*smoothstep(.36,.72,r)*iris;
+      ink.rgb+=ink.rgb*pool*1.5+vec3(.05,.035,.03)*pool;
+      // The lid and its lashes shade the top of the eye, and the ball turns
+      // away at the sides.
+      float rim=sqrt(max(0.,1.-e.x*e.x)),under=mix(-.17*rim*rim,rim,open)-e.y;
+      ink.rgb*=mix(vec3(.42,.3,.54),vec3(1.),smoothstep(-.02,.52,under));
+      ink.rgb*=1.-vec3(.27,.36,.2)*pow(min(1.,dot(e,e)),2.);
+      float wet=(1.-smoothstep(.02,.1,e.y+mix(.17*rim*rim,rim,open)))*open;
+      ink.rgb+=wet*vec3(.34,.27,.36);
+      vec2 g=e-vec2(-.25,.37)-look.xy*vec2(.34,.22),pane=abs(mat2(.98,.2,-.2,.98)*g)/vec2(.158,.178);
+      float window=1.-smoothstep(.74,1.02,pow(dot(pane*pane,pane*pane),.25));
+      vec2 b=(e-vec2(.01,.61)-look.xy*vec2(.3,.18))/vec2(.062,.05);
+      vec2 f=(e-vec2(.36,-.5)-look.xy*.2)/vec2(.2,.1);
+      vec2 k=abs(e-vec2(.4,-.24)-look.xy*vec2(.26,.18))/vec2(.17,.21);
+      float star=1.-smoothstep(.55,1.05,sqrt(k.x)+sqrt(k.y));
+      ink.rgb=mix(ink.rgb,vec3(1.08,1.06,1.04),window*.97);
+      ink.rgb=mix(ink.rgb,vec3(1.,.9,.86),(1.-smoothstep(.5,1.,length(b)))*.8);
+      ink.rgb+=vec3(.2,.34,.42)*(1.-smoothstep(.1,1.,length(f)))+vec3(.72,.95,1.)*star;
+      ink.rgb+=vec3(.2,.14,.36)*pow(1.-clamp(look.z,0.,1.),2.5);
+      diffuseColor*=ink;`)
+  }
+  material.customProgramCacheKey=()=>'resident-eye'
+  return {material,seen}
+}

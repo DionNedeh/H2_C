@@ -55,7 +55,7 @@ function sightLine(){
 function actor(g,room,host){
   const target=host?'host':'guest',p=roomCast[target],kind=host?room.kind:roomCast.guests[room.trade]
   const animate=resident(g,kind,p.x,0,p.z,host?1.18:1.07,
-    {trade:host?room.trade:'',variant:host?room.variant:1,detail:true,city:room.city?.id})
+    {trade:host?room.trade:'',variant:host?room.variant:1,detail:true,city:room.city?.id,who:host?room.host:room.guest})
   const root=animate(0,true,0),gift=host?null:orderParcel(root,room.city?.id)
   return (t,s,occluded)=>{
     const talking=s.visits.dialog?.target===target
