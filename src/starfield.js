@@ -8,10 +8,14 @@ const right=new Vector3().crossVectors(giant,new Vector3(0,1,0)).normalize().app
 const north=new Vector3().crossVectors(right,giant)
 const moon=new Vector3(-.397,.426,-1).normalize()
 const radius=.213,slope=5.195
+// A second river of stars climbs from the north-east, passes overhead and
+// goes down in the south-west, where the painted one leaves the sky empty.
+const river=new Vector3(.68,.27,.6).normalize()
 const glsl=v=>'vec3('+v.toArray().map(n=>n.toFixed(9)).join(',')+')'
 export const celestialFrame=`
 const vec3 giantPole=${glsl(giant)};
 const vec3 moonPole=${glsl(moon)};
+const vec3 riverPole=${glsl(river)};
 const float ringSlope=${slope};
 vec2 giantFace(vec3 ray){
   return vec2(dot(ray,${glsl(right)}),dot(ray,${glsl(north)}))/${radius};
@@ -61,6 +65,14 @@ export function starField(){
   }
   // Equal areas on the celestial sphere have equal intervals in height.
   for(let i=0;i<1394;i++)star(rnd()*tau,.069+.931*rnd(),.114+.73*Math.pow(rnd(),8))
+  // Star dust: thousands too faint to name, gathered along the river. They
+  // come from a stream of their own, so every older star keeps its place.
+  const dust=random(77041)
+  for(let i=0;i<5200;i++){
+    const a=dust()*tau,h=.075+.925*dust(),r=Math.sqrt(1-h*h),size=dust(),keep=dust()
+    const off=Math.sin(a)*r*river.x+h*river.y+Math.cos(a)*r*river.z
+    if(keep<.16+.84*Math.exp(-off*off*34))star(a,h,.03+.15*size*size*size)
+  }
   const geometry=data=>new BufferGeometry().setAttribute('position',new Float32BufferAttribute(data,3))
   const dots=geometry(points)
   dots.setAttribute('magnitude',new Float32BufferAttribute(magnitude,1))

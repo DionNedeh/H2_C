@@ -4,12 +4,30 @@ import {elevation} from './land.js'
 
 // The colour of shade lying on the ground.
 export const dusk=0x110c29
+// Every lamp keeps its own flame: two slow breaths, and now and then a dip
+// for as long as a moth takes to cross the glass. The glow, the pool under it
+// and the light it throws all follow the same figure, here for the lights and
+// below for the shaders. One clock serves all fields.
+export const flame={value:0}
+export function flicker(x,z,t){
+  const own=x*1.73+z*2.31,rate=.8+.5*(own*.37-Math.floor(own*.37))
+  return 1+.042*Math.sin(t*1.5*rate+own)+.028*Math.sin(t*3.7*rate+own*1.9)
+    -.17*Math.pow(.5+.5*Math.sin(t*.31*rate+own*3.1),24)
+}
+const flickering=`
+uniform float lamplight;
+float flicker(vec2 at){
+  float own=dot(at,vec2(1.73,2.31)),rate=.8+.5*fract(own*.37);
+  return 1.+.042*sin(lamplight*1.5*rate+own)+.028*sin(lamplight*3.7*rate+own*1.9)
+    -.17*pow(.5+.5*sin(lamplight*.31*rate+own*3.1),24.);
+}
+`
 // One batch of camera-facing light and one of pools on the ground. Keep
 // moving or individually occluded lights (train, lighthouse, etc.) separate.
 // The glows can sit in a parent of their own, to shine from farther away
 // than the pools below them.
 export function lanternField(scene,afar=scene){
-  const time={value:0},blooms=[],pools=[]
+  const blooms=[],pools=[]
   function light(x,y,z,size,col,opacity=.6){
     blooms.push({x,y,z,w:size,h:size,col,opacity})
   }
@@ -20,27 +38,43 @@ export function lanternField(scene,afar=scene){
     const plane=new T.PlaneGeometry(1,1)
     const alpha=new T.InstancedBufferAttribute(Float32Array.from(entries,it=>it.opacity),1)
     plane.setAttribute('density',alpha)
-    const m=new T.MeshBasicMaterial({map:radial(!sprite),transparent:true,depthWrite:false,
+    // A glow draws its own falloff and thins with distance by itself, since
+    // added light can only be dimmed by the air and never tinted by it.
+    const m=new T.MeshBasicMaterial({map:sprite?null:radial(true),transparent:true,depthWrite:false,fog:!sprite,
       blending:sprite?T.AdditiveBlending:T.NormalBlending})
     m.customProgramCacheKey=()=>sprite?'lantern':'pool'
     m.onBeforeCompile=shader=>{
-      shader.uniforms.lamplight=time
-      shader.vertexShader='uniform float lamplight; attribute float density; varying float strength;\n'+shader.vertexShader
+      shader.uniforms.lamplight=flame
+      shader.vertexShader=flickering+'attribute float density; varying float strength; varying vec2 ray;\n'+shader.vertexShader
         .replace('#include <project_vertex>',`
-          strength=density;
+          strength=density${sprite?'*flicker(instanceMatrix[3].xz)':''};
+          ray=position.xy*2.;
           ${sprite?`
             vec4 mvPosition=modelViewMatrix*instanceMatrix*vec4(0.,0.,0.,1.);
-            float t=lamplight*1.517+instanceMatrix[3].x+instanceMatrix[3].z;
-            strength*=.951+.059*sin(t)+.032*cos(t*2.4);
-            mvPosition.xy+=position.xy*instanceMatrix[0].x;
+            float away=-mvPosition.z;
+            // A far lamp blurs wide in the haze. A near one opens up before
+            // the lens can pass through it.
+            strength*=exp(-.0075*away)*smoothstep(.3,2.1,away);
+            mvPosition.xy+=position.xy*instanceMatrix[0].x*(1.36+min(.6,.007*away));
             gl_Position=projectionMatrix*mvPosition;
           `:`
             #include <project_vertex>
           `}
         `)
-      shader.fragmentShader='varying float strength;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
-        #include <map_fragment>
-        diffuseColor.a*=strength;
+      shader.fragmentShader='varying float strength; varying vec2 ray;\n'+shader.fragmentShader.replace('#include <color_fragment>',sprite?`
+        #include <color_fragment>
+        float r=length(ray);
+        if(r>=1.)discard;
+        // Hot at the wick, then a long soft skirt that ends in nothing.
+        float core=exp(-34.*r*r),skirt=(1.-r)*(1.-r)/(1.+9.*r*r);
+        diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*.5+vec3(.58,.5,.4),core*.8);
+        diffuseColor.a*=strength*(.62*core+.66*skirt);
+      `:`
+        #include <color_fragment>
+        // Lamplight deepens as it thins across the ground. Shade does not.
+        float warm=smoothstep(.12,.4,diffuseColor.r+diffuseColor.g),heart=1.-smoothstep(0.,.8,length(ray));
+        diffuseColor.rgb=mix(diffuseColor.rgb,mix(diffuseColor.rgb*diffuseColor.rgb,diffuseColor.rgb*1.1+.04,heart),warm);
+        diffuseColor.a*=strength*mix(1.,.72+.5*heart*heart,warm);
       `)
     }
     const obj=new T.InstancedMesh(plane,m,entries.length)
@@ -77,7 +111,7 @@ export function lanternField(scene,afar=scene){
   const field={light,pool,finish(){
     build(blooms,true)
     field.pools=survey(build(pools,false))
-    return t=>time.value=t
+    return t=>flame.value=t
   }}
   return field
 }
