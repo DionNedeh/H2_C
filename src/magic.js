@@ -12,43 +12,78 @@ import {calm} from './comfort.js'
 
 function echoes(scene){
   const group=joint(scene),fry=Array.from({length:4},(_,i)=>fish(group,.41+.039*i))
+  const bodies=group.children.slice(),sizes=bodies.map(o=>o.scale.x)
   const {points:strand,place:pos,t:clock}=stringOfLights(scene)
   scene.add(strand)
   const a=v(),b=v()
-  let previous=null,head=null,count=0,swim=0
-  return (t,dt,q)=>{
+  let previous=null,head=null,count=0
+  // `swim` is how far the first of them has come, there and back again without
+  // end, and the others follow it. `end` is the place behind Nyx they keep to,
+  // `late` how much of the way there they still have to make up. They swim it,
+  // because one frame that throws them across the garden reads as a fault.
+  let swim=0,end=0,late=0,following=null,path=null,size=0
+  return (t,dt,q,p)=>{
     clock.value=t
     const guiding=['lead','docking'].includes(q.stage)
-    const path=guiding?q.road:q.school
-    if(previous!==path||head!==path.keys[0]){
-      count=0;previous=path;head=path.keys[0];swim=0
+    const wanted=guiding?q.road:q.school
+    if(previous!==wanted||head!==wanted.keys[0]){
+      count=0;previous=wanted;head=wanted.keys[0]
     }
-    const waiting=q.stage==='intro'
-    showBranch(scene,group,!waiting&&path.length>=.01)
-    const here=guiding?q.travel:0
-    const start=guiding?Math.max(0,path.keys.findIndex(key=>key.s>=here)):0
-    if(count!==path.keys.length){
-      for(;count<path.keys.length;count++){
-        const p=path.keys[count].p
-        pos.setXYZ(count,p.x,Math.max(p.y,-.12)+.112,p.z)
+    const start=guiding?Math.max(0,wanted.keys.findIndex(key=>key.s>=q.travel)):0
+    if(count!==wanted.keys.length){
+      for(;count<wanted.keys.length;count++){
+        const mark=wanted.keys[count].p
+        pos.setXYZ(count,mark.x,Math.max(mark.y,-.12)+.112,mark.z)
       }
       pos.needsUpdate=true
     }
     strand.geometry.setDrawRange(start,count-start)
     strand.visible=guiding||q.stage==='shoal'
-    if(!group.visible)return
-    const follow=guiding||q.stage==='shoal'
-    if(!follow)swim+=dt*5.3
+    // From one path to another there is no water to swim through. They fold
+    // away where they are and open again on the new one.
+    if(path!==wanted){
+      size-=dt/.3
+      if(!path||size<=0){path=wanted;size=swim=end=late=0;following=null}
+    }
+    const leaving=path!==wanted,shown=q.stage!=='intro'&&path.length>=.01
+    showBranch(scene,group,shown)
+    if(!shown){size=0;return}
+    if(!leaving)size=Math.min(1,size+dt/.45)
+    const from=path.keys[0].s,span=2*(path.length-from),tail=path.keys.at(-1)
+    const follow=!leaving&&(guiding||q.stage==='shoal')
+    if(follow){
+      // The trail grows a step at a time. Count the piece Nyx has begun, so
+      // that they glide after him instead of hopping from mark to mark. The
+      // picture may show him a moment short of a mark he has just laid.
+      let begun=0
+      if(q.stage!=='docking'){
+        a.subVectors(p,tail.p);if(guiding)a.y=0
+        begun=Math.min(.28,a.length())
+        const back=path.keys.at(-2)
+        if(back&&begun<.15&&a.dot(b.subVectors(tail.p,back.p))<0)begun=-begun
+      }
+      const place=Math.max(from,path.length-1.24+begun)
+      if(following===false){late=T.MathUtils.euclideanModulo(place-swim,span);end=place}
+      else if(following)late+=Math.max(0,place-end-dt*16-.12)
+      late-=Math.min(dt*18,late*(1-Math.exp(-2.6*dt)))
+      if(late<.001)late=0
+      // Never backwards, though he may turn round before the next mark.
+      end=Math.max(end,place);swim=end-late
+    }else swim+=dt*5.3
+    following=follow
     for(let i=0;i<fry.length;i++){
-      const u=follow?path.length-1.24-i*.79:(swim+i*.89)%(2*path.length)
-      const reverse=!follow&&u>path.length
-      const d=reverse?2*path.length-u:u
+      let u=swim-i*.79
+      // On a trail too short for all of them they wait where it begins.
+      if(follow&&!late)u=Math.max(from,u)
+      u=T.MathUtils.euclideanModulo(u-from,span)
+      const reverse=2*u>span,d=from+(reverse?span-u:u)
       path.at(d,a);path.at(d+(reverse?-.29:.29),b)
       b.sub(a)
       if(b.lengthSq()<.001)b.set(.3,0,-1)
       a.y=Math.max(a.y,-.1)+.84+Math.sin(t*3+i)*.196
       a.x+=.42*Math.sin(i*2.41+t*1.59);a.z+=.25*Math.cos(i*2.34+t*1.96)
       fry[i](a,b.normalize(),t+i)
+      bodies[i].scale.setScalar(sizes[i]*Math.max(.001,size*size*(3-2*size)))
     }
   }
 }
@@ -208,7 +243,7 @@ export function magic(scene){
     if(previous&&newest!==previous&&newest===ridden)lines.get(newest)?.chime()
     previous=newest
     ridden=riding??ridden
-    school(t,dt,s.quest)
+    school(t,dt,s.quest,s.p)
     shade(s)
     sparks.step(dt,s.p);ribbons.step(dt)
     steps.update(t,dt,s,fx)
