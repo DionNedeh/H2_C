@@ -1,8 +1,10 @@
 import * as T from 'three'
 import {localLights} from './lamplight.js'
+import {canopyLight} from './canopy.js'
+import {stirSource,intoLeaf,windy,lensFade} from './wind.js'
 import {tau} from './motion.js'
 import {random,rgb,geo} from './art.js'
-import {weather} from './noise.js'
+import {weather,lichen} from './noise.js'
 import {elevation} from './land.js'
 
 // Build folded blades as small indexed surfaces. The center vein is a
@@ -83,10 +85,13 @@ function plantSurface(kind,time){
   const aquatic=kind==='lotus'||kind==='pad'
   m.customProgramCacheKey=()=>kind
   m.onBeforeCompile=shader=>{
-    localLights(shader)
+    // The great leaves beside a path are as tall as Nyx. They open a line of
+    // sight to him, and melt away from a lens that has backed into them.
+    if(aquatic)localLights(shader)
+    else{canopyLight(shader);windy(shader);lensFade(shader,.7,2.3)}
     shader.uniforms.gardenTime=time
     shader.uniforms.spots={value:weather()}
-    shader.vertexShader='uniform float gardenTime; varying vec2 vein; varying float glint;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+    shader.vertexShader='uniform float gardenTime; varying vec2 vein; varying float glint;\n'+(aquatic?'':stirSource+intoLeaf)+shader.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
       vein=uv;
       vec3 pivot=instanceMatrix[3].xyz;
@@ -96,11 +101,14 @@ function plantSurface(kind,time){
         transformed.y+=.006*sin(gust)/max(.1,length(instanceMatrix[1].xyz));
         transformed.y+=.018*uv.y*sin(gust+uv.x);
       `:`
-        transformed.x+=.066*uv.y*uv.y*(glint-.47);
-        transformed.y+=.045*uv.y*sin(gust*.76);
+        float reach=length(instanceMatrix[2].xyz);
+        vec2 blown=breeze(pivot.xz,uv.y*.6);
+        vec3 shove=vec3(blown.x,.28*sin(gust*1.3)*length(blown),blown.y)*.75+stir(pivot,.8);
+        transformed+=intoLeaf(instanceMatrix,shove*uv.y*uv.y*reach);
+        transformed.y+=.03*uv.y*sin(gust*.76);
       `}
     `)
-    shader.fragmentShader='varying vec2 vein; varying float glint; uniform sampler2D spots;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+    shader.fragmentShader='uniform float gardenTime; varying vec2 vein; varying float glint; uniform sampler2D spots;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
       vec2 leaf=vec2(abs(vein.x-.5)*2.,vein.y);
       float light=dot(normal,normalize(vViewPosition));
       float angle=pow(1.-clamp(abs(light),0.,1.),3.);
@@ -137,6 +145,17 @@ function plantSurface(kind,time){
         outgoingLight+=vec3(.071,.085,.055)*(midrib+pow(ribs,7.)*.52*ribFade)*leaf.y*fade;
         outgoingLight+=vec3(.082,.069,.134)*margin*fade;
         outgoingLight*=.765+.181*speckle.r+.096*ribs*fade*ribFade+.189*glint;
+        #if NUM_DIR_LIGHTS > 0
+          // Seen from below, the sun shows through and the veins stay dark.
+          float through=max(0.,-dot(normal,directionalLights[0].direction));
+          outgoingLight+=diffuseColor.rgb*vec3(.72,1.02,.62)*directionalLights[0].color*(through*(.3-.16*midrib-.07*pow(ribs,5.)*ribFade));
+        #endif
+        // A few drops of dew sit on the upper face and catch the light in turn.
+        vec2 bead=vein*vec2(7.,13.),cell=floor(bead);
+        float pick=fract(sin(dot(cell,vec2(12.99,78.23))+floor(vein.y*13.))*43758.5);
+        vec2 off=fract(bead)-.5-.3*(vec2(pick,fract(pick*17.))-.5);
+        float drop=(1.-smoothstep(.05,.14,length(off*vec2(1.,1.25))))*step(.8,pick)*(1.-smoothstep(2.5,7.,length(vViewPosition)));
+        outgoingLight+=drop*(vec3(.1,.13,.17)+vec3(.75,.82,.95)*pow(max(0.,sin(gardenTime*.9+pick*40.+vein.x*9.)),9.));
       `}
       #include <opaque_fragment>
     `)
@@ -242,7 +261,7 @@ stone.onBeforeCompile=s=>{
     granite=(modelMatrix*instanceMatrix*vec4(position,1.)).xyz;
     upward=(modelMatrix*instanceMatrix*vec4(normal,0.)).y/max(.0001,length(instanceMatrix[1].xyz));
   `)
-  s.fragmentShader='uniform sampler2D field; varying vec3 granite; varying float upward;\n'+s.fragmentShader.replace('#include <map_fragment>',`
+  s.fragmentShader='uniform sampler2D field; varying vec3 granite; varying float upward;\n'+lichen+s.fragmentShader.replace('#include <map_fragment>',`
     vec2 tile=granite.xz+granite.y*vec2(.641,.47);
     vec4 fleck=texture2D(field,tile*.33);
     vec4 crag=texture2D(field,tile*.095+.027*fleck.r);
@@ -258,7 +277,14 @@ stone.onBeforeCompile=s=>{
   `).replace('#include <color_fragment>',`
     #include <color_fragment>
     // Painted after the stone's own tint, so every rock grows the same green.
-    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.04,.1,.07)*(.48+fleck.g),moss*.714);
+    vec4 tuft=texture2D(field,tile*1.9);
+    // Fine cracks run through the bare stone, and lichen settles beside them.
+    float crack=1.-smoothstep(.02,.02+.05*clarity+fwidth(trace),abs(trace-.31));
+    diffuseColor.rgb*=1.-.3*crack*clarity*dry;
+    float coin=lichen(tile*4.3,.6*(tuft.g-.5))*clarity*dry*(1.-moss);
+    diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.26,.34,.32),vec3(.42,.36,.26),fleck.b),.46*coin);
+    vec3 velvet=mix(vec3(.03,.085,.06),vec3(.15,.24,.1),clamp(1.6*tuft.r-.4+.3*fleck.b,0.,1.));
+    diffuseColor.rgb=mix(diffuseColor.rgb,velvet*(.62+.7*fleck.g),moss*.8);
   `).replace('#include <roughnessmap_fragment>',`
     #include <roughnessmap_fragment>
     roughnessFactor*=.336+.531*dry+.136*crag.r;

@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {canopyLight} from './canopy.js'
+import {stirSource,intoLeaf,windy,lensFade} from './wind.js'
 import {random,rgb} from './art.js'
 import {tau} from './motion.js'
 import {elevation} from './land.js'
@@ -48,7 +49,7 @@ function trim(g,bare){
 export function grove(scene){
   const map=new T.TextureLoader().load(flora)
   map.colorSpace=T.SRGBColorSpace;map.anisotropy=4
-  const time={value:0},rnd=random(4588),queue=[[],[],[],[]]
+  const rnd=random(4588),queue=[[],[],[],[]]
   const dummy=new T.Object3D()
   function put(id,x,y,z,w,h,yaw,lean,roll,color,brightness){
     dummy.position.set(x,y,z)
@@ -137,17 +138,37 @@ export function grove(scene){
       g.computeVertexNormals()
       trim(g,bareCells[id])
       const mat=new T.MeshLambertMaterial({map,alphaTest:.58,alphaToCoverage:true,side:T.DoubleSide})
+      mat.customProgramCacheKey=()=>id===0?'tassels':'sprays'
       mat.onBeforeCompile=shader=>{
         canopyLight(shader)
-        shader.uniforms.windTime=time
-        shader.vertexShader='uniform float windTime; attribute float bend; varying float lightFactor;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+        windy(shader)
+        lensFade(shader,.35,1.15)
+        shader.vertexShader='attribute float bend; varying float lightFactor;varying vec2 tassel;\n'+stirSource+intoLeaf+shader.vertexShader.replace('#include <begin_vertex>',`
           #include <begin_vertex>
           vec3 pivot=instanceMatrix[3].xyz;
-          float a=windTime*1.53+pivot.x*.82+pivot.z*.74;
-          transformed.x+=bend*bend*(.044*sin(a)+.019*sin(a*2.32));
+          float reach=length(instanceMatrix[1].xyz);
+          // The free end trails the rest of the spray, so a gust runs along it.
+          vec2 blown=breeze(pivot.xz,bend*${id===0?'1.3+pivot.y*.2':'.5'});
+          transformed+=intoLeaf(instanceMatrix,(vec3(blown.x,0.,blown.y)*${id===0?'.92':'1.05'}+stir(pivot,1.))*bend*bend*min(reach,1.6));
           lightFactor=.28+.91*smoothstep(.04,.86,bend);
+          // Every tassel of a tree is dyed a little differently.
+          tassel=vec2(bend,fract(dot(pivot.xz,vec2(.731,1.193))));
         `)
-        shader.fragmentShader='varying float lightFactor;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+        shader.fragmentShader='varying float lightFactor;varying vec2 tassel;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+          #if NUM_DIR_LIGHTS > 0
+            // Leaves and petals between the eye and the low sun are lit through.
+            vec3 sunward=directionalLights[0].direction;
+            float behind=max(0.,-dot(normalize(vViewPosition),sunward));
+            outgoingLight+=diffuseColor.rgb*directionalLights[0].color*(.1*max(0.,-dot(normal,sunward))+.16*behind*behind);
+          #endif
+          ${id===0?`
+            // The oldest flowers, at the top, have deepened to violet. The
+            // young ones below them are still pink, with pale buds at the tip.
+            float flower=smoothstep(.02,.16,diffuseColor.b-diffuseColor.g);
+            vec3 dye=mix(mix(vec3(.62,.6,1.24),vec3(1.12,.84,1.1),smoothstep(.12,.62,tassel.x)),vec3(1.42,1.16,1.12),smoothstep(.62,1.,tassel.x));
+            dye*=mix(vec3(.86,.93,1.13),vec3(1.16,.98,.93),tassel.y);
+            outgoingLight*=mix(vec3(1.),dye,flower);
+          `:''}
           outgoingLight=outgoingLight*.78+diffuseColor.rgb*lightFactor*vec3(.35,.29,.48);
           #include <opaque_fragment>`)
       }
@@ -159,7 +180,6 @@ export function grove(scene){
       entries.forEach(([matrix,col],i)=>{m.setMatrixAt(i,matrix);m.setColorAt(i,col)})
       scene.add(m)
     })
-    return t=>time.value=t
   }
   return {build,bush,pass,box,bough,vine,map}
 }

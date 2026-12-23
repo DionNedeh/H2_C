@@ -12,9 +12,9 @@ const shadowOnly=new T.MeshBasicMaterial()
 const leaves=[()=>new T.OctahedronGeometry(1),24,102]
 const lowPlans=new Map([
   [geo.leaf,leaves],[geo.shard,leaves],
-  [geo.bud,[()=>new T.SphereGeometry(1,5,3),27,Infinity]],
-  [geo.crown,[()=>new T.IcosahedronGeometry(1),72,Infinity]],
-  [geo.ring,[()=>new T.TorusGeometry(1,.018,4,26),30,Infinity]],
+  [geo.bud,[()=>new T.SphereGeometry(1,5,3),19,Infinity]],
+  [geo.crown,[()=>new T.IcosahedronGeometry(1),23,Infinity]],
+  [geo.ring,[()=>new T.TorusGeometry(1,.018,4,26),19,Infinity]],
   [geo.orb,[()=>new T.SphereGeometry(1,9,6),26,Infinity]]
 ])
 
@@ -75,6 +75,7 @@ function partition(source,low,ids){
   return {near,far,sphere:near.boundingSphere}
 }
 
+// A plan without a simpler shape draws the full one, up to its close range.
 // Fixed scenery alone is eligible. Keep the existing 19 m detail decisions,
 // then test smaller groups against each view. A camera cannot decide which
 // offscreen trees, awnings and lamps cast shadows onto a visible street.
@@ -89,7 +90,7 @@ function visibleBatches(scene,src,low,close,distant,{cell=2,ordered=false,roomy=
     extent.union(low.boundingBox)
   }
   const levels=[]
-  const sways=!!g.attributes.bend||src.userData.rosettes||src.userData.aquatic
+  const sways=!!(g.attributes.bend||g.attributes.sway)||src.userData.rosettes||src.userData.aquatic||src.userData.sways
   // Pack plants and other loose shapes from near to far, so close leaves
   // hide the ones behind before they are lit. Leave buildings alone. Their
   // panels can share a plane, where the last one drawn has to stay on top.
@@ -113,7 +114,7 @@ function visibleBatches(scene,src,low,close,distant,{cell=2,ordered=false,roomy=
       const bin=bins.get(key)
       // Include both detail levels and the full wind excursion.
       box.copy(extent).applyMatrix4(m)
-      const margin=sways?.08*m.getMaxScaleOnAxis()+.012:.002
+      const margin=sways?.32*m.getMaxScaleOnAxis()+.03:.002
       bin.box.union(box.expandByScalar(margin))
       bin.ids.push(id)
     }
@@ -209,7 +210,7 @@ function visibleBatches(scene,src,low,close,distant,{cell=2,ordered=false,roomy=
       if(changed){
         const d=p.distanceTo(level.bounds.center)
         level.near=d<=close*(light?.745:1)+(level.near?1.7:0)
-        level.draw=level.near?1:d<distant?2:0
+        level.draw=level.near?1:low&&d<distant?2:0
       }
       level.visible=level.draw&&(!level.box||frustum.intersectsBox(level.box))
       const depth=caster&&!light&&level.near&&(!sun||!level.box||sun.intersectsBox(level.box))
@@ -365,7 +366,7 @@ export function prepareScenery(scene,{roomy=false}={}){
     const g=source.geometry
     let plan=source.userData.detailPlan||lowPlans.get(g)
     if(g.type==='PlaneGeometry'&&g.attributes.bend&&g.parameters.widthSegments===5){
-      plan=[()=>coarsePatch(g,5,6,2,2),29,Infinity]
+      plan=[()=>coarsePatch(g,5,6,2,2),22,Infinity]
     }
     if(source.userData.rosettes)plan=[()=>coarsePatch(g,4,6,2,2),25,98]
     if(source.userData.flowers)plan=[()=>coarsePatch(g,15,3,5,2),22,102]
@@ -373,7 +374,8 @@ export function prepareScenery(scene,{roomy=false}={}){
     const opaque=source.instanceColor&&!source.material.transparent&&source.frustumCulled&&source.layers.mask===1
     // Keep a single small group at full resolution. A sparse batch of
     // ornate fixtures spanning several districts still benefits from LOD.
-    const spread=plan&&source.count<80&&opaque&&costly(source)&&Array.from(cellsOf(source)).length>1
+    // So do wild plants, which stand by the dozen all over an island.
+    const spread=plan&&source.count<80&&opaque&&(source.userData.scattered||costly(source))&&Array.from(cellsOf(source)).length>1
     if(!plan||source.count<80&&!spread){
       // Even a few dozen full-resolution lanterns, saucers or gilt rings
       // can cover an entire island. Cull them without changing the mesh.
@@ -383,7 +385,7 @@ export function prepareScenery(scene,{roomy=false}={}){
       continue
     }
     const [coarsen,close,distant]=plan
-    if(!cache.has(g))cache.set(g,coarsen())
+    if(!cache.has(g))cache.set(g,coarsen?.()??null)
     // One small patch needs only one shared matrix and colour buffer
     // between both detail levels. Pack small groups only if they span cells.
     if(opaque&&(spread||source.count>=180||source.castShadow||Array.from(cellsOf(source)).length>1)){
