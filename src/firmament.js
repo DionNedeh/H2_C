@@ -30,7 +30,12 @@ float ringDust(float r,float blur){
   dust*=.063+.937*smoothstep(.017,.035+blur,abs(r-1.824));
   return dust*(.41+.59*smoothstep(.0,.014+blur,abs(r-2.042)));
 }
-vec3 heavens(vec3 ray){
+// How far the ray turns from one pixel to the next is handed in, and every
+// slope below is worked out from that. A slope measured inside a branch makes
+// some drivers run the branch for the whole screen, planet, moons and all.
+// A puddle hands in one small turn for every pixel, since its breeze bends the
+// ray faster than the picture does.
+vec3 heavens(vec3 ray,vec3 rayX,vec3 rayY){
   float altitude=asin(clamp(ray.y,-1.,1.));
   float azimuth=abs(ray.y)>.99999?0.:atan(ray.x,-ray.z);
   vec2 st=vec2(.5+azimuth/6.283185,.523+altitude*.427);
@@ -38,9 +43,9 @@ vec3 heavens(vec3 ray){
   // The edge of the painted lilac planet crosses the panorama seam.
   // Reflect its limb and graduate the overlap into the adjacent stars.
   float mirror=smoothstep(.79,.875,st.x);
-  vec2 derivX=dFdx(st),derivY=dFdy(st);
-  derivX.x-=floor(derivX.x+.5);
-  derivY.x-=floor(derivY.x+.5);
+  float level=max(dot(ray.xz,ray.xz),1e-6);
+  vec2 derivX=vec2((ray.x*rayX.z-ray.z*rayX.x)/level*.1591549,.427*rayX.y*inversesqrt(level));
+  vec2 derivY=vec2((ray.x*rayY.z-ray.z*rayY.x)/level*.1591549,.427*rayY.y*inversesqrt(level));
   vec3 space=textureGrad(panorama,st,derivX,derivY).rgb;
   if(mirror>0.){
     vec2 flip=vec2(-1.,1.);
@@ -58,14 +63,14 @@ vec3 heavens(vec3 ray){
   space+=vec3(.042,.021,.053)*exp(-abs(ray.y)*10.);
   float d=dot(ray,giantPole);
   if(d>.69){
-    vec2 q=giantFace(ray);
+    vec2 q=giantFace(ray),qX=giantFace(rayX),qY=giantFace(rayY);
     float radius=length(q);
     vec3 day=normalize(vec3(.74,-.42,.4));
     // In the planet's tilted frame the disc has unit radius. Intersect
     // the view with the ring plane, then trace sunlight past the globe.
     vec3 point=vec3(q,-ringSlope*q.y);
     float ring=length(point);
-    float aa=clamp(fwidth(ring),.002,.12);
+    float aa=clamp((abs(dot(point,vec3(qX,-ringSlope*qX.y)))+abs(dot(point,vec3(qY,-ringSlope*qY.y))))/max(ring,.01),.002,.12);
     float mask=ringDust(ring,aa);
     vec3 belt=vec3(0.);
     if(mask>0.){
@@ -90,8 +95,9 @@ vec3 heavens(vec3 ray){
     if(radius<1.008){
       vec3 n=vec3(q,sqrt(max(0.,1.-radius*radius)));
       vec2 land=vec2(atan(n.x,max(.001,n.z))*.227+.0027*clock,n.y*.68);
-      vec3 plume=texture2D(weather,land*.76).rgb-.5;
-      vec3 wisps=texture2D(weather,land*vec2(1.47,3.)+.107*plume.rg).rgb-.5;
+      vec2 bend=vec2(.227/max(n.z,.06),.68),landX=qX*bend,landY=qY*bend;
+      vec3 plume=textureGrad(weather,land*.76,landX*.76,landY*.76).rgb-.5;
+      vec3 wisps=textureGrad(weather,land*vec2(1.47,3.)+.107*plume.rg,landX*vec2(1.47,3.),landY*vec2(1.47,3.)).rgb-.5;
       // One old storm rides between two belts and folds them round itself.
       vec2 eye=vec2(atan(n.x,max(.001,n.z))+.21,(n.y+.33)*2.5);
       float storm=exp(-15.*dot(eye,eye));
@@ -131,7 +137,7 @@ vec3 heavens(vec3 ray){
       if(r>1.3||at.z<0.&&radius<1.)continue;
       vec3 up=vec3(disc,sqrt(max(0.,1.-r*r)));
       vec3 pale=mix(vec3(.95,.72,.62),vec3(.6,.74,.98),n*.5);
-      float dust=texture2D(weather,disc*.13+n*.31).r;
+      float dust=textureGrad(weather,disc*.13+n*.31,qX*.13/size,qY*.13/size).r;
       vec3 ball=pale*(.06+1.05*smoothstep(-.08,.7,dot(up,day)))*(.66+.55*dust);
       space=mix(space,ball,1.-smoothstep(1.-.09-aa,1.+aa,r));
     }
@@ -149,8 +155,9 @@ vec3 heavens(vec3 ray){
     float breath=.72+.28*sin(k*1.13-clock*.21)+.16*sin(k*2.9+clock*.137);
     float band=ray.y-.345-.056*fold;
     float back=ray.y-.47-.043*sin(k*2.3+1.7-clock*.06)-.02*sin(k*6.1+clock*.09);
-    vec3 threads=texture2D(weather,vec2(k*.73+.05*fold+clock*.0047,band*.06+.04*sin(k))).rgb;
-    float rays=texture2D(weather,vec2(k*2.9-clock*.0083+.11*threads.g,.31+band*.05)).r;
+    float kX=rayX.x*4.+rayX.z*1.64,kY=rayY.x*4.+rayY.z*1.64;
+    vec3 threads=textureGrad(weather,vec2(k*.73+.05*fold+clock*.0047,band*.06+.04*sin(k)),vec2(.8*kX,.06*rayX.y),vec2(.8*kY,.06*rayY.y)).rgb;
+    float rays=textureGrad(weather,vec2(k*2.9-clock*.0083+.11*threads.g,.31+band*.05),vec2(3.*kX,.05*rayX.y),vec2(3.*kY,.05*rayY.y)).r;
     float height=.2+.15*threads.b;
     float light=smoothstep(-.013,.02,band)*exp(-max(0.,band)/height*2.1)*(1.-smoothstep(.3,.52,band));
     vec3 silk=mix(vec3(.05,.93,.66),vec3(.22,.42,1.),smoothstep(.01,.13,band));
@@ -163,14 +170,15 @@ vec3 heavens(vec3 ray){
     // The last lanterns make a little moon. The unlit side still catches
     // the blue of the sea. This function also shades the reflected sky.
     if(secondMoon>0.&&dot(ray,moonPole)>.937){
-      vec3 tangent=normalize(cross(moonPole,vec3(0.,1.,0.)));
-      vec2 xy=vec2(dot(ray,tangent),dot(ray,cross(tangent,moonPole)))*12.7;
+      vec3 tangent=normalize(cross(moonPole,vec3(0.,1.,0.))),upright=cross(tangent,moonPole);
+      vec2 xy=vec2(dot(ray,tangent),dot(ray,upright))*12.7;
       float radius=length(xy);
       vec3 color=space+vec3(.36,.24,.43)*exp(-1.46*abs(radius-1.));
       if(radius<1.02){
         vec3 n=vec3(xy,sqrt(max(0.,1.-dot(xy,xy))));
         vec2 uv=n.xy*.23+.017*clock*vec2(.21,0.);
-        float dust=texture2D(weather,uv).b+.46*texture2D(weather,uv*4.3).r;
+        vec2 uvX=vec2(dot(rayX,tangent),dot(rayX,upright))*2.921,uvY=vec2(dot(rayY,tangent),dot(rayY,upright))*2.921;
+        float dust=textureGrad(weather,uv,uvX,uvY).b+.46*textureGrad(weather,uv*4.3,uvX*4.3,uvY*4.3).r;
         float noon=dot(n,normalize(vec3(-.96,.26,-.43)));
         float phase=smoothstep(-.026,.143,noon+.059*(dust-.73));
         vec3 earthshine=vec3(.112,.146,.379)*(.66+.42*n.z-.17*n.y);
@@ -186,4 +194,5 @@ vec3 heavens(vec3 ray){
   // The lower atmosphere and ocean share the same scattering color.
   return mix(air,space,smoothstep(-.29,.022,ray.y));
 }
+vec3 heavens(vec3 ray){return heavens(ray,dFdx(ray),dFdy(ray));}
 `
