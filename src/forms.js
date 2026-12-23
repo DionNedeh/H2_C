@@ -1,11 +1,47 @@
 import * as T from 'three'
 
 // Thousands of shapes are made while somebody waits for the title. These do
-// the two dearest parts of that work on plain numbers. Every step and its
-// order are Three's own, so the shapes come out the same to the last bit.
+// the dearest parts of that work on plain numbers. Every step and its order
+// are Three's own, so the shapes come out the same to the last bit.
 
 const {prototype}=T.BufferGeometry,plainNormals=prototype.computeVertexNormals
 const simple=a=>a?.array instanceof Float32Array&&a.itemSize===3&&!a.normalized&&!a.isInterleavedBufferAttribute
+// Three makes a whole new ball or torus in its default size before it copies
+// another one over it. Copy it into an empty form.
+prototype.clone=function(){
+  const form=new T.BufferGeometry()
+  form.type=this.type
+  if(this.parameters)form.parameters={...this.parameters}
+  return form.copy(this)
+}
+// The typed lists copy their numbers twice on the way.
+const lists=T.BufferAttribute.prototype,plainClone=lists.clone
+const typed=new Set([T.BufferAttribute,T.Float32BufferAttribute,T.Uint16BufferAttribute,T.Uint32BufferAttribute])
+lists.clone=function(data){
+  if(!typed.has(this.constructor))return plainClone.call(this,data)
+  const copy=new T.BufferAttribute(this.array.slice(),this.itemSize,this.normalized)
+  copy.name=this.name;copy.usage=this.usage;copy.gpuType=this.gpuType
+  return copy
+}
+const plainMove=lists.applyMatrix4,plainTurn=lists.applyNormalMatrix
+lists.applyMatrix4=function(m){
+  if(!simple(this))return plainMove.call(this,m)
+  const p=this.array,[a,b,c,d,e,f,g,h,i,j,k,l,q,r,s,t]=m.elements
+  for(let n=0;n<p.length;n+=3){
+    const x=p[n],y=p[n+1],z=p[n+2],w=1/(d*x+h*y+l*z+t)
+    p[n]=(a*x+e*y+i*z+q)*w;p[n+1]=(b*x+f*y+j*z+r)*w;p[n+2]=(c*x+g*y+k*z+s)*w
+  }
+  return this
+}
+lists.applyNormalMatrix=function(m){
+  if(!simple(this))return plainTurn.call(this,m)
+  const p=this.array,[a,b,c,d,e,f,g,h,i]=m.elements
+  for(let n=0;n<p.length;n+=3){
+    const u=p[n],v=p[n+1],w=p[n+2],x=a*u+d*v+g*w,y=b*u+e*v+h*w,z=c*u+f*v+i*w,k=1/(Math.sqrt(x*x+y*y+z*z)||1)
+    p[n]=x*k;p[n+1]=y*k;p[n+2]=z*k
+  }
+  return this
+}
 prototype.computeVertexNormals=function(){
   const {position,normal:old}=this.attributes,ids=this.index?.array
   if(!ids||!simple(position)||old&&!simple(old))return plainNormals.call(this)

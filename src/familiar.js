@@ -175,7 +175,7 @@ export function oneCloth(root,coat){
     if(!o.isMesh||m===coat||o.userData.fibres)return
     const g=o.geometry.clone(),n=g.attributes.position.count,{r,g:green,b}=m.color
     const color=new Float32Array(n*3)
-    for(let i=0;i<n;i++)color.set([r,green,b],i*3)
+    for(let i=0;i<color.length;i+=3){color[i]=r;color[i+1]=green;color[i+2]=b}
     g.setAttribute('color',new T.BufferAttribute(color,3))
     if(!g.index)g.setIndex(Array.from({length:n},(_,i)=>i))
     o.geometry=flag(g,m.isMeshBasicMaterial?glass:trimming)

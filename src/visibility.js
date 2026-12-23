@@ -37,26 +37,41 @@ function away(boxes,i,p){
 // out the patches that lie wholly beyond it. One made of many small pieces
 // may thin out: past `thin.from` only the faces that `thin.keep` picks are
 // drawn.
+const enclose=(position,ids)=>{
+  const p=position.array,n=position.itemSize,box=new T.Box3(),{min,max}=box
+  let a=Infinity,b=Infinity,c=Infinity,d=-Infinity,e=-Infinity,f=-Infinity
+  for(let i=0;i<ids.length;i++){
+    const k=n*ids[i],x=p[k],y=p[k+1],z=p[k+2]
+    if(x<a)a=x
+    if(y<b)b=y
+    if(z<c)c=z
+    if(x>d)d=x
+    if(y>e)e=y
+    if(z>f)f=z
+  }
+  min.set(a,b,c);max.set(d,e,f)
+  return box
+}
 export function tileSurface(mesh,size,wind=0,cover=null,reach=null,thin=null){
   const {geometry:g,parent}=mesh,position=g.attributes.position
-  const groups=new Map(),index=g.index.array,sparse=[]
+  const groups=new Map(),index=g.index.array,sparse=[],places=position.array,wide=position.itemSize
   for(let i=0;i<index.length;i+=3){
     const u=index[i]
     // Snake through adjacent columns so a visible edge continues into
     // the next column instead of breaking the draw at every boundary.
-    const x=Math.floor(position.getX(u)/size),z=Math.floor(position.getZ(u)/size)
+    const x=Math.floor(places[wide*u]/size),z=Math.floor(places[wide*u+2]/size)
     let key=x*65536+(x%2?-z:z)
     // Keep the covered part contiguous at the end of the same index buffer.
     if(cover&&cover.mask[u]&&cover.mask[index[i+1]]&&cover.mask[index[i+2]])key+=2**32
-    if(!groups.has(key))groups.set(key,[])
-    groups.get(key).push(u,index[i+1],index[i+2])
+    let ids=groups.get(key)
+    if(!ids)groups.set(key,ids=[])
+    ids.push(u,index[i+1],index[i+2])
   }
-  const p=new T.Vector3(),cells=[],draws=[]
+  const cells=[],draws=[]
   let cursor=0
   for(const key of [...groups.keys()].sort((a,b)=>a-b)){
-    const ids=groups.get(key),box=new T.Box3()
+    const ids=groups.get(key),box=enclose(position,ids)
     index.set(ids,cursor)
-    for(const id of ids)box.expandByPoint(p.fromBufferAttribute(position,id))
     const cell={box:box.expandByScalar(wind),start:cursor,count:ids.length,covered:key>=2**31}
     cells.push(cell)
     cursor+=ids.length
@@ -144,6 +159,14 @@ export function patchFaces(columns,x,z,w,d,step,visit){
   const at=(i,j)=>(z+Math.min(j,d))*columns+x+Math.min(i,w)
   for(let j=0;j<d;j+=step)for(let i=0;i<w;i+=step){
     const r=Math.min(w,i+step),b=Math.min(d,j+step),near=j===0,far=b===d,left=i===0,right=r===w
+    if(step===1||!(near||far||left||right)){
+      // Nearly all of them are a plain square with four corners.
+      const p=at(i,j),q=at(i,b),s=at(r,b),t=at(r,j)
+      if(left)if(near){visit(s,t,p);visit(s,p,q)}else{visit(t,p,q);visit(t,q,s)}
+      else if(near){visit(q,s,t);visit(q,t,p)}
+      else{visit(p,q,s);visit(p,s,t)}
+      continue
+    }
     // Walk round the square, with every corner of the grid along an outer
     // side, and fan out from one that lies on no such side if there is one.
     const loop=[]
@@ -157,12 +180,13 @@ export function patchFaces(columns,x,z,w,d,step,visit){
 }
 export function tileGround(mesh,columns,{span=20,mask,height}){
   const {geometry:g,parent}=mesh,position=g.attributes.position,rows=position.count/columns
-  const cells=[],p=new T.Vector3(),index=[]
+  const cells=[],index=[]
   for(let cx=0,x=0;x<columns-1;cx++,x+=span){
     const line=[]
     for(let z=0;z<rows-1;z+=span){
-      const w=Math.min(span,columns-1-x),d=Math.min(span,rows-1-z),box=new T.Box3()
-      for(let j=z;j<=z+d;j++)for(let i=x;i<=x+w;i++)box.expandByPoint(p.fromBufferAttribute(position,j*columns+i))
+      const w=Math.min(span,columns-1-x),d=Math.min(span,rows-1-z),ids=[]
+      for(let j=z;j<=z+d;j++)for(let i=x;i<=x+w;i++)ids.push(j*columns+i)
+      const box=enclose(position,ids)
       line.push({x,z,w,d,box,ranges:[]})
     }
     // Go up one column and down the next, so that runs carry on.

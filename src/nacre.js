@@ -161,13 +161,14 @@ export function loom(){
       else if(page)uv.push(page[0]+(page[2]-page[0])*u,page[1]+(page[3]-page[1])*v)
       else uv.push(u,v)
     }
-    const read=(out,k)=>out.fromArray(position,3*k)
+    const lit=(k,x,y,z)=>{normal[k]+=x;normal[k+1]+=y;normal[k+2]+=z}
     const face=(k,l,m)=>{
-      read(point,k);read(a,l).sub(point);read(b,m).sub(point)
-      a.cross(b)
-      if(a.lengthSq()<1e-14)return
+      const p=3*k,q=3*l,r=3*m,x=position[p],y=position[p+1],z=position[p+2]
+      const ax=position[q]-x,ay=position[q+1]-y,az=position[q+2]-z,bx=position[r]-x,by=position[r+1]-y,bz=position[r+2]-z
+      const nx=ay*bz-az*by,ny=az*bx-ax*bz,nz=ax*by-ay*bx
+      if(nx*nx+ny*ny+nz*nz<1e-14)return
       index.push(k,l,m);tiers.push(tier)
-      for(const n of [k,l,m]){normal[3*n]+=a.x;normal[3*n+1]+=a.y;normal[3*n+2]+=a.z}
+      lit(p,nx,ny,nz);lit(q,nx,ny,nz);lit(r,nx,ny,nz)
     }
     for(let j=0;j<nv;j++)for(let i=0;i<nu;i++){
       const k=start+j*row+i
