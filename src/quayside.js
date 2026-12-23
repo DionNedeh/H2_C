@@ -258,5 +258,18 @@ export function quayside(ctx,rim){
   const props=new T.Mesh(g,material)
   props.name=city.name+' · quayside'
   ctx.close.add(fixed(props))
-  updates.push(t=>clock.value=t)
+  // Whatever comes down with the swell pushes a small wave out from its
+  // sides, but only where somebody is near enough to see it: the lake keeps
+  // no more than a handful of waves at a time.
+  const afloat=[...boats.map(o=>({...o,push:.75})),...buoys.map(o=>({...o,push:.5}))].map(o=>({...o,falls:NaN}))
+  updates.push((t,camera)=>{
+    clock.value=t
+    if(!camera||!ctx.ripple)return
+    const eye=camera.position
+    for(const o of afloat){
+      const falls=Math.floor((t*1.13+o.phase)/tau+.25)
+      if(falls>o.falls&&(eye.x-o.x)**2+(eye.z-o.z)**2<18**2)ctx.ripple(o.x,o.z,o.push)
+      o.falls=falls
+    }
+  })
 }

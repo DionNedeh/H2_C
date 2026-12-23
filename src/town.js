@@ -251,8 +251,10 @@ function walker({scene,mist,rings},color,scale,offset,main){
           const X=x+pad.x,Z=z+pad.z
           pot.set(X,grade+.05,Z)
           for(let k=0;k<9;k++)mist?.emit(puff.splash,pot,Math.sin(k*2.4)*1.5*scale,2.5*scale+.2*(k%3),Math.cos(k*2.4)*1.5*scale,.7)
-          // The lake keeps real rings of its own when it knows how.
-          scene.userData.ripple?.(X,Z,1.5*scale)
+          // The lake keeps real rings of its own when it knows how. It holds
+          // only a few, so a house across the bay leaves them to nearer feet,
+          // and it already watches the feet of the inn by itself.
+          if(!main&&Math.abs(X-player.p.x)<70&&Math.abs(Z-player.p.z)<70)scene.userData.ripple?.(X,Z,1.5*scale)
         }
       }
       down[i]=landed

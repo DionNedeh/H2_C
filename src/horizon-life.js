@@ -227,6 +227,9 @@ function ahead(p,camera){
   return -(x*e[8]+y*e[9]+z*e[10])>.2*Math.hypot(x,y,z)-9
 }
 const hues=[0xffffff,0xffe3ee,0xe6f4ff,0xfff0d2]
+// The bow of a skiff that passes close to a quay cuts real waves into the
+// lake. One every few feet joins up into a wake.
+export const cutwater={range:44,every:1.1}
 function shipping(group,updates){
   const ships=fleet(),hulls=new T.InstancedMesh(shipShape(),horizonMaterial(),ships.length)
   const p=v(),q=v(),pose=new T.Object3D()
@@ -270,6 +273,10 @@ function shipping(group,updates){
       pose.position.set(p.x,p.y+.07*Math.sin(swell)*s-.12*s,p.z)
       pose.rotation.set(.045*Math.sin(swell*1.1+1),yaw,.05*Math.sin(swell*.8)+.035,'YXZ')
       pose.scale.setScalar(s*1.16);pose.updateMatrix();hulls.setMatrixAt(n,pose.matrix);hulls.setColorAt(n,ship.silk)
+      const beat=Math.floor(t/cutwater.every+ship.seed)
+      if(beat!==ship.beat&&camera&&p.distanceToSquared(camera.position)<cutwater.range**2)
+        group.parent?.userData.ripple?.(p.x+Math.sin(yaw)*2.1*s,p.z+Math.cos(yaw)*2.1*s,.8+s)
+      ship.beat=beat
       pose.position.set(p.x-Math.sin(yaw)*3.4*s,p.y+.1,p.z-Math.cos(yaw)*3.4*s)
       const radial=Math.atan2(p.x-globe.x,p.z-globe.z)
       pose.rotation.set(slope*Math.cos(radial-yaw),yaw,-slope*Math.sin(radial-yaw),'YXZ')

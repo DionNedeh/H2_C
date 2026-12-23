@@ -485,6 +485,7 @@ export function ports(context){
       return true
     }
     const ctx={main,close,city,frame,fine,far:frame.put,put:fine.put,glow,solid,free,updates:detail,foliage,lamps,material,
+      ripple:(x,z,strength)=>scene.userData.ripple?.(x,z,strength),
       ...themes[city.id-1],source,rnd,garden:context.garden}
     main.name=city.name
     scene.userData.streets.push(close)
