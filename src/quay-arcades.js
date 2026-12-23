@@ -3,6 +3,14 @@ import {seaLevel} from './world.js'
 import {masonry} from './harbor-mesh.js'
 import {tile} from './harbor-atlas.js'
 
+// Where the wall stands at one point of the survey: the water at its foot,
+// how far out the rocks reach there, and the ledge under the arcade.
+export function wallFoot({x,y,z,nx,nz},i){
+  const out=2.08+.23*Math.sin(i*2.33)+.18*Math.cos(i*.74)
+  const water=seaLevel(x-nx*out,z-nz*out)
+  const sill=Math.max(water+1.17,y-3.66)
+  return {out,water,sill,shelf:water+.44+(sill-water-.67)*.51}
+}
 // A continuous section from the submerged rock to the underside of the
 // promenade. Adjacent bays share the same survey even where the street
 // rises while the water falls away on the far side of the island.
@@ -10,12 +18,9 @@ export function quayArcades({city,main,material,metal,roof},rim=quaySurvey(city)
   const m=masonry(main,material),warm=city===brass
   const stone=warm?0xffbda1:0xadaff0,light=warm?0xffdeb5:0xb3f5ff
   const rock=warm?0xf5b3b7:0xb6d6ff
-  const rows=rim.map(({x,y,z,nx,nz},i)=>{
+  const rows=rim.map((p,i)=>{
+    const {x,y,z,nx,nz}=p,{out,water,sill,shelf}=wallFoot(p,i)
     const point=(d,h)=>[x-nx*d,h,z-nz*d]
-    const out=2.08+.23*Math.sin(i*2.33)+.18*Math.cos(i*.74)
-    const water=seaLevel(x-nx*out,z-nz*out)
-    const sill=Math.max(water+1.17,y-3.66)
-    const shelf=water+.44+(sill-water-.67)*.51
     return [point(out+.18,water-.76),point(out,water+.192),point(1.38,shelf),
       point(1.084,sill-.228),point(1.177,sill-.136),point(1.177,sill-.062),
       point(.994,sill),point(.994,y-.727),point(1.126,y-.534)]
