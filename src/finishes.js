@@ -72,9 +72,15 @@ export function installFinishes(){
         vec2 apron=localUV;
         // The reflection turned back out of the view, to look up the sky with.
         vec3 mirrored=dusk(normalize((vec4(reflectedSky,0.)*viewMatrix).xyz));
+        // Every slope is measured here, outside the branches below. Some
+        // drivers run a branch for every pixel if it measures one of its own.
+        vec2 slant=gaze.xy/max(-gaze.z,.001);
+        vec4 paneTo=vec4(dFdx(pane.xy),dFdy(pane.xy)),slantTo=vec4(dFdx(slant),dFdy(slant));
+        vec4 across=vec4(dFdx(localUV),dFdy(localUV));
+        vec2 grainy=abs(across.xy)+abs(across.zw);
         bool window=surfaceKind==6.||surfaceKind==10.||surfaceKind==11.;
         if(window){
-          glass=roomLight(diffuseColor.rgb,mirrored,along,length(vViewPosition));
+          glass=roomLight(diffuseColor.rgb,mirrored,along,length(vViewPosition),paneTo,slantTo);
           if(surfaceKind!=10.)glass*=1.-.4*bevel;
         }else if(surfaceKind==8.){
           float meniscus=1.-smoothstep(.525,.541,localUV.y);
@@ -133,7 +139,7 @@ export function installFinishes(){
             float panel=1.-smoothstep(.001,.006,abs(border-.016));
             float hairline=1.-smoothstep(.001,.003,abs(border-.025));
             vec2 leather=.018+.462*localUV;
-            float engraved=texture2D(craft,vec2(.505,0.)+leather).r;
+            float engraved=textureGrad(craft,vec2(.505,0.)+leather,.462*across.xy,.462*across.zw).r;
             multiplier=vec3(.664+.46*band+.45*engraved);
             shine=vec3(.212,.117,.044)*(panel+.62*hairline);
             polished=.197;
@@ -145,7 +151,7 @@ export function installFinishes(){
             vec2 q=vec2(localUV.x*34.,(1.-localUV.y)*30.);
             float row=floor(q.y);q.x+=.5*mod(row,2.);
             vec2 f=fract(q)-vec2(.5,.08);
-            float round=length(f*vec2(1.04,.86)),w=fwidth(q.y)+.02;
+            float round=length(f*vec2(1.04,.86)),w=30.*grainy.y+.02;
             float lip=smoothstep(.5-w,.5+w,round);
             // Past the edge of one scale lies the next, half a step along.
             vec2 id=lip>.5?vec2(floor(q.x-.5)+.5,row+1.):vec2(floor(q.x),row);
@@ -202,7 +208,7 @@ export function installFinishes(){
             // A frieze of the moon's eight ages runs under the eaves, in
             // round tiles a painter set into the wash.
             vec2 tileAt=vec2(m.x-.5*faceSize.x,localUV.y*4.96-4.555);
-            float k=floor(tileAt.x/.31+.5),r=length(vec2(tileAt.x-k*.31,tileAt.y)),px=fwidth(tileAt.x);
+            float k=floor(tileAt.x/.31+.5),r=length(vec2(tileAt.x-k*.31,tileAt.y)),px=faceSize.x*grainy.x;
             if(r<.13&&turn>.2){
               float side=mod(k+80.,8.)-4.;
               float moon=1.-smoothstep(.064-px,.064+px,r);

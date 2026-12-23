@@ -272,7 +272,7 @@ function firelight(root){
   g.morphTargetsRelative=true
   g.morphAttributes.position=[sway,rise].map(values=>new T.Float32BufferAttribute(values,3))
   const fire=mesh(root,g,burning(new T.MeshBasicMaterial({vertexColors:true,transparent:true,depthWrite:false,
-    side:T.DoubleSide,blending:T.AdditiveBlending})),-6.396,.282,0)
+    side:T.DoubleSide,forceSinglePass:true,blending:T.AdditiveBlending})),-6.396,.282,0)
   fire.name='Hearth · flames'
   fire.rotation.y=pi/2
   return fire

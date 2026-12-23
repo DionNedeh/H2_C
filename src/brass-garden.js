@@ -243,7 +243,7 @@ function water({x,y,z},parent){
   g.setAttribute('position',new T.Float32BufferAttribute(p,3))
   g.setAttribute('flow',new T.Float32BufferAttribute(flow,3))
   g.setIndex(index);g.computeBoundingSphere()
-  const m=new T.MeshBasicMaterial({transparent:true,side:T.DoubleSide,depthWrite:false})
+  const m=new T.MeshBasicMaterial({transparent:true,side:T.DoubleSide,forceSinglePass:true,depthWrite:false})
   m.onBeforeCompile=shader=>{
     Object.assign(shader.uniforms,{tempo,oldAge:{value:weather()}})
     shader.vertexShader='attribute vec3 flow; varying vec3 vFlow,dropAt;\n'+shader.vertexShader

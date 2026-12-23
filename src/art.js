@@ -163,21 +163,21 @@ export function staticShadow(g,x,y,z,a,b,opacity,col){
 }
 // Sweep an elliptical section over a 3D spine. Per-ring widths give tapered, curved silhouettes.
 export function sweep(points,radii,aspect=1,sides=12,steps=20,gradient=null){
+  // Hundreds of these are drawn out at the start, so no vertex makes a vector.
   const curve=new T.CatmullRomCurve3(points)
-  const positions=[],indices=[],colors=[],uv=[]
-  let axis=v(1,0,0)
-  if(Math.abs(curve.getTangent(0).x)>.9)axis=v(0,0,1)
+  const positions=[],indices=[],colors=[],uv=[],center=v(),normal=v(),side=v(),axis=v(1,0,0)
+  if(Math.abs(curve.getTangent(0).x)>.9)axis.set(0,0,1)
   for(let i=0;i<=steps;i++){
-    const t=i/steps,center=curve.getPoint(t),f=t*(radii.length-1),k=Math.floor(f)
+    const t=i/steps,f=t*(radii.length-1),k=Math.floor(f)
     const radius=T.MathUtils.lerp(radii[k],radii[Math.min(k+1,radii.length-1)],f-k)
-    const normal=curve.getTangent(t)
-    const side=normal.clone().cross(axis).normalize()
-    axis=side.clone().cross(normal).normalize()
+    curve.getPoint(t,center);curve.getTangent(t,normal)
+    side.crossVectors(normal,axis).normalize()
+    axis.crossVectors(side,normal).normalize()
     for(let j=0;j<sides;j++){
-      const a=tau*j/sides
-      positions.push(...center.clone().addScaledVector(axis,radius*Math.cos(a)).addScaledVector(side,radius*aspect*Math.sin(a)).toArray())
+      const a=tau*j/sides,p=radius*Math.cos(a),q=radius*aspect*Math.sin(a)
+      positions.push(center.x+axis.x*p+side.x*q,center.y+axis.y*p+side.y*q,center.z+axis.z*p+side.z*q)
       uv.push(j/sides,t)
-      if(gradient)colors.push(...gradient(t,a).toArray())
+      if(gradient){const {r,g,b}=gradient(t,a);colors.push(r,g,b)}
       if(i){
         const l=i*sides+j,m=i*sides+(j+1)%sides
         indices.push(l-sides,m-sides,l,m-sides,m,l)

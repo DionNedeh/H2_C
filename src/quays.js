@@ -30,8 +30,8 @@ export function quays(ctx){
     const vx=(p.x-c.x)*scale+n/2,vz=(p.z-c.z)*scale+n/2,r=Math.ceil((size+3)*scale)
     for(let i=Math.max(0,Math.floor(vz-r));i<=Math.min(n,vz+r);i++){
       for(let j=Math.max(0,Math.floor(vx-r));j<=Math.min(n,vx+r);j++){
-        const id=i*(n+1)+j
-        field[id]=Math.min(field[id],Math.hypot(i-vz,j-vx)/scale-size)
+        const id=i*(n+1)+j,du=j-vx,dv=i-vz
+        field[id]=Math.min(field[id],Math.sqrt(du*du+dv*dv)/scale-size)
       }
     }
   }

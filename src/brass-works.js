@@ -236,7 +236,7 @@ function minuteRails(parent,street){
   g.setAttribute('position',new T.Float32BufferAttribute(p,3))
   g.setAttribute('rail',new T.Float32BufferAttribute(rail,3))
   g.setIndex(index);g.computeBoundingSphere()
-  const m=new T.MeshBasicMaterial({transparent:true,depthWrite:false,side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-4})
+  const m=new T.MeshBasicMaterial({transparent:true,depthWrite:false,side:T.DoubleSide,forceSinglePass:true,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-4})
   m.onBeforeCompile=shader=>{
     Object.assign(shader.uniforms,{tempo,oldAge:{value:weather()}})
     shader.vertexShader='attribute vec3 rail; varying vec3 railAt; varying vec2 groundAt;\n'+shader.vertexShader

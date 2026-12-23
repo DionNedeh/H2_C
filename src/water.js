@@ -316,10 +316,10 @@ void main(){
     vec4 projected=mirrorView*vec4(pos,1.);
     vec2 slip=vec2(dot(bend+chop,beside)*.13,dot(bend+chop,sight)*.27);
     vec2 uv=projected.xy/projected.w*.5+.5+slip;
-    vec4 object=texture2D(image,clamp(uv,.001,.999));
+    vec4 object=textureLod(image,clamp(uv,.001,.999),0.);
     // A second look a little farther along the ripple smears bright windows
     // downward, as moving water does.
-    object=.62*object+.38*texture2D(image,clamp(uv+vec2(.25,1.)*slip+vec2(0.,.011),.001,.999));
+    object=.62*object+.38*textureLod(image,clamp(uv+vec2(.25,1.)*slip+vec2(0.,.011),.001,.999),0.);
     float frame=min(min(uv.x,uv.y),min(1.-uv.x,1.-uv.y));
     // The image already carries its opacity in its colour. Glows can add up
     // to more than one, which must not take light away from the sky.

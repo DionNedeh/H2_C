@@ -325,7 +325,11 @@ vec2 cellAt(float n,vec2 w){
 vec3 stained(float k){
   return k<.2?vec3(1.,.5,.42):k<.42?vec3(1.,.8,.42):k<.6?vec3(.45,.86,.86):k<.8?vec3(.74,.56,1.):vec3(1.,.93,.78);
 }
-vec3 roomLight(vec3 tint,vec3 sky,float along,float away){
+// How the glass and the slant of the view change from pixel to pixel is
+// measured by the caller, before it has asked whether this is a window. A
+// slope measured in here would make some drivers furnish a room behind every
+// stone of the town.
+vec3 roomLight(vec3 tint,vec3 sky,float along,float away,vec4 paneTo,vec4 slantTo){
   vec4 dice=fract(lodger*vec4(1.,17.313,113.71,911.37));
   bool coach=surfaceKind==11.,arch=surfaceKind==10.;
   float home=coach?1.:smoothstep(.035,.16,dot(tint,vec3(.3,.55,.15)));
@@ -347,7 +351,8 @@ vec3 roomLight(vec3 tint,vec3 sky,float along,float away){
   // the picture keeps an even level of detail along the corners.
   vec2 far=pane.xy+ray.xy*stepIn.z;
   float cell=coach?14.:floor(dice.z*7.999);
-  vec3 wall=texture2D(recess,cellAt(cell,vec2((far.x+left)/(left+right),1.-(top-far.y)/2.12))).rgb;
+  vec4 farTo=(paneTo+slantTo*deep)*.25/vec2(left+right,2.12).xyxy;
+  vec3 wall=textureGrad(recess,cellAt(cell,vec2((far.x+left)/(left+right),1.-(top-far.y)/2.12)),farTo.xy,farTo.zw).rgb;
   vec3 paper=mix(vec3(.5,.23,.24),vec3(.32,.3,.35),dice.w);
   float s=min(stepIn.x,min(stepIn.y,stepIn.z));
   vec3 hit=vec3(pane.xy,0.)+ray*s;
@@ -377,7 +382,11 @@ vec3 roomLight(vec3 tint,vec3 sky,float along,float away){
     stand.y+=coach?1.17+.006*sin(hearth*1.1+lodger*20.):1.42-.012*abs(sin(hearth*2.1));
     vec2 q=vec2(.5+stand.x/(coach?.92:1.18)*(turn<0.?min(turn,-.12):max(turn,.12)),stand.y/(coach?.92:1.18));
     q.x=.5+(q.x-.5)/max(.02,turn*turn);
-    if(q.x>0.&&q.x<1.&&q.y>0.&&q.y<1.)shade=texture2D(recess,cellAt(8.+floor(fract(lodger*57.)*3.999),q)).a;
+    if(q.x>0.&&q.x<1.&&q.y>0.&&q.y<1.){
+      vec4 to=(paneTo+slantTo*deep*.4)*.25/(coach?.92:1.18);
+      to.xz/=max(.12,abs(turn));
+      shade=textureGrad(recess,cellAt(8.+floor(fract(lodger*57.)*3.999),q),to.xy,to.zw).a;
+    }
   }
   // Curtains hang just behind the glass. A few are drawn, and then only a
   // shadow shows on them.
@@ -402,7 +411,8 @@ vec3 roomLight(vec3 tint,vec3 sky,float along,float away){
     vec2 q=vec2(.5+stand.x/.52,stand.y/.52);
     if(q.x>0.&&q.x<1.&&q.y>0.&&q.y<1.){
       float pick=fract(lodger*61.3),thing=pick<.5?12.:pick<.78?13.:15.;
-      float a=texture2D(recess,cellAt(thing,q)).a;
+      vec4 to=(paneTo+slantTo*.1)*.25/.52;
+      float a=textureGrad(recess,cellAt(thing,q),to.xy,to.zw).a;
       room=mix(room,vec3(.07,.05,.075)*(.5+.6*home),a*.9);
     }
   }
@@ -412,7 +422,7 @@ vec3 roomLight(vec3 tint,vec3 sky,float along,float away){
   if(arch){
     float r=length(pane.xy)/.47,a=atan(pane.y,pane.x)/3.14159*5.;
     vec2 q=vec2(a,r);
-    float ray5=abs(fract(a+.5)-.5)*r*.3,rim=abs(r-.44)*.47,w=fwidth(r)*.5;
+    float ray5=abs(fract(a+.5)-.5)*r*.3,rim=abs(r-.44)*.47,w=(abs(dot(pane.xy,paneTo.xy))+abs(dot(pane.xy,paneTo.zw)))/max(length(pane.xy),.01)/.94;
     lead=max(1.-smoothstep(.009,.012+w,ray5),1.-smoothstep(.009,.012+w,rim))*step(.03,r);
     float petal=floor(a)+(r<.44?9.:0.);
     vec3 stain=stained(fract(petal*.61+dice.x*7.));
@@ -421,7 +431,7 @@ vec3 roomLight(vec3 tint,vec3 sky,float along,float away){
     spark=fract(sin(petal*41.3+lodger*17.)*917.);
   }else if(!coach&&fract(lodger*5.9)>.6){
     vec2 d=vec2(pane.x+pane.y*.62,pane.x-pane.y*.62)*5.2,q=abs(fract(d)-.5);
-    float w=fwidth(d.x);
+    float w=5.2*(abs(paneTo.x+.62*paneTo.y)+abs(paneTo.z+.62*paneTo.w));
     lead=.8*smoothstep(.462-w,.485,max(q.x,q.y))*(1.-smoothstep(.16,.5,w));
     spark=fract(sin(dot(floor(d),vec2(12.7,4.1))+lodger*31.)*917.);
   }

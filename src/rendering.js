@@ -77,7 +77,9 @@ function remember(o){
   registered.add(o)
   draws.add(new WeakRef(o))
 }
-export function releaseDraws(){
+// A texture that a material only hands to its shader as it compiles is known
+// to the renderer alone. Each one left out keeps a whole retired renderer.
+export function releaseDraws(renderer){
   const resources=new Set()
   for(const ref of draws){
     const o=ref.deref()
@@ -89,7 +91,8 @@ export function releaseDraws(){
       if(!m||resources.has(m))continue
       resources.add(m)
       for(const value of Object.values(m))if(value?.isTexture)resources.add(value)
-      for(const u of Object.values(m.uniforms??{}))if(u.value?.isTexture&&!u.value.isRenderTargetTexture)resources.add(u.value)
+      for(const set of [m.uniforms,renderer?.properties.get(m).uniforms])for(const u of Object.values(set??{}))
+        if(u.value?.isTexture&&!u.value.isRenderTargetTexture)resources.add(u.value)
     }
   }
   for(const resource of resources)resource.dispose()

@@ -119,13 +119,16 @@ function constellation(sky,clock,lunar=false){
 const deepSky=`
 uniform float richness;
 vec3 deepSky(vec3 ray,vec3 space){
+  // Slopes are measured before anything branches, and handed to each read.
+  vec2 plan=ray.xz/(1.+ray.y),planX=dFdx(plan),planY=dFdy(plan);
+  vec2 plane=ray.xz/(ray.y+.16),planeX=dFdx(plane),planeY=dFdy(plane);
+  vec3 rayX=dFdx(ray),rayY=dFdy(ray);
   float open=smoothstep(.02,.2,ray.y);
   if(open<=0.)return space;
   vec2 q=giantFace(ray);
   float ahead=dot(ray,giantPole);
   // Nothing of this passes in front of the ringed planet.
   float clear=ahead>.6?smoothstep(1.,1.03,length(q))*(1.-.8*smoothstep(1.1,1.2,length(vec2(q.x,q.y*5.29)))*(1.-smoothstep(2.2,2.34,length(vec2(q.x,q.y*5.29))))):1.;
-  vec2 plan=ray.xz/(1.+ray.y);
   vec2 drift=vec2(.00074,-.00041)*clock;
   // The violet neighbour in the south turns a real face to the late sun.
   if(ray.z>0.){
@@ -136,8 +139,9 @@ vec3 deepSky(vec3 ray,vec3 space){
       // Belts of cloud on a tilted globe, curled only a little.
       vec2 tilted=vec2(.94*disc.x+.34*disc.y,.94*disc.y-.34*disc.x);
       vec2 land=vec2(atan(tilted.x,n.z+.12)*.21+.0011*clock,tilted.y*.9);
-      vec3 plume=texture2D(weather,land*.9).rgb-.5;
-      float curl=texture2D(weather,land*vec2(1.1,3.4)+.09*plume.gb).r;
+      vec2 landX=vec2(.3*length(rayX.xz),1.9*rayX.y),landY=vec2(.3*length(rayY.xz),1.9*rayY.y);
+      vec3 plume=textureGrad(weather,land*.9,landX*.9,landY*.9).rgb-.5;
+      float curl=textureGrad(weather,land*vec2(1.1,3.4)+.09*plume.gb,landX*vec2(1.1,3.4),landY*vec2(1.1,3.4)).r;
       float belts=.5+.5*sin(tilted.y*17.+3.*plume.r+2.*sin(tilted.y*5.));
       float noon=dot(n,normalize(vec3(-.74,-.3,.38)));
       float lit=smoothstep(-.12,.8,noon);
@@ -154,9 +158,9 @@ vec3 deepSky(vec3 ray,vec3 space){
   if(clear>.01){
     // Veils of lit gas at two depths. They slide over each other, and over
     // the painted river, at paces no eye catches but any long look does.
-    vec3 warp=texture2D(weather,plan*.47+drift).rgb-.5;
-    float gas=texture2D(weather,plan*1.13+.36*warp.gb+1.9*drift).r;
-    float thread=richness>.5?texture2D(weather,plan*3.1+.62*warp.rg-2.7*drift).r:.5;
+    vec3 warp=textureGrad(weather,plan*.47+drift,planX*.47,planY*.47).rgb-.5;
+    float gas=textureGrad(weather,plan*1.13+.36*warp.gb+1.9*drift,planX*1.4,planY*1.4).r;
+    float thread=richness>.5?textureGrad(weather,plan*3.1+.62*warp.rg-2.7*drift,planX*3.6,planY*3.6).r:.5;
     float across=dot(ray,riverPole)+.17*warp.g+.07*(gas-.5);
     float river=exp(-across*across*20.);
     float lane=smoothstep(.5,.72,.62*thread+.46*gas+.12*warp.b)*exp(-across*across*70.);
@@ -170,9 +174,8 @@ vec3 deepSky(vec3 ray,vec3 space){
   // reaches them from beneath.
   float low=smoothstep(.045,.14,ray.y)*(1.-smoothstep(.3,.56,ray.y));
   if(low>.01){
-    vec2 plane=ray.xz/(ray.y+.16);
-    vec3 comb=texture2D(weather,plane*vec2(.031,.052)+vec2(.0021,.0009)*clock).rgb;
-    float wisp=richness>.5?texture2D(weather,plane*vec2(.09,.21)+.09*comb.gb+vec2(.0034,.0012)*clock).r:comb.g;
+    vec3 comb=textureGrad(weather,plane*vec2(.031,.052)+vec2(.0021,.0009)*clock,planeX*vec2(.031,.052),planeY*vec2(.031,.052)).rgb;
+    float wisp=richness>.5?textureGrad(weather,plane*vec2(.09,.21)+.09*comb.gb+vec2(.0034,.0012)*clock,planeX*vec2(.09,.21),planeY*vec2(.09,.21)).r:comb.g;
     // They thin out before the ringed planet, or it would lose its belts.
     float ice=low*smoothstep(.5,.88,.6*comb.r+.5*wisp)*(.2+.8*clear);
     float sun=sunlight(ray);
