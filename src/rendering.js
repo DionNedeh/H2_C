@@ -48,15 +48,19 @@ const variants=new WeakMap(),depths=new Map()
 // the extra layer only inside that pass, after the colour list is built.
 export const shadowLayer=3
 const shadowMaps=new WeakSet()
-export function enableShadowLayer(map){
+export function enableShadowLayer(map,flat){
   if(shadowMaps.has(map))return
   shadowMaps.add(map)
   const render=map.render
   map.render=function(lights,scene,camera){
     const mask=camera.layers.mask
     camera.layers.enable(shadowLayer)
+    const kids=flat?.shorten()
     try{return render.call(this,lights,scene,camera)}
-    finally{camera.layers.mask=mask}
+    finally{
+      camera.layers.mask=mask
+      if(kids)scene.children=kids
+    }
   }
 }
 

@@ -7,6 +7,8 @@ import {gradeMaterial,toneFor} from './grade.js'
 import {flame,flicker} from './lanterns.js'
 import {roomCast} from './resident-framing.js'
 import {SunView} from './sun-view.js'
+import {flatScene} from './flat-scene.js'
+import {uniformFeed} from './uniform-feed.js'
 import {FullScreenQuad} from 'three/addons/postprocessing/Pass.js'
 
 // How far the shadow map can slide along one level axis, across the light,
@@ -27,6 +29,7 @@ export function viewSlide(camera,p,axis,span,depth=60){
 }
 
 export function lighting(scene){
+  const flat=flatScene(scene),feed=uniformFeed()
   const hemi=new T.HemisphereLight(0xbad3ff,0x825097,.63)
   scene.add(hemi)
   const sun=new T.DirectionalLight(0xffc6ae,2.46)
@@ -243,15 +246,16 @@ export function lighting(scene){
       back.position.lerpVectors(camera.position,subject,1.43).addScaledVector(side,.64)
       back.position.y+=.76
     }
-    if(high)enableShadowLayer(renderer.shadowMap)
+    if(high)enableShadowLayer(renderer.shadowMap,flat)
     const automatic=scene.matrixWorldAutoUpdate
+    feed(renderer)
     scene.updateMatrixWorld()
     scene.matrixWorldAutoUpdate=false
     try{
       reflect(renderer,camera,p,high)
       boundLights(locals,p,camera.matrixWorldInverse)
       if(high)renderer.setRenderTarget(target)
-      renderer.render(scene,camera)
+      flat.render(renderer,camera)
       held.copy(sun.shadow.matrix);drawn=high
     }finally{scene.matrixWorldAutoUpdate=automatic}
     if(!high)return
