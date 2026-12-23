@@ -150,6 +150,8 @@ function supple(material,hand,shape){
       .replace('#include <beginnormal_vertex>',shape)
       .replace('#include <begin_vertex>','#include <begin_vertex>\ntransformed=bent;')
   }
+  // Without this Three draws the wings with the program of the body.
+  material.customProgramCacheKey=()=>shape
   return material
 }
 

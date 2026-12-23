@@ -112,6 +112,8 @@ function toy(shape,change){
     shader.fragmentShader='varying float gleam;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',
       'outgoingLight+=diffuseColor.rgb*(vec3(.22,.21,.32)+gleam*1.3);\n#include <opaque_fragment>')
   }
+  // Three cannot see `change` from outside, and would turn the boats like wheels.
+  m.customProgramCacheKey=()=>change?'toy that turns':'toy'
   return [shape,m]
 }
 

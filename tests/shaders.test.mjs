@@ -151,8 +151,19 @@ test('no two effects give one name to two things, or call what is not there, in 
   prepareDraws(outside)
   const eye=new T.PerspectiveCamera(56,16/9,.075,418);eye.position.set(0,1.5,4);eye.updateMatrixWorld()
   assert.ok(garden&&fx&&companion&&pod&&visits)
-  const seen=new Set(),faults=[]
+  const seen=new Set(),faults=[],programs=new Map(),shared=new Set()
   let read=0
+  // Three makes one program for all materials that agree on this key. The
+  // written text of onBeforeCompile is part of it, but not what that closes
+  // over, so two that differ only there are both drawn with the first.
+  function alike(material,shader,name){
+    const traits=['map','alphaMap','bumpMap','normalMap','emissiveMap','roughnessMap','metalnessMap','side','vertexColors','flatShading','fog','dithering',
+      'transparent','premultipliedAlpha','alphaTest','clearcoat','sheen','iridescence','transmission'].map(k=>k==='side'?material[k]:!!material[k])
+    const key=[material.type,material.customProgramCacheKey(),JSON.stringify(material.defines??{}),...traits].join()
+    const text=shader.vertexShader+shader.fragmentShader,first=programs.get(key)
+    if(!first)programs.set(key,{text,name})
+    else if(first.text!==text)shared.add(first.name+' and '+name)
+  }
   function check(material,name,rigged){
     if(!material||seen.has(material))return
     seen.add(material)
@@ -162,6 +173,8 @@ test('no two effects give one name to two things, or call what is not there, in 
     for(const stage of stages)shader[stage]=source[stage]
     material.onBeforeCompile(shader,{capabilities:{isWebGL2:true}})
     read++
+    // Shaders written whole are told apart by their text.
+    if(lib)alike(material,shader,name)
     for(const stage of stages){
       const known=lib?stock(lib,stage):new Map(),whole=resolve(shader[stage],material.transmission>0)
       for(const [id,n] of count(twice(whole)))if(n>(known.get(id)??0))faults.push(`${name} ${rigged} ${stage}: ${id}`)
@@ -169,7 +182,7 @@ test('no two effects give one name to two things, or call what is not there, in 
     }
   }
   const walk=(root,label)=>root.traverse(o=>{
-    for(const m of [o.material,o.customDepthMaterial,o.customDistanceMaterial].flat())check(m,label+(o.name||o.type),o.isInstancedMesh?'instanced':o.isSkinnedMesh?'skinned':'')
+    for(const m of [o.material,o.customDepthMaterial,o.customDistanceMaterial].flat())check(m,label+(o.name||o.parent?.name||o.type),o.isInstancedMesh?'instanced':o.isSkinnedMesh?'skinned':'')
   })
   walk(scene,'')
   // One room of each trade, dressed as it is when Nyx comes in.
@@ -179,5 +192,6 @@ test('no two effects give one name to two things, or call what is not there, in 
     walk(scene,trade+' · ')
   }
   assert.deepEqual(faults,[])
+  assert.deepEqual([...shared],[],'two shaders under one key')
   assert.ok(read>150,read+' shaders')
 })
