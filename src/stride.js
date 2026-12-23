@@ -225,7 +225,7 @@ function placeFoot(foot,side,m,g,state,other,dt){
 export function strideController(){
   const previous=v()
   const drive=spring(25,.7),bank=spring(28,.79),compress=spring(29,.59)
-  const twist=spring(20,.69),brush=spring(14,.62),coat=spring(17,.69)
+  const twist=spring(20,.69),brush=spring(14,.62)
   const clothLag=spring(27,.72),tipLag=spring(19,.64)
   const pullX=spring(23,.72),pullZ=spring(23,.72),slide=spring(24,.92)
   const knees=spring(19,.72),surge=spring(15,.6),rock=spring(11.5,.3),pivot=spring(44,.94)
@@ -297,7 +297,6 @@ export function strideController(){
     m.turn=clamp(bank(reset?0:clamp(.84*delta+.74*state.bank,-1,1),dt,reset),-1,1)
     m.follow=twist(m.turn,dt,reset)
     m.swish=brush(m.turn,dt,reset)
-    m.flutter=coat(m.turn,dt,reset)
     m.settle=compress(reset?0:state.impact,dt,reset)
     m.pace=smoothstep(pace,1.9,8.2)
     m.walk=1-smoothstep(pace,3.4,6.6)
