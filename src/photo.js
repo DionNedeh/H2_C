@@ -4,6 +4,7 @@ import {buttons as bit} from './bindings.js'
 import {usingPad,writePrompt} from './prompts.js'
 import {puzzleOpen} from './controls.js'
 import {holdTab} from './pad-menu.js'
+import {releaseKey} from './keyboard.js'
 
 // Photo mode opens on anything that a pause can stop: a stroll, a leap, a
 // ride on a koi or the roof of the train. An open puzzle, a talk or a drawn
@@ -46,7 +47,7 @@ const held={KeyW:['z',1],KeyS:['z',-1],KeyD:['x',1],KeyA:['x',-1],KeyR:['y',1],K
   ArrowLeft:['yaw',1],ArrowRight:['yaw',-1],ArrowUp:['pitch',1],ArrowDown:['pitch',-1],
   KeyQ:['roll',1],KeyE:['roll',-1],Equal:['dolly',-1],NumpadAdd:['dolly',-1],Minus:['dolly',1],NumpadSubtract:['dolly',1]}
 
-export function photoMode({el,camera,player,canvas,parts,world,redraw,sound,plain=()=>false,changed}){
+export function photoMode({el,camera,player,canvas,parts,world,redraw,sound,plain=()=>false,mouse={sensitivity:100,invert:false},changed}){
   const root=el('photo'),bar=el('photoBar'),overlay=el('photoFrame'),reply=el('photoReply')
   const free=freeCamera(world),loan=borrow(camera,parts,free)
   const down=new Set(),speed={}
@@ -153,7 +154,7 @@ export function photoMode({el,camera,player,canvas,parts,world,redraw,sound,plai
     else return
     e.preventDefault()
   }
-  const onKeyUp=e=>down.delete(e.code)
+  const onKeyUp=e=>{if(releaseKey(down,e))down.clear()}
 
   function pointer(e){
     if(!open)return
@@ -171,13 +172,14 @@ export function photoMode({el,camera,player,canvas,parts,world,redraw,sound,plai
         const metres=2*free.now.distance*Math.tan(free.now.lens*Math.PI/360)/innerHeight
         free.walk(-dx*metres,dy*metres,0)
       }else{
-        const fine=.0042*Math.min(1,free.now.lens/50)
-        free.orbit(-dx*fine,dy*fine)
+        const fine=.000042*mouse.sensitivity*Math.min(1,free.now.lens/50)
+        free.orbit(-dx*fine,dy*fine*(mouse.invert?-1:1))
       }
     }else drag=null
   }
   for(const type of ['pointerdown','pointermove','pointerup','pointercancel'])addEventListener(type,pointer)
-  addEventListener('contextmenu',e=>{if(open&&e.target===canvas())e.preventDefault()})
+  // Over the panel the browser's own menu opens, which swallows every keyup.
+  addEventListener('contextmenu',e=>{if(open&&e.target===canvas())e.preventDefault();else down.clear()})
   addEventListener('keyup',onKeyUp)
   addEventListener('blur',clear)
   function wheel(e){
@@ -188,11 +190,14 @@ export function photoMode({el,camera,player,canvas,parts,world,redraw,sound,plai
   addEventListener('resize',()=>{if(open)drawFrame()})
 
   // Sticks turn and walk, triggers step nearer and back, the pad's arrows
-  // hold the lens and the look.
-  function pad(s,dt){
+  // hold the lens and the look. Speed and direction are the player's own.
+  function pad(s,dt,sticks){
     const shift=!!(s.buttons&bit.leftShoulder)
     if(shift&&s.lookX){free.tilt(-s.lookX*dt*.6);gauges()}
-    else if(s.lookX||s.lookY)free.orbit(-s.lookX*dt*2.1*Math.min(1,free.now.lens/50),s.lookY*dt*1.5)
+    else if(s.lookX||s.lookY){
+      const turn=dt*(sticks?sticks.sensitivity/100:1)
+      free.orbit(-s.lookX*turn*2.1*Math.min(1,free.now.lens/50),s.lookY*turn*1.5*(sticks?.invert?-1:1))
+    }
     if(s.moveX||s.moveY){
       const pace=dt*(.8+free.now.distance*.55)
       if(shift)free.walk(s.moveX*pace,-s.moveY*pace,0)

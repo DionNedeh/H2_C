@@ -592,7 +592,7 @@ function pollPad(now,dt){
     if(s.used&&!pause&&!title.pad(s)){start();clearKeys()}
     if(!pause)return
   }
-  if(photo.open){photo.pad(s,dt);return}
+  if(photo.open){photo.pad(s,dt,sticks);return}
   if(s.used||s.moveX||s.moveY||s.lookX||s.lookY){
     shot.intro=0;shot.stargazing=false;shot.touch()
   }
