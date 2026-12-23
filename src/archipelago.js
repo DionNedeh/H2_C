@@ -2,9 +2,10 @@ import * as T from 'three'
 import {random,joint} from './art.js'
 import {tau} from './motion.js'
 import {globe,seaLevel} from './world.js'
-import {harborMaterial,tile} from './harbor-atlas.js'
+import {tile} from './harbor-atlas.js'
 import {headland,hangingGardens} from './harbor-terraces.js'
 import {masonry,polar,signalLights} from './harbor-mesh.js'
+import {horizonMaterial,horizonLife,airshipRigging} from './horizon-life.js'
 
 const night=0x343355,brass=0xe5a366,pearl=0xd9a998,gold=0xffc077,cream=0xffe0ac
 const pi=Math.PI
@@ -432,7 +433,9 @@ export function beamOfLight(parent,x,y,z){
     vertexShader:`
       varying float glow;
       varying float strength;
+      varying float way;
       void main(){
+        way=uv.y;
         vec4 point=modelViewMatrix*vec4(position,1.);
         glow=max(0.,dot(normalize(normalMatrix*normal),normalize(-point.xyz)));
         strength=uv.y*(1.-smoothstep(74.,166.,length(point.xyz)));
@@ -441,8 +444,11 @@ export function beamOfLight(parent,x,y,z){
     fragmentShader:`
       varying float glow;
       varying float strength;
+      varying float way;
       void main(){
-        gl_FragColor=vec4(1.,.569,.265,.316*glow*glow*strength*strength);
+        // Fine sea haze drifts through the shaft and gives it some grain.
+        float grain=.88+.12*sin(way*31.+11.*sin(way*7.));
+        gl_FragColor=vec4(1.,.569+.12*strength,.265+.2*strength*strength,.34*grain*glow*glow*strength*strength);
         #include <colorspace_fragment>
       }`
   })
@@ -496,18 +502,8 @@ function liner(parent,material,updates,polarAngle,radius,altitude,hue,speed){
   hull.turn(0,-4.236,0,[[.14,0],[.27,.309],[0,.412]],6,0,cream,2.4)
   hull.turn(0,-.186,5,[[.09,0],[.197,.184],[0,.381]],6,0,cream,2.4)
   hull.flush('Silk packet')
-  const rotor=joint(g,0,0,-6.66),prop=masonry(rotor,material)
-  prop.block(0,-.108,.56,.214,.216,1.293,0,0,brass,gold)
-  for(let j=0;j<3;j++){
-    const a=j*tau/3
-    const point=(r,p)=>[Math.cos(p)*r,Math.sin(p)*r,0]
-    const blade=[point(.11,a),point(1.03,a-.26),point(1.26,a-.07),point(.9,a+.13)]
-    prop.face(...blade,0,brass)
-    prop.face(...blade.reverse(),0,brass)
-  }
-  prop.flush('Brass propeller')
+  airshipRigging(g,speed)
   updates.push(t=>{
-    rotor.rotation.z=-3.04*t
     const a=polarAngle+t*speed
     g.position.set(globe.x+radius*Math.sin(a),altitude+.73*Math.sin(t*.36+a),globe.z+radius*Math.cos(a))
     g.rotation.set(.049*Math.sin(t*.48),a+Math.sign(speed)*pi/2,.083*Math.sin(t*.253),'YXZ')
@@ -517,7 +513,7 @@ function liner(parent,material,updates,polarAngle,radius,altitude,hue,speed){
 export function archipelago(scene,updates,leaves){
   const group=joint(scene),signals=signalLights(group,updates)
   group.name='The outer harbors'
-  const material=harborMaterial()
+  const material=horizonMaterial()
   const botanical=new T.MeshBasicMaterial({map:leaves,alphaTest:.375,alphaToCoverage:true,side:T.DoubleSide,vertexColors:true})
   const near=capitals.map(c=>anchor(c))
   const far=[],rand=random(1071)
@@ -535,5 +531,6 @@ export function archipelago(scene,updates,leaves){
   liner(group,material,updates,.84,85,30.8,0xffb8ed,.017)
   liner(group,material,updates,3.04,119,29.1,0xffce88,-.023)
   signals.flush()
+  horizonLife(group,updates,far)
   return cities
 }

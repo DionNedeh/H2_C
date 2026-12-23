@@ -5,6 +5,7 @@ import {mailSwallow} from './mail-swallow.js'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {turned,opal} from './turnery.js'
 import {elevation,waterLevel} from './land.js'
+import {spring} from './springs.js'
 import {postRuns} from './isles.js'
 import {box,postalGoal,postalRadius} from './post.js'
 import {tau,v,obstacles} from './motion.js'
@@ -56,9 +57,17 @@ function postbox({scene,solid},box,fixtures){
   mesh(flag,'cube',red,.118,.478,0,.226,.141,.055)
   mesh(flag,'bud',lit(ivory),.121,.472,.04,.05)
   const glint=halo(root,0,1.028,.472,1.15,0xffbb57,.38)
-  return (t,s)=>{
-    flag.rotation.z=s.visits.best.size?-.08:-1.62
-    glint.material.opacity=.43+.14*Math.cos(3*t)
+  // The little arm springs up when there is something to boast of, and stirs
+  // in the night air like any other flag. The slot glows for a courier.
+  const raise=spring(9,.3),glow=spring(3,1),phase=box.x*.7+box.z
+  let shown=false
+  return (t,s,dt,p)=>{
+    const best=s.visits.best.size>0,near=s.visits.post?1-T.MathUtils.smoothstep(p.distanceTo(root.position),3,11):0
+    raise(best?-.08:-1.62,dt,!shown);glow(near,dt,!shown);shown=true
+    flag.rotation.z=raise.value+(best?.022*Math.sin(2.1*t+phase)+.012*Math.sin(5.3*t+phase):0)
+    flag.rotation.y=best?.09*Math.sin(1.3*t+phase):0
+    glint.material.opacity=.43+.14*Math.cos(3*t)+.3*glow.value
+    glint.scale.setScalar(1.15*(1+.22*glow.value))
   }
 }
 
@@ -133,9 +142,12 @@ function chime(root){
     bells.forEach((b,i)=>{
       const a=t*1.68+i*tau/3
       b.position.set(Math.sin(a)*orbit,2.68+.22*Math.sin(a*4),Math.cos(a)*orbit)
-      b.rotation.set(0,a,.316*Math.sin(t*4.2+i),'YXZ')
+      // Each bell hangs back along its circle as it is carried round, and
+      // swings a little wider at the top of every rise.
+      b.rotation.set(.13+.09*Math.sin(t*4.2+i+1.1),a,(.316+.09*Math.sin(a*4))*Math.sin(t*4.2+i),'YXZ')
     })
     ribbon.rotation.y=t*1.47
+    ribbon.position.y=.07*Math.sin(t*2.1)
   }
 }
 export function nightMail(context){
@@ -147,10 +159,11 @@ export function nightMail(context){
   const flock=joint(context.scene),target=joint(flock)
   // Made with the town, so that picking up a letter starts without a hitch.
   const guide=mailSwallow(flock),ring=chime(target)
-  let previous=0
+  let previous=0,before=0
   return (t,camera,s,sun)=>{
     if(camera)showBoxes(camera,sun)
-    for(const update of boxes)update(t,s)
+    const dt=Math.min(.1,Math.max(0,t-before));before=t
+    for(const update of boxes)update(t,s,dt,s.p)
     showBranch(context.scene,flock,!!s.visits.post)
     if(!flock.visible)return
     const {p}=postalGoal(s.visits.post)
