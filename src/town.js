@@ -9,13 +9,14 @@ import {doorway,highStreet,platform} from './shopfront.js'
 import {tradeSigns} from './tradesigns.js'
 import {v,tau,damp,obstacles} from './motion.js'
 import {elevation,tide} from './land.js'
-import {mesh,lit,halo,staticHalo,batcher,joint,geo,random} from './art.js'
+import {staticHalo,batcher,joint,geo,random} from './art.js'
 import './joinery.js'
 import {resident} from './citizens.js'
 import {neighbourhood,lamplight,strollingHome} from './dwellings.js'
 import {gait} from './gait.js'
 import {spring} from './springs.js'
 import {plume,puff,valve} from './plume.js'
+import {beamOfLight} from './archipelago.js'
 
 const brass=0xc28549,lead=0x352736,ivory=0xeecba5,honey=0xffcc78,teal=0x204c64
 // Little narrow houses, with a curved mansard, a glazed shop and lamps.
@@ -305,15 +306,16 @@ function foldingSteps(parent){
 }
 function ease(t){return t*t*(3-2*t)}
 function railway(context){
-  const {scene,updates}=context
+  const {scene,updates,mist}=context
   platform(scene,updates)
   railwayStructure(context)
   overgrowth(context)
   leadingLights(context)
-  const loop=guideways[0]
-  const cars=[],steam=[],coach=express()
+  const loop=guideways[0],lamps=[0xffcc78,0xffd796,0xffb870,0xffc48a]
+  const cars=[],coach=express()
   for(let i=0;i<5;i++){
     const g=joint(scene),{put,flush}=batcher(g)
+    g.name=`Skytrain · ${i?'carriage '+i:'engine'}`
     put('cube',0x532a4b,0,.49,0,1.51,.51,3.18)
     put('casing',i?0x833348:teal,0,1.178,0,1.47,1.29,3.096)
     put('gilt',brass,0,1.883,0,1.58,.14,3.32)
@@ -338,7 +340,7 @@ function railway(context){
         put('gem',ivory,side*.795,1.394,z,.044,.144,.085)
       }
       for(let k=-1;k<=1;k++){
-        put('pane',honey,side*.745,1.26,.97*k,.068,.82,.689,0,0,0,true)
+        put('coachPane',lamps[(i*3+k+side+8)%4],side*.745,1.26,.97*k,.068,.82,.689,0,0,0,true)
         put('walnut',lead,side*.784,1.24,.97*k,.029,.817,.032)
         put('gilt',brass,side*.786,1.436,.97*k,.034,.035,.728)
         for(const j of [-1,1]){
@@ -355,7 +357,9 @@ function railway(context){
       put('giltPost',brass,0,3.01,1,.304,.224,.304)
       put('orb',honey,0,1.1,1.59,.23,.235,.124,0,0,0,true)
       staticHalo(g,0,1.1,1.71,2.96,0xffb04c)
-      for(let j=0;j<9;j++)steam.push(halo(g,0,3.31,1,.4,0xffc294))
+      // The headlamp throws a cone down the line, short enough to stay
+      // clear of the platform the train is drawing up to.
+      beamOfLight(g,0,1.1,1.66).scale.set(.34,.34,.3)
       for(let j=0;j<4;j++)put('giltPost',brass,0,2.381+.152*j,1,.196,.032,.196)
       put('bud',brass,0,2.34,-.934,.371,.312,.311)
       put('hoop',brass,0,1.1,1.595,.35,.35,.896)
@@ -365,17 +369,32 @@ function railway(context){
     flush();cars.push(g)
   }
   const place=coach.couple(scene,cars)
+  const funnel=v(),was=v(),way=v(),spot=v(),stream=valve(),grind=valve()
+  let speed=0,last=0,wheel=0
   updates.push((t,camera,s)=>{
     const trip=s.quest.trip
     const branch=trip?.line&&trip.phase!=='approach'?trip.line:s.quest.parked
     const metres=trip?.line&&branch?trip.metres:branch?.length
     place(branch??loop,branch?metres:s.quest.engine*loop.length-3.46)
-    steam.forEach((glow,j)=>{
-      const phase=(t*.721+j/steam.length)%1
-      glow.position.set(.237*Math.sin(j+t*2)*phase,3.09+phase*2.12,1-phase*(s.quest.train?3.34:.31))
-      glow.scale.setScalar(.932+phase*1.53)
-      glow.material.opacity=(1-phase)**1.5*.243
-    })
+    // Steam is let go where the funnel is now, at the pace the engine has
+    // now. A journey that starts elsewhere is a jump and leaves no trail.
+    const dt=Math.min(.08,t-last);last=t
+    if(!mist||dt<=0)return
+    const engine=cars[0]
+    way.subVectors(engine.position,was);was.copy(engine.position)
+    const pace=way.length()/dt
+    if(pace>70){speed=0;return}
+    const braking=speed-pace;speed=damp(speed,pace,5,dt)
+    way.set(0,0,1).applyQuaternion(engine.quaternion)
+    funnel.set(0,3.22,1).applyQuaternion(engine.quaternion).add(engine.position)
+    for(let n=stream(6+1.5*Math.min(speed,9),dt);n>0;n--)
+      mist.emit(puff.steam,funnel,way.x*speed*.42,2.2+.42*speed,way.z*speed*.42,.5)
+    // Brakes bite on all four corners of the locomotive.
+    if(braking>.5&&pace>.4)for(let n=grind(46,dt);n>0;n--){
+      wheel=(wheel+1)%4
+      spot.set(wheel<2?-.69:.69,.15,wheel%2?-.95:.95).applyQuaternion(engine.quaternion).add(engine.position)
+      mist.emit(puff.spark,spot,way.x*speed*.35,.9,way.z*speed*.35,2.1)
+    }
   })
 }
 // The attic wall follows the kinks of the mansard and stays inside its

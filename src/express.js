@@ -318,6 +318,42 @@ function steamFittings(put){
   }
 }
 
+// What hangs between the wheels, and the plough that clears the line. All
+// of it keeps inside the coach's swept outline and clear of the rods.
+function chassis(put,i){
+  for(const side of [-1,1]){
+    for(const z of [-1.24,-.475,.475,1.24]){
+      const inner=Math.abs(z)<1
+      if(i){
+        // Lockers for tools and lamp oil, with a hasp apiece.
+        put('casing',inner?blue:0x532a4b,side*.772,.4,z,.052,.2,inner?.34:.2)
+        put('gilt',brass,side*.792,.465,z,.02,.018,inner?.35:.21);put('gem',edge,side*.8,.4,z,.012,.03,.022)
+      }
+      // Leaf springs, each strip shorter than the one above.
+      for(let k=0;k<3;k++)put('gilt',k?brass:edge,side*.765,.545-k*.018,z<0?-.95:.95,.03,.014,.42-k*.12)
+    }
+    // A brake pipe runs the length of the coach and dips at each hose.
+    put('copper',0x9a6450,side*.62,.215,0,.024,3.02,.024,Math.PI/2)
+    // Lacquered panels under the windows, ruled in gold leaf.
+    for(let k=-1;k<=1;k++){
+      const z=.97*k
+      for(const y of [.785,.822])put('gilt',edge,side*.7365,y,z,.012,.006,.6)
+      put('gem',edge,side*.742,.803,z,.01,.02,.05)
+    }
+    for(const z of [-1.5,1.5])put('gilt',edge,side*.739,1.27,z,.012,1.0,.012)
+  }
+  for(let k=-1;k<=1;k++)put('copper',dark,0,.2,.95*k,.035,1.2,.035,0,0,Math.PI/2)
+  if(i)return
+  for(let k=-4;k<=4;k++)
+    put('gilt',k%2?brass:edge,k*.12,.262,1.655-.012*Math.abs(k),.03,.2,.03,-.42)
+  put('gilt',brass,0,.185,1.685,1.04,.03,.035)
+  // Two bright cylinders drive the rods, with a cap at each end.
+  for(const side of [-1,1]){
+    put('giltPost',brass,side*.66,.44,1.36,.1,.36,.1,Math.PI/2)
+    for(const z of [1.19,1.36,1.53])put('giltPost',edge,side*.66,.44,z,.112,.03,.112,Math.PI/2)
+  }
+}
+
 export function express(){
   const {roof,finish}=carriageLivery(),axles=spokes()
   const wheels=[]
@@ -367,6 +403,7 @@ export function express(){
         put('gem',edge,.806*side,1.573,z,.022,.078,.049)
       }
     }
+    chassis(put,i)
     if(i===1)footboard(put)
     if(i>1)for(const z of [-.777,0,.777])skylight(put,z)
     if(i===0){
