@@ -152,6 +152,8 @@ export function footwork(pool,ribbons){
   }
   function launch(s,look){
     const {x,z}=s.p,y=elevation(x,z),kind=footing(x,y,z)
+    // Off the roof of the train. The road is far below and feels nothing.
+    if(s.p.y-y>1){ring(r.ring,x,s.p.y+.05,z,look.colors[0],look.colors[1],.95,.8,true);return}
     if(kind==='water'){splash(x,z,.7,s.vel.x*.5,s.vel.z*.5);return}
     ring(r.ring,x,y+.05,z,look.colors[0],look.colors[1],.95,.8)
     const b=plain(landOf(s).dust);b.floor=y
@@ -261,13 +263,15 @@ export function footwork(pool,ribbons){
     if(walking&&!halted&&pace>7.5&&speed<pace*.62){halted=true;skid(s,smoothstep(pace,7.5,12.2))}
     pace*=Math.exp(-3.4*dt)
     // --- into the air and back
-    const flying=!s.ground&&!s.ride&&!trip
-    if(flying){
-      if(!airborne&&!riding&&vel.y>4)launch(s,look)
+    // The leaps on and off the train are led by its timetable. They take off
+    // quietly but come down on something, so their time in the air counts too.
+    const aloft=!s.ground&&!s.ride,flying=aloft&&!trip
+    if(aloft){
+      if(flying&&!airborne&&!riding&&vel.y>4)launch(s,look)
       airborne=true;airTime+=dt;plunge=Math.min(plunge,vel.y)
     }else{
       if(airborne&&s.ground&&airTime>.09)touchdown(s,look,clamp(-plunge/17,0,1))
-      airborne=trip&&!s.ground;airTime=0;plunge=0
+      airborne=false;airTime=0;plunge=0
     }
     if(s.airJumped&&!jumped&&flying){second(s,look);somersault=0}
     jumped=!!s.airJumped
