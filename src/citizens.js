@@ -1999,12 +1999,16 @@ export function carillon({scene,put,glow}){
     cast.attributes.color.array.forEach((c,j,tint)=>tint[j]=.8*c)
     mesh(g,cast,opal)
     const light=halo(g,0,-1.261,.27,2.55,note,.41)
-    hang.push({g,light})
+    hang.push({g,light,swing:.04})
   }
+  let last=null
   return (t,camera,s)=>{
-    hang.forEach(({g,light},i)=>{
-      const playing=s.quest.stage==='music'&&s.quest.beat===i
-      g.rotation.z=(playing?.322:.04)*Math.sin(6.8*t+i)
+    const dt=last===null?0:Math.min(.1,t-last);last=t
+    hang.forEach((bell,i)=>{
+      const {g,light}=bell,playing=s.quest.stage==='music'&&s.quest.beat===i
+      // A struck bell swings out from where it hangs and dies away slowly.
+      bell.swing=T.MathUtils.damp(bell.swing,playing?.322:.04,playing?12:2.6,dt)
+      g.rotation.z=bell.swing*Math.sin(6.8*t+i)
       light.material.opacity=playing?1:.154
     })
   }
