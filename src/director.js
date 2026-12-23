@@ -402,6 +402,9 @@ export function createDirector({camera,player,view,obstacles,walkers=[],clock:ti
     const still=s.ground&&!s.ride&&!s.aim&&!s.quest.trip&&!shot.stargazing&&!talking()&&!s.luna.chat&&!stage.key&&
       !s.visits.post&&!s.voyage?.run&&!['music','choose'].includes(s.quest.stage)&&s.vel.lengthSq()<.05
     idle=still?idle+dt:0
+    // He can set off without a new key, once one of two opposite ones is let go.
+    // He goes where the orbit points, so it has to take over what turned meanwhile.
+    if((veer.value||feel.out.yaw)&&s.ground&&!s.ride&&!s.quest.trip&&s.vel.lengthSq()>.04)adopt()
     const o=feel.step(dt,s,shot.yaw,{calm:quiet,small,idle:shot.title&&!shot.framing?dreamAfter:idle})
     shot.drifting=o.dream>.5&&!shot.title
     wonder+=dt

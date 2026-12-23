@@ -6,6 +6,7 @@ import {random} from './art.js'
 import {pip,conductor,nursery} from './journey.js'
 import {nearMemory} from './luna.js'
 import {outsidePrompt} from './visits.js'
+import {fieldPrompt} from './voyage.js'
 import {keepers} from './almanac.js'
 
 // How Luna moves. She is a small body with momentum on a loose thread to
@@ -437,7 +438,7 @@ export function lunaFlight({gentle:mild=false,walls=obstacles,walkers=()=>[],hea
   // screen, no remark of hers coming up, and no yawn.
   function audience(p){
     const l=p.luna
-    if(room||!p.visits||p.near||p.quest.prompt?.(p)||outsidePrompt(p)||nearMemory(p))return 0
+    if(room||!p.visits||p.near||p.quest.prompt?.(p)||outsidePrompt(p)||fieldPrompt(p)||nearMemory(p))return 0
     const line=9-l.idle,yawn=14-l.idle
     return line>0&&!(l.quiet>line)?line:yawn
   }
@@ -445,7 +446,7 @@ export function lunaFlight({gentle:mild=false,walls=obstacles,walkers=()=>[],hea
   function amuse(p,dt,goal){
     const l=p.luna,trip=p.quest.trip
     const calm=p.ground&&p.vel.lengthSq()<.04&&!goal&&!close&&!p.aim&&!p.ride&&!trip&&!p.title&&!l.nap&&!p.portrait&&
-      party<=0&&p.quest.stage!=='music'&&!p.visits?.dialog&&!p.visits?.post&&!p.visits?.speaking&&!partner&&!p.voyage?.panel&&!p.voyage?.run&&!busy('lap')
+      party<=0&&!['music','choose'].includes(p.quest.stage)&&!p.visits?.dialog&&!p.visits?.post&&!p.visits?.speaking&&!partner&&!p.voyage?.panel&&!p.voyage?.run&&!busy('lap')
     // One draw for every rest, so that no two evenings bring the same order.
     if(!calm){if(restful)rnd();restful=false;idle=null;wait=Math.max(wait,1.9);return false}
     restful=true
@@ -454,7 +455,8 @@ export function lunaFlight({gentle:mild=false,walls=obstacles,walkers=()=>[],hea
     wait-=dt
     if(wait>0)return false
     if(idle){wait+=scenes.includes(idle)?3+3*rnd():1.5+1.9*rnd();idle=null;return false}
-    if(l.idle>13.2||l.voice>0)return false
+    // A rest that has to last longer takes nothing off the next scene.
+    if(l.idle>13.2||l.voice>0){wait=0;return false}
     // What does not suit the moment stays in the bag for a better one.
     const free=audience(p),i=bag.findIndex(name=>!(gentle()&&['coin','chase','whiff','waltz'].includes(name)||room&&['inspect','chase'].includes(name)||
       scenes.includes(name)&&!(free>idles[name])))
@@ -485,7 +487,7 @@ export function lunaFlight({gentle:mild=false,walls=obstacles,walkers=()=>[],hea
     if(!gentle()&&['chase','inspect','peek','ears','guide','cheer'].includes(next)&&before!=='jump'&&before!=='flip')wind=windLength=.15
   }
   let tailTip=null,shove=0,over=0
-  const soon=v()
+  const soon=v(),nudge=v()
 
   // Out of whatever is solid. Pressed close to him she goes up over his ears,
   // not into them.
@@ -583,15 +585,23 @@ export function lunaFlight({gentle:mild=false,walls=obstacles,walkers=()=>[],hea
   // Everything that is choreographed rather than chased. Leaves the finished
   // offset from Nyx in `point`.
   let cartwheel=0,somersaulted=0,pirouette=0,veil=0
+  // How far a lap has taken her round him. The body underneath knows nothing
+  // of it, so what pushes the finished pose has to be turned back for the body.
+  let lapped=0
+  function swing(q,a){
+    if(!a)return q
+    const c=Math.cos(a),s=Math.sin(a),{x,z}=q
+    q.x=x*c+z*s;q.z=z*c-x*s
+    return q
+  }
   function tricks(h){
     const {lap,loop,flip,coin}=trick
     for(const k in trick)trick[k].u=Math.min(1,trick[k].u+h/trick[k].time)
     point.copy(off)
     if(lap.u<1){
-      const a=lap.way*tau*turnOver(lap.u,.34),c=Math.cos(a),s=Math.sin(a),x=point.x,z=point.z
-      point.x=x*c+z*s;point.z=z*c-x*s
+      swing(point,lapped=lap.way*tau*turnOver(lap.u,.34))
       point.y+=.42*Math.sin(Math.PI*lap.u)
-    }
+    }else lapped=0
     cartwheel=somersaulted=pirouette=0
     if(loop.u<1){
       const a=loop.turns*tau*turnOver(loop.u,.2),r=loop.size,s=r*Math.sin(a)*loop.way
@@ -733,9 +743,9 @@ export function lunaFlight({gentle:mild=false,walls=obstacles,walkers=()=>[],hea
       // What she is about to fly into turns her aside before she is there.
       if(!room){
         const ahead=.08
-        tip.copy(vel).add(drift).multiplyScalar(ahead).add(position).sub(p.p);point.copy(tip)
+        swing(tip.copy(vel),lapped).add(drift).multiplyScalar(ahead).add(position).sub(p.p);point.copy(tip)
         clear(p.p,point,.33,0)
-        vel.addScaledVector(point.sub(tip),(1-Math.exp(-18*dt))/ahead)
+        vel.addScaledVector(swing(point.sub(tip),-lapped),(1-Math.exp(-18*dt))/ahead)
       }
       // Whatever the body was doing, it ends the frame on this side of a wall.
       point.subVectors(position,p.p)
@@ -748,9 +758,9 @@ export function lunaFlight({gentle:mild=false,walls=obstacles,walkers=()=>[],hea
       shove=shift>1e-6?room?Math.min(11,shift/dt):Math.min(11,shift*(1-Math.exp(-20*dt))/dt,shove+130*dt):0
       if(shove){
         const k=shove*dt/shift,nx=(point.x-x)/shift,ny=(point.y-y)/shift,nz=(point.z-z)/shift
-        const into=(vel.x+drift.x)*nx+(vel.y+drift.y)*ny+(vel.z+drift.z)*nz
-        if(into<0)vel.addScaledVector(tip.set(nx,ny,nz),-into*(1-Math.exp(-22*dt)))
-        off.x+=(point.x-x)*k;off.y+=(point.y-y)*k;off.z+=(point.z-z)*k
+        const into=swing(tip.copy(vel),lapped).add(drift).dot(nudge.set(nx,ny,nz))
+        if(into<0)vel.addScaledVector(swing(nudge,-lapped),-into*(1-Math.exp(-22*dt)))
+        off.add(swing(tip.set(point.x-x,point.y-y,point.z-z).multiplyScalar(k),-lapped))
         position.set(x+(point.x-x)*k,y+(point.y-y)*k,z+(point.z-z)*k).add(p.p);lastPoint.copy(position)
       }
     }
