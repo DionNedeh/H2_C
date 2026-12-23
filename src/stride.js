@@ -1,23 +1,9 @@
 import {MathUtils} from 'three'
 import {v,angleDiff,tau} from './motion.js'
 import {elevation} from './land.js'
+import {spring} from './springs.js'
 
 const {clamp,damp,smoothstep,lerp}=MathUtils
-
-// Exact solution for a damped spring over one frame. Use separate response
-// times for the weight of the body and the loose ends of the costume.
-function spring(rate,drag){
-  const decay=rate*drag,omega=Math.sqrt(rate*rate-decay*decay)
-  let x=0,velocity=0
-  return (goal,dt,reset=false)=>{
-    if(reset){velocity=0;return x=goal}
-    const offset=x-goal,loss=Math.exp(-decay*dt)
-    const c=Math.cos(omega*dt),s=Math.sin(omega*dt)/omega
-    x=goal+loss*(offset*c+(velocity+decay*offset)*s)
-    velocity=loss*(velocity*c-(decay*velocity+rate*rate*offset)*s)
-    return x
-  }
-}
 
 // Integrate a smooth acceleration ramp at either end of the somersault.
 // The middle carries angular momentum, with zero speed at both endpoints.

@@ -426,7 +426,7 @@ export function portrait(body){
   const locks=joint(head)
   hair(locks)
   let glance=0,flick=0
-  function expression(dt,t,focus,lean,fly,drift,turn,pose,attend=0,lookUp=0,working=0,syllable=0){
+  function expression(dt,t,{focus,lean,fly,drift,turn,pose,attend=0,lookUp=0,working=0,syllable=0}){
     const time=t%7.8
     // Fast close, soft reopening. The second blink occasionally comes in a pair.
     const blink=[2.25,6.44,6.75].reduce((b,start)=>{
