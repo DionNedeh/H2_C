@@ -279,7 +279,7 @@ export function performer({kind,role='',seed=0}){
   }
   function add(channel,value){goal[at[channel]]+=value}
   // What the resident sees: `yaw` and `pitch` to Nyx from the way the feet
-  // point, and her distance. `line` is what it is saying, null in silence.
+  // point, and his distance. `line` is what it is saying, null in silence.
   function step(dt,time,see){
     const {distance,yaw,pitch,talking,line,carry,pace,portrait}=see
     const fresh=!ready||see.arrived

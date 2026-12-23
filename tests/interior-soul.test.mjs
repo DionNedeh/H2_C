@@ -96,7 +96,7 @@ test('every rug keeps the footprint of the first one and lies flat between floor
   }
 })
 
-// Where Nyx can stand, up to over her ears. Nothing new may reach in there.
+// Where Nyx can stand, up to over his ears. Nothing new may reach in there.
 function reachable(p,margin=.12){
   if(p.y<.03||p.y>2.6)return false
   if(Math.abs(p.x)>5.47+margin||p.z< -5.7-margin||p.z>5.75+margin)return false
@@ -206,7 +206,7 @@ test('the rhythm of the benches forgets everything on the way out',()=>{
   place.returnPoint={};place.target='host';beat.watch(s,.1)
   assert.equal(beat.hit,Infinity)
 })
-test('whatever is on offer over a bench can be seen past Nyx, from every angle she works at',t=>{
+test('whatever is on offer over a bench can be seen past Nyx, from every angle he works at',t=>{
   canvas(t)
   const root=new T.Group(),camera=new T.PerspectiveCamera(62,16/9,.075,400),{s,visits}=visit(),work=craftwork(root)
   visits.enter(allAddresses[4])
@@ -217,7 +217,7 @@ test('whatever is on offer over a bench can be seen past Nyx, from every angle s
   ]
   for(const key of ['left','right','back'])for(const pitch of [.05,.2,.45])for(const dialog of dialogs){
     s.visits.target=key;s.visits.dialog={...dialog,target:key}
-    // She stands an arm's length away and the lens hangs behind her.
+    // He stands an arm's length away and the lens hangs behind him.
     const out=v(0,0,1.2).sub(furniture[key]).setY(0).normalize()
     s.p.copy(furniture[key]).addScaledVector(out,1.75)
     camera.position.copy(s.p).addScaledVector(out,4*Math.cos(pitch));camera.position.y=1.14+4*Math.sin(pitch)

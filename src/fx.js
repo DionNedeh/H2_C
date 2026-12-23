@@ -4,7 +4,7 @@ import {random,rgb,texture} from './art.js'
 import {tau} from './motion.js'
 import {calm} from './comfort.js'
 
-// Everything that flies off Nyx, the koi and her rewards is one of these. A
+// Everything that flies off Nyx, the koi and his rewards is one of these. A
 // spark is written to the card once, when it is born. The shader works out
 // where it has got to from its age alone, so its path is the same at every
 // refresh rate and the processor does nothing for it until it goes out.

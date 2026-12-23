@@ -49,7 +49,7 @@ test('haze leaves Nyx clear, deepens steadily with distance and thins with heigh
         assert.ok(now>=last&&now<=air[17],[eye,d,now].join(' '))
         last=now
       }
-      // She stands a few metres from the lens.
+      // He stands a few metres from the lens.
       assert.ok(haze(air,eye,-1.2,5.5)<.045)
       assert.ok(haze(air,eye,-1,26)>.06&&haze(air,eye,-1,130)>.33,[haze(air,eye,-1,26),haze(air,eye,-1,130),last].join(' '))
       assert.ok(last>.7)
@@ -178,7 +178,7 @@ test('the six local lights change hands in the dark while Nyx runs along a lampl
   lights.dispose()
 })
 
-test('the light behind Nyx stays on the far side of her from every camera',()=>{
+test('the light behind Nyx stays on the far side of him from every camera',()=>{
   const {scene,lights,renderer,points,eye}=stage()
   scene.userData.lanterns=[]
   const p=new T.Vector3(8,1.2,6),back=points[1],to=new T.Vector3()

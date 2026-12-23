@@ -229,7 +229,7 @@ export function stream(scene,curve,first){
     void main(){
       float s=lace.z,a=wind(coil,s,t);
       float d=s-rider.x;
-      // The braid opens around Nyx like water at a bow and closes behind her.
+      // The braid opens around Nyx like water at a bow and closes behind him.
       wake=rider.y*exp(-d*d*.22);
       float ends=.25+.75*smoothstep(0.,2.4,s)*smoothstep(0.,2.4,span-s);
       float r=coil.x*ends*(.82+.18*sin(s*.8-t*1.7+coil.y))*(1.+1.5*wake);
@@ -342,7 +342,7 @@ export function stream(scene,curve,first){
 }
 
 // The road that Nyx draws for the inn: a string of lit drops that swell in
-// turn, so the eye is led the way she walked.
+// turn, so the eye is led the way he walked.
 export function stringOfLights(scene,limit=1600){
   const geometry=new T.BufferGeometry(),place=new T.BufferAttribute(new Float32Array(limit*3),3)
   geometry.setAttribute('position',place)

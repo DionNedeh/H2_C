@@ -29,14 +29,14 @@ export function signatures(pool){
   const {plain,put,rand}=pool,at=new Vector3(),right=new Vector3(),n=new Vector3()
   const spread=k=>(rand()-.5)*2*k
   let ready=false,turn=0,busy=0
-  // Where the ground lies beneath her, indoors or out.
+  // Where the ground lies beneath him, indoors or out.
   const floorOf=s=>s.room?0:s.quest?.trip?s.p.y:Math.max(elevation(s.p.x,s.p.z),waterLevel(s.p.x,s.p.z))
   function face(eye){
     if(eye)right.setFromMatrixColumn(eye.matrixWorld,0).setY(0)
     if(!eye||right.lengthSq()<.01)right.set(-1,0,0)
     return right.normalize()
   }
-  // Light that reaches the paving around her and dies away again.
+  // Light that reaches the paving around him and dies away again.
   function pooled(s,from,to,scale=1,strength=1,delay=0){
     const y=floorOf(s)
     if(s.room)n.set(0,1,0);else groundNormal(s.p.x,s.p.z,n)
@@ -50,7 +50,7 @@ export function signatures(pool){
     put(r.compass,s.p.x,y+.07,s.p.z,n.x,n.y,n.z)
   }
   // The stars appear one after another and each line runs to the next. The
-  // figure stays with her for as long as it is lit.
+  // figure stays with him for as long as it is lit.
   function constellation(figure,eye,{height=2.86,size=.78,from=cream,to=gold,delay=0,slow=1}={}){
     const {stars,links}=figure,x=face(eye),lean=.12
     const step=.085*slow
@@ -70,7 +70,7 @@ export function signatures(pool){
       put(r.mote,spread(size)*x.x,height+spread(size),spread(size)*x.z,spread(.2),.2,spread(.2))
     }
   }
-  // Two strings of pearls climbing about her.
+  // Two strings of pearls climbing about him.
   function helix(s,a,b,{count=22,radius=.72,rise=.105,delay=0,kind=r.pearl,turns=.52}={}){
     const y=floorOf(s)-s.p.y
     for(const side of [0,1])for(let i=0;i<count;i++){
@@ -99,7 +99,7 @@ export function signatures(pool){
       pooled(s,b,aqua,1.1,.9,delay);rosette(s,cream,b,.9,delay);helix(s,b,cream,{delay})
     },
     level(s,eye,delay=0){
-      // The new trail shows itself all at once in a wheel around her.
+      // The new trail shows itself all at once in a wheel around him.
       const look=trailOf(s),y=floorOf(s),{x,z}=s.p
       pooled(s,look.colors[0],look.colors[1],1.5,1.2,delay);rosette(s,look.colors[0],look.colors[1],1.35,delay)
       for(let i=0;i<64;i++){
@@ -197,7 +197,7 @@ export function signatures(pool){
     }
   }
   const size=o=>o?.size??0
-  // Compare what she owns now with what she owned a frame ago. Two sheets are
+  // Compare what he owns now with what he owned a frame ago. Two sheets are
   // enough, written in turn.
   let next={},old=null
   function read(s,o){
@@ -214,7 +214,7 @@ export function signatures(pool){
     if(!ready){ready=true;return}
     // More than a few at once is a saved game being opened, not an evening's work.
     if(next.stars-old.stars>4||next.lights-old.lights>4)return
-    // What her own hands have just done is answered at once. The stars and the
+    // What his own hands have just done is answered at once. The stars and the
     // lights that come of it wait their turn.
     const answer=(name,length)=>{play[name](s,eye);busy=Math.max(busy,length)}
     const queue=(name,length)=>{play[name](s,eye,busy);busy=Math.min(4.5,busy+length)}

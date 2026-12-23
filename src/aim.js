@@ -4,7 +4,7 @@ import {up,tau,clamp} from './motion.js'
 import {blended} from './fx.js'
 import {halo,joint,lit,mesh,rgb} from './art.js'
 
-// What Nyx sees while she holds a leap. The line, its landing and the ring all
+// What Nyx sees while he holds a leap. The line, its landing and the ring all
 // say the same thing in the same colour: aqua for a free leap, gold once a
 // district or a ring has caught it, coral up to the place where it is blocked.
 const free=[rgb(0x8fefff),rgb(0xf0fdff)],caught=[rgb(0xffbd55),rgb(0xfff3cf)],barred=[rgb(0xff5a49),rgb(0xffc1a6)]

@@ -92,9 +92,9 @@ function motes(scene){
     lift.value=3.2*Math.max(T.MathUtils.smoothstep(p.x,58,87),T.MathUtils.smoothstep(-p.z,92,117))
   }
 }
-// The shade beneath her. Close to the ground it hugs each paw and the brush
-// behind them. As she rises it spreads, softens and gathers into one pool
-// that still tells the player where she will come down.
+// The shade beneath him. Close to the ground it hugs each paw and the brush
+// behind them. As he rises it spreads, softens and gathers into one pool
+// that still tells the player where he will come down.
 function contactShade(scene){
   const uniforms={paws:{value:new T.Vector4()},lift:{value:0},weight:{value:0},tread:{value:new T.Vector2()},ink:{value:rgb(0x110c29)}}
   const shade=mesh(scene,new T.PlaneGeometry(3.4,3.4).rotateX(-Math.PI/2),new T.ShaderMaterial({uniforms,...blended,

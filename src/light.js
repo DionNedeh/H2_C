@@ -224,8 +224,8 @@ export function lighting(scene){
       aura.position.z=p.z+fillZ*length
       aura.intensity*=T.MathUtils.smoothstep(radius,0,.41)
     }
-    // The sky lights her from the far side of the lens, wherever that is, so
-    // her dark coat always has an edge against a dark street.
+    // The sky lights him from the far side of the lens, wherever that is, so
+    // his dark coat always has an edge against a dark street.
     behind.subVectors(p,camera.position).setY(0)
     if(behind.lengthSq()<1e-4)camera.getWorldDirection(behind).setY(0)
     behind.normalize()

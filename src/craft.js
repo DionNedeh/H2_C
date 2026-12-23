@@ -253,9 +253,9 @@ export function craftwork(root){
     toward.set(right.z*-1,0,right.x)
     if(toward.x*(camera.position.x-bench.x)+toward.z*(camera.position.z-bench.z)<0)toward.negate()
   }
-  // Nyx stands between the lens and the bench with her ears up. Whatever is on
+  // Nyx stands between the lens and the bench with his ears up. Whatever is on
   // offer floats just over the line of sight that grazes them, and grows a
-  // little, so that it can be read from behind her.
+  // little, so that it can be read from behind him.
   const lift=spring(8,1),share=spring(8,1)
   let clear=2,masked=0
   function overhead(s,camera,dt,reset){
@@ -344,7 +344,7 @@ export function craftwork(root){
     table.visible=some||thread.open()
 
     // The finished order. It pops out of the last bench, takes its place at
-    // Nyx's shoulder, on the side her tail leaves free, and offers itself when she speaks to the guest.
+    // Nyx's shoulder, on the side his tail leaves free, and offers itself when he speaks to the guest.
     const id=s.room.city?.id||0,ready=s.visits.target==='guest'&&!s.visits.done.has(s.room.id)
     if(ready&&held!==s.room){
       held=s.room
@@ -369,7 +369,7 @@ export function craftwork(root){
       goal.copy(roomCast.guest).setY(.72);ride(goal,dt);size(0,dt)
       if(handing>.45)held=null
     }
-    // Nyx steps out of a portrait, and so does what she carries.
+    // Nyx steps out of a portrait, and so does what he carries.
     if(s.portrait&&dialog&&dialog.kind!=='delivery'&&ready)carried.visible=false
     const k=Math.max(.001,size.value)
     carried.position.copy(ride.value);carried.scale.setScalar(k)

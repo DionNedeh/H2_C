@@ -104,7 +104,7 @@ export function footwork(pool,ribbons){
     b.angle=yaw;b.strength=strength
     put(r.print,x,y+.035,z,n.x,n.y,n.z)
   }
-  // The stride notes where each paw struck. Fall back to a place beside her
+  // The stride notes where each paw struck. Fall back to a place beside him
   // if that is missing or belongs to an earlier stand.
   function contact(s,foot,side){
     const {x,z}=s.p,yaw=s.yaw
@@ -159,7 +159,7 @@ export function footwork(pool,ribbons){
       const a=(i+rand())*tau/7
       put(r.dust,x+.12*Math.sin(a),y+.05,z+.12*Math.cos(a),1.5*Math.sin(a),.25,1.5*Math.cos(a))
     }
-    // Light drawn up off the road after her.
+    // Light drawn up off the road after him.
     for(let i=0;i<6;i++)shed(pool,look,x+spread(.22),y+.1+.3*rand(),z+spread(.22),spread(.4)+s.vel.x*.25,1.7+2.2*rand(),spread(.4)+s.vel.z*.25)
   }
   function touchdown(s,look,force){
@@ -214,7 +214,7 @@ export function footwork(pool,ribbons){
   }
   function dismount(s){
     const {x,y,z}=s.p,a=line?gold:aqua,b=line?pale:rose,brush=plain(b,a)
-    // The path lets go of her in a fan of drops along the way she was going.
+    // The path lets go of him in a fan of drops along the way he was going.
     for(let i=0;i<16;i++)put(i%4?r.drop:r.glint,x+spread(.3),y+.25+.4*rand(),z+spread(.3),s.vel.x*.35+spread(1.2),1+2.3*rand(),s.vel.z*.35+spread(1.2))
     brush.strength=.9
     put(r.hoop,x,y+.75,z,0,0,0)
@@ -251,7 +251,7 @@ export function footwork(pool,ribbons){
         else for(let i=0;i<3;i++)scuff(s,x+spread(.1),z+spread(.1),y,.75,-fore.x*11,-fore.z*11,kind)
       }else if(m.push<.2)kicked=false
     }
-    // She pulls up within a tenth of a second, too soon to be followed frame by
+    // He pulls up within a tenth of a second, too soon to be followed frame by
     // frame. Watch for the pace falling away and throw the whole slide at once,
     // each grain with its own moment and its own place along the way.
     if(walking&&speed>7){
@@ -271,13 +271,13 @@ export function footwork(pool,ribbons){
     }
     if(s.airJumped&&!jumped&&flying){second(s,look);somersault=0}
     jumped=!!s.airJumped
-    // Two ribbons wind about her through the somersault, one from each side.
+    // Two ribbons wind about him through the somersault, one from each side.
     if(somersault<1&&flying){
       somersault=Math.min(1,somersault+dt/.56)
       const turn=(m?.flip>0&&m.flip<tau?m.flip:tau*smoothstep(somersault,0,1))
       for(const side of [-1,1]){
         // Tilted towards the view from behind, where a loop in the line of
-        // her somersault would be seen edge on.
+        // his somersault would be seen edge on.
         const a=turn*1.3+(side>0?Math.PI:0),radius=.66+.3*Math.sin(Math.PI*somersault)
         place.copy(p).addScaledVector(across,Math.sin(a)*radius).addScaledVector(fore,.5*Math.cos(a)*radius)
         place.y+=.72+.76*Math.cos(a)*radius
@@ -292,11 +292,11 @@ export function footwork(pool,ribbons){
       b.length=.35+.35*rand()
       put(r.wind,p.x+d*Math.sin(a),p.y-.9+1.6*rand(),p.z+d*Math.cos(a),vel.x*.2,.6,vel.z*.2)
     }
-    // --- gliding: two breaths of vapour from her palms
+    // --- gliding: two breaths of vapour from his palms
     const gliding=!!s.luna?.gliding&&!s.ride
     if(s.ride){
       for(const side of [-1,1]){
-        // Wakes peel off the path on either side of her.
+        // Wakes peel off the path on either side of him.
         place.copy(p).addScaledVector(across,side*(.24+.05*Math.sin(t*5+side))).addScaledVector(fore,-.1)
         place.y+=.12
         const dyed=dye(look,t,.9,1.15)
@@ -324,7 +324,7 @@ export function footwork(pool,ribbons){
     if(flow>.02){
       if(tail&&tail.distanceToSquared(p)<6)place.copy(tail)
       else{place.copy(p).addScaledVector(fore,-.62);place.y+=1.02+.08*Math.sin(t*9)}
-      // On foot it is spent before it can reach the camera behind her.
+      // On foot it is spent before it can reach the camera behind him.
       const dyed=dye(look,t,flow,s.ride?1.25:1)
       if(!s.ride)dyed.life*=.56
       ribbons.draw(0,place,dt,dyed)
@@ -334,7 +334,7 @@ export function footwork(pool,ribbons){
     if(gusts){
       const norm=Math.max(.001,vel.length()),dx=vel.x/norm,dy=vel.y/norm,dz=vel.z/norm
       for(let i=0;i<gusts;i++){
-        // Keep them out of a wide tunnel around her, at the rim of the view.
+        // Keep them out of a wide tunnel around him, at the rim of the view.
         const a=-.5+rand()*(Math.PI+1),d=1.9+1.7*rand(),ahead=(s.ride?6:4)+5*rand()
         const b=plain(foam,look.colors[0])
         b.length=.55+.75*rand();b.strength=.8+.4*rand()
@@ -343,7 +343,7 @@ export function footwork(pool,ribbons){
         put(r.wind,x,y,z,dx*.4,dy*.4,dz*.4)
       }
     }
-    // --- the trail she has earned
+    // --- the trail he has earned
     if(s.ride){
       if(!riding)mount(s)
       const n=spume.take(rates.ride,dt)

@@ -72,7 +72,7 @@ test('nobody ever stands completely still or leaves the range of a joint',()=>{
   }
 })
 
-test('a visitor is greeted once, and the eyes get to her before the head does',()=>{
+test('a visitor is greeted once, and the eyes get to him before the head does',()=>{
   const see={...quiet(),distance:14,yaw:0},act=performer({kind:'rabbit',seed:2.4})
   const hello=repertoire('rabbit','').hello,seen=[]
   let pose,eye=null,head=null,from

@@ -3,9 +3,9 @@ import {blended,recipes} from './fx.js'
 import {rgb} from './art.js'
 import {ranks} from './progress.js'
 
-// Ribbons of light that something moving leaves behind it: Nyx's tail, her
-// palms in a glide, her paws on a wake. Each is a ring of points written once
-// as she passes them. The shader joins neighbours, ages them and lets the air
+// Ribbons of light that something moving leaves behind it: Nyx's tail, his
+// palms in a glide, his paws on a wake. Each is a ring of points written once
+// as he passes them. The shader joins neighbours, ages them and lets the air
 // carry them off, so only the newest point is ever sent again.
 const width=16,rate=60
 export const silk={satin:0,ember:1,tide:2,comet:3,frost:4,aurora:5,vapour:6,swirl:7}
@@ -189,7 +189,7 @@ const looks=[
   {style:silk.tide,width:.1,life:.6,alpha:.66,kinds:[[recipes.bubble,.58],[recipes.drop,.8],[recipes.mote,1]]},
   // Rose comet: long streaks with a star at their head.
   {style:silk.comet,width:.115,life:.68,alpha:.8,kinds:[[recipes.comet,.54],[recipes.glint,.8],[recipes.mote,1]]},
-  // Winter moon: snow and slivers of moon that hang where she passed.
+  // Winter moon: snow and slivers of moon that hang where he passed.
   {style:silk.frost,width:.1,life:.7,alpha:.72,kinds:[[recipes.flake,.56],[recipes.sliver,.68],[recipes.mote,1]]},
   // Aurora: a curtain of every colour, scattered with cut light.
   {style:silk.aurora,width:.26,life:.74,alpha:.72,kinds:[[recipes.shard,.34],[recipes.glint,.62],[recipes.bubble,.74],[recipes.mote,1]]}
