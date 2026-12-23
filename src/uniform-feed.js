@@ -20,8 +20,9 @@ const layouts=new Map(Object.entries(lamps).map(([name,fields])=>{
 
 // All lamps of one kind as plain numbers. `version` moves on when one changes.
 function sheet(lights,{list,size}){
-  const page={lights,picture:-1,version:0,data:new Float64Array(lights.length*size).fill(NaN)}
+  const page={lights,picture:-1,version:0,data:new Float64Array(lights.length*size).fill(NaN)},lamp=list[0].id==='color'
   let changed=false
+  const dark=row=>page.data[row]===0&&page.data[row+1]===0&&page.data[row+2]===0
   function put(at,n){
     if(page.data[at]===n)return
     page.data[at]=n;changed=true
@@ -30,6 +31,10 @@ function sheet(lights,{list,size}){
     page.picture=picture;changed=false
     for(let i=0,row=0;i<lights.length;i++,row+=size)for(const {id,n,at} of list){
       const v=lights[i][id]
+      // A lamp of no colour adds nothing, wherever it stands. The shader does
+      // not even look. So its place need not follow the eye until it is lit,
+      // and in Light most of them never are.
+      if(lamp&&at&&dark(row)&&!Number.isNaN(page.data[row+at]))continue
       if(n===1)put(row+at,v)
       else if(v.isColor){put(row+at,v.r);put(row+at+1,v.g);put(row+at+2,v.b)}
       else{put(row+at,v.x);put(row+at+1,v.y);if(n===3)put(row+at+2,v.z)}
@@ -64,6 +69,28 @@ class Matrix{
     if(this.of===matrix&&this.picture===picture)return
     this.of=matrix;this.picture=picture
     this.setValue(gl,matrix)
+  }
+}
+// Three compares single numbers, vectors and matrices, but never a list of
+// them. The air alone went to every material of every picture.
+const parts={0x1406:1,0x8b50:2,0x8b51:3,0x8b52:4,0x8b5c:16}
+function listRow(u){
+  const wide=parts[u.type],send=u.setValue
+  if(!wide||!u.size)return
+  const last=new Float64Array(wide*u.size).fill(NaN)
+  let changed=false
+  function put(at,n){
+    if(last[at]===n)return
+    last[at]=n;changed=true
+  }
+  u.setValue=(gl,list)=>{
+    changed=false
+    if(list[0]?.isMatrix4)for(let i=0;i<u.size;i++){
+      const {elements}=list[i]
+      for(let k=0;k<16;k++)put(16*i+k,elements[k])
+    }else if(typeof list[0]==='number')for(let i=0;i<last.length;i++)put(i,list[i])
+    else changed=true
+    if(changed)send.call(u,gl,list)
   }
 }
 const tuned=(uniforms,name,wide)=>{
@@ -141,6 +168,7 @@ export function uniformFeed(){
     for(const u of uniforms.seq){
       const layout=layouts.get(u.id)
       if(layout&&u.seq)lampRows(u,layout)
+      else if(u.size)listRow(u)
     }
     return new Uniforms(uniforms,drawn)
   }
