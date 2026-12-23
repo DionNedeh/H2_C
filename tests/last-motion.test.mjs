@@ -6,6 +6,7 @@ import {installVisits} from '../src/visits.js'
 import {fieldPrompt} from '../src/voyage.js'
 import {lunaStep} from '../src/luna.js'
 import {idles,lunaFlight,scenes} from '../src/luna-flight.js'
+import {createDirector} from '../src/director.js'
 import {clock,doors,wildlife} from '../src/almanac.js'
 import {chimes} from '../src/journey.js'
 
@@ -92,5 +93,25 @@ test('she stays awake and attentive while he thinks about a berth, a tune or a c
     s.quest.stage='open';s.voyage.panel=null
     for(let i=0;i<60*20;i++)frame()
     assert.ok(s.luna.nap)
+  }
+})
+
+test('Nyx walks where the picture points, even when no new key told the camera that he goes',()=>{
+  // Beside the Pearlveil arch the view turns along the wall as he rests. Two
+  // opposite keys hold him there, and he sets off as one of them is let go.
+  const obstacles=[{x:5,z:-142,y:4.56,r:2.75,h:5.77},{x:10.43,z:-142.76,y:4.83,r:.62,h:7.33},{x:8.37,z:-146.32,y:4.8,r:.62,h:7.33},{x:9.65,z:-139.1,y:4.58,r:.62,h:7.33}]
+  const player=createPlayer(()=>{}),camera=new T.PerspectiveCamera(56,16/9,.075,418);installVisits(player,()=>{});player.restore(8,-144,2.2)
+  let t=0
+  const shot=createDirector({camera,player,view:{steady:false},obstacles,clock:()=>t}),look=v(),before=v()
+  shot.cut(2.2,.245);shot.settle(5.37);shot.skip()
+  const frame=()=>{t+=1/60;shot.blend(1);shot.update(1/60,player);camera.getWorldDirection(look)}
+  for(let i=0;i<180;i++)frame()
+  assert.ok(Math.abs(shot.shown-shot.orbit.yaw)>.3,'the view has turned along the wall')
+  for(let i=0;i<30;i++){
+    before.copy(look)
+    const a=shot.orbit.yaw;player.vel.set(Math.sin(a),0,Math.cos(a)).multiplyScalar(Math.min(7.8,i+1));player.p.addScaledVector(player.vel,1/60)
+    frame()
+    if(i<9)assert.ok(look.angleTo(before)<.01,'and the picture does not jump')
+    if(i)assert.ok(Math.abs(shot.shown-shot.orbit.yaw)<.01,'off by '+(shot.shown-shot.orbit.yaw).toFixed(2))
   }
 })
