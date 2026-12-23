@@ -2,7 +2,7 @@ import * as T from 'three'
 import {groundLights} from './lamplight.js'
 import {tidepools} from './tidepools.js'
 import {tileGround} from './visibility.js'
-import {weather} from './noise.js'
+import {weather,reads} from './noise.js'
 import {plot,fallen,clover,groundSurvey,groundRelief,carpet} from './turf.js'
 import {windy} from './wind.js'
 import {tau,obstacles} from './motion.js'
@@ -113,7 +113,7 @@ export function terrain(context){
     groundLights(shader)
     inlaidStone(shader)
     // The slate's joints stop at the grass.
-    pavingRelief(shader,{over:'slope*=1.-turf;slope*=1.-.94*puddle;'})
+    pavingRelief(shader,{over:'slope*=1.-turf;slope*=1.-.94*puddle;',shown:'slate'})
     windy(shader)
     Object.assign(shader.uniforms,vault?.common,{survey,fallen:{value:fallen()},clover:{value:clover()}})
     shader.uniforms.loam={value:weather()}
@@ -131,9 +131,10 @@ export function terrain(context){
       vec3 sod=mix(mix(${tone(shade)},${tone(blade)},drift),${tone(heather)},.49*smoothstep(11.,38.,-position.x));
       lawn=color*sod/mix(${tone(slate)},sod,smoothstep(-.16,.29,edge));
     `)
-    shader.fragmentShader=(vault?.dusk??'')+'uniform sampler2D loam,survey,fallen,clover;uniform vec4 gale;varying vec3 verge,lawn;varying vec2 site;varying float lampGlow;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+    shader.fragmentShader=(vault?.dusk??reads)+'uniform sampler2D loam,survey,fallen,clover;uniform vec4 gale;varying vec3 verge,lawn;varying vec2 site;varying float lampGlow;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
       vec4 tint=diffuseColor;
-      #include <map_fragment>
+      // Every slope is measured before anything branches.
+      vec2 slabX=dFdx(vMapUv),slabY=dFdy(vMapUv),pageX=dFdx(site),pageY=dFdy(site);
       vec4 motes=texture2D(loam,site*.27);
       vec4 loamMap=texture2D(loam,site*.067+.031*motes.gb);
       float range=length(vViewPosition);
@@ -155,6 +156,12 @@ export function terrain(context){
       float lipWidth=.035+min(.6*fwidth(verge.x),.12);
       float turf=smoothstep(-lipWidth,lipWidth,lip);
       float eave=smoothstep(-lipWidth-.07,-lipWidth,lip)*(1.-turf);
+      // A closed lawn hides the slate, so read that only where it shows, or
+      // where the pebbles below may push the grass aside.
+      bool slate=turf<1.||verge.x<.42&&range<15.;
+      vec4 sampledDiffuseColor=vec4(.5,.5,.5,1.);
+      if(slate)sampledDiffuseColor=textureGrad(map,vMapUv,slabX,slabY);
+      diffuseColor*=sampledDiffuseColor;
       // The kerb dulls toward the grass, and never mirrors the sky as the
       // paving does.
       float matte=max(turf,smoothstep(-.16,.29,verge.x));
@@ -183,7 +190,6 @@ export function terrain(context){
       diffuseColor.rgb=mix(diffuseColor.rgb*worn*(1.-.35*eave),dirt,turf);
       diffuseColor.rgb+=vec3(.04,.031,.03)*(1.-turf)*pollen;
       // Read what has come down on the ground: petals, leaves and puddles.
-      vec2 pageX=dFdx(site),pageY=dFdy(site);
       vec4 strewn=texture2D(survey,(site-vec2(${plot.x}.,${plot.z}.))/vec2(${plot.w}.,${plot.d}.));
       float close=1.-smoothstep(9.,24.,range);
       // The page knows a puddle to a hand's breadth. The slate decides the
@@ -220,11 +226,14 @@ export function terrain(context){
       }
       // Clover and star-flowers fill the lawn between the beds.
       vec3 sprig=vec3(0.);float sprigCover=0.,bloom=0.;
-      if(range<26.&&turf>.1){
+      if(range<24.&&turf>.1){
         float bed=smoothstep(.46,.66,loamMap.b*.75+.32*motes.g)*(1.-.8*heath)*smoothstep(.07,.13,bank)*step(.05,strewn.r);
         float field=smoothstep(.5,.74,loamMap.g*.8+.26*motes.b)*(1.-.5*heath)*smoothstep(.07,.13,bank);
-        vec4 sown=textureGrad(clover,site*.53,pageX*.53,pageY*.53);
         float blur=smoothstep(6.,17.,range);
+        // Where nothing grows, and from where all of it has melted into one
+        // tone, the page has nothing to add.
+        vec4 sown=vec4(.5,1.,.8,.974);
+        if(range<17.&&bed+field>0.)sown=readLong(clover,site*.53,pageX*.53,pageY*.53);
         float trefoil=smoothstep(-.03,.03,bed*.9-sown.g)*step(.02,sown.r);
         float star=smoothstep(-.03,.03,field*.72-sown.a)*step(.03,sown.b);
         sprigCover=turf*close*mix(trefoil,.34*bed,blur);
@@ -236,7 +245,8 @@ export function terrain(context){
       // Petals and leaves lie over everything, and float on the puddles.
       vec3 drop=vec3(0.);float dropCover=0.;
       if(range<30.&&strewn.g+strewn.b>.015){
-        vec4 fell=textureGrad(fallen,site*.47,pageX*.47,pageY*.47);
+        vec4 fell=vec4(.7,1.,.6,.98);
+        if(range<19.)fell=readLong(fallen,site*.47,pageX*.47,pageY*.47);
         float blur=smoothstep(7.,19.,range),aloft=1.-smoothstep(20.,30.,range);
         float brown=mix(smoothstep(-.03,.03,strewn.b*.85-fell.a)*step(.03,fell.b),strewn.b*.3,blur)*aloft;
         float mauve=mix(smoothstep(-.03,.03,strewn.g*.95-fell.g)*step(.03,fell.r),strewn.g*.42,blur)*aloft;

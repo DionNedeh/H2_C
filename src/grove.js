@@ -20,12 +20,16 @@ export function paving(){
 // Paving uses the same slate texture and UVs for colour and height.
 // Reuse the filtered centre sample for Three's forward bump gradient. A
 // ground that is part grass hands in what it does to that gradient: under
-// the inlay, to the slate alone, or over the finished surface.
-export function pavingRelief(shader,{under='',over=''}){
+// the inlay, to the slate alone, or over the finished surface. It can also
+// say where its slate shows at all, and spare itself both reads elsewhere.
+export function pavingRelief(shader,{under='',over='',shown=''}){
+  const slope=shown?`vec2 slope=vec2(0.);
+    if(${shown})slope=bumpScale*vec2(textureGrad(map,vMapUv+dx,dx,dy).r,textureGrad(map,vMapUv+dy,dx,dy).r)-h;`:
+    'vec2 slope=bumpScale*vec2(texture2D(map,vMapUv+dx).r,texture2D(map,vMapUv+dy).r)-h;'
   shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_maps>',`
     vec2 dx=dFdx(vMapUv),dy=dFdy(vMapUv);
     float h=bumpScale*sampledDiffuseColor.r;
-    vec2 slope=bumpScale*vec2(texture2D(map,vMapUv+dx).r,texture2D(map,vMapUv+dy).r)-h;
+    ${slope}
     ${under}
     // Keep the metal smooth over the slate and bevel the engraved edges.
     slope*=1.-.86*max(foil,seat);
