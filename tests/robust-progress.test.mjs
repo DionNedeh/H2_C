@@ -4,8 +4,11 @@ import {createPlayer,v} from '../src/motion.js'
 import {installVisits} from '../src/visits.js'
 import {installSave,saveNotice} from '../src/save.js'
 import {journalUI} from '../src/journal.js'
-import {shops} from '../src/places.js'
+import {berths} from '../src/journey.js'
+import {guestHouses,shops} from '../src/places.js'
+import {chapter,lens,prisms} from '../src/almanac.js'
 
+const finale='chapter/11'
 function storage(raw=null){
   return {raw,writes:0,broken:null,
     getItem(){if(this.broken==='getItem')throw Error('busy');return this.raw},
@@ -123,4 +126,46 @@ test('the journal passes the warning on as soon as no scene is in the way',t=>{
   assert.deepEqual(said,[])
   book.step(.1,false);book.step(.1,false)
   assert.deepEqual(said,[g.j.notice])
+})
+
+test('the ending is kept from the moment its last card is on screen, however the player leaves',()=>{
+  const ways={
+    'closing the page':()=>{},
+    'Back to garden':({s,visits})=>{visits.exit();s.rescue(true)},
+    'putting the card away':({step})=>step({catch:true}),
+    'leaving with X':({step})=>step({cancel:true})
+  }
+  for(const [name,leave] of Object.entries(ways)){
+    const g=session(),{s,step}=g,a=s.voyage
+    Object.assign(s.quest,{stage:'open',roundTrip:true,train:true,docked:0,finale:1})
+    s.quest.inn.copy(berths[0].p)
+    for(const e of chapter.slice(0,11))a.marks.add(e.id)
+    a.stage=11;a.prisms=prisms.map(p=>p.target)
+    for(const r of [guestHouses[0],guestHouses[6]])s.visits.done.add(r.id)
+    s.restore(lens.x,lens.z+2.8,0)
+    step()
+    let lit=0
+    a.onMark=entry=>{if(entry.id===finale)lit++}
+    step({catch:true})
+    assert.equal(a.panel.kind,'finale')
+    const stored=()=>JSON.parse(g.file.raw).voyage.marks.includes(finale)
+    while(a.panel.index<a.panel.lines.length-1){
+      g.save.flush()
+      assert.equal(stored(),false)
+      step({catch:true})
+    }
+    assert.ok(stored(),name)
+    leave(g)
+    g.save.flush()
+    const back=session(storage(g.file.raw)).s
+    assert.ok(back.journal.restored,back.journal.status)
+    assert.equal(back.voyage.stage,chapter.length,name)
+    if(name==='closing the page')continue
+    step()
+    assert.equal(a.panel,null)
+    assert.equal(a.stage,chapter.length,name)
+    // The garden lights up as the card goes, not while it hides the view.
+    assert.ok(a.firstLight>11,name)
+    assert.equal(lit,1,name)
+  }
 })

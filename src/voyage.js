@@ -118,6 +118,9 @@ function answer(s,dt,k,signal){
     if(++d.index<d.lines.length){
       d.time=0
       if(kind==='finale'&&d.index===3){a.flare=9;signal('aurora')}
+      // The story is over once the end card is on screen. Save its light now,
+      // because the player may close the tab or go home from the map here.
+      if(kind==='finale'&&d.index===d.lines.length-1)mark(s,chapter[11].id)
       signal('note',d.index%3);return
     }
     close(s)
@@ -233,6 +236,8 @@ export function stepVoyage(s,dt,k,signal){
   a.wait=s.vel.lengthSq()<.2&&s.ground?(a.wait||0)+dt:0
   a.still=a.wait>.44
   if(a.panel){answer(s,dt,k,signal);return true}
+  // Going home from the map closes the end card without a key press.
+  if(a.stage===11&&a.marks.has(chapter[11].id))finishStep(s)
   if(a.run){
     runStep(s,dt,k,signal)
     s.step(dt,{...k,catch:false,cast:false})
