@@ -33,24 +33,31 @@ export function seek(){
 // How far the lens turns onto somebody and how close it comes, so that Nyx
 // and whoever he talks to stand on the two vertical thirds of the picture.
 // `free(angle,range)` tells how far back the lens could stand on a side.
-const quarter=.76
+const quarter=.8
 const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a))
-export function twoShot(nyx,other,yaw,{aspect=16/9,lens=48,free=(_,range)=>range}={}){
+export function twoShot(nyx,other,yaw,{aspect=16/9,lens=49,free=(_,range)=>range}={}){
   const dx=other.x-nyx.x,dz=other.z-nyx.z,apart=Math.hypot(dx,dz)
   const shot={x:dx/2,z:dz/2,turn:0,range:0}
   const across=Math.tan(MathUtils.degToRad(lens/2))*Math.max(.8,aspect)
-  const bearing=Math.atan2(dx,dz),now=wrap(yaw-bearing)
+  const bearing=Math.atan2(dx,dz),now=wrap(yaw-bearing),lean=Math.abs(now)
+  // Most views from the side do already. Turn only from straight behind one
+  // of them, and then no further than it takes.
+  const open=lean<.6?quarter:lean>Math.PI-.6?Math.PI-quarter:lean
   // Stay on the side the camera is on already, unless a wall is there.
   let best=-Infinity
   for(const side of now<0?[-1,1]:[1,-1]){
-    const angle=Math.abs(now)>.6&&Math.abs(now)<1.35&&Math.sign(now)===side?now:side*quarter
-    const width=apart*Math.abs(Math.sin(angle)),range=clamp(1.5*width/across,3.1,5.2)
+    const angle=side*open
+    const width=apart*Math.abs(Math.sin(angle)),range=clamp(1.5*width/across,3.7,5.6)
     const room=Math.min(range,free(bearing+angle,range))
     if(room<=best+.4)continue
     best=room;shot.turn=wrap(angle-now);shot.range=range
   }
   // Boxed in on both sides. Leave the view alone and only lean in a little.
-  if(best<2.3)Object.assign(shot,{turn:0,range:0,x:dx*.2,z:dz*.2})
+  if(best<2.3)return Object.assign(shot,{turn:0,range:0,x:dx*.2,z:dz*.2})
+  // The nearer one looks further out. Shift the middle until both match.
+  const a=yaw+shot.turn,fx=Math.sin(a),fz=Math.cos(a)
+  const shift=(dx*fz-dz*fx)*(dx*fx+dz*fz)/(4*shot.range)
+  shot.x+=fz*shift*-1;shot.z+=fx*shift
   return shot
 }
 

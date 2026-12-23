@@ -13,7 +13,7 @@ import {pip,conductor,nursery} from './journey.js'
 // outwards: the orbit (look.js) obeys the mouse and the sticks, this module
 // frames rides, rooms, talks and the opening around it, and camera-feel.js
 // adds weight. Only the orbit steers Nyx, so no framing can bend his path.
-const {clamp,damp,lerp,smoothstep,smootherstep,degToRad}=MathUtils
+const {clamp,damp,lerp,smoothstep,smootherstep}=MathUtils
 const tellers={Pip:pip,Cato:conductor,Nell:nursery}
 
 // Whoever Nyx is talking to, or whatever he is working on. The quiet lines
@@ -143,7 +143,7 @@ export function createDirector({camera,player,view,obstacles,walkers=[],clock:ti
     if(key){
       const {kind,p}=about,two=stage.shot
       if(two){
-        x=two.x;z=two.z;lens=-8-2.5*near
+        x=two.x;z=two.z;lens=-6-2.5*near
         const wanted=two.range?two.range*(1-.085*near):shot.distance*.8
         pull=clamp(wanted-shot.distance,-4.6,1.4)
         if(!stage.free&&two.turn){yaw=two.goal;pitch=.15-shot.pitch;turning=true}

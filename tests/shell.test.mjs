@@ -86,7 +86,8 @@ test('a running game does not write the old journey back',()=>{
 
 test('tells a returning player the place and the progress',()=>{
   const {player}=game(drawer()),at=whereabouts(player)
-  assert.ok(at.place&&at.city&&at.chapter&&at.step&&at.rank)
+  assert.ok(at.place&&at.city&&at.chapter&&at.rank)
+  assert.equal(at.step,'','the lettering says the name already')
   assert.deepEqual(at.stars,[player.journal.earned.size,54])
   assert.equal(at.lights[1],54)
   player.voyage.marks.add('one')

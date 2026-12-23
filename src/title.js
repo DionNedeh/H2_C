@@ -11,7 +11,8 @@ export function whereabouts(s){
   const [step,chapter]=storyBrief(s)
   return {
     place:allDistricts[s.last].name,city:city?.name||'Vesper',
-    chapter,step:step.replace(/^(The Borrowed Sky|Nyx & Luna)\s*·\s*/,'').replace(/^(\d+) \/ (\d+)$/,'Chapter $1 of $2'),
+    chapter,// The lettering above says the name already. Keep only the count.
+    step:step.replace(/^(Nyx & Luna\s*·\s*)?The Borrowed Sky(\s*·\s*)?/,'').replace(/^(\d+) \/ (\d+)$/,'Chapter $1 of $2'),
     rank:'Level '+(level+1)+'  ·  '+ranks[level].name,
     stars:[earned.size,totalStars],lights:[marks.size,entryById.size],
     next:nextGoal(s).label
@@ -20,7 +21,7 @@ export function whereabouts(s){
 
 // Part of the painting behind the loading text carries the lettering. While
 // that painting fades, the same letters stay and glide to their own place.
-const art={width:1672,height:941,x:368,y:58,w:640,h:222}
+const art={width:1672,height:941,x:300,y:36,w:780,h:262}
 export function letterFrom(width,height,box){
   const wide=width/height,whole=wide<=4/3||wide>=21/9
   const k=(whole?Math.min:Math.max)(width/art.width,height/art.height)
@@ -43,7 +44,7 @@ export function createTitle(el,{player,plain=()=>false,begin,settings}){
     const at=whereabouts(player)
     el('titlePlace').textContent=at.place
     el('titleCity').textContent=at.city
-    el('titleChapter').textContent=at.step+'   ·   '+at.chapter
+    el('titleChapter').textContent=(at.step&&at.step+'   ·   ')+at.chapter
     el('titleRank').textContent=at.rank
     for(const [name,[n,total]] of [['Stars',at.stars],['Lights',at.lights]]){
       el('title'+name).textContent=n+' / '+total

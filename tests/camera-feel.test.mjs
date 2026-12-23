@@ -119,9 +119,10 @@ test('puts Nyx and the other one on the two thirds',()=>{
     camera.lookAt(x,1.2,z);camera.updateMatrixWorld()
     const sides=[nyx,other].map(p=>p.clone().project(camera).x)
     assert.ok(sides[0]*sides[1]<0,'they stand on the same side')
-    for(const s of sides)assert.ok(Math.abs(s)>.17&&Math.abs(s)<.56,'at '+s.toFixed(2)+' for '+yaw+', '+apart)
-    // Never swing across the line between them.
-    assert.ok(Math.abs(shot.turn)<=Math.PI/2+.75,'turns '+shot.turn)
+    for(const s of sides)assert.ok(Math.abs(s)>.19&&Math.abs(s)<.42,'at '+s.toFixed(2)+' for '+yaw+', '+apart)
+    assert.ok(Math.abs(sides[0]+sides[1])<.01,'one is further out than the other')
+    // A talk is no reason to whirl around. A view from the side stays.
+    assert.ok(Math.abs(shot.turn)<=.81,'turns '+shot.turn)
   }
   const boxed=twoShot(new Vector3(),new Vector3(0,0,2),0,{free:()=>1})
   assert.equal(boxed.turn,0)
