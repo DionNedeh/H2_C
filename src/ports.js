@@ -20,7 +20,8 @@ import {resident} from './citizens.js'
 import {stroll} from './resident-motion.js'
 import {geo,lit,joint,mesh,batcher,random,texture,sweep,rgb} from './art.js'
 import {masonry} from './harbor-mesh.js'
-import {harborMaterial,tile} from './harbor-atlas.js'
+import {harborMaterial,tile,fronts,columns,straps} from './harbor-atlas.js'
+import {frontage} from './frontage.js'
 import {lanternField} from './lanterns.js'
 import {weatherStone} from './herbarium.js'
 import {coarsePatch,prepareFixtures,prepareScenery} from './distance.js'
@@ -38,8 +39,8 @@ const themes=[
 ]
 // Tall residential crescents are a single textured mesh. Keep an open sea
 // view between groups, particularly on the approaches to the two stations.
-function crescent({city:c,main,material,metal,roof,rnd,solid,lamps,foliage,free,street,works,dwellings}){
-  const m=masonry(main,material),warm=c===brass,sprigRnd=random(6151+c.id)
+function crescent({city:c,main,metal,roof,rnd,solid,lamps,foliage,free,street,works,dwellings}){
+  const m=masonry(main,frontage(),0,null,true),warm=c===brass,sprigRnd=random(6151+c.id)
   for(let j=0;j<38;j++){
     const a=j*tau/38,dx=Math.sin(a),dz=Math.cos(a)
     if(j%7===0||j%7===1||warm&&dx<-.72&&dz>-.12||!warm&&dz>.81)continue
@@ -54,9 +55,17 @@ function crescent({city:c,main,material,metal,roof,rnd,solid,lamps,foliage,free,
       base=Math.min(base,elevation(x+s*dz*w*.5+t*dx*1.74,z-s*dx*w*.5+t*dz*1.74)-.16)
     }
     m.block(x,base,z,w,y+.26-base,3.48,angle,tile.panel,col)
-    m.block(x,y+.21,z,w,h,3.19,angle,style[j%3],col,roof)
+    // Every other house of the clock city keeps a workshop, with its door
+    // beside it. The rest have theirs in the middle, at the top of two steps.
+    const front=warm&&works.fronts.length%2===0?fronts.workshop:fronts.door
+    m.block(x,y+.21,z,w,h,3.19,angle,style[j%3],col,roof,1,front)
+    // The steps stay inside the ring that keeps Nyx off the wall.
+    const porch=front===fronts.workshop?(columns[0]-.5)*w:0
+    for(const [rise,wide,reach] of porch?[[.1,1.16,1.74]]:[[.2,1.3,1.86],[.08,1.62,2.08]]){
+      m.block(x-dx*reach-dz*porch,base-.3,z-dz*reach+dx*porch,wide,y+rise-base+.3,.44,angle,tile.panel,col)
+    }
     m.block(x,y+.15+h,z,w+.3,.17,3.62,angle,tile.panel,metal)
-    for(const k of [.33,.66])m.block(x,y+h*k,z,w+.18,.13,3.32,angle,0,metal)
+    for(const l of straps(h,warm))m.block(x,y+.21+l,z,w+.18,.13,3.32,angle,0,metal)
     if(!warm)dwellings.push({x,y,z,w,h,angle,j})
     let tip=y+h+.28
     // Bays, workshops, hoists and stacks make each house of the clock city
@@ -83,7 +92,9 @@ function crescent({city:c,main,material,metal,roof,rnd,solid,lamps,foliage,free,
     for(const side of [-1,1]){
       const u=x-dx*1.7-dz*.95*side,q=z-dz*1.7+dx*.95*side,floor=elevation(u,q)
       if(Math.abs(elevation(u-dz*.7,q+dx*.7)+elevation(u+dz*.7,q-dx*.7)-2*floor)<.03)lamps.pool(u,floor,q,2.8,2.8)
-      const p=here(x-dx*1.95-dz*.9*side,z-dz*1.95+dx*.9*side)
+      // A door beside a workshop sends the bush in front of it to the corner.
+      const off=porch&&side<0?w*.5+.2:.9
+      const p=here(x-dx*1.95-dz*off*side,z-dz*1.95+dx*off*side)
       if(street(p.x,p.z)>.2&&free(p.x,p.z,.1))foliage.bush(p.x,p.y,p.z,.8,sprigRnd)
     }
     solid(x,y-.74,z,2.19,tip-y+2.51)

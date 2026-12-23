@@ -266,9 +266,11 @@ function compartment(c){
     c.fillStyle='#fff0d2';c.fillRect(x+13,126,40,16)
   }
 }
+let sheet
 export function roomSheet(){
+  if(sheet)return sheet
   const rnd=random(5419)
-  return texture(1024,c=>{
+  return sheet=texture(1024,c=>{
     for(let n=0;n<cells;n++){
       c.save();c.translate(256*(n%4),256*Math.floor(n/4))
       c.beginPath();c.rect(0,0,256,256);c.clip()

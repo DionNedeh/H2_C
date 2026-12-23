@@ -63,6 +63,7 @@ export const variants={
   giltPost:['post',3],limestone:['post',0],copper:['pole',3],
   enamel:['post',4],casing:['cube',4],veneer:['pole',2],ceramic:['bud',5],lustre:['orb',5],facing:['gable',0],
   pane:['cube',6],printed:['cube',7],glassware:['vial',8],binding:['cube',9],
+  board:['salver',2],salverRim:['salver',3],salver:['salver',4],
   tea:['china',5],saucerRim:['saucer',5],teapot:['kettle',5],giltSpout:['spout',3]
 }
 const mats=new Map()
@@ -115,6 +116,20 @@ export function halo(g,x,y,z,size,color,opacity=.6,shared=false){
   if(shared)glows.set(key,material)
   const s=attach(g,new T.Sprite(material),x,y,z)
   s.scale.setScalar(size);return s
+}
+// A wide glow close to a wall would be cut off along a straight line, where
+// its card runs into the plaster. Drawn as if it hung a little nearer to the
+// eye, it spills over whatever stands within that reach.
+export function spill(glow,reach){
+  glow.material.onBeforeCompile=shader=>{
+    shader.vertexShader=shader.vertexShader.replace('#include <logdepthbuf_vertex>',`
+      #include <logdepthbuf_vertex>
+      vec4 ahead=projectionMatrix*vec4(mvPosition.xyz*max(.2,1.-${reach.toFixed(2)}/length(mvPosition.xyz)),1.);
+      gl_Position.z=ahead.z/ahead.w*gl_Position.w;
+    `)
+  }
+  glow.material.customProgramCacheKey=()=>'spill'+reach
+  return glow
 }
 export function staticHalo(g,x,y,z,size,color,opacity){
   return fixed(halo(g,x,y,z,size,color,opacity,true))

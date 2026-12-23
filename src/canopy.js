@@ -9,7 +9,13 @@ import {gustSource,intoLeaf,windy,lensFade} from './wind.js'
 // feathered sightline to the shoulders without moving the boom. Both the sun
 // and the Koi Leap still see the complete tree, as does the view beyond Nyx.
 const ray={value:new Vector4(0,0,1,0)},target=new Vector3()
+// The last scene of the story is watched from inside the tree beside the
+// pavilion. Its crown ends within seven metres of the lens and the next trees
+// stand beyond nine, so for that one shot whatever hangs nearer gives way.
+export const clearing={near:6,far:7.5},parted={value:0}
 export function aimThroughBranches(t,camera,player){
+  const panel=player.voyage?.panel
+  parted.value=panel?.kind==='finale'&&panel.index>=3?1:0
   target.copy(player.p)
   target.y+=1.15
   target.applyMatrix4(camera.matrixWorldInverse).negate()
@@ -20,8 +26,13 @@ export function aimThroughBranches(t,camera,player){
 export function canopyLight(shader){
   localLights(shader)
   shader.uniforms.branchView=ray
-  shader.fragmentShader='uniform vec4 branchView;\n'+shader.fragmentShader.replace('#include <clipping_planes_fragment>',`
+  shader.uniforms.parted=parted
+  shader.fragmentShader='uniform vec4 branchView;uniform float parted;\n'+shader.fragmentShader.replace('#include <clipping_planes_fragment>',`
     #include <clipping_planes_fragment>
+    if (parted > .5) {
+      float grain=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))));
+      if (smoothstep(${clearing.near.toFixed(1)},${clearing.far.toFixed(1)},length(vViewPosition))<=grain) discard;
+    }
     float depthOnRay=dot(vViewPosition,branchView.xyz);
     if (depthOnRay < branchView.w) {
       vec3 offset=vViewPosition-depthOnRay*branchView.xyz;

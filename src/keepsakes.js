@@ -1,9 +1,10 @@
 import * as T from 'three'
-import {showBranch} from './rendering.js'
+import {showBranch,fixed} from './rendering.js'
 import {doors,chapter,lens,clock} from './almanac.js'
 import {mesh,batcher,joint,halo,staticHalo,lit,random,staticShadow} from './art.js'
 import {tau} from './motion.js'
 import {elevation} from './land.js'
+import {knoll,burrow,left} from './burrows.js'
 
 const gold=0xf9bd6a,vanilla=0xffe6ae,moon=0x93fff3
 const up=new T.Vector3(0,1,0)
@@ -21,7 +22,15 @@ function smallDoors({scene,solid,foliage,updates}){
     g.rotation.y=door.city?Math.atan2(door.city.x-p.x,door.city.z-p.z):i?-.76:1.67
     const {put,flush}=batcher(g)
     const col=[0x77436d,0x854449,0x405974,0x92374d,0x32677b,0x3f3965][i]
-    put('rock',0x44365a,0,.39,-.18,.691,.898,.46)
+    // Behind the door is the hill it opens into, with somebody at home.
+    const hill=mesh(g,...knoll())
+    hill.name='Pocket door · hill'
+    hill.castShadow=hill.receiveShadow=true
+    fixed(hill)
+    burrow(put,i)
+    // The answer to the riddle has been left lying about outside.
+    const c=Math.cos(g.rotation.y),n=Math.sin(g.rotation.y)
+    left[i](put,-.96,elevation(p.x-.96*c-.6*n,p.z+.96*n-.6*c)-p.y,-.6)
     put('walnut',0x48263c,0,.437,0,.84,.86,.352)
     put('enamel',col,0,.737,.013,.392,.35,.396,Math.PI/2)
     put('casing',col,0,.381,.131,.73,.72,.138)
@@ -63,7 +72,8 @@ function smallDoors({scene,solid,foliage,updates}){
     const shade=joint(g)
     seatOnSlope(shade,p,g.rotation.y,.66)
     staticShadow(shade,0,.014,0,1.92,1.29,.63)
-    const u=p.x-.46*Math.sin(g.rotation.y),w=p.z-.46*Math.cos(g.rotation.y)
+    // The bush leaves the window at the back clear.
+    const u=p.x+.66*Math.cos(g.rotation.y)-.5*Math.sin(g.rotation.y),w=p.z-.66*Math.sin(g.rotation.y)-.5*Math.cos(g.rotation.y)
     foliage.bush(u,elevation(u,w),w,.78)
     const light=halo(g,0,.77,.276,1.68,gold,.57)
     const badge=mesh(g,'gem',lit(vanilla),0,1.31,0,.076,.158,.076)

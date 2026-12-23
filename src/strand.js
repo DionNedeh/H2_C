@@ -9,6 +9,10 @@ import {chart,shoreWaves} from './shoals.js'
 // runs up the sand with every wave, a hem of foam rides its edge, and both
 // sink away and leave lace and dark sand behind them.
 export const strandWidth=1.15
+// How far a wave climbs differs from one stretch of sand to the next, in
+// turns of the shared noise per metre. Read as finely as the bubbles are, the
+// difference cuts a row of sharp teeth into the hem wherever the sand is flat.
+export const tongues=.037
 export function strandIndex(index,reach,wet,width=strandWidth){
   const kept=[]
   for(let i=0;i<index.length;i+=3){
@@ -63,7 +67,8 @@ export function strand(scene,land,{map,reach,wet},clock){
         float inland=-texture2D(shoals,survey(p)).r;
         vec3 n=texture2D(eddy,p*.31).rgb-.5;
         // A wave runs far up a flat strand and hardly at all up a steep one.
-        float extent=clamp(.052/max(fall,.02),.13,.92)*(.82+.8*n.b);
+        float tongue=texture2D(eddy,p*${tongues}).b-.5;
+        float extent=clamp(.052/max(fall,.02),.13,.92)*(.82+.8*tongue);
         float phase=surge(p,clock);
         // Quick to climb and slow to drain, as the sand takes its share.
         float turn=fract(phase/6.283185);
