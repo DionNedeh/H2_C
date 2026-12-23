@@ -252,24 +252,41 @@ export function botany(scene){
 // field is in world space, so neighboring stones don't repeat their
 // veins and the tops light differently from wet edges.
 // All three islands share the one surface and its compiled program.
+// A boulder is cut with twelve flat faces. Weather has rounded it since: its
+// light rolls over the edges, which are chipped and pale, and moss hangs over
+// them. The slabs of the fords are worn in their shape already. Every face of
+// a boulder lies equally far from its middle, which tells the two apart.
 const stone=new T.MeshStandardMaterial({roughness:.734})
 stone.onBeforeCompile=s=>{
   localLights(s)
   s.uniforms.field={value:weather()}
-  s.vertexShader='varying vec3 granite; varying float upward;\n'+s.vertexShader.replace('#include <begin_vertex>',`
+  const worn='varying vec3 granite,bulge,facet; varying float upward,cut,boulder;\n'
+  s.vertexShader=worn+s.vertexShader.replace('#include <begin_vertex>',`
     #include <begin_vertex>
+    boulder=1.-smoothstep(.001,.003,abs(dot(normal,position)-.79465));
+    cut=dot(normal,position)/max(.01,length(position));
+    vec3 squash=vec3(dot(instanceMatrix[0].xyz,instanceMatrix[0].xyz),
+      dot(instanceMatrix[1].xyz,instanceMatrix[1].xyz),dot(instanceMatrix[2].xyz,instanceMatrix[2].xyz));
+    bulge=normalize(normalMatrix*(mat3(instanceMatrix)*(position/squash)));
+    facet=normalize(mat3(modelMatrix)*(mat3(instanceMatrix)*(normal/squash)));
     granite=(modelMatrix*instanceMatrix*vec4(position,1.)).xyz;
     upward=(modelMatrix*instanceMatrix*vec4(normal,0.)).y/max(.0001,length(instanceMatrix[1].xyz));
   `)
-  s.fragmentShader='uniform sampler2D field; varying vec3 granite; varying float upward;\n'+lichen+s.fragmentShader.replace('#include <map_fragment>',`
+  s.fragmentShader='uniform sampler2D field;\n'+worn+lichen+s.fragmentShader.replace('#include <map_fragment>',`
     vec2 tile=granite.xz+granite.y*vec2(.641,.47);
+    // Seen from above, a steep face is so narrow that its grain would run
+    // down it in long streaks. It is read along its own width instead.
+    if(boulder>.5&&abs(facet.y)<.72)tile=vec2(dot(granite.xz,normalize(vec2(-facet.z,facet.x))),granite.y*1.1)+facet.xz*3.;
     vec4 fleck=texture2D(field,tile*.33);
     vec4 crag=texture2D(field,tile*.095+.027*fleck.r);
     float trace=sin(43.*crag.x+fleck.g*3.26+tile.x*7.);
     float seam=.5+.5*trace;
     float clarity=1.-smoothstep(7.,22.,length(vViewPosition));
     // Moss keeps to faces that look up, clear of the splash at the waterline.
-    float moss=smoothstep(.534,.693,crag.r+.21*fleck.g)*smoothstep(.09,.92,upward)*smoothstep(-.04,.14,granite.y);
+    float rolled=mix(upward,dot(normalize(bulge),viewMatrix[1].xyz),.62*boulder);
+    float moss=smoothstep(.534,.693,crag.r+.21*fleck.g+.075*boulder)*smoothstep(.09,.92,rolled)*smoothstep(-.04,.14,granite.y);
+    // Towards an edge, where a face lies farther from the middle.
+    float arris=boulder*(1.-smoothstep(.835,.915,cut+.05*(fleck.r-.5)+.03*(crag.b-.5)));
     float dry=smoothstep(-.116,.078,granite.y+.045*fleck.b+.05*clamp(upward,0.,1.));
     // Faces turned to the sky are paler than the flanks, even without the sun.
     diffuseColor.rgb*=(.4+.694*fleck.r+.36*crag.b+.3*mix(.5,seam,clarity))*(.8+.34*smoothstep(-.3,.9,upward));
@@ -280,7 +297,12 @@ stone.onBeforeCompile=s=>{
     vec4 tuft=texture2D(field,tile*1.9);
     // Fine cracks run through the bare stone, and lichen settles beside them.
     float crack=1.-smoothstep(.02,.02+.05*clarity+fwidth(trace),abs(trace-.31));
-    diffuseColor.rgb*=1.-.3*crack*clarity*dry;
+    diffuseColor.rgb*=1.-(.3-.2*boulder)*crack*clarity*dry;
+    // Broken corners show the pale stone. Beds of slate run level through the
+    // rest, and grit collects between them.
+    float bed=texture2D(field,vec2(granite.y*1.27+.21*crag.r,.37)).r;
+    diffuseColor.rgb*=1.+boulder*(.5*(bed-.5)*(1.-abs(upward))+.55*(tuft.r-.5)*clarity);
+    diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(1.42,1.36,1.32)+.018,arris*(.35+.65*fleck.g)*(1.-moss));
     float coin=lichen(tile*4.3,.6*(tuft.g-.5))*clarity*dry*(1.-moss);
     diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.26,.34,.32),vec3(.42,.36,.26),fleck.b),.46*coin);
     vec3 velvet=mix(vec3(.03,.085,.06),vec3(.15,.24,.1),clamp(1.6*tuft.r-.4+.3*fleck.b,0.,1.));
@@ -288,6 +310,18 @@ stone.onBeforeCompile=s=>{
   `).replace('#include <roughnessmap_fragment>',`
     #include <roughnessmap_fragment>
     roughnessFactor*=.336+.531*dry+.136*crag.r;
+  `).replace('#include <normal_fragment_maps>',`
+    #include <normal_fragment_maps>
+    if(boulder>.5){
+      normal=normalize(mix(normal,normalize(bulge),.3+.45*arris));
+      // Dents as deep as a paw.
+      float relief=.3*crag.r+.1*fleck.r;
+      vec3 alongX=dFdx(vViewPosition),alongY=dFdy(vViewPosition);
+      vec3 u=cross(alongY,normal),w=cross(normal,alongX);
+      float area=dot(alongX,u);
+      vec3 tip=sign(area)*(dFdx(relief)*u+dFdy(relief)*w);
+      normal=normalize(abs(area)*normal+tip*(1.-smoothstep(9.,26.,length(vViewPosition))));
+    }
   `)
 }
 export function weatherStone(scene){
