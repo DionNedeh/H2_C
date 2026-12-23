@@ -17,7 +17,7 @@ const atlas=registerHooks({load(url,context,next){
   if(url.endsWith('.png'))return {format:'module',source:"export default ''",shortCircuit:true}
   return next(url,context)
 }})
-const [{centrepieces},{mementoes,keepsakes},{stock},{craftwork,rhythm,wares}]=await Promise.all([
+const [{centrepieces},{mementoes,keepsakes},{stock},{craftwork,rhythm,shake,wares}]=await Promise.all([
   import('../src/centrepieces.js'),import('../src/mementoes.js'),import('../src/furnishings.js'),import('../src/craft.js')
 ]).finally(()=>atlas.deregister())
 function canvas(t){
@@ -205,4 +205,37 @@ test('the rhythm of the benches forgets everything on the way out',()=>{
   assert.equal(beat.hit,0)
   place.returnPoint={};place.target='host';beat.watch(s,.1)
   assert.equal(beat.hit,Infinity)
+})
+test('whatever is on offer over a bench can be seen past Nyx, from every angle she works at',t=>{
+  canvas(t)
+  const root=new T.Group(),camera=new T.PerspectiveCamera(62,16/9,.075,400),{s,visits}=visit(),work=craftwork(root)
+  visits.enter(allAddresses[4])
+  const ears=v(),seen=v()
+  const dialogs=[
+    {kind:'pick',choices:['Brass','Silver','Copper'],answer:1},{kind:'time',needle:.2,center:.5,inBand:false},
+    {kind:'dial',hour:5,answer:6},{kind:'trace',pattern:[0,2,1,2,0],index:2}
+  ]
+  for(const key of ['left','right','back'])for(const pitch of [.05,.2,.45])for(const dialog of dialogs){
+    s.visits.target=key;s.visits.dialog={...dialog,target:key}
+    // She stands an arm's length away and the lens hangs behind her.
+    const out=v(0,0,1.2).sub(furniture[key]).setY(0).normalize()
+    s.p.copy(furniture[key]).addScaledVector(out,1.75)
+    camera.position.copy(s.p).addScaledVector(out,4*Math.cos(pitch));camera.position.y=1.14+4*Math.sin(pitch)
+    camera.lookAt(s.p.x,1.14,s.p.z);camera.updateMatrixWorld()
+    for(let i=0;i<90;i++)work(i/60,1/60,s,camera)
+    root.updateMatrixWorld(true)
+    ears.copy(s.p).setY(1.98).project(camera)
+    let shown=0
+    root.traverseVisible(o=>{
+      if(!o.isMesh)return
+      shown++
+      seen.setFromMatrixPosition(o.matrixWorld).project(camera)
+      assert.ok(seen.y>ears.y&&seen.y<.97&&Math.abs(seen.x)<.6,[key,pitch,dialog.kind,o.name,seen.toArray().map(x=>x.toFixed(2))].join(' '))
+    })
+    assert.ok(shown>1,dialog.kind)
+  }
+})
+test('a mistake shakes for a moment, and never before there was one',()=>{
+  assert.equal(shake(Infinity,3,20),0)
+  assert.ok(Math.abs(shake(.06,3,20))>.5&&Math.abs(shake(2.9,3,20))<.001)
 })

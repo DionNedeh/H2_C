@@ -62,6 +62,9 @@ export const wares={
   'One cube':cubes(1),'Two cubes':cubes(2),'Three cubes':cubes(3)
 }
 
+// Blossoms and cakes are made to be seen from above. They bow to the lens.
+const faceUp=new Set(['Clover','Moonflower','Rose','Lotus','Sun','Round'])
+
 // A pressure gauge in brass and enamel. The band turns to where the moment
 // lies and the needle carries the very number that the timing is judged by.
 function pressure(root){
@@ -85,6 +88,29 @@ function pressure(root){
     needle.rotation.z=pi*(.5-d.needle)
     band.rotation.z=pi*(.5-d.center)
     zone.material.color.copy(cool).lerp(hot,glow)
+  }}
+}
+
+// The clock that is being set, large enough to read across the room. Its hour
+// hand has weight: it swings past the hour and comes back to it.
+function timepiece(root){
+  const g=joint(root),model=sculptor(g),{put}=model
+  g.name='Craft · dial'
+  put('post',0xfff0d4,0,0,-.02,.39,.03,.39,pi/2,0,0,.5);put('post',0x3a2146,0,0,-.045,.44,.03,.44,pi/2)
+  put('hoop',gold,0,0,0,.42,.42,.9);put('hoop',brass,0,0,.012,.365,.365,.3)
+  for(let i=0;i<12;i++){
+    const a=i*tau/12,main=i%3===0
+    put(main?'gem':'cube',main?0xa83a55:navy,.305*Math.sin(a),.305*Math.cos(a),.008,main?.024:.012,main?.05:.045,.01,0,0,-a)
+  }
+  put('gilt',navy,0,.13,.014,.01,.27,.006);put('dome',brass,0,.455,0,.075,.05,.05);put('bud',gold,0,.515,0,.022)
+  for(const s of [-1,1]){put('bud',gold,s*.3,-.36,0,.045);put('leaf',gold,s*.17,.475,0,.09,.028,.014,0,0,-s*.35)}
+  model.flush('Craft · dial')
+  const hour=joint(g,0,0,.026),pin=sculptor(hour),turn=spring(14,.45)
+  pin.put('gilt',0xb5344a,0,.08,0,.02,.18,.008);pin.put('gem',0xe0506a,0,.19,0,.034,.06,.008);pin.put('orb',gold,0,0,.004,.034,.034,.016)
+  pin.flush('Craft · hour')
+  return {g,set(d,dt,reset){
+    const goal=-d.hour*tau/12
+    hour.rotation.z=turn(goal+tau*Math.round((turn.value-goal)/tau),dt,reset)
   }}
 }
 
@@ -171,9 +197,10 @@ export function rhythm(){
 export function craftwork(root){
   const beat=rhythm(),shelf=new Map(),sparks=sparkler(root),table=joint(root)
   table.name='Craft · table'
-  const gauge=pressure(root),opening=spring(13,.62),glow=spring(11,1)
+  const gauge=pressure(root),clock=timepiece(root),opening=spring(13,.62),chime=spring(13,.62),glow=spring(11,1)
   // Three places over the bench, and one more for the thing that was chosen.
-  const slots=Array.from({length:3},(_,i)=>({g:joint(table),ware:null,rise:spring(12+i,.55),at:v(),turn:0}))
+  const slots=Array.from({length:3},(_,i)=>({g:joint(table),ware:null,name:'',rise:spring(12+i,.55),at:v(),turn:0}))
+  for(const slot of slots)slot.g.rotation.order='YXZ'
   const leap={g:joint(table),ware:null,from:v(),to:v(),age:9}
   const right=v(),toward=v(),goal=v(),parcels=[],ride=springPoint(8.5,.62),size=spring(10,.5),bench=v()
   const thread=stars(table)
@@ -202,15 +229,16 @@ export function craftwork(root){
     if(toward.x*(camera.position.x-bench.x)+toward.z*(camera.position.z-bench.z)<0)toward.negate()
   }
   // Nyx stands between the lens and the bench with her ears up. Whatever is on
-  // offer floats just over the line of sight that grazes them.
-  const lift=spring(8,1)
-  let clear=2
+  // offer floats just over the line of sight that grazes them, and grows a
+  // little, so that it can be read from behind her.
+  const lift=spring(8,1),share=spring(8,1)
+  let clear=2,masked=0
   function overhead(s,camera,dt,reset){
     const c=camera.position,ax=s.p.x-c.x,az=s.p.z-c.z,bx=bench.x+toward.x*.36-c.x,bz=bench.z+toward.z*.36-c.z
     const near=Math.max(.6,Math.hypot(ax,az)),far=Math.max(.6,Math.hypot(bx,bz))
     const inLine=smoothstep((ax*bx+az*bz)/near/far,.93,.985)*(far>near?1:0)
-    const graze=clamp(c.y+(s.p.y+2.02-c.y)*far/near+.24,2,2.74)
-    clear=lift(lerp(2,graze,inLine),dt,reset)
+    const graze=clamp(c.y+(s.p.y+2.12-c.y)*far/near+.4,2,2.95)
+    masked=share(inLine,dt,reset);clear=lift(lerp(2,graze,masked),dt,reset)
   }
   function update(t,dt,s,camera){
     beat.watch(s,dt)
@@ -228,10 +256,10 @@ export function craftwork(root){
     sparks.step(dt)
     if(pick&&pick!==shown){
       shown=pick;delay=0
-      pick.choices.forEach((name,i)=>{fill(slots[i],ware(name,s.room.trade));slots[i].rise(0,0,true)})
+      pick.choices.forEach((name,i)=>{fill(slots[i],ware(name,s.room.trade));slots[i].name=name;slots[i].rise(0,0,true)})
     }
     if(pick){axes(camera,key);delay+=dt}
-    else if((time||dialog?.kind==='trace')&&stationKeys.includes(key))axes(camera,key)
+    else if(dialog&&stationKeys.includes(key))axes(camera,key)
     if(dialog&&stationKeys.includes(key)){overhead(s,camera,dt,dialog!==facing);facing=dialog}
     let some=false
     for(let i=0;i<slots.length;i++){
@@ -242,12 +270,12 @@ export function craftwork(root){
       if(!slot.g.visible){if(!pick)fill(slot,null);continue}
       some=true
       const sulk=pick&&pick.wrong===i&&pick.error?1:0,slip=sulk*Math.exp(-3.4*beat.miss),no=sulk*shake(beat.miss,3.4,23)
-      slot.at.copy(bench).addScaledVector(right,(i-1)*.58+.05*no).addScaledVector(toward,.34-.1*Math.abs(i-1))
+      slot.at.copy(bench).addScaledVector(right,(i-1)*lerp(.58,.92,masked)+.05*no).addScaledVector(toward,.34-.1*Math.abs(i-1))
       slot.at.y=1.02+(clear-1.02)*open+.028*Math.sin(t*1.9+i*2.1)-.075*sulk*(1-slip)
       slot.g.position.copy(slot.at)
-      const grow=Math.max(.001,open)*(1.42-.24*sulk),squash=1+.12*clamp(slot.rise.velocity*.12,-1,1)
+      const grow=Math.max(.001,open)*(lerp(1.42,1.95,masked)-.3*sulk),squash=1+.12*clamp(slot.rise.velocity*.12,-1,1)
       slot.g.scale.set(grow/Math.sqrt(squash),grow*squash,grow/Math.sqrt(squash))
-      slot.g.rotation.set(0,Math.atan2(toward.x,toward.z)+.42*Math.sin(t*.8+i*1.7),.34*no)
+      slot.g.rotation.set(faceUp.has(slot.name)?.8:.12,Math.atan2(toward.x,toward.z)+.42*Math.sin(t*.8+i*1.7),.34*no)
     }
     leap.age+=dt
     leap.g.visible=!!leap.ware&&leap.age<.62
@@ -256,7 +284,7 @@ export function craftwork(root){
       const a=leap.age,wind=smoothstep(a,0,.16),fall=clamp((a-.16)/.4,0,1),u=fall*fall*(3-2*fall)
       leap.g.position.lerpVectors(leap.from,leap.to,u)
       leap.g.position.y+=.13*wind*(1-u)+.34*Math.sin(pi*fall)*(1-.4*fall)
-      const crouch=1-.2*Math.sin(pi*clamp(a/.16,0,1))+.16*Math.sin(pi*fall),k=1.42*(1-.72*smoothstep(fall,.62,1))
+      const crouch=1-.2*Math.sin(pi*clamp(a/.16,0,1))+.16*Math.sin(pi*fall),k=lerp(1.42,1.95,masked)*(1-.72*smoothstep(fall,.62,1))
       leap.g.scale.set(k/crouch,k*crouch,k/crouch)
       leap.g.rotation.y+=dt*(3+15*fall);leap.g.rotation.z=0
       some=true
@@ -271,10 +299,20 @@ export function craftwork(root){
       gauge.g.position.copy(bench).addScaledVector(toward,.42).addScaledVector(right,.03*no)
       gauge.g.position.y=1.3+(clear-1.3)*gate+.02*Math.sin(t*1.7)
       gauge.g.rotation.set(-.06,Math.atan2(toward.x,toward.z),.07*no+.02*Math.sin(t*1.3))
-      gauge.g.scale.setScalar(Math.max(.001,gate)*1.06)
+      gauge.g.scale.setScalar(Math.max(.001,gate)*lerp(1.06,1.5,masked))
+    }
+    const setting=dialog?.kind==='dial'?dialog:null,face=chime(setting?1:0,dt)
+    if(setting)clock.set(setting,dt,!clock.g.visible)
+    clock.g.visible=face>.02
+    if(clock.g.visible){
+      const no=setting?.error?shake(beat.miss,3.6,24):0
+      clock.g.position.copy(bench).addScaledVector(toward,.42).addScaledVector(right,.03*no)
+      clock.g.position.y=1.3+(clear+.12-1.3)*face+.02*Math.sin(t*1.7)
+      clock.g.rotation.set(0,Math.atan2(toward.x,toward.z),.07*no+.02*Math.sin(t*1.3))
+      clock.g.scale.setScalar(Math.max(.001,face)*lerp(1,1.4,masked))
     }
     const trace=dialog?.kind==='trace'?dialog:null
-    thread(t,dt,trace,bench,toward,beat,clear)
+    thread(t,dt,trace,bench,toward,beat,clear,lerp(1,1.6,masked))
     table.visible=some||thread.open()
 
     // The finished order. It pops out of the last bench, takes its place at
@@ -294,7 +332,7 @@ export function craftwork(root){
       if(offer){
         const p=roomCast.guest;toward.subVectors(camera.position,p).setY(0).normalize()
         goal.copy(p).addScaledVector(toward,.86).setY(.86);goal.x+=toward.z*.12;goal.z-=toward.x*.12
-      }else goal.set(s.p.x+Math.cos(s.yaw)*.82+Math.sin(s.yaw)*.1,s.p.y+1.8,s.p.z-Math.sin(s.yaw)*.82+Math.cos(s.yaw)*.1)
+      }else goal.set(s.p.x+Math.cos(s.yaw)*.98+Math.sin(s.yaw)*.1,s.p.y+1.8,s.p.z-Math.sin(s.yaw)*.98+Math.cos(s.yaw)*.1)
       goal.y+=.035*Math.sin(t*2.1)
       ride(goal,dt);size(offer?.86:.8,dt)
     }else{
@@ -323,18 +361,18 @@ function stars(root){
   const open=spring(11,.6),lit=Array.from({length:5},()=>spring(14,.42)),waiting=new T.Color(0xb7a4ff),found=new T.Color(0xffe39a).multiplyScalar(1.4),c=new T.Color()
   let path=[0,0,0,0,0]
   const point=(i,out)=>out.set((i-2)*.27,(1-path[i])*.19,0)
-  const step=(t,dt,trace,bench,toward,beat,clear)=>{
+  const step=(t,dt,trace,bench,toward,beat,clear,wide)=>{
     const k=open(trace?1:0,dt)
     g.visible=k>.02
     if(!g.visible)return
     if(trace){path=trace.pattern;g.userData.index=trace.index}
     const no=trace?.error?shake(beat.miss,3.6,24):0
     g.position.copy(bench).addScaledVector(toward,.45);g.position.y=1.3+(clear+.05-1.3)*k
-    g.rotation.set(0,Math.atan2(toward.x,toward.z),.06*no);g.scale.setScalar(Math.max(.001,k))
+    g.rotation.set(0,Math.atan2(toward.x,toward.z),.06*no);g.scale.setScalar(Math.max(.001,k)*wide)
     for(let i=0;i<5;i++){
-      const on=lit[i](trace?i<trace.index?1:0:1,dt),wide=.046+.05*on+.006*Math.sin(t*3+i*1.7)
+      const on=lit[i](trace?i<trace.index?1:0:1,dt),glow=.046+.05*on+.006*Math.sin(t*3+i*1.7)
       q.setFromEuler(e.set(0,t*.9+i,0))
-      dots.setMatrixAt(i,one.compose(point(i,p),q,size.set(wide*.62,wide*1.25,wide*.62)))
+      dots.setMatrixAt(i,one.compose(point(i,p),q,size.set(glow*.62,glow*1.25,glow*.62)))
       dots.setColorAt(i,c.copy(waiting).lerp(found,clamp(on,0,1)))
       if(i===4)continue
       point(i+1,next).sub(p)
