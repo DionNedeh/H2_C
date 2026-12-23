@@ -1,6 +1,6 @@
 import {MathUtils,Quaternion,Vector3} from 'three'
 import {createOrbit,orbitAngle} from './look.js'
-import {cameraBoom,cameraRange,lensHeight,roomRange,roomShoulder,stepRoom} from './sight.js'
+import {cameraBoom,cameraRange,lensHeight,lookout,roomRange,roomShoulder,stepRoom} from './sight.js'
 import {cameraFeel,dreamAfter,seek,twoShot} from './camera-feel.js'
 import {forward,flat} from './motion.js'
 import {elevation as terrainY} from './land.js'
@@ -41,7 +41,7 @@ export function subjectOf(s,said=null){
 
 export function createDirector({camera,player,view,obstacles,walkers=[],clock:time=()=>0,reduced=()=>false,fade=()=>{}}){
   const boom=cameraBoom({obstacles,walkers}),roomBoom=cameraBoom({range:roomRange})
-  const raise=lensHeight(obstacles,terrainY)
+  const raise=lensHeight(obstacles,terrainY),climb=lookout(obstacles)
   const orbit=createOrbit(Math.PI,.245),feel=cameraFeel()
   // `yaw` and `pitch` are the orbit blended to the frame on the screen.
   const shot={yaw:Math.PI,pitch:.245,distance:5.37,intro:1,framing:1,stargazing:false,
@@ -325,11 +325,12 @@ export function createDirector({camera,player,view,obstacles,walkers=[],clock:ti
     // Start rising earlier so the last metre against a wall isn't a pitch kick.
     const close=1.5*(1-smoothstep(zoom,.35,3.3))
     camera.position.copy(target).addScaledVector(back,zoom)
-    camera.position.y=raise(dt,camera.position,close*1.13+o.lift,p,player.ground)
+    const higher=climb(dt,camera.position,zoom,close*1.13+o.lift)
+    camera.position.y=raise(dt,camera.position,close*1.13+o.lift+higher,p,player.ground)
     // When a wall pins the lens above the ears, keep a strip of the street
     // ahead in frame. Ease out of the wider lens before normal orbit resumes.
     const tight=1-smoothstep(zoom,.51,2.52)
-    const sight=target.addScaledVector(forward(own,lateral),(1.61-.97*framing+.11*track)*(1-.56*close)+.88*tight)
+    const sight=target.addScaledVector(forward(own,lateral),(1.61-.97*framing+.11*track)*(1-.56*close)+.88*tight+.42*higher)
     // Turn a little further into the run than the pivot has moved.
     sight.x+=.34*share*o.x;sight.z+=.34*share*o.z
     sight.y+=.3*o.lift+o.tip
