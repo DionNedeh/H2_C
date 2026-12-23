@@ -10,7 +10,7 @@ const {damp,lerp,clamp}=T.MathUtils
 // a short row that hides where they meet.
 const long=7,short=5,rad=Math.PI/180
 // Shared by the shader and by the light that trails from the tips.
-const fan={top:63,bottom:-36,folded:-84,reach:1.5,taper:.95,peak:.3}
+const fan={top:50,bottom:-66,folded:-86,reach:1.32}
 function feathers(){
   const position=[],uv=[],quill=[],indices=[]
   for(const side of [-1,1])for(const [row,count,slices] of [[0,long,22],[1,short,12]])for(let i=0;i<count;i++){
@@ -40,15 +40,19 @@ export function lightWings(scene,chest){
       varying vec2 st;varying vec3 kind;
       void main(){
         st=uv;
-        float u=uv.x,side=quill.x,order=quill.y,row=quill.z,o=spread[int(quill.w+.5)];
-        float angle=mix(${(fan.folded*rad).toFixed(4)}-.12*order,mix(${(fan.top*rad).toFixed(4)},${(fan.bottom*rad).toFixed(4)},order)-.16*row*(1.-2.*order),o);
+        float u=uv.x,side=quill.x,order=quill.y,row=quill.z,o=spread[int(quill.w+.5)],k=clamp(o,0.,1.25);
+        // The feathers hang from an arm of light: out to an elbow, up to a wrist.
+        float r=(1.-order)*(1.-.14*row);
+        vec2 arm=vec2(.4*pow(r,.85),.36*pow(r,1.35)-.05*r)*k;
+        float fanned=mix(${(fan.top*rad).toFixed(4)},${(fan.bottom*rad).toFixed(4)},order)-.175*row*(1.-2.*order);
+        float angle=mix(${(fan.folded*rad).toFixed(4)}-.12*order,fanned,o);
         angle+=side*load.y*(.4+.6*u)+load.x*u*u*(1.-.45*order);
-        float reach=mix(${fan.reach.toFixed(3)}*(1.-${fan.taper.toFixed(3)}*(order-${fan.peak})*(order-${fan.peak})),.66*(1.-.6*(order-.35)*(order-.35)),row)*(1.+.13*aurora)*mix(.3,1.,clamp(o,0.,1.2));
+        float reach=mix(${fan.reach.toFixed(3)}*(1.-.52*pow(order,1.25))*(1.-.1*exp(-70.*order*order)),.56*(1.-.3*order),row)*(1.+.13*aurora)*(.3+.7*k);
         vec2 e=vec2(cos(angle),sin(angle)),n=vec2(-e.y,e.x);
-        float shape=pow(sin(3.14159*pow(u,.74)),.62)*(1.-.18*row);
-        float wide=(.088+.062*reach)*shape*mix(.55,1.,clamp(o,0.,1.));
+        float shape=pow(sin(3.14159*pow(u,.8)),.6)*(1.-.1*row);
+        float wide=(.1+.05*reach)*shape*(.55+.45*min(k,1.));
         // Each vane leans on the next, and curls a little at its edges.
-        vec2 q=e*(.05+reach*u)+n*(reach*(.085*sin(3.0*u)-.1*u*u)+uv.y*wide);
+        vec2 q=arm+e*(.02+reach*u)+n*(reach*(.16*sin(2.8274*u)-.12*u*u)*(1.-.5*order)+uv.y*wide);
         float ripple=sin(6.1*time-3.6*u+2.1*order+side*.4)*.052*u*load.z+sin(17.*time+9.*order-5.*u)*.02*u*u*load.w;
         float z=-reach*u*(.13+.2*order)-.24*max(load.x,0.)*u*u*reach+ripple+.055*wide/.15*(1.-uv.y*uv.y)-.03*uv.y*shape+.05*row-.012*order;
         kind=vec3(order,row,o);
@@ -68,7 +72,7 @@ export function lightWings(scene,chest){
         vec3 pearl=mix(vec3(1.,.42,.12),vec3(1.,.9,.55),smoothstep(.05,.75,u));
         pearl=mix(pearl,vec3(.86,.66,1.),.55*smoothstep(.55,1.,u)*h);
         // The aurora hangs in folds that drift outwards along every feather.
-        float drift=u*5.2-time*1.25+kind.x*2.6+.8*sin(time*.55+u*7.+st.y*1.3);
+        float drift=u*4.2-time*1.25+kind.x*2.2+.8*sin(time*.55+u*5.+st.y*1.3);
         vec3 sky=mix(vec3(.16,.95,.72),vec3(.5,.3,1.),.5+.5*sin(drift));
         sky=mix(sky,vec3(1.,.36,.68),smoothstep(.35,1.,sin(drift*.62+2.1)));
         sky=mix(sky,vec3(1.,.85,.5),.75*shaft);
@@ -78,15 +82,17 @@ export function lightWings(scene,chest){
         float seed=hash(cell),stars=step(.62,seed)*(1.-smoothstep(.05,.2,length(inCell-.5*(vec2(hash(cell+3.),hash(cell+9.))-.5))));
         stars*=.35+.65*pow(.5+.5*sin(time*(2.+3.*seed)+40.*seed),3.);
         vec3 hue=mix(pearl,sky,aurora);
-        // A pearl eye inset near the tip of each feather.
-        float eye=abs(11.*(u-.84))+1.5*h;
-        float inlay=(1.-smoothstep(.05,.22,abs(eye-.78)))*(1.-kind.y),pupil=(1.-smoothstep(.16,.34,eye))*(1.-kind.y);
+        // Every long feather carries a crescent of its own near the tip.
+        vec2 q=vec2(12.5*(u-.84),st.y);
+        float inlay=(1.-smoothstep(.36,.42,length(q)))*smoothstep(.36,.42,length(q-vec2(.2,.12)))*(1.-kind.y);
+        float d=length(q)-.62,ring=exp(-54.*d*d)*(1.-kind.y);
+        shaft*=1.-smoothstep(.74,.8,u)*(1.-kind.y);
         float film=.085+.055*barb+aurora*.15*folds;
-        float body=film+.2*edge+.34*shaft*(1.-.45*u)+.14*beam+.26*inlay+.3*pupil+aurora*.62*stars;
-        // The fan crowds together at the clasp. Thin it there, or eight
+        float body=film+.2*edge+.34*shaft*(1.-.45*u)+.14*beam+.62*inlay+.1*ring+aurora*.62*stars;
+        // The feathers crowd together along the arm. Thin them there, or six
         // layers of light add up to plain white.
         float crowd=smoothstep(.0,.42,u)*(1.-.35*kind.y*u);
-        gl_FragColor=vec4(hue+.16*beam+.2*pupil+.5*aurora*stars,amount*body*mix(.16,1.,crowd)*(1.-smoothstep(.93,1.,u)*.5));
+        gl_FragColor=vec4(hue+.16*beam+.35*inlay+.5*aurora*stars,amount*body*mix(.16,1.,crowd)*(1.-smoothstep(.93,1.,u)*.5));
         #include <colorspace_fragment>
       }`
   }))
@@ -128,17 +134,18 @@ export function lightWings(scene,chest){
       wings.position.copy(p.p);wings.position.y+=.99
       wings.rotation.set(.07,p.yaw,-p.bank*.17,'YXZ')
     }
-    // The third feather is the longest. Follow its point, through the same
+    // Follow the point of the second feather, the longest, through the same
     // curve the shader gives it.
-    const order=2/(long-1),o=spread[2],reach=fan.reach*(1-fan.taper*(order-fan.peak)**2)*(1+.13*uniforms.aurora.value)*lerp(.3,1,clamp(o,0,1.2))
+    const order=1/(long-1),o=spread[1],k=clamp(o,0,1.25),r=1-order
+    const reach=fan.reach*(1-.52*order**1.25)*(1-.1*Math.exp(-70*order*order))*(1+.13*uniforms.aurora.value)*(.3+.7*k)
     for(let i=0;i<2;i++){
       const side=i*2-1
       const a=lerp(fan.folded*rad-.12*order,lerp(fan.top,fan.bottom,order)*rad,o)+side*load.y+load.x*(1-.45*order)
-      const c=Math.cos(a),s=Math.sin(a),l=.05+reach,n=reach*(.085*Math.sin(3)-.1)
-      tip.set(side*(.045+c*l-s*n),s*l+c*n,-reach*(.13+.2*order)-.24*Math.max(load.x,0)*reach)
+      const c=Math.cos(a),s=Math.sin(a),l=.02+reach,n=reach*(.16*Math.sin(2.8274)-.12)*(1-.5*order)
+      tip.set(side*(.045+.4*r**.85*k+c*l-s*n),(.36*r**1.35-.05*r)*k+s*l+c*n,-reach*(.13+.2*order)-.24*Math.max(load.x,0)*reach)
       wings.localToWorld(tips[i].copy(tip))
     }
   }
   // How brightly the tips draw their light, and whether it is the aurora's.
-  return Object.assign(step,{wings,tips,shine:()=>wings.visible?amount*clamp(spread[2],0,1):0,aurora:()=>uniforms.aurora.value})
+  return Object.assign(step,{wings,tips,shine:()=>wings.visible?amount*clamp(2.5*spread[1]-1.5,0,1):0,aurora:()=>uniforms.aurora.value})
 }

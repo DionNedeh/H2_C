@@ -7,6 +7,7 @@ import {behaviours,headRoom,idles,lunaFlight,turnOver,windUp} from '../src/luna-
 import {bendMoon,bendShader} from '../src/luna-body.js'
 import {mouthAt} from '../src/luna-face.js'
 import {ribbons} from '../src/moonlight.js'
+import {lightWings} from '../src/luna-wings.js'
 import {moon} from '../src/creatures.js'
 
 const {damp,clamp}=T.MathUtils
@@ -240,7 +241,7 @@ test('At rest she is alive but never jitters, and her face is there to be read',
 })
 
 test('A wall, a shop front and a post are never in her way',()=>{
-  // The clinic of a room, walked along at arm's length from the wall.
+  // A room, walked along at arm's length from the wall.
   const inside=stage();inside.s.room='bakery';inside.s.p.set(0,0,0)
   for(let i=0;i<520;i++){
     const a=i*.02,s=inside.s
@@ -248,6 +249,17 @@ test('A wall, a shop front and a post are never in her way',()=>{
     inside.view=a*1.7;inside.frame(1/60)
     const at=inside.flight.at
     assert.ok(Math.max(Math.abs(at.x),Math.abs(at.z))<5.95,'through the wall at '+at.toArray())
+  }
+  // Round the outside of a shop, closer than she would like.
+  const facade={x:300,y:0,z:300,angle:.5,scale:1},shop={x:300,z:300,y:-1,h:12,r:2.1,facade}
+  const street=stage({walls:[shop]})
+  for(let i=0;i<900;i++){
+    const a=i*.007,c=Math.cos(facade.angle),n=Math.sin(facade.angle)
+    // A rounded square just outside its walls, in the shop's own frame.
+    const grow=1/Math.max(Math.abs(Math.cos(a)),Math.abs(Math.sin(a)),.78),x=2.7*Math.cos(a)*grow,z=2.6*Math.sin(a)*grow
+    street.s.p.set(300+x*c+z*n,0,300-x*n+z*c);street.s.yaw=facade.angle-a;street.view=a*1.7;street.frame(1/60)
+    const at=street.flight.at,dx=at.x-300,dz=at.z-300,lx=dx*c-dz*n,lz=dx*n+dz*c
+    if(at.y<5)assert.ok(Math.abs(lx)>1.964||lz<-1.679||lz>1.779,`in the shop at ${lx.toFixed(2)},${lz.toFixed(2)}, step ${i}`)
   }
   const post={x:300,z:304,y:-1,h:9,r:.2},trunk={x:304,z:300,y:-1,h:9,r:1.1}
   const w=stage({walls:[post,trunk]})
@@ -372,4 +384,35 @@ test('Someone who asks for less motion gets a calm companion',()=>{
   })
   w.run(40,null,()=>seen.add(w.flight.act),30)
   assert.ok(!seen.has('coin')&&!seen.has('chase')&&seen.has('shoulder'))
+})
+
+test('The Moonfall wings open one feather after another, past the mark and back, and flick shut',()=>{
+  for(const hz of [30,60,144]){
+    const s=createPlayer(),wings=lightWings(new T.Scene()),{spread,aurora}=wings.wings.material.uniforms
+    s.room=null;s.vel.set(0,-3,7);s.ground=false
+    const opened=[],peak=new Array(spread.value.length).fill(0)
+    let last=[...spread.value]
+    for(let i=1;i<=hz*1.6;i++){
+      wings(i/hz,1/hz,s,true)
+      spread.value.forEach((o,k)=>{
+        if(o>.5)opened[k]??=i/hz
+        peak[k]=Math.max(peak[k],o)
+        assert.ok(Math.abs(o-last[k])<17/hz,'feather '+k+' jumped')
+      })
+      last=[...spread.value]
+    }
+    opened.reduce((a,b)=>{assert.ok(b>=a);return b})
+    assert.ok(opened.at(-1)-opened[0]>.12,'the fan opened all at once')
+    assert.ok(peak.every(n=>n>1.04&&n<1.35),'overshoot '+peak.map(n=>n.toFixed(2)))
+    assert.ok(last.every(n=>Math.abs(n-1)<.03)&&wings.shine()>.95)
+    // The light on the tips starts at the feathers, a wing's length away.
+    for(const [i,tip] of wings.tips.entries()){
+      const reach=tip.distanceTo(wings.wings.position)
+      assert.ok(reach>1.1&&reach<1.95,'tip '+i+' at '+reach.toFixed(2))
+    }
+    assert.ok(wings.tips[0].x*wings.tips[1].x<0)
+    assert.equal(aurora.value,0)
+    for(let i=1;i<=hz*.6;i++)wings(2+i/hz,1/hz,s,false)
+    assert.equal(wings.wings.visible,false);assert.equal(wings.shine(),0)
+  }
 })

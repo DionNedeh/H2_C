@@ -37,8 +37,11 @@ export function moon(scene,nyx){
   queueRig(body)
   const head=nyx?.root.getObjectByName('Nyx head')
   const gentle=!!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-  const outside=scene.children.find(o=>o.userData.movingFacades),none=[]
-  const flight=lunaFlight({gentle,head,walkers:()=>outside?.userData.movingFacades||none})
+  // The walking houses may be built after her, so look for them until found.
+  const none=[]
+  let outside=null
+  const walkers=()=>(outside||=scene.children.find(o=>o.userData.movingFacades))?.userData.movingFacades||none
+  const flight=lunaFlight({gentle,head,walkers})
   const effects=moonlight(scene,nyx?.chest,g)
   const along=v(0,1,0),seat=v()
   let spin=0,glow=0
@@ -76,13 +79,13 @@ export function moon(scene,nyx){
     halo.scale.setScalar(.29*(1+.25*mood.joy+.12*Math.sin(3.12*t)))
 
     for(let i=0;i<gems.length;i++){
-      const note=gems[i],ringing=p.quest.stage==='music'&&(l.echo>=0?l.echo===i:p.quest.beat===i)
-      note.visible=ringing||p.finished||mood.joy>.18
+      const note=gems[i],ringing=p.quest.stage==='music'&&(l.echo>=0?l.echo===i:p.quest.beat===i),kept=ringing||p.finished
+      note.visible=kept||flight.party>.02
       // They share one draw with her face, so a hidden note is folded away.
       if(!note.visible){note.scale.setScalar(1e-5);continue}
       // Keep the notes in Luna's frame as she grows and tips during a
       // reply. Clear the diadem even at the lowest point of the orbit.
-      const a=3*t+i*tau/3,r=(ringing?.069:.032)/scale
+      const a=3*t+i*tau/3,r=(ringing?.069:kept?.032:.032*flight.party)/scale
       note.position.set(Math.cos(a)*.32,(crown.visible?.404:.27)+1.9*r+.051*(1+Math.sin(a)),.12*Math.sin(a))
       note.rotation.y=2.4*t+i
       note.scale.set(r,1.9*r,r)

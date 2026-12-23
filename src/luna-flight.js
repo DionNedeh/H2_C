@@ -55,7 +55,7 @@ export function lunaFlight({gentle=false,walls=obstacles,walkers=()=>[],head=nul
   const mood={joy:0,sleep:0,shy:0,think:0,awe:0,effort:0,sing:0,sly:0,drowsy:0}
   const out={position,at,velocity,accel,quaternion,axis,gaze,spark,burst,mood,act:'home',since:0,stretch:1,scale:1,reset:false,
     curl:0,lag:0,sweep:0,twist:0,talk:0,lead:0,glide:0,flight:0,opening:0,speed:0,dust:0,sparkle:0,bursts:0,burstSize:0,
-    spinning:0,arcing:0,run:0}
+    spinning:0,arcing:0,run:0,party:0}
   const rnd=random(7741),dice=random(1283)
 
   // The wish, in the round about Nyx, and the body that follows it.
@@ -85,8 +85,13 @@ export function lunaFlight({gentle=false,walls=obstacles,walkers=()=>[],head=nul
   const local=v(),look=v(),wish3=v(),tip=v(),aimed=v(),lookAt=v()
 
   const place=(angle,r,y)=>{wish.phi=angle;wish.r=r;wish.y=y}
-  // Beside Nyx on her present flank, and so far ahead of him.
-  const beside=(across,ahead,y)=>place(heading+flank*Math.atan2(across,ahead),Math.hypot(across,ahead),y)
+  // Beside Nyx on her present flank, and so far ahead of him. Seen from the
+  // side she would be hidden behind his head there, so she pulls out in front.
+  const beside=(across,ahead,y)=>{
+    const s=Math.sin(azimuth-heading)**2
+    across*=1-.42*s;ahead+=.72*s
+    place(heading+flank*Math.atan2(across,ahead),Math.hypot(across,ahead),y)
+  }
   // Her own corner of the picture: over his shoulder, on the right outdoors.
   const corner=()=>azimuth+side*1.965
   const nearby=(share=1)=>place(corner(),1.224*share+.09*wander(.31*clock,4),1.69+.07*wander(.27*clock,9))
@@ -102,6 +107,13 @@ export function lunaFlight({gentle=false,walls=obstacles,walkers=()=>[],head=nul
       wish.h+=out.run*.055*Math.cos(2*stride)
       wish.roll=.09*wander(.43*clock,3)+.05*Math.sin(1.13*clock)
       wish.look=glance
+      if(out.talking){
+        // A remark in passing still gets a hop, a tilt and a look his way.
+        const age=out.age
+        wish.h+=.045*Math.sin(5.2*age)*Math.exp(-.7*age)
+        wish.roll+=(tone==='curious'?-.24:.12*Math.sin(3.1*age))*pulse(age,0,.35,1.6,2.6)
+        wish.look=age%3.4<1.9?'nyx':'viewer'
+      }
     },
     sprint(c){
       // Neck and neck. She edges ahead, falls back and edges ahead again.
@@ -126,7 +138,7 @@ export function lunaFlight({gentle=false,walls=obstacles,walkers=()=>[],head=nul
     },
     talk(c){
       const mine=out.talking,shy=tone==='shy'||tone==='wistful'
-      place(azimuth+side*(.958+(mine&&shy?.09:0)),1.56-(mine?0:.1),1.67-(mine&&shy?.07:0)+(mine&&tone==='bright'?.05:0))
+      place(azimuth+side*(forward+(mine&&shy?.09:0)),1.56-(mine?0:.1),1.67-(mine&&shy?.07:0)+(mine&&tone==='bright'?.05:0))
       hover(.62)
       const age=out.age
       if(mine){
@@ -153,7 +165,7 @@ export function lunaFlight({gentle=false,walls=obstacles,walkers=()=>[],head=nul
       wish.look=ringing>=0?'viewer':'nyx'
     },
     cheer(c){
-      if(close){place(azimuth+side*.958,1.52,1.72);wish.scale=1.41}
+      if(close){place(azimuth+side*forward,1.52,1.72);wish.scale=1.41}
       else{place(corner(),1.2,1.78);wish.scale=1.08}
       const shake=wiggle*Math.sin(19*c)
       wish.x=.045*shake*Math.cos(azimuth);wish.z=-.045*shake*Math.sin(azimuth)
@@ -170,9 +182,9 @@ export function lunaFlight({gentle=false,walls=obstacles,walkers=()=>[],head=nul
       wish.look='viewer';wish.w=14
     },
     glide(c){
-      // Out in front and above him, pulling. A tug, a breath, a tug.
+      // Out in front and above his wings, pulling. A tug, a breath, a tug.
       const tug=.5+.5*Math.sin(3.3*c-.8)
-      beside(.86,1.02+.17*tug,2.08+.05*tug)
+      beside(.9,1.15+.17*tug,2.46+.05*tug)
       wish.h=.05*Math.sin(3.3*c);wish.w=11
       wish.roll=-flank*side*.1+.08*Math.sin(1.7*c);wish.pitch=-.1*tug
       wish.curl=-.35-.35*tug;wish.scale=1.09
@@ -188,7 +200,7 @@ export function lunaFlight({gentle=false,walls=obstacles,walkers=()=>[],head=nul
     },
     train(){
       // Tucked in against his collar, holding on. The wind does the rest.
-      beside(.67,.1,1.49)
+      place(heading+flank*1.42,.68,1.49)
       wish.h=.014*wander(8.3*clock,11);wish.x=.012*wander(9.1*clock,12);wish.z=.012*wander(7.7*clock,13)
       wish.w=17;wish.drag=.62;wish.scale=.9;wish.snug=true
       wish.roll=.12*side+.05*wander(6.5*clock,14);wish.pitch=.1
@@ -227,7 +239,7 @@ export function lunaFlight({gentle=false,walls=obstacles,walkers=()=>[],head=nul
     peek(c){
       // Hide behind him, look round one side, then pop up over the top.
       const first=pulse(c,.62,.84,1.5,1.72),second=pulse(c,2.25,2.45,3.4,3.7),away=1-smooth(c,3.4,3.7)
-      place(azimuth+side*lerp(1.965,lerp(2.86,2.3,first)+.28*second,away),lerp(1.224,.78-.1*second,away),1.58+.18*first*away+.72*second*away)
+      place(azimuth+side*lerp(1.965,lerp(2.86,2.3,first)+.28*second,away),lerp(1.224,.78-.1*second,away),1.58+.18*first*away+.86*second*away)
       wish.rate=12;wish.w=15;wish.snug=c>.3&&c<3.3
       wish.roll=-side*.34*first+.1*second*Math.sin(9*c);wish.pitch=.08*second
       wish.look='viewer';wish.scale=.94
@@ -249,7 +261,7 @@ export function lunaFlight({gentle=false,walls=obstacles,walkers=()=>[],head=nul
       wish.look=c%3.7<2?'far':'viewer';wish.turn=.9
     }
   }
-  let stride=0,ringing=-1,close=false,floor=0,perch=-1,screen=1
+  let stride=0,ringing=-1,close=false,forward=.958,floor=0,perch=-1,screen=1
   // The line the runaway spark takes, as an angle, a distance and a height.
   function runaway(c,to){
     c=clamp(c,0,2.75)
@@ -278,16 +290,15 @@ export function lunaFlight({gentle=false,walls=obstacles,walkers=()=>[],head=nul
     if(room){
       if(Math.max(Math.abs(p.x),Math.abs(p.z))>wall)return 1
       const edge=wall-.36
-      for(const k of ['x','z']){
-        const d=k==='x'?x:z
-        if(Math.abs(d)>1e-4)share=Math.min(share,Math.max(0,((d>0?edge:-edge)-p[k])/d))
-      }
+      if(Math.abs(x)>1e-4)share=Math.min(share,Math.max(0,((x>0?edge:-edge)-p.x)/x))
+      if(Math.abs(z)>1e-4)share=Math.min(share,Math.max(0,((z>0?edge:-edge)-p.z)/z))
       return share
     }
     eye.x=p.x;eye.y=p.y+1.35;eye.z=p.z;ray.x=x;ray.y=0;ray.z=z
     for(const o of near){
       if(p.y+y+.2<o.y||p.y+y-.2>o.y+o.h)continue
-      if(o.facade)share=Math.min(share,facadeDistance(eye,ray,o.facade,.27,.3))
+      // A shop front has corners of its own. Its round shell is for paws.
+      if(o.facade){share=Math.min(share,facadeDistance(eye,ray,o.facade,.27,.3));continue}
       if(o.r<.55)continue
       const dx=o.x-p.x,dz=o.z-p.z,along=(dx*x+dz*z)/length,cross=(dx*z-dz*x)/length,r=o.r+.27
       if(along<=0||Math.abs(cross)>=r)continue
@@ -468,6 +479,8 @@ export function lunaFlight({gentle=false,walls=obstacles,walkers=()=>[],head=nul
 
     aimed.copy(camera.position).sub(p.p)
     const sight=Math.hypot(aimed.x,aimed.z)>.12?Math.atan2(aimed.x,aimed.z):a0+da
+    // Come towards the lens to talk, unless a wall has pushed the lens in.
+    forward=lerp(1.75,.958,smooth(aimed.length(),1.7,3.1))
     a0=reset?sight:a0+da;da=reset?0:angleDiff(a0,sight)
     h0=reset?p.yaw:h0+dh;dh=reset?0:angleDiff(h0,p.yaw)
     azimuth=a0;heading=h0
@@ -479,7 +492,7 @@ export function lunaFlight({gentle=false,walls=obstacles,walkers=()=>[],head=nul
     const mine=actor?actor==='Luna':l.voice>0&&l.speaker==='Luna'
     out.talking=mine;out.age=actor?panel.time:l.age
     const text=actor?panel.lines[panel.index][1]:l.voice>0?l.line:''
-    if(text!==line){line=text;tone=toneOf(text);out.tone=tone;if(mine&&act==='talk'&&!reset)vel.y+=.55}
+    if(text!==line){line=text;tone=toneOf(text);out.tone=tone;if(mine&&!riding&&!reset)vel.y+=.55}
     stride=p.stride?.phase??0
     out.run=p.stride?.run??0
 
@@ -613,7 +626,7 @@ export function lunaFlight({gentle=false,walls=obstacles,walkers=()=>[],head=nul
     feel('effort',act==='train'?1:act==='sprint'?.7:act==='glide'?.4:0,6)
     feel('sing',Math.max(hop,l.echo>=0?.8:0),18)
     feel('sly',act==='peek'&&since<2?1:act==='guide'&&since%2.3>1&&since%2.3<2?.6:0,9)
-    out.wiggle=wiggle;out.tone=tone
+    out.wiggle=wiggle;out.tone=tone;out.party=out.reset?0:damp(out.party,party>0?1:0,10,dt)
 
     // Face the camera, then turn part of the way to whatever has her
     // attention. The eyes make up the difference. Her face sits near the
@@ -694,7 +707,7 @@ export function lunaFlight({gentle=false,walls=obstacles,walkers=()=>[],head=nul
 
     // What to leave in the air.
     const braking=Math.max(0,-accel.dot(velocity)/Math.max(speed,.6)-16)
-    out.dust=Math.min(70,braking*.9+(busy('lap')?42:0)+(busy('loop')&&trick.loop.u>0?58:0)+(busy('flip')?46:0)+(act==='sprint'?16:0)+(act==='ride'?26:0)+
+    out.dust=Math.min(70,braking*.9+(busy('lap')?42:0)+(busy('loop')&&trick.loop.u>0?30:0)+(busy('flip')?46:0)+(act==='sprint'?16:0)+(act==='ride'?26:0)+
       (busy('coin')?20:0)+(p.aim?6:0))*(1-mood.sleep)*(gentle?.3:1)
     out.sparkle=damp(out.sparkle,act==='chase'?1:act==='inspect'&&since<3.9?.8:0,9,dt)
     if(act==='chase'){
@@ -708,7 +721,7 @@ export function lunaFlight({gentle=false,walls=obstacles,walkers=()=>[],head=nul
     }else sparked=0
     // Stars at the very top of the cartwheel.
     const crest=busy('loop')&&trick.loop.u>.5/trick.loop.turns
-    if(crest&&!crested)pop(at,partyLength>=2?44:30)
+    if(crest&&!crested)pop(at,partyLength>=2?34:24)
     crested=crest
     if(hop>.97)pop(at,5)
   }

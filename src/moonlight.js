@@ -52,9 +52,9 @@ function aura(){
         float soft=exp(-5.1*r)*glow;
         // The ring has a sharp inner edge and melts away outwards.
         float width=.408+.006*sin(3.*a+time*.7)+.012*sin(time*1.3);
-        float d=r-width,line=exp(-d*d*9000.)*(.6+.4*sin(2.*a-time*.55))+.34*exp(-max(d,0.)*21.)*smoothstep(-.016,.006,d);
+        float d=r-width,line=exp(-d*d*8000.)*(.42+.58*pow(.5+.5*sin(a-time*.42),1.5))+.34*exp(-max(d,0.)*21.)*smoothstep(-.016,.006,d);
         vec3 c=mix(vec3(1.,.47,.13),vec3(1.,.56,.42),warm)*soft*fade;
-        c+=mix(vec3(.62,.5,1.),vec3(1.,.72,.42),.5+.5*sin(a+time*.31))*line*ring*.15*fade;
+        c+=mix(vec3(.62,.5,1.),vec3(1.,.72,.42),.5+.5*sin(a+time*.31))*line*ring*.12*fade;
         for(int i=0;i<5;i++){
           float n=float(i),turn=n*1.2566+time*(.42+.11*n);
           vec2 p=vec2(cos(turn),sin(turn)*(.88+.05*n))*(.335+.035*sin(time*(.9+.2*n)+n*2.));
@@ -197,7 +197,7 @@ export function moonlight(scene,chest,g){
   const sparks=new T.Points(geo,material)
   sparks.frustumCulled=false;sparks.name='Luna stardust'
   scene.add(sparks)
-  const trail=Array.from({length:wake},()=>v()),dir=v(),rnd=random(3308)
+  const trail=Array.from({length:wake},()=>v()),dir=v(),from=v(),rnd=random(3308)
   let n=0,cursor=0,elapsed=0,glow=.42,heat=0
   function dot(x,y,z,size,tone){
     positions.setXYZ(n,x,y,z)
@@ -255,8 +255,10 @@ export function moonlight(scene,chest,g){
       if(flight.bursts!==bursts){
         bursts=flight.bursts
         for(let i=0;i<flight.burstSize;i++){
-          const a=i*2.39996,y=1-2*(i+.5)/flight.burstSize,r=Math.sqrt(1-y*y),k=2.1+1.6*rnd()
-          mote(flight.burst,r*Math.cos(a)*k,y*k+.5,r*Math.sin(a)*k,.75+.55*rnd(),1+.75*rnd(),rnd()*(flight.burstSize>20?3:1.6))
+          // Start in a shell around her, so the stars frame her face.
+          const a=i*2.39996,y=1-2*(i+.5)/flight.burstSize,r=Math.sqrt(1-y*y),k=2.3+1.8*rnd()
+          from.set(r*Math.cos(a),y,r*Math.sin(a)).multiplyScalar(.3).add(flight.burst)
+          mote(from,r*Math.cos(a)*k,y*k+.5,r*Math.sin(a)*k,.7+.55*rnd(),.6+.6*rnd()**2,rnd()*(flight.burstSize>20?3:1.6))
         }
       }
       const drag=Math.exp(-3.3*dt)
