@@ -2003,11 +2003,12 @@ export function carillon({scene,put,glow}){
   }
   let last=null
   return (t,camera,s)=>{
-    const dt=last===null?0:Math.min(.1,t-last);last=t
+    // On the first frame, or on a clock set back, they hang as they should.
+    const afresh=last===null||t<last,dt=afresh?0:Math.min(.1,t-last);last=t
     hang.forEach((bell,i)=>{
-      const {g,light}=bell,playing=s.quest.stage==='music'&&s.quest.beat===i
+      const {g,light}=bell,playing=s.quest.stage==='music'&&s.quest.beat===i,arc=playing?.322:.04
       // A struck bell swings out from where it hangs and dies away slowly.
-      bell.swing=T.MathUtils.damp(bell.swing,playing?.322:.04,playing?12:2.6,dt)
+      bell.swing=afresh?arc:T.MathUtils.damp(bell.swing,arc,playing?12:2.6,dt)
       g.rotation.z=bell.swing*Math.sin(6.8*t+i)
       light.material.opacity=playing?1:.154
     })
