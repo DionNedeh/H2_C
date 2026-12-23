@@ -71,7 +71,10 @@ export function installFinishes(){
         float bevel=1.-smoothstep(.001,.023,border);
         vec2 apron=localUV;
         // The reflection turned back out of the view, to look up the sky with.
-        vec3 mirrored=dusk(normalize((vec4(reflectedSky,0.)*viewMatrix).xyz));
+        // Paper, plaster and stone are too dull to show it.
+        vec3 mirrored=vec3(0.);
+        if(surfaceKind!=0.&&surfaceKind!=2.&&surfaceKind!=7.&&surfaceKind!=8.&&surfaceKind!=13.)
+          mirrored=dusk(normalize((vec4(reflectedSky,0.)*viewMatrix).xyz));
         // Every slope is measured here, outside the branches below. Some
         // drivers run a branch for every pixel if it measures one of its own.
         vec2 slant=gaze.xy/max(-gaze.z,.001);
@@ -94,29 +97,38 @@ export function installFinishes(){
           glass+=vec3(1.,.75,.39)*(gleam*.95+.08*pool);
           glass+=diffuseColor.rgb*(1.-smoothstep(.001,.016,abs(localUV.y-.53)))*.879;
         }else{
+          // Into how many folds a face lays the sheet, there and back again.
+          vec2 folds=vec2(0.),spread=vec2(1.);
           if(surfaceKind<.5){
             vec2 repeatSize=max(vec2(.75),faceSize*vec2(.41,.47));
-            apron=1.-abs(1.-mod(localUV*repeatSize,2.));
+            folds=repeatSize;
           }else if(surfaceKind<1.5){
             // Three whole fish scales lap along a roof slope, mirrored on
             // their centre lines. The painted rows drift a little, so each
             // fold sits just inside and never shows a sliver of the next
             // scale. A course is as tall on every slope.
-            if(faceSize.y>.5&&faceSize.x>1.5*faceSize.y)
-              apron=vec2(.173+.662*(1.-abs(1.-mod(localUV.x*floor(faceSize.x/1.139+.5),2.))),localUV.y*min(1.,faceSize.y/1.72));
+            if(faceSize.y>.5&&faceSize.x>1.5*faceSize.y){
+              float scales=floor(faceSize.x/1.139+.5),fold=1.-mod(localUV.x*scales,2.);
+              spread=vec2(.662*scales*sign(fold),min(1.,faceSize.y/1.72));
+              apron=vec2(.173+.662*(1.-abs(fold)),localUV.y*spread.y);
+            }
           }else if(surfaceKind==14.){
-            apron=1.-abs(1.-mod(localUV*max(vec2(.75),faceSize*vec2(.41,.47)),2.));
+            folds=max(vec2(.75),faceSize*vec2(.41,.47));
           }else if(surfaceKind==13.){
-            apron=1.-abs(1.-mod(localUV*vec2(floor(faceSize.x*2.6+.5)*2.,max(1.,faceSize.y*.47)),2.));
+            folds=vec2(floor(faceSize.x*2.6+.5)*2.,max(1.,faceSize.y*.47));
           }else{
-            vec2 pitch=surfaceKind==2.?vec2(.52,.86):vec2(.973);
-            apron=1.-abs(1.-mod(localUV*clamp(faceSize*pitch,.14,5.),2.));
+            folds=clamp(faceSize*(surfaceKind==2.?vec2(.52,.86):vec2(.973)),.14,5.);
+          }
+          if(folds.x>0.){
+            vec2 fold=1.-mod(localUV*folds,2.);
+            apron=1.-abs(fold);spread=folds*sign(fold);
           }
           float tile=surfaceKind>=7.?3.:mod(surfaceKind,4.);
           if(surfaceKind==4.||surfaceKind==5.)tile=3.;
           if(surfaceKind>=13.)tile=0.;
           vec2 quadrant=vec2(mod(tile,2.),1.-floor(.5*tile));
-          vec3 grain=texture2D(craft,.5*quadrant+.006+.488*apron).rgb;
+          spread*=.488;
+          vec3 grain=readLong(craft,.5*quadrant+.006+.488*apron,spread*across.xy,spread*across.zw).rgb;
           float lightness=dot(grain,vec3(.39,.47,.14));
           float away=length(vViewPosition);
           float soft=smoothstep(13.,48.,away);
@@ -139,7 +151,7 @@ export function installFinishes(){
             float panel=1.-smoothstep(.001,.006,abs(border-.016));
             float hairline=1.-smoothstep(.001,.003,abs(border-.025));
             vec2 leather=.018+.462*localUV;
-            float engraved=textureGrad(craft,vec2(.505,0.)+leather,.462*across.xy,.462*across.zw).r;
+            float engraved=readLong(craft,vec2(.505,0.)+leather,.462*across.xy,.462*across.zw).r;
             multiplier=vec3(.664+.46*band+.45*engraved);
             shine=vec3(.212,.117,.044)*(panel+.62*hairline);
             polished=.197;
