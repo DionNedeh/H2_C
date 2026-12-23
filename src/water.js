@@ -372,8 +372,8 @@ void main(){
     for(int j=0;j<4;j++){
       vec3 from=lights[j]-pos;
       float square=dot(from,from),aim=dot(reflectedRay,from)*inversesqrt(square);
-      // Below this the gleam is under a tenth of what a screen can show.
-      if(aim>.92)color+=vec3(1.58,.813,.263)*pow(aim,88.)/(1.+square*.16);
+      // Below this the gleam is fainter than one step of the screen's colours.
+      if(aim>.9)color+=vec3(1.58,.813,.263)*pow(aim,88.)/(1.+square*.16);
     }
   }
   float glimmer=dot(reflectedRay,normalize(vec3(-1.,.06,-.561)));

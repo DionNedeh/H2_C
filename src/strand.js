@@ -70,7 +70,7 @@ export function strand(scene,land,{map,reach,wet},clock){
         float tongue=texture2D(eddy,p*${tongues}).b-.5;
         float extent=clamp(.052/max(fall,.02),.13,.92)*(.82+.8*tongue);
         // No wave has ever reached this far, and the rest would come to nothing.
-        if(inland>max(1.12*extent+.1-.24*n.g,extent+.09*n.r+.07)){gl_FragColor=vec4(0.);return;}
+        if(inland>max(1.12*extent+.1-.24*n.g,extent+.09*abs(n.r)+.07)){gl_FragColor=vec4(0.);return;}
         float phase=surge(p,clock);
         // Quick to climb and slow to drain, as the sand takes its share.
         float turn=fract(phase/6.283185);
