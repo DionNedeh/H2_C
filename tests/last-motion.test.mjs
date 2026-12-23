@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
-import {createPlayer,v} from '../src/motion.js'
+import {createPlayer,flat,v} from '../src/motion.js'
 import {installVisits} from '../src/visits.js'
 import {fieldPrompt} from '../src/voyage.js'
 import {lunaStep} from '../src/luna.js'
@@ -9,6 +9,7 @@ import {idles,lunaFlight,scenes} from '../src/luna-flight.js'
 import {createDirector} from '../src/director.js'
 import {clock,doors,wildlife} from '../src/almanac.js'
 import {chimes} from '../src/journey.js'
+import {furniture,shops} from '../src/places.js'
 
 const idle={move:v(),aim:v(0,0,1)}
 // Nyx stands somewhere, the lens is behind him and Luna does as she likes.
@@ -36,6 +37,25 @@ test('a jump beside a tree or a shop leaves Luna in his company',()=>{
       frame();off.subVectors(flight.at,s.p)
       const where=`${name} ${(near+gap).toFixed(1)} m away, side ${k}, ${hz} Hz`
       assert.ok(off.length()<3.8,`${where}: she is ${off.length().toFixed(1)} m from him`)
+      assert.ok(off.distanceTo(last)*hz<26,`${where}: she flies at ${(off.distanceTo(last)*hz).toFixed()} m/s`)
+      last.copy(off)
+    }
+  }
+})
+
+test('a jump in a room keeps Luna in the room',()=>{
+  for(const hz of [30,60])for(let k=0;k<48;k++){
+    const a=k*2.4,at=v(4.9*Math.sin(a),0,4.9*Math.cos(a)),{s,flight,frame}=company(at,{hz,turn:1.7*k}),off=v(),last=v()
+    // He cannot stand on a bench.
+    if(['left','right','back','host','guest'].some(name=>flat(furniture[name],at)<1.5))continue
+    s.room=shops[k%shops.length]
+    for(let i=0;i<2*hz;i++)frame()
+    s.ground=false;s.vel.y=7;last.subVectors(flight.at,s.p)
+    for(let i=0;i<1.5*hz;i++){
+      if(!s.ground){s.vel.y-=34/hz;s.p.y+=s.vel.y/hz;if(s.p.y<=0){s.p.y=s.vel.y=0;s.ground=true}}
+      frame();off.subVectors(flight.at,s.p)
+      const {x,z}=flight.at,where=`spot ${k}, ${hz} Hz`
+      assert.ok(Math.max(Math.abs(x),Math.abs(z))<6.04,`${where}: through the wall at ${x.toFixed(1)},${z.toFixed(1)}`)
       assert.ok(off.distanceTo(last)*hz<26,`${where}: she flies at ${(off.distanceTo(last)*hz).toFixed()} m/s`)
       last.copy(off)
     }
