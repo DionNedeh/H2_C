@@ -39,11 +39,18 @@ export function padKey(button,{puzzle,room,aiming,menu}){
   return codes[button]
 }
 
+// The game listens to places on the keyboard, so WASD is the same cross on
+// every layout. A prompt has to name the letter that is printed there.
+let printed={}
+export function setKeycaps(letters={}){printed=letters}
+export const keycap=key=>printed[key]??key
+const keyboard=key=>key==='WASD'?[...key].map(keycap).join(''):keycap(key)
+
 const token=/\[([a-zA-Z]+)\]/g
 export function label(text,device='keys',family='xbox'){
   if(!text?.includes('['))return text
   const map=device==='pad'?(caps[family]??caps.xbox):null
   if(map)text=text.replaceAll('[A] / [S] / [D]','D-pad ← / ↓ / →')
     .replaceAll('[A] / [D]','D-pad ← / →').replaceAll('[A], [S] and [D]','D-pad ←, ↓ and →')
-  return text.replace(token,(match,key)=>map?.[key]??(key in caps.xbox?key:match))
+  return text.replace(token,(match,key)=>map?.[key]??(key in caps.xbox?keyboard(key):match))
 }

@@ -95,8 +95,8 @@ article p{font-size:14px;color:#ded3ed}article button{padding:9px 21px;margin:4p
   </div>
 </div>
 <div id="tag"></div><div id="note" aria-live="polite"></div>
-<div id="encounter" hidden><small id="speaker"></small><div id="phrase"></div><div id="phraseKeys"></div>
-<div id="beatTrack" hidden><i id="beatBand"></i><i id="beatNeedle"></i></div><div id="fieldReply" hidden></div></div>
+<div id="encounter" hidden><small id="speaker"></small><div id="phrase" aria-live="polite"></div><div id="phraseKeys"></div>
+<div id="beatTrack" hidden><i id="beatBand"></i><i id="beatNeedle"></i></div><div id="fieldReply" role="status" hidden></div></div>
 <section id="service" aria-live="polite" hidden>
 <small id="serviceTitle"></small><div id="speech"></div><div id="items"></div>
 <div id="timing" hidden><i id="band"></i><i id="needle"></i></div><div id="feedback"></div>
@@ -113,20 +113,20 @@ article p{font-size:14px;color:#ded3ed}article button{padding:9px 21px;margin:4p
 <button id="settingsTab" aria-controls="settingsPage" aria-pressed="false">Settings</button>
 </div>
 <div id="controlsPage">
-<dl class="keysOnly"><dt>Move · walk slowly</dt><dd>WASD · C</dd>
+<dl class="keysOnly"><dt>Move · walk slowly</dt><dd data-prompt="[WASD] · [C]">WASD · C</dd>
 <dt>Look · release · zoom</dt><dd>Click · Esc · wheel</dd>
 <dt>Turn with keys</dt><dd>Arrows</dd>
 <dt>Jump · double jump</dt><dd>Space · tap again in air</dd>
 <dt>Sprint</dt><dd>Shift</dd>
-<dt>Call Luna · talk · echo</dt><dd>L</dd>
-<dt>Talk · use · ride</dt><dd>E or Enter</dd>
-<dt>Notes · choices</dt><dd>A S D or 1 2 3</dd>
-<dt>Enter · step outside</dt><dd>B</dd>
-<dt>Aim a new wake</dt><dd>Hold Q · look around</dd>
-<dt>Bend · cast · cancel</dt><dd>A/D · release Q · X</dd>
-<dt>Face marker · map</dt><dd>T · G</dd>
-<dt>Recenter · return to safety</dt><dd>F · R</dd>
-<dt>Hide HUD · sound</dt><dd>H · M</dd></dl>
+<dt>Call Luna · talk · echo</dt><dd data-prompt="[L]">L</dd>
+<dt>Talk · use · ride</dt><dd data-prompt="[E] or Enter">E or Enter</dd>
+<dt>Notes · choices</dt><dd data-prompt="[A] [S] [D] or 1 2 3">A S D or 1 2 3</dd>
+<dt>Enter · step outside</dt><dd data-prompt="[B]">B</dd>
+<dt>Aim a new wake</dt><dd data-prompt="Hold [Q] · look around">Hold Q · look around</dd>
+<dt>Bend · cast · cancel</dt><dd data-prompt="[A]/[D] · release [Q] · [X]">A/D · release Q · X</dd>
+<dt>Face marker · map</dt><dd data-prompt="[T] · [G]">T · G</dd>
+<dt>Recenter · return to safety</dt><dd data-prompt="[F] · [R]">F · R</dd>
+<dt>Hide HUD · sound</dt><dd data-prompt="[H] · [M]">H · M</dd></dl>
 <dl class="padOnly">
 <dt>Move · look</dt><dd data-prompt="Left · right stick"></dd>
 <dt>Walk slowly · sprint</dt><dd data-prompt="[C] · [Shift]"></dd>

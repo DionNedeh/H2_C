@@ -17,8 +17,9 @@ export function writePrompt(node,text=''){
   node.textContent=promptText(text)
 }
 
-export function showDevice(next,style){
-  if(next===device&&(next==='keys'||family===style))return false
+// Ask for it again when the same keyboard turns out to have other letters.
+export function showDevice(next,style,again=false){
+  if(!again&&next===device&&(next==='keys'||family===style))return false
   device=next;family=style
   document.body.classList.toggle('pad',usingPad())
   for(const node of document.querySelectorAll('[data-prompt]')){
