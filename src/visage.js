@@ -232,7 +232,7 @@ function makeEyes(head){
         // Reflections stay on the wet surface and hardly follow the gaze.
         vec2 g=(q-look.xy*.45)/.0565;
         float sky=smoothstep(.98,.5,length((g-vec2(-.04,.5))/vec2(1.,.44)))*step(r,1.);
-        picture+=sky*vec3(.13,.13,.26)*shade;
+        picture+=sky*vec3(.05,.055,.15)*shade;
         float sharp=fwidth(g.x)+.01;
         float window=1.-smoothstep(.165-sharp,.165+sharp,length((g-vec2(-.34,.27))*vec2(1.,.86)));
         float haze=exp(-12.*dot(g-vec2(-.34,.27),g-vec2(-.34,.27)));
@@ -282,7 +282,7 @@ function makeMouth(head){
   }
   const now={left:0,right:0,wide:0,open:0,round:0,press:0},last={left:9}
   // The line between the lips. It keeps the curl it always had at rest.
-  const lipX=u=>.156*u*(1+now.wide-.3*now.round)
+  const lipX=u=>.156*u*(1+now.wide-.46*now.round)
   function lipY(u){
     const a=Math.abs(u),corner=u<0?now.right:now.left,mid=1-a*a
     return lipHeight(u)+corner*(.034*a*a-.0065*mid)+now.press*(.0042*mid-.007*a*a)+.003*now.round*mid
@@ -291,7 +291,7 @@ function makeMouth(head){
   const lineAt=new Float32Array((cols+1)*12),lineInk=[],lineIndex=[]
   for(let i=0;i<=cols;i++)for(let j=0;j<4;j++){
     lineInk.push(...(j===1?sheen:dark).toArray())
-    if(i&&j){const k=4*i+j;lineIndex.push(k-5,k-1,k,k-5,k,k-4)}
+    if(i&&j){const k=4*i+j;lineIndex.push(k-5,k,k-1,k-5,k-4,k)}
   }
   const dynamic=(array,colors,index)=>{
     const g=new T.BufferGeometry(),points=new T.BufferAttribute(array,3).setUsage(T.DynamicDrawUsage)
@@ -331,7 +331,7 @@ function makeMouth(head){
     }
     smilePoints.needsUpdate=true
     if(!voice.visible&&!gasp.visible)return
-    const span=.65*(1+.16*now.wide-.36*now.round),deep=.046*now.open
+    const span=.65*(1+.16*now.wide-.12*now.round),deep=.046*now.open
     const drop=n=>deep*Math.max(0,1-n*n)**(1-.42*now.round)
     let k=0
     for(let i=0;i<=inner;i++){
@@ -342,7 +342,7 @@ function makeMouth(head){
       }
     }
     for(const s of [-1,1]){
-      const u=s*.52*span,long=Math.min(.0125,.62*drop(.52))
+      const u=s*.52*span,long=Math.min(.0125,.62*drop(.52))*(1-.85*now.round)
       for(let i=0;i<3;i++){
         const x=lipX(u)+(i===2?-s*.001:(i-.5)*.0092),py=lipY(u)-(i===2?long:0)
         mouthAt[k++]=x;mouthAt[k++]=py;mouthAt[k++]=relief(x,py)+.0056
@@ -390,12 +390,6 @@ function makeWhiskers(head,s){
     const x=s*(.086+j*.0165),y=-.088-.014*(j%2)+.004*j,z=surface(x,y)+.002
     mesh(head,'bud',0x5a3d47,x,y,z,.0031,.0025,.0031)
     hair([x,y,z],.17+.075*rnd()-.012*j,.052-.03*j%.05-.026*(j%2)+.012*rnd(),.07+.035*rnd(),.00094-.00005*j)
-  }
-  // Two more over the eye, as a fox has.
-  for(let j=0;j<2;j++){
-    const x=s*(.112+.026*j),y=.118+.007*j
-    mesh(head,sweep([v(x,y,surface(x,y)),v(x+s*.012,y+.043,surface(x,y)+.035),v(x+s*(.034+.014*j),y+.082-.012*j,surface(x,y)+.044)],
-      [.0009,.0007,.00003],.8,4,9,t=>rgb(0x3d2c40).lerp(rgb(0xd9b9c6),t)),velvet)
   }
   return g
 }
@@ -469,7 +463,7 @@ export function visage(head,makeBrow){
       o.cheek.g.position.copy(o.cheek.out).multiplyScalar(full);o.cheek.g.position.y+=.62*full
       const fan=o.fan(.2*smirk+.13*wonder-.17*effort-.12*hurt+.3*twitch+.05*syllable+.035*drift*wander(t*.9,96+i),dt,reset)
       o.whiskers.rotation.set(0,-s*clamp(.9*fan*(wonder+.4),-.3,.4),s*clamp(fan,-.35,.45))
-      const now=mouth.now,corner=o.corner(clamp(smirk-.36*effort+.3*hurt-.24*sleepy-.12*wonder+.11*calm*wander(t*.31,98+i),-1,1.1),dt,reset)
+      const now=mouth.now,corner=o.corner(clamp(smirk-.72*effort+.3*hurt-.24*sleepy-.62*wonder+.11*calm*wander(t*.31,98+i),-1,1.1),dt,reset)
       if(s<0)now.right=corner;else now.left=corner
     }
     nose.position.y=-.041+.0044*twitch+.0012*drift*wander(t*1.7,67)+.0016*Math.max(mouth.now.left,mouth.now.right)
@@ -480,7 +474,7 @@ export function visage(head,makeBrow){
     // same mouth yawns when he is sleepy, and a yawn has one shape only.
     const beat=t*6.7,vowel=wander(beat,85),lips=wander(beat+.4,86)
     const grin=smooth(smile,.72,1),awe=smooth(wonder,.3,1)
-    const now=mouth.now,idle=gape(.62*awe+.42*grin+.24*wince,dt,reset),said=syllable*(.93+.14*vowel)
+    const now=mouth.now,idle=gape(.78*awe+.42*grin+.24*wince,dt,reset),said=syllable*(.93+.14*vowel)
     now.wide=width(clamp(.12*smile+.07*effort+.2*wince-.05*sleepy+(talking?.15*lips*(1-sleepy):0),-.2,.3),dt,reset)
     now.round=clamp(pout(clamp(.85*awe+(talking?lerp(Math.max(0,-lips)*.8,.7,sleepy):0),0,1),dt,reset),0,1)
     now.press=clamp(press(effort+.45*wince+.25*focus,dt,reset),0,1.1)*(1-Math.min(1,syllable*2))

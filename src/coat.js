@@ -25,10 +25,10 @@ export function skinPart(parent,part,skeleton,weights){
   cloth.frustumCulled=false
 }
 
-// Each panel wraps from the front edge round to the vent, so three lines of
-// cloth hang from the waist: the front edge, the side and the back. Knees meet
-// the first, air fills the second and the tail parts the third.
-const lines=[.03,.5,.965],rows=[0,.28,.53,.77,1]
+// Each panel wraps from the front edge round to the vent, so four lines of
+// cloth hang from the waist. Knees meet the first two, air fills the third
+// and the tail parts the last.
+const lines=[.03,.33,.65,.965],rows=[0,.28,.53,.77,1]
 const across=lines.length,deep=rows.length-1
 const slot=(c,r)=>r?1+(r-1)*across+c:0
 
@@ -81,7 +81,7 @@ export function bindHem(panel){
 
 const pull=[0,420,270,180,130],air=[0,.8,1.6,2.4,3.1],leash=[0,.12,.26,.4,.52]
 const flap=[0,.15,.45,.8,1]
-// Twelve points of cloth in the world, held together by their threads.
+// Sixteen points of cloth in the world, held together by their threads.
 function drape(panel,swing,hem,bones,rest,side){
   const cells=[],at=(c,r)=>cells[r*across+c]
   for(let r=0;r<=deep;r++)for(let c=0;c<across;c++)cells.push({c,r,rest:rest[c][r],
@@ -168,9 +168,22 @@ function drape(panel,swing,hem,bones,rest,side){
           held.copy(p)
           const far=p.distanceTo(cell.want)
           if(far>leash[r])p.lerp(cell.want,1-leash[r]/far)
-          for(const solid of solids)if(r>=solid.from)clear(p,.03+.012*r,solid,out,solid.part&&c?outward:null)
+          // The brush only ever comes between the vent and the side seam.
+          for(const solid of solids)if(c||!solid.part)clear(p,.03+.012*r,solid,out,solid.part?outward:null)
           if(floor)p.y=Math.max(p.y,floor(p.x,p.z)+.05)
           cell.push.add(held.subVectors(p,held))
+        }
+        // A thigh is narrow enough to come up between two lines and show
+        // through the cloth, so it also meets the middle of every span.
+        for(const cell of cells){
+          const {c,r,p}=cell
+          if(!r||c===across-1)continue
+          const other=at(c+1,r)
+          held.addVectors(p,other.p).multiplyScalar(.5);d.copy(held)
+          for(const solid of solids)if(!solid.part)clear(held,.032+.004*r,solid,out)
+          held.sub(d)
+          if(held.lengthSq()<1e-10)continue
+          p.add(held);cell.push.add(held);other.p.add(held);other.push.add(held)
         }
       }
       for(const cell of cells){

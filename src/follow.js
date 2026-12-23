@@ -8,6 +8,7 @@ import {bindHem,skinPart} from './coat.js'
 export {makeTail,bindHem,skinPart}
 
 const {smoothstep:smooth,clamp}=T.MathUtils
+
 // His joints, found once by name after the whole rig is assembled.
 function find(body){
   const named=name=>body.getObjectByName('Nyx '+name)
@@ -73,7 +74,9 @@ export function followThrough({tail,ears,locks,tails}){
       ground.dx=(elevation(p.x+.8,p.z)-elevation(p.x-.8,p.z))/1.6
       ground.dz=(elevation(p.x,p.z+.8)-elevation(p.x,p.z-.8))/1.6
     }else{
-      if(m.grounded||m.reset)ground.y=p.y
+      // Stepping off a deck leaves its boards above him, so the floor he
+      // remembers sinks with him until he stands on another.
+      ground.y=m.grounded||m.reset?p.y:Math.min(ground.y,p.y)
       ground.dx=ground.dz=0
     }
   }
@@ -132,8 +135,8 @@ export function followThrough({tail,ears,locks,tails}){
         sideways[i]-=flick*(u-.3)*1.35*Math.sin(beat*13.5)*Math.exp(-beat*4.6)*(chance>.2?1:-1)
       climb[i]+=step*(.17*Math.sin(m.phase-.3-u*3.6)*(.3+u)+.07*Math.sin(2*m.phase-.6-u*3.1))
       sideways[i]+=step*(.26*Math.sin(m.phase*.5-u*3)+.12*Math.sin(m.phase-1.4-u*3.4))*(.25+u)
-      sideways[i]+=happy*(.62-.12*u)*Math.sin(t*15.7-u*2.3)
-      climb[i]+=happy*(.16*Math.sin(2*(t*15.7-u*2.3))+.14)*(1-u)
+      sideways[i]+=happy*(.46-.1*u)*Math.sin(t*13.6-u*2.3)
+      climb[i]+=happy*(.16*Math.sin(2*(t*13.6-u*2.3))+.14)*(1-u)
       // Counter the lean of a turn with the root, and brake with all of it.
       sideways[i]+=.34*turn*(1-u)*(1-.6*skate)-.2*follow*u
       climb[i]+=.42*brake*(1-.3*u)-.2*push*(1-u)-.24*settle*(1-u)+.3*settle*u

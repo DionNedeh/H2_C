@@ -53,7 +53,7 @@ test('the brush and the skirts keep their length and stay out of his body and th
   const out=v(),dir=v(),last=v(),spot=v()
   // How far a point is inside a solid. Ask a copy, since `clear` moves it.
   const inside=(p,r,solid)=>clear(spot.copy(p),r,solid,out)
-  let worst=0,frames=0,low=Infinity,sharp=0,wrapped=false,flared=0,calm=0
+  let worst=0,frames=0,low=Infinity,sharp=0,wrapped=false,flared=0,calm=0,through=0
   perform(60,({t:time,m,chain,panels,solids,uniforms,nyx})=>{
     const {points,lengths,size}=chain
     frames++
@@ -77,6 +77,11 @@ test('the brush and the skirts keep their length and stay out of his body and th
       const above=panel.cells[(r-1)*panel.lines+c].p
       assert.ok(p.distanceTo(above)<cell.drop*1.0601,'the cloth tore at '+time)
       for(let k=1;k<5;k++)assert.ok(inside(p,0,solids[k])<.035,'a leg came through the coat at '+time)
+      // Nor between two lines of the cloth, where it is easiest to miss.
+      if(c<panel.lines-1){
+        const middle=dir.addVectors(p,panel.cells[r*panel.lines+c+1].p).multiplyScalar(.5)
+        for(let k=1;k<5;k++)through=Math.max(through,inside(middle,.02,solids[k]))
+      }
       if(r===4&&m.fold>.9)flared=Math.max(flared,p.distanceTo(cell.want))
     }
     if(m.fold>.95){
@@ -90,6 +95,7 @@ test('the brush and the skirts keep their length and stay out of his body and th
   assert.ok(low>-.005,'the brush went through the floor by '+low)
   assert.ok(sharp<1.2,'the brush broke at '+sharp)
   assert.ok(wrapped,'the brush did not go round with him')
+  assert.ok(through<.03,'a leg stood '+through+' outside the coat')
   assert.ok(flared>.12,'the skirts never opened: '+flared)
   assert.ok(calm<.35,'the skirts never settled: '+calm)
 })
@@ -154,6 +160,25 @@ test('a jump across the world or a long pause leaves nothing behind',t=>{
   // Two frames at the same instant are allowed, and change nothing.
   const tip=chain.points[links].clone()
   nyx.animate(0,7,s);assert.ok(chain.points[links].distanceTo(tip)<1e-6)
+})
+
+test('the deck he stepped off does not hold his tail up while he falls past it',t=>{
+  paintOnly(t)
+  const scene=new T.Group(),nyx=createNyx(scene),s=createPlayer(),dt=1/60
+  // High over the land, so that the only floor he can know is the deck.
+  s.room=null;s.p.set(0,40,0);s.vel.set(0,0,0);s.ground=true
+  const {chain,floor}=nyx.root.getObjectByName('Nyx tail').userData.loose
+  let steep=0,frames=0
+  for(let n=0;n<200;n++){
+    if(n===40){s.ground=false;s.luna.gliding=true;s.vel.set(0,-3.4,7)}
+    if(n>=40)s.p.addScaledVector(s.vel,dt)
+    nyx.animate(dt,n*dt,s)
+    assert.ok(floor(s.p.x,s.p.z)<=s.p.y+1e-6,'the remembered floor is over his feet at frame '+n)
+    if(n<110)continue
+    frames++
+    steep+=(chain.points[links].y-chain.points[0].y)/chain.lengths.reduce((a,b)=>a+b)
+  }
+  assert.ok(steep/frames<.6,'the brush stands '+steep/frames+' of its length above him in a glide')
 })
 
 test('the cross sections of the brush turn smoothly from the root to the tip',t=>{
