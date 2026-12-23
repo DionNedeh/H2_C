@@ -1,4 +1,4 @@
-import {mergeFixed,fixed,pointScale} from './rendering.js'
+import {mergeFixed,fixed} from './rendering.js'
 import * as T from 'three'
 import {dressCanopy,canopyLight,aimThroughBranches} from './canopy.js'
 import {barkDetail} from './bark.js'
@@ -7,9 +7,10 @@ import {mesh,lit,staticHalo,haloBatch,random,batcher,joint,sweep,rgb} from './ar
 import {elevation,tide,lotusPool} from './land.js'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {botany,weatherStone} from './herbarium.js'
-import {weather} from './noise.js'
+import {weather,lichen,reads} from './noise.js'
 import {lanternField} from './lanterns.js'
 import {prepareScenery} from './distance.js'
+import {lookOut} from './visibility.js'
 import {terrain} from './terrain.js'
 import {beam} from './structure.js'
 import {meadow} from './meadow.js'
@@ -22,13 +23,23 @@ import {ports} from './ports.js'
 import {keepsakes} from './keepsakes.js'
 import {teaTables} from './streets.js'
 import {creatures} from './nightlife.js'
+import {critters} from './critters.js'
 import {grove} from './grove.js'
 import {harbor} from './harbor.js'
 import {installFinishes} from './finishes.js'
 import {medallion} from './inlay.js'
 import {orrery} from './orrery.js'
+import {highTide} from './high-tide.js'
 import {pathLamps} from './path-lamps.js'
 import {wisteria} from './wisteria.js'
+import {chimes} from './journey.js'
+import {breezeField} from './breeze.js'
+import {dressTower,dressStall,dressBells,dressPavilion} from './townscape.js'
+import {footpath} from './wind.js'
+import {beds,leafBlades} from './flora.js'
+import {plantings} from './plantings.js'
+import {treefolk} from './treefolk.js'
+import {vignettes,spread} from './vignettes.js'
 import {towers,stalls,pathLights,parkTrees,ribs,pavilionCrown,display} from './vesper.js'
 const warm=0xffce92,trim=0xcf8866
 const choose=(r,items)=>items[Math.floor(r()*items.length)]
@@ -36,7 +47,8 @@ export function createGarden(scene){
   installFinishes()
   const lamps=lanternField(scene),flowers=wisteria(scene),wood=barkDetail()
   const rnd=random(738),pick=items=>choose(rnd,items)
-  const {put,flush}=batcher(scene),updates=[skyAndWater(scene)],foliage=grove(scene),garden=botany(scene)
+  const {put,flush}=batcher(scene),updates=[footpath(),skyAndWater(scene)],foliage=grove(scene),garden=botany(scene)
+  const flora=beds(scene),trunks=[],dyes=random(70100)
   obstacles.length=0
   scene.userData.lanterns=[]
   scene.userData.movingFacades=[]
@@ -79,12 +91,10 @@ export function createGarden(scene){
     for(let j=0;j<5;j++){
       const a=rnd()*tau,l=rnd()*s*.57,b=x+Math.cos(a)*l,c=z+Math.sin(a)*l,h=y+s*(.21+rnd()*.19)
       const bottom=tray?y-.07*s:Math.min(y-.042*s,elevation(b,c))
-      put('cube',0x3c775c,b,(h+bottom)/2,c,.014*s,h-bottom,.014*s)
-      glow('bud',warm,b,h+.023*s,c,.041*s)
-      for(let k=0;k<5;k++){
-        const ph=tau*k/5
-        put('leaf',petal,b+.068*s*Math.cos(ph),h,c+.068*s*Math.sin(ph),.037*s,.024*s,.049*s,.36,1.57-ph,0)
-      }
+      // One little plant with its stem and all its petals, a shade apart from
+      // its sisters. The stem is stretched to reach the soil below it.
+      const size=s*(.94+.24*dyes())
+      flora.add('bloom',b,h,c,size,dyes()*tau,rgb(petal).multiplyScalar(.82+.36*dyes()),.24*dyes()-.12,.24*dyes()-.12,Math.max(1,(h-bottom)/(.38*size)))
     }
   }
   const goldWake=natural.curve.getSpacedPoints(98)
@@ -92,18 +102,56 @@ export function createGarden(scene){
   bark.onBeforeCompile=shader=>{
     canopyLight(shader)
     shader.uniforms.barkField={value:weather()}
-    shader.vertexShader='varying vec2 trunkUV;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\ntrunkUV=uv;')
-    shader.fragmentShader='uniform sampler2D barkField; varying vec2 trunkUV;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+    // Moss keeps to the side that never sees the sun. The timber is built in
+    // place, so its normals already look the way they do in the garden.
+    shader.vertexShader='varying vec2 trunkUV;varying vec3 trunkAt,trunkOut;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\ntrunkUV=uv;trunkAt=position;trunkOut=normal;')
+    shader.fragmentShader='uniform sampler2D barkField; varying vec2 trunkUV;varying vec3 trunkAt,trunkOut;\n'+lichen+reads+shader.fragmentShader.replace('#include <color_fragment>',`
       #include <color_fragment>
       float v=trunkUV.y;
       vec3 swirl=texture2D(barkField,trunkUV*vec2(.96,.316)).rgb-.5;
       float grain=trunkUV.x*6.283+0.062*sin(v*8.)+.041*sin(v*19.)+.077*swirl.x;
       float ridge=.45*sin(26.*grain)+.26*cos(87.*grain+sin(v*6.))+.19*sin(grain*169.);
-      float fade=1.-smoothstep(6.,22.,length(vViewPosition));
+      float away=length(vViewPosition),fade=1.-smoothstep(6.,22.,away);
       diffuseColor.rgb*=1.+ridge*.58*fade+swirl.g*.32;
       diffuseColor.rgb+=vec3(.044,.02,.017)*pow(.5+.5*cos(grain*17.),9.)*fade;
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.033,.071,.055),
         .73*(1.-smoothstep(.04,.17,v+.19*swirl.z)));
+      // It lies thickest in the furrows, and frays out along the ridges.
+      // Out of its reach, and too far off for lichen, bark is only bark.
+      vec2 pileAt=trunkAt.xy*.61+trunkAt.zy*.47,tuftAt=trunkAt.xy*2.3+trunkAt.zy*1.9;
+      vec2 pileX=dFdx(pileAt),pileY=dFdy(pileAt),tuftX=dFdx(tuftAt),tuftY=dFdy(tuftAt);
+      vec3 pile=vec3(.5),tufts=vec3(.5);
+      if(away<14.||v+.36*swirl.z<.62){
+        pile=readAt(barkField,pileAt,pileX,pileY).rgb;
+        tufts=readAt(barkField,tuftAt,tuftX,tuftY).rgb;
+      }
+      float north=dot(trunkOut,vec3(.64,.3,.7));
+      float moss=smoothstep(.36,.74,north+1.1*(pile.r-.5)+.7*(pile.g-.5)-.34*ridge)*(1.-smoothstep(.3,.62,v+.36*swirl.z));
+      vec3 velvet=mix(vec3(.022,.058,.044),vec3(.13,.21,.075),clamp(1.5*tufts.r-.35+.3*pile.b,0.,1.));
+      diffuseColor.rgb=mix(diffuseColor.rgb,velvet*(1.+.22*ridge*fade),moss*.84);
+      // Lichen makes pale coins on the other sides, seen from close by.
+      vec3 side=abs(trunkOut);
+      vec2 flank=side.y>max(side.x,side.z)?trunkAt.xz:side.x>side.z?trunkAt.zy:trunkAt.xy;
+      float coin=0.;
+      if(away<14.)coin=lichen(flank*5.6,.5*(tufts.g-.5)+.4*(pile.r-.5))*(1.-moss)*(1.-smoothstep(5.,14.,away));
+      diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.17,.25,.23),vec3(.34,.33,.22),tufts.b),.5*coin);
+    `).replace('#include <normal_fragment_maps>',`
+      #include <normal_fragment_maps>
+      if(fade>.01){
+        // The furrows are cut, not painted. Moss fills them in again.
+        // Only the broad ones, and only while each spans several pixels. The
+        // slope is read from blocks of four, which would show as a weave.
+        float near=(1.-smoothstep(2.5,11.,length(vViewPosition)))*(1.-smoothstep(.12,.42,fwidth(26.*grain)));
+        float depth=(.009*sin(26.*grain)*(1.-.75*moss)+.012*moss*tufts.r)*near;
+        vec3 px=dFdx(-vViewPosition),py=dFdy(-vViewPosition),r1=cross(py,normal),r2=cross(normal,px);
+        float det=dot(px,r1);
+        normal=normalize(max(abs(det),1e-9)*normal-sign(det)*(dFdx(depth)*r1+dFdy(depth)*r2));
+      }
+    `).replace('#include <opaque_fragment>',`
+      // The evening catches the edge of a bough before it catches its face.
+      float hem=pow(1.-min(1.,abs(dot(normal,normalize(vViewPosition)))),3.);
+      outgoingLight+=vec3(.12,.075,.13)*hem*smoothstep(-.4,.5,-north)+vec3(.05,.045,.1)*hem;
+      #include <opaque_fragment>
     `)
   }
   function tree(x,y,z,s,sign=1){
@@ -115,12 +163,21 @@ export function createGarden(scene){
     const b=(pts,rs)=>{
       limbs.push(sweep(pts,rs.map(v=>v*s),1,wood.sides,wood.steps,(t,a)=>rgb(0x24142d).lerp(rgb(0x995757),.21+.187*Math.cos(a*6+t)+t*.165)))
     }
-    b(trunk,[.55,.35,.24,.164,.04])
+    const radii=[.55,.35,.24,.164,.04],boughs=[]
+    b(trunk,radii)
+    trunks.push({x,z,s,trunk,radii,boughs})
     for(let k=0;k<5;k++){
-      const a=tau*k/5
-      const end=point(1.25*Math.cos(a),0,1.22*Math.sin(a))
-      end.y=elevation(end.x,end.z)-.046
-      b([point(-.05,.85,0),point(.38*Math.cos(a),.25,.38*Math.sin(a)),end],[.26,.222,.015])
+      // A root leaves the trunk as a buttress, winds over the turf half sunk
+      // in it and goes under. It stops short of any paving.
+      const a=tau*k/5,own=Math.sin(x*3.1+z*1.7+k*2.9),hug=(d,turn,lift)=>{
+        const p=point(d*Math.cos(a+turn),0,d*Math.sin(a+turn))
+        p.y=elevation(p.x,p.z)+lift*s
+        return p
+      }
+      let l=1.56+.24*own
+      while(l>1.25&&[l,.8*l].some(d=>{const p=hug(d,.3*own,0);return context.roadAt(p.x,p.z)<.12}))l-=.1
+      b([point(-.05,.85,0),point(.38*Math.cos(a),.25,.38*Math.sin(a)),hug(.5*l,-.14*own,.045),hug(.77*l,.2*own,.008),hug(l,.3*own,-.075)],
+        [.26,.215,.135,.085,.015])
     }
     for(let i=0;i<8;i++){
       const angle=i*2.4, dx=1+Math.sin(angle)*2.27,dz=Math.cos(angle)*1.76,h=3.64+rnd()*.98
@@ -138,6 +195,7 @@ export function createGarden(scene){
       obstacles.push({x:tip.x,y:tip.y-.41*s,z:tip.z,r:.82*s,h:1.05*s,koiOnly:true})
       const branch=[trunk[2],point(.64+dx*.21,3.18,dz*.35),point(.55+dx*.65,h-.4,dz*.7),tip]
       b(branch,[.192,.149,.094,.016])
+      boughs.push(branch)
       if(i%2===0&&z> -3&&Math.abs(x)<10)flowers.drape(branch,s,i)
       for(let j=0;j<9;j++){
         const a=rnd()*tau,l=rnd()*1.16,xx=tip.x+s*Math.cos(a)*l,zz=tip.z+s*Math.sin(a)*l
@@ -166,7 +224,9 @@ export function createGarden(scene){
     glow('bud',warm,x,y+.22*s,z,.102*s)
     lamps.light(x,y+.26*s,z,1.17*s,0xff9ad6,.8)
   }
-  const context={scene,put,glow,solid,lamp,plants,rnd,pick,updates,foliage,tree,garden,lamps}
+  const poppies=random(70110)
+  const poppy=(x,y,z,size,turn)=>flora.add('poppy',x,y,z,size,turn,choose(poppies,[0xffffff,0xffe2c8,0xffd0d6,0xffb98a]),.2*poppies()-.1,.2*poppies()-.1)
+  const context={scene,put,glow,solid,lamp,plants,rnd,pick,updates,foliage,tree,poppy,garden,lamps}
   const roadAt=terrain(context)
   updates.push(meadow(scene,roadAt,lamps))
   for(const [x,z,s,sign] of parkTrees)tree(x,elevation(x,z),z,s,sign)
@@ -210,33 +270,47 @@ export function createGarden(scene){
   citizens(context)
   ports(context)
   creatures(context)
+  critters(context)
   keepsakes(context)
   teaTables(context)
-  updates.push(highTide(scene),wood.update,flowers.bloom(),foliage.build(),garden.build(roadAt))
+  // Everything that has a door, a bed or a berth is in its place. What grows
+  // wild and what was left lying about fills the ground between.
+  const woods=trunks.map(({x,z,s})=>[x,z,s]),{clocks}=plantings({beds:flora,roadAt,trees:woods})
+  treefolk({beds:flora,put,glow,roadAt,trunks})
+  vignettes({scene,put,glow,updates,clocks,trees:woods})
+  updates.push(highTide(scene),wood.update,flowers.bloom(),garden.build(roadAt))
+  foliage.build();flora.build()
   flush()
   dressCanopy(scene.children,0x5f9c8c)
   updates.push(aimThroughBranches)
-  weatherStone(scene)
+  weatherStone(scene);leafBlades(scene)
   roadAt.groundContacts()
   roadAt.lamplight(lanterns)
+  const grass=roadAt.turf(woods,spread)
+  updates.push((t,camera)=>grass(t,camera,scene.userData.reduced))
   updates.push(lamps.finish(),prepareScenery(scene,{roomy:true}))
-  const update=(t,camera,s,sun)=>updates.forEach(draw=>draw(t,camera,s,sun))
+  const update=(t,camera,s,sun)=>{
+    lookOut(camera,sun)
+    for(const draw of updates)draw(t,camera,s,sun)
+  }
   return Object.assign(update,{roadAt})
 }
 function architecture(context){
   const {scene,put,glow,solid,lamp,plants,rnd,pick,updates,foliage}=context
   const stone=0xc19fa7,blue=0x345683
+  // Whatever the air moves in this quarter and in the streets is one field.
+  context.air=breezeField(scene)
   const port=harbor({scene,put,glow,foliage,updates})
   port.details()
   function tower(x,y,z,r,h,angle){
-    put('limestone',pick([0xae879b,0x696083,0x967f99]),x,y+h/2,z,r,h,r)
+    put('masonry',pick([0xae879b,0x696083,0x967f99]),x,y+h/2,z,r,h,r)
     let foot=y-.34
     for(let i=0;i<24;i++){
       const a=tau*i/24
       foot=Math.min(foot,elevation(x+Math.sin(a)*(r+.29),z+Math.cos(a)*(r+.29))-.14)
     }
     solid(x,foot,z,r+.23,y-foot+h+r*1.8)
-    put('limestone',0x80617a,x,(y+foot+.12)/2,z,r+.26,y-foot+.12,r+.26)
+    put('masonry',0x80617a,x,(y+foot+.12)/2,z,r+.26,y-foot+.12,r+.26)
     put('giltPost',trim,x,y+.088,z,r+.289,.093,r+.289)
     port.balcony(x,y,z,r,h)
     for(let i=0;i<9;i++){
@@ -244,7 +318,10 @@ function architecture(context){
       put('copper',trim,xx,y+h*.51,zz,.06,h,.06)
       const len=4+Math.floor(rnd()*12)
       for(let k=0;k<len;k++){
-        put('leaf',k%2?0x256668:0x407056,xx+Math.sin(a)*.113,y+h-.146*k,zz+Math.cos(a)*.113,.19-k*.007,.189,.055,.35,a,.75*Math.sin(k*3))
+        for(const s of [-1,1]){
+          const u=s*(.085-.004*k),out=.1+.03*((k+s)%2)
+          put('frond',[0x256668,0x407056,0x2f7a68][(k+s+3)%3],xx+Math.sin(a)*out+Math.cos(a)*u,y+h-.146*k-.04*s,zz+Math.cos(a)*out-Math.sin(a)*u,.135-k*.004,.155,.12,-.34,a,Math.PI+s*.42+.4*Math.sin(k*3))
+        }
       }
     }
     for(let i=0;i<4;i++){
@@ -262,27 +339,31 @@ function architecture(context){
         const shaded=rnd()<.22
         if(shaded){
           put('casing',blue,x+dx,y+h*w,z+dz,r*.186,h*.103,.085,0,a)
-          put('bud',blue,x+dx,y+h*(w+.052),z+dz,r*.095,r*.108,.048,0,a)
+          put('fanboard',blue,x+dx,y+h*(w+.0515),z+dz,r*.0885,r*.108,.085,0,a)
+          put('arch',0x352736,x+dx,y+h*(w+.0515),z+dz,r*.0885,r*.108,.17,0,a)
+          for(let k=-2;k<=2;k++)put('walnut',0x273457,x+dx*1.004,y+h*(w+k*.0185),z+dz*1.004,r*.15,.022,.1,0,a)
           continue
         }
         const pane=pick([0xffcc7c,0xffe9a1,0xf7a480])
         glow('pane',pane,x+dx,y+h*w,z+dz,r*.186,h*.103,.085,0,a)
-        glow('bud',pane,x+dx,y+h*(w+.052),z+dz,r*.095,r*.108,.048,0,a)
+        glow('fan',pane,x+dx,y+h*(w+.0515),z+dz,r*.0885,r*.108,.085,0,a)
+        put('arch',0x352736,x+dx,y+h*(w+.0515),z+dz,r*.0885,r*.108,.17,0,a)
       }
     }
-    put('lustre',blue,x,y+h,z,r*1.05,r*1.14,r*1.05)
+    put('scales',blue,x,y+h,z,r*1.05,r*1.14,r*1.05)
     ribs(put,x,y+h,z,r*1.058,1.145*r,6)
     put('spike',trim,x,y+h+r*1.57,z,.192*r,r*1.27,.192*r)
     put('giltPost',trim,x,y+h+r*1.13,z,.213*r,.154*r,.213*r)
     glow('bud',warm,x,y+h+r*2.23,z,.137*r)
     staticHalo(scene,x,y+h+r*2.23,z,3,0xffab54)
+    dressTower(context,[x,y,z,r,h,angle],towers.findIndex(site=>site[0]===x))
   }
   const canopy=new T.MeshStandardMaterial({color:0xe6bfb3,side:T.DoubleSide})
   function gazebo(x,y,z,r){
     const gleam=haloBatch(scene,10,1.6,0xff8744),place=new T.Matrix4()
     for(let i=0;i<18;i++){
       const angle=tau*i/18
-      obstacles.push({x:x+.96*r*Math.cos(angle),y:y+3.86,z:z+.96*r*Math.sin(angle),r:r*.241,h:.63,koiOnly:true})
+      obstacles.push({x:x+.96*r*Math.cos(angle),y:y+3.86,z:z+.96*r*Math.sin(angle),r:r*.241,h:.63,koiOnly:true,shade:0})
     }
     for(let j=0;j<10;j++){
       const a=j*tau/10,xx=x+Math.cos(a)*r,zz=z+Math.sin(a)*r
@@ -323,6 +404,7 @@ function architecture(context){
     for(const k of [.71,.73,1.16])mesh(rim,'ring',lit(0xffb366),x,y+4.18,z,r*k).rotation.x=Math.PI/2
     mergeFixed(rim,rim.children)
     pavilionCrown(context,x,y,z,r)
+    dressPavilion(context,x,y,z,r,y>1?1:0)
     orrery(context,x,y,z)
   }
   gazebo(7.6,0,-1.2,2.73)
@@ -331,7 +413,7 @@ function architecture(context){
   for(const [index,[x,y,z,color]] of stalls.entries()){
     for(let i=-4;i<=4;i++){
       put('printed',i%2?color:0xffce98,x+i*.316,y+2.35,z,.316,.16,2.28,.13)
-      put('bud',i%2?color:0xffb477,x+i*.316,y+2.16,z+1.11,.158,.242,.104)
+      put('awning',i%2?color:0xffb477,x+i*.316,y+2.16,z+1.09,.157,.242,.075)
     }
     let floor=y-.16
     for(const u of [-1.25,0,1.25])for(const w of [-.67,.67]){
@@ -366,148 +448,16 @@ function architecture(context){
     }
     // Fit the counter along the frontage without blocking the aisle.
     for(const i of [-1,0,1])solid(x+.672*i,floor,z,.698,y+.84-floor)
-    obstacles.push({x,y:y+2.15,z,r:1.34,h:.43,koiOnly:true})
+    obstacles.push({x,y:y+2.15,z,r:1.34,h:.43,koiOnly:true,shade:1.35})
     display(context,x,y,z,color,index)
+    dressStall(context,[x,y,z,color],index)
     for(let i=-1;i<=1;i++)plants(x+i*.677,y+.951,z-.221,.5,10,true)
     const lanternX=x+(index===0?-1:1)*1.88
     lamp(lanternX,elevation(lanternX,z),z)
   }
+  dressBells(context,chimes)
   scene.userData.harbors=port.archipelago()
   updates.push(outerLands(scene))
   port.lighthouse(-10,elevation(-10,-44),-44)
   solid(-10,elevation(-10,-44),-44,1.87,12)
-}
-
-
-// Above Lotus Lagoon the tide runs away from the ground.
-function highTide(scene){
-  const clock={value:0},crest={value:0}
-  const sheet=new T.ShaderMaterial({
-    uniforms:{time:clock,rise:crest,currents:{value:weather()}},side:T.DoubleSide,transparent:true,depthWrite:false,forceSinglePass:true,
-    vertexShader:`uniform float time;varying vec2 coord;
-      void main(){
-        vec3 p=position;
-        coord=p.xz;
-        p.y+=.46*sin(p.x*.45+time)+.32*sin(p.z*.61+time*.76+p.x*.38);
-        gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
-      }`,
-    fragmentShader:`varying vec2 coord;uniform float time;uniform float rise;uniform sampler2D currents;
-      void main(){
-        float d=length(coord);
-        vec3 eddy=texture2D(currents,coord*.026+vec2(.014,-.009)*time).rgb-.5;
-        vec3 wave=texture2D(currents,coord*.135+.114*eddy.rg-vec2(.029,.011)*time).rgb-.5;
-        float f=sin(coord.x*.73+cos(coord.y*.43-time*.38)*3.+.28*time);
-        float g=cos(coord.y*.75+cos(coord.x*.216+time*.59)*5.);
-        // A third of the sheet has dissolved. Stop there before the rest.
-        float dissolve=1.-smoothstep(17.,34.,d+f+g+4.*eddy.r+2.*wave.g);
-        if(dissolve<=0.)discard;
-        float r=sin(d*2.-time*2.+.7*f+.55*g+1.3*eddy.r);
-        float crest=pow(.5+.5*r,7.);
-        vec3 color=mix(vec3(.018,.057,.215),vec3(.026,.54,.7),.5+.26*f+.24*g);
-        color+=vec3(.06,.42,.58)*crest;
-        float foam=sin(coord.x*3.72+g*2.+f*3.+time)+cos(coord.y*6.68+f*5.+time);
-        color+=vec3(.26,.62,.81)*pow(max(0.,foam*.5),5.)*(.25+.7*rise);
-        color+=rise*vec3(.04,.28,.26)*smoothstep(.21,1.,crest);
-        color+=vec3(.27,.79,.83)*pow(max(0.,1.-d/8.),3.);
-        float sheets=abs(wave.r*.94+sin(f+g*.43+eddy.b)*.4);
-        float lace=1.-smoothstep(.006,.084,sheets);
-        float pores=pow(smoothstep(.12,.51,wave.g+eddy.g*.44),4.);
-        color*=.864+.482*eddy.g+.31*wave.r;
-        color+=vec3(.064,.29,.33)*(lace+pores)*(.366+.38*rise+.52*crest);
-        color=mix(color,vec3(.251,.167,.55),smoothstep(9.,36.,d)*(.48+.25*eddy.r));
-        gl_FragColor=vec4(color,(.761+.136*eddy.b)*dissolve);
-        #include <colorspace_fragment>
-      }`
-  })
-  const geometry=new T.PlaneGeometry(72,72,88,88)
-  geometry.rotateX(Math.PI/2)
-  const ocean=mesh(scene,geometry,sheet,37,24,-14)
-  const spray=new T.ShaderMaterial({
-    uniforms:{time:clock,rise:crest,currents:{value:weather()}},transparent:true,depthWrite:false,side:T.DoubleSide,blending:T.AdditiveBlending,forceSinglePass:true,
-    vertexShader:`varying vec2 coord;varying float facing;uniform float time;
-      void main(){
-        coord=uv;
-        vec3 p=position;
-        float h=uv.y;
-        float width=.525+2.2*pow(h,6.)+.137*pow(1.-h,12.);
-        width+=.209*sin(uv.x*18.84956+time+h*7.)+.071*cos(uv.x*50.26548+h*19.-time*3.);
-        p.x+=.121*sin(h*14.-time*1.42);
-        p.z+=.165*cos(h*11.-time*1.16);
-        // The flutes turn the wall away from the radius.
-        float turn=.627*cos(uv.x*18.84956+time+h*7.)-.568*sin(uv.x*50.26548+h*19.-time*3.);
-        vec2 wall=normalize(width*position.xz-turn*vec2(p.z,-p.x));
-        p.xz*=width;
-        p.x-=11.*pow(1.-h,2.);
-        p.z+=3.*pow(1.-h,2.);
-        // Seat the open foot just under the surface of the pool.
-        p.y-=.1*pow(1.-h,60.);
-        // The column leans along its curved centre line. Seen from close
-        // by, its walls thin out to nothing where they turn edge-on.
-        float lean=(1.-h)/23.;
-        vec3 n=normalize(vec3(wall.x,-lean*(22.*wall.x-6.*wall.y),wall.y));
-        vec4 mv=modelViewMatrix*vec4(p,1.);
-        facing=dot(normalize(normalMatrix*n),normalize(mv.xyz));
-        gl_Position=projectionMatrix*mv;
-      }`,
-    fragmentShader:`varying vec2 coord;varying float facing;uniform float time,rise;uniform sampler2D currents;
-      void main(){
-        vec2 uv=vec2(coord.x+sin(13.*coord.y-time)*.014,coord.y*1.19-.273*time);
-        vec3 stream=texture2D(currents,uv).rgb;
-        float trace=texture2D(currents,uv*vec2(3.,2.)+.049*stream.gb).r;
-        float s=sin(75.4*coord.x+1.56*cos(coord.y*10.-time))+cos(coord.x*169.65+sin(coord.y*15.-time*2.));
-        float v=cos(148.*coord.y-14.*time+sin(coord.x*18.85)*5.);
-        float stripe=pow(max(0.,trace*.766+stream.g*.58),3.);
-        float thread=.047+.062*s+.036*v+.147*stripe+.106*stream.r;
-        // Churned foam where the column leaves the pool. It hugs the waterline:
-        // both walls add their light to a pool that is already bright.
-        thread+=.16*(1.-smoothstep(0.,.016,coord.y))*(.6+.8*stream.g);
-        float opacity=(1.-smoothstep(.923,1.,coord.y))*(.68+.32*rise);
-        // From across the island the column keeps its bright fluted outline.
-        float close=1.-smoothstep(16.,44.,1./gl_FragCoord.w);
-        float body=mix(1.,1.2*smoothstep(.02,.6,abs(facing)),close);
-        vec3 shade=mix(vec3(.282,.34,.913),vec3(.153,.813,1.),stream.g);
-        gl_FragColor=vec4(shade,max(.0,thread)*opacity*body);
-        #include <colorspace_fragment>
-      }`
-  })
-  const plume=mesh(scene,new T.CylinderGeometry(1,1,23,40,60,true),spray,37,12.5,-14)
-  // Its foot and spray drift outside the undeformed cylinder's bounds.
-  plume.geometry.boundingSphere=new T.Sphere(v(-4.5,0,1.5),17.2)
-  const spraySeed=random(8727),foam=new T.BufferGeometry()
-  const seeds=Float32Array.from({length:294*3},spraySeed)
-  foam.setAttribute('position',new T.BufferAttribute(seeds,3))
-  foam.boundingSphere=new T.Sphere(v(31,12.5,-12.5),17.5)
-  const dew=new T.Points(foam,new T.ShaderMaterial({
-    transparent:true,depthWrite:false,blending:T.AdditiveBlending,
-    uniforms:{time:clock,rise:crest,pointScale},vertexShader:`
-      uniform float time,rise,pointScale;
-      varying float opacity;
-      void main(){
-        float h=fract(position.y+time*(.13+.11*position.x));
-        float angle=6.283*position.z+7.*h-time*.63;
-        float r=(.439+position.x*1.061)*(1.+1.45*pow(h,6.)+.53*pow(1.-h,9.));
-        vec3 drop=vec3(37.,1.,-14.)+vec3(-11.,0.,3.)*(1.-h)*(1.-h);
-        drop+=vec3(r*sin(angle),23.*h,r*cos(angle));
-        vec4 view=modelViewMatrix*vec4(drop,1.);
-        gl_Position=projectionMatrix*view;
-        gl_PointSize=pointScale*clamp(72.*(.36+position.x)/-view.z,1.,21.);
-        opacity=(.443+.331*rise)*(.727+.26*sin(7.*time+angle))*smoothstep(.0,.061,h)*(1.-smoothstep(.91,1.,h));
-      }`,
-    fragmentShader:`
-      varying float opacity;
-      void main(){
-        vec2 d=(gl_PointCoord-.5)*vec2(1.369,.956);
-        gl_FragColor=vec4(.452,1.,1.,opacity*(1.-smoothstep(.039,.45,length(d))));
-        #include <colorspace_fragment>
-      }`
-  }))
-  scene.add(dew)
-  staticHalo(scene,37,23,-14,16,0x6deafa,.74)
-  let last=0
-  return (t,camera,s)=>{
-    const dt=t-last;last=t
-    crest.value=T.MathUtils.damp(crest.value,s.quest.nursery?1:0,2,dt)
-    clock.value+=dt*(1+.89*crest.value)
-    ocean.scale.set(1+.3*crest.value,1+.2*crest.value,1+.32*crest.value)
-  }
 }

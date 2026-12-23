@@ -109,7 +109,7 @@ test('the drifting motes travel with Nyx and rise to the terraces of both cities
   s.journal=newJournal()
   const air=scene.children.find(o=>o.isPoints&&o.geometry.attributes.position.count===1350)
   const {fox,lift}=air.material.uniforms
-  // The shader repeats the field around her, so its fixed bounds no longer say where it is.
+  // The shader repeats the field around him, so its fixed bounds no longer say where it is.
   assert.equal(air.frustumCulled,false)
   const box=new T.Box3().setFromBufferAttribute(air.geometry.attributes.position)
   const span=box.getSize(new T.Vector3())

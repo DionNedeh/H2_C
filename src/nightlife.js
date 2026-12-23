@@ -1,16 +1,19 @@
 import * as T from 'three'
-import {queueRig} from './rig-batches.js'
 import {showBranch,pointScale} from './rendering.js'
-import {mesh,joint,lit,halo,sweep,tube,shadow,random,rgb} from './art.js'
-import {latitudes,batchRig,comb} from './groom.js'
-import {here,elevation} from './land.js'
+import {shadow,random,rgb} from './art.js'
+import {familiar} from './familiar.js'
+import {here,elevation,waterLevel,tide} from './land.js'
 import {wildlife,chapter} from './almanac.js'
 import {brass,pearl,spot} from './isles.js'
-import {v,tau,angleDiff} from './motion.js'
-import {localLights} from './lamplight.js'
+import {v,tau,angleDiff,obstacles} from './motion.js'
+import {springPoint,wander} from './springs.js'
+import {presence} from './presence.js'
+
+export {familiar}
 
 // Fireflies live in small pockets. Blinks propagate in waves out from the
-// centre, and the insects rise out of Nyx's way as he brushes past.
+// centre, and the insects rise out of Nyx's way as he brushes past. The air
+// he leaves behind him keeps turning for a moment and carries them around.
 export function fireflies(parent,sites,seed=423){
   const rnd=random(seed),points=[],colors=[],drift=[]
   for(const [p,col,r=2.26,n=16] of sites){
@@ -23,18 +26,23 @@ export function fireflies(parent,sites,seed=423){
   }
   const g=new T.BufferGeometry()
   for(const [name,data] of [['position',points],['color',colors],['seed',drift]])g.setAttribute(name,new T.Float32BufferAttribute(data,3))
-  const clock={value:0},fox={value:v()}
+  const clock={value:0},fox={value:v()},wake={value:new T.Vector4()},draught={value:new T.Vector2()}
   const swarm=new T.Points(g,new T.ShaderMaterial({
-    uniforms:{clock,fox,pointScale},depthWrite:false,transparent:true,blending:T.AdditiveBlending,vertexColors:true,
-    vertexShader:`attribute vec3 seed; uniform float clock,pointScale; uniform vec3 fox; varying vec3 glow;
+    uniforms:{clock,fox,wake,draught,pointScale},depthWrite:false,transparent:true,blending:T.AdditiveBlending,vertexColors:true,
+    vertexShader:`attribute vec3 seed; uniform float clock,pointScale; uniform vec3 fox; uniform vec4 wake; uniform vec2 draught; varying vec3 glow;
       void main(){
         float t=seed.x+seed.y*clock;
         vec3 p=position+vec3(.37*cos(t)+.21*cos(.43*t),.28*sin(1.47*t)+.055*cos(5.*t),.44*sin(.72*t));
         float close=1.-smoothstep(.32,2.1,length(p-fox));
         p.y+=.87*close;
         p.xz+=.46*close*vec2(sin(seed.x),cos(seed.x));
+        vec3 behind=p-wake.xyz;
+        float stir=wake.w*exp(-.34*dot(behind,behind))*(.55+.45*sin(seed.x*3.));
+        p.xz+=stir*(draught*.62+.6*vec2(-behind.z,behind.x));
+        p.y+=stir*(.24+.3*sin(3.*t));
         float beat=sin(clock*2.75-.73*seed.z+.88*sin(t)+seed.x*.45);
-        float pulse=pow(.5+.5*beat,3.);
+        // A sine may land a hair below minus one, where pow has no answer.
+        float pulse=max(0.,.5+.5*beat);pulse*=pulse*pulse;
         vec4 mv=modelViewMatrix*vec4(p,1.);
         gl_Position=projectionMatrix*mv;
         gl_PointSize=pointScale*clamp((119.+pulse*143.)/max(.6,-mv.z),1.,58.);
@@ -49,225 +57,255 @@ export function fireflies(parent,sites,seed=423){
       }`
   }))
   parent.add(swarm)
-  return (time,p)=>{clock.value=time;fox.value.copy(p)}
+  const old=v(),flow=v(),behind=v()
+  let ready=false
+  return (time,p,dt=0)=>{
+    clock.value=time;fox.value.copy(p)
+    if(!ready||old.distanceToSquared(p)>9){old.copy(p);behind.copy(p);flow.set(0,0,0);ready=true}
+    if(dt>0){
+      const soon=1-Math.exp(-3.4*dt),late=1-Math.exp(-2.2*dt)
+      flow.x+=((p.x-old.x)/dt-flow.x)*soon;flow.z+=((p.z-old.z)/dt-flow.z)*soon
+      behind.lerp(p,late)
+    }
+    old.copy(p)
+    const speed=Math.hypot(flow.x,flow.z)
+    wake.value.set(behind.x,p.y+.8,behind.z,T.MathUtils.smoothstep(speed,.6,6))
+    draught.value.set(flow.x,flow.z).divideScalar(Math.max(4,speed))
+  }
 }
 
-const palettes={
-  hare:[0xead4de,0xfff2d8,0xf69cba,0xffcb78],
-  mouse:[0x985037,0xffdcad,0xbd434b,0xffb843],
-  moth:[0x61315b,0xffbc86,0xf87537,0xffcf5b],
-  bell:[0x716bd4,0xcdfff4,0xe590ff,0x8afffb],
-  ray:[0x3659ae,0xffecfc,0x8858d4,0x62fee7]
-}
-const nylon=new T.MeshStandardMaterial({vertexColors:true,roughness:.62,side:T.DoubleSide})
-const guard=new T.MeshStandardMaterial({vertexColors:true,roughness:.82,side:T.DoubleSide})
-guard.onBeforeCompile=localLights
-nylon.onBeforeCompile=shader=>{
-  localLights(shader)
-  shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
-    float velvet=1.-abs(dot(normalize(vViewPosition),normal));
-    outgoingLight+=vec3(.22,.13,.39)*velvet*velvet*velvet;
-    #include <opaque_fragment>`)
-}
-function down(g,x,y,z,w,h,d,base,high){
-  const geom=latitudes(19,29,(f,a)=>{
-    const b=Math.PI*(f-.5),u=Math.cos(b)
-    const tint=rgb(base).lerp(rgb(high),T.MathUtils.smoothstep(Math.sin(b)+Math.cos(a)*.55,-.61,.93))
-    return [v(w*u*Math.sin(a),h*Math.sin(b),d*u*Math.cos(a)),tint]
-  })
-  const face=mesh(g,geom,nylon,x,y,z)
-  comb(face,2691,785,(dir,p)=>{dir.set(.52*p.x,-.71,-.17);return .024},guard)
-}
-function wings(body,kind,s,base,trim,accent){
-  const wing=joint(body,s*.168,.02,-.051)
-  const moth=kind==='moth'
-  const smooth=T.MathUtils.smoothstep
-  const membrane=latitudes(moth?38:24,moth?36:24,(f,a)=>{
-    const t=Math.sin(Math.PI*f),w=Math.cos(a),k=Math.sin(a)
-    const ridge=.54+.46*Math.cos(f*26+2.83*w)
-    const shade=rgb(base).lerp(rgb(trim),.36+.4*ridge+.18*f).lerp(rgb(accent),Math.pow(Math.abs(w),12))
-    const u=f*(moth?.66:.83)
-    const p=moth?v(u*s,.33*f+.293*t*w,.059*k*t-.164*f-.052*f*w):
-      v(u*s,.03*k*(1-f)+.151*f*f,.475*(1-f)**.69*w-.48*f*f)
-    // Pigment follows both faces of each sweep, including at the curled
-    // tips, so none of the eye markings detach as the wings beat.
-    if(moth){
-      const spot=Math.hypot((u-.437)/.113,(p.y-.264)/.11)
-      shade.lerp(rgb(0x4a214d),1-smooth(spot,1,1.25))
-        .lerp(rgb(accent),1-smooth(spot,.84,1))
-        .lerp(rgb(0x371840),1-smooth(spot,.61,.79))
-        .lerp(rgb(0xfff2b2),1-smooth(spot,.23,.43))
-      shade.lerp(rgb(0xffedc7),.56*smooth(f,.88,.98))
-    }else{
-      const stripe=Math.cos(f*23+2.6*w)
-      shade.lerp(rgb(0x372569),.54*smooth(stripe,.18,.94))
-        .lerp(rgb(accent),.73*smooth(Math.abs(w),.76,.97))
-    }
-    return [p,shade]
-  })
-  mesh(wing,membrane,nylon)
-  if(moth){
-    mesh(wing,'orb',trim,s*.29,-.093,-.031,.288,.196,.044).rotation.z=-.51*s
-    const u=.388*s
-    mesh(wing,'bud',base,u,-.154,.005,.104,.102,.024)
-    mesh(wing,'hoop',lit(accent),u,-.154,.008,.094,.092,.183)
-    mesh(wing,'bud',lit(accent),u,-.154,.025,.055,.055,.013)
-  }else{
-    for(let i=0;i<7;i++){
-      const u=i/8
-      const h=.03*(1-u)*Math.sqrt(1-(.29/.475)**2)+.151*u*u
-      mesh(wing,'bud',lit(accent),s*.83*u,h,.29*(1-u)**.69-.48*u*u,.026,.013,.037)
-    }
+// Stars and petals thrown up around a creature that has just been drawn. One
+// small cloud serves all six, as only one can be sketched at a time.
+function sparkle(scene){
+  const rnd=random(90211),count=46,seeds=new Float32Array(count*3).map(rnd)
+  const g=new T.BufferGeometry()
+  g.setAttribute('position',new T.BufferAttribute(seeds,3))
+  const age={value:9},heart={value:v()},tint={value:rgb(0xffd98a)}
+  const cloud=new T.Points(g,new T.ShaderMaterial({
+    uniforms:{age,heart,tint,pointScale},transparent:true,depthWrite:false,blending:T.AdditiveBlending,
+    vertexShader:`uniform float age,pointScale; uniform vec3 heart,tint; varying vec4 glow;
+      void main(){
+        float t=age-position.y*.62,a=6.2832*position.x+1.9*t,k=clamp(t/2.4,0.,1.);
+        float r=(.34+.95*position.z)*(1.-exp(-3.4*max(0.,t)));
+        vec3 p=heart+vec3(r*sin(a),.1+1.75*position.y*k+.5*sin(3.1416*k)+.1*sin(5.*t+a),r*cos(a));
+        vec4 view=modelViewMatrix*vec4(p,1.);
+        gl_Position=projectionMatrix*view;
+        gl_PointSize=pointScale*clamp((95.+130.*position.z)/max(.6,-view.z),2.,64.);
+        float life=smoothstep(0.,.12,t)*(1.-smoothstep(.55,1.,k));
+        glow=vec4(mix(tint,vec3(1.,.93,.78),position.z),life*(.7+.3*sin(9.*t+a)));
+      }`,
+    fragmentShader:`varying vec4 glow;
+      void main(){
+        vec2 q=abs(gl_PointCoord-.5)*2.;
+        float star=max(0.,1.-3.2*sqrt(q.x*q.y)-length(q));
+        gl_FragColor=vec4(glow.rgb,glow.a*(star+.5*exp(-26.*dot(q,q))));
+        #include <colorspace_fragment>
+      }`
+  }))
+  cloud.frustumCulled=false;cloud.visible=false
+  scene.add(cloud)
+  return {
+    throw(p,color){heart.value.copy(p);tint.value.set(color);age.value=0},
+    step(dt){age.value=Math.min(9,age.value+dt);cloud.visible=age.value<3.2}
   }
-  return wing
-}
-// One continuous fur rim and recessed pink lining. The centre line starts
-// vertical, opens out, then curls back a little without approaching the face.
-function pollenEar(ear,side,base,trim,cream){
-  const smooth=T.MathUtils.smoothstep
-  const shell=latitudes(26,24,(f,a)=>{
-    const t=.5-.5*Math.cos(Math.PI*f),r=Math.sin(Math.PI*f)
-    const u=Math.sin(a),front=Math.cos(a)
-    const curl=.128*smooth(t,.034,.78)-.039*smooth(t,.77,1)
-    const fold=(1-smooth(Math.abs(u),.47,.763))*smooth(front,.1,.67)
-      *smooth(t,.085,.24)*(1-smooth(t,.837,.965))
-    const color=rgb(base).lerp(rgb(cream),.2+.53*t)
-      .lerp(rgb(trim).lerp(rgb(0xb64b79),.65*(1-t)),fold)
-    const x=side*curl+.121*r*(.83+.3*t)*u
-    return [v(x,.702*t-.029,r*(.078*front-.043*fold)+.046*t*t-.021*r),color]
-  })
-  comb(mesh(ear,shell,nylon),430,side+654,(d,p)=>{
-    d.set(side*.24,1,-.17)
-    return p.z>.012?.007:.019
-  },guard)
 }
 
-// Each species has its own joints, eye close, ear or bell shape and gait.
-// The same articulated little rays lead the nursery walk in Pearlveil.
-export function familiar(scene,kind,size=1){
-  const root=joint(scene),body=joint(root)
-  root.name='Field guide · '+kind
-  const [base,cream,trim,accent]=palettes[kind]
-  const mammal=kind==='hare'||kind==='mouse',ray=kind==='ray',bell=kind==='bell'
-  const eyes=[],ears=[],sails=[],tails=[]
-  root.scale.setScalar(size)
-  if(mammal){
-    down(body,0,0,-.062,.276,.281,.32,base,cream)
-    down(body,0,.197,.095,.313,.284,.257,base,cream)
-    mesh(body,'orb',cream,0,-.1,.17,.168,.161,.104)
-    for(const sign of [-1,1]){
-      mesh(body,'orb',cream,sign*.132,-.232,.103,.113,.091,.145)
-      mesh(body,'orb',base,sign*.22,-.052,.125,.076,.126,.061).rotation.z=sign*-.56
-      mesh(body,'orb',cream,sign*.047,.093,.327,.079,.062,.062)
-      const ear=kind==='hare'?joint(body,sign*.149,.37,.051):joint(body,sign*.204,.35,-.046)
-      ear.name='ear'+sign
-      if(kind==='hare')pollenEar(ear,sign,base,trim,cream)
-      else{
-        mesh(ear,'orb',base,0,.154,0,.166,.182,.079)
-        mesh(ear,'orb',trim,0,.154,.043,.1145,.122,.046)
-      }
-      ears.push(ear)
+// How far a creature may back away in each direction before it meets a wall,
+// a slope or, for the two with paws, the water.
+function shelter(p,paws){
+  const reach=[]
+  for(let i=0;i<16;i++){
+    const a=i*tau/16
+    let far=0
+    for(let d=.15;d<=1.36;d+=.15){
+      const x=p.x+d*Math.sin(a),z=p.z+d*Math.cos(a)
+      if(obstacles.some(o=>!o.koiOnly&&o.y<p.y+1&&o.y+o.h>p.y+.1&&(o.x-x)**2+(o.z-z)**2<((o.facade?2.94:o.r)+.34)**2))break
+      if(Math.abs(elevation(x,z)-p.y)>.34||paws&&elevation(x,z)<waterLevel(x,z)+.03)break
+      far=d
     }
-    mesh(body,'bud',0x47223c,0,.136,.385,.036,.027,.031)
-    if(kind==='hare'){
-      down(body,0,-.056,-.352,.132,.126,.134,cream,cream)
-      for(let j=0;j<5;j++){
-        const a=tau*j/5
-        mesh(body,'bud',0xf793b0,.176+.078*Math.cos(a),.448+.072*Math.sin(a),.136,.043,.069,.026).rotation.z=a+1.57
-      }
-      mesh(body,'bud',lit(accent),.176,.448,.168,.041)
-    }else{
-      mesh(body,'post',0x312035,0,.449,.109,.114,.166,.111)
-      mesh(body,'post',0x3b2539,0,.417,.109,.152,.022,.15)
-      mesh(body,'post',accent,0,.456,.109,.117,.031,.112)
-      mesh(body,'gem',lit(0xffe19a),0,.458,.224,.031,.043,.018)
-      mesh(body,'ring',accent,0,.532,.109,.114,.114,.283).rotation.x=Math.PI/2
-      tube(body,[v(0,-.14,-.28),v(.08,-.18,-.5),v(.21,.117,-.57),v(.398,.123,-.37)],.015,accent,24)
-      mesh(body,'hoop',accent,.394,.117,-.37,.087)
-      mesh(body,'post',0x4f2742,.394,.117,-.37,.083,.022,.083).rotation.x=Math.PI/2
-      mesh(body,'cube',cream,.394,.144,-.355,.008,.054,.011)
-      mesh(body,'cube',accent,.414,.11,-.355,.046,.008,.011).rotation.z=-.336
-      mesh(body,'bud',lit(cream),.394,.117,-.346,.011)
-      for(let i=0;i<12;i++){
-        const a=i*tau/12
-        mesh(body,'gem',lit(accent),.394+.09*Math.cos(a),.117+.09*Math.sin(a),-.37,.018,.034,.023).rotation.z=a+1.57
-      }
-    }
-  }else{
-    mesh(body,'orb',base,0,0,0,.308,ray?.157:.272,ray?.459:.266)
-    mesh(body,'orb',cream,0,-.061,.119,.274,.128,ray?.35:.18)
-    if(bell){
-      const cap=latitudes(19,60,(t,a)=>{
-        const b=t*Math.PI*.5,r=(.43+.027*Math.cos(12*a))*Math.cos(b)
-        const seam=(.5+.5*Math.cos(a*12))**5
-        return [v(r*Math.sin(a),.08+.39*Math.sin(b)+.041*Math.sin(6*a)*(1-t)**7,r*Math.cos(a)),
-          rgb(trim).lerp(rgb(accent),.19+.14*Math.sin(12*a)+.61*(1-t)**5)
-            .lerp(rgb(cream),.49*seam+.36*t*t)]
-      })
-      mesh(body,cap,nylon)
-      for(let i=0;i<8;i++){
-        const a=tau*i/8,tail=joint(body,.231*Math.sin(a),-.095,.231*Math.cos(a))
-        const h=.38+.14*Math.cos(i*2)
-        mesh(tail,sweep([v(),v(.045,-h*.42,0),v(-.063,-h*.74,.021),v(0,-h,.069)],[.042,.026,.031,.009]),trim)
-        mesh(tail,'bud',lit(accent),0,-h,.071,.037)
-        if(i%2===0){
-          mesh(tail,'bud',lit(cream),.045,-h*.42,0,.027)
-          mesh(tail,'bud',lit(cream),-.063,-h*.74,.021,.027)
-        }
-        tails.push(tail)
-      }
-    }else{
-      for(const sign of [-1,1]){
-        sails.push(wings(body,kind,sign,base,trim,accent))
-        const tip=v(sign*.197,ray?.135:.48,ray?.362:.22)
-        tube(body,[v(sign*.128,.109,.105),v(.139*sign,ray?.116:.333,.266),tip],.014,accent,11,6)
-        mesh(body,'bud',lit(accent),...tip.toArray(),.033)
-      }
-      if(ray){
-        const tail=joint(body,0,0,-.295)
-        mesh(tail,sweep([v(),v(0,.057,-.3),v(.087,.041,-.677),v(.04,.193,-.94)],[.104,.04,.026,.011]),base)
-        mesh(tail,'gem',lit(accent),.04,.193,-.94,.056,.095,.055)
-        tails.push(tail)
-      }
-    }
+    reach.push(far)
   }
-  const h=mammal?.197:bell?-.028:.016,z=mammal?.328:ray?.419:.273
-  for(const sign of [-1,1]){
-    const eye=joint(body,sign*.12,h,z)
-    eye.rotation.y=sign*.29
-    mesh(eye,'orb',0x1b112e,0,0,0,.052,.066,.033)
-    mesh(eye,'bud',lit(0xfffbeb),-.012,.022,.031,.016)
-    mesh(eye,'bud',lit(accent),.011,-.025,.031,.009)
-    eyes.push(eye)
-    mesh(body,'bud',0xff998a,.181*sign,h-.052,z-.041,.032,.017,.026)
-  }
-  if(!mammal)tube(body,[v(-.043,h-.024,z+.044),v(0,h-.047,z+.054),v(.043,h-.024,z+.044)],.008,0x302238,10,5)
-  batchRig(root)
-  queueRig(body,{height:.2,radius:1.6})
-  const aura=halo(root,0,0,-.23,1.76,accent,.31)
-  const crest=mesh(root,'gem',lit(0xffedac),0,mammal?1.28:.86,0,.049,.109,.038)
-  return {root,pose(t,attention,known){
-    const idle=.055*Math.sin(t*2.91)
-    const hop=Math.max(0,Math.sin(t*5.31))**2
-    body.position.y=mammal?.326+.173*hop*(1-attention):.178*Math.sin(t*2.62)
-    body.rotation.z=idle+.13*attention*Math.cos(t*3.09)
-    body.rotation.x=mammal?-.14*attention+.05*hop:.144*Math.sin(2.73*t+.6)
-    body.scale.y=1+idle*(bell?1.94:.55)
-    for(let i=0;i<2;i++){
-      eyes[i].scale.y=1-.957*Math.max(0,Math.sin(t*1.98))**97
-      if(ears[i]){
-        const hare=kind==='hare',side=i?1:-1
-        // Positive rotation tips an upright ear towards negative X.
-        const spread=hare?.095-.064*attention+.024*Math.sin(4*t+i):.394-.127*attention+.093*Math.sin(4*t+i)
-        ears[i].rotation.z=-side*spread
-        ears[i].rotation.x=hare?-.105*hop*(1-attention)+.064*Math.cos(3*t+side):0
-      }
-      if(sails[i])sails[i].rotation.z=(i?1:-1)*(ray?.45*Math.sin(t*4.42):.18+.87*Math.cos(t*10.42))
+  // The clearest way out that still leads away from whoever is coming.
+  return (dx,dz,out)=>{
+    let best=-Infinity
+    for(let i=0;i<16;i++){
+      const a=i*tau/16,x=Math.sin(a),z=Math.cos(a),score=reach[i]*(.55+x*dx+z*dz)
+      if(score<=best)continue
+      best=score;out.set(p.x+x*reach[i],0,p.z+z*reach[i])
     }
-    tails.forEach((tail,i)=>tail.rotation[ray?'y':'z']=.47*Math.sin(3.17*t+i*1.122))
-    aura.position.y=body.position.y;aura.material.opacity=.19+.23*attention+.074*Math.cos(t*4.11)
-    crest.visible=known&&attention>.35;crest.rotation.y=t*2.13
-  }}
+    return out
+  }
+}
+
+// Paws travel in hops: a crouch, a leap that carries all of the distance, and
+// a soft landing. The feet never slide while they are on the ground.
+function hopper(at){
+  const from=at.clone(),to=at.clone()
+  const gait={phase:1,rest:0,hop:0,stretch:1,pitch:0,kick:0,rise:0,speed:0,heading:0,moving:false}
+  let length=.4
+  return {gait,reset(p){from.copy(p);to.copy(p);gait.phase=1;gait.rest=.4;gait.hop=0;gait.moving=false},
+    step(p,goal,dt,urgent,pause){
+      gait.moving=gait.phase<1
+      if(!gait.moving){
+        gait.rest-=dt*(1+4*urgent)
+        const dx=goal.x-p.x,dz=goal.z-p.z,far=Math.hypot(dx,dz)
+        gait.hop=0;gait.kick=0;gait.rise=0;gait.speed=0
+        gait.stretch=1;gait.pitch=0
+        if(far<.13||gait.rest>0)return
+        const stride=Math.min(far,.3+.24*urgent)
+        length=stride
+        from.copy(p);to.set(p.x+dx/far*stride,0,p.z+dz/far*stride)
+        gait.heading=Math.atan2(dx,dz);gait.phase=0;gait.rest=pause;gait.moving=true
+      }
+      gait.phase=Math.min(1,gait.phase+dt/(.5-.18*urgent))
+      const f=gait.phase,k=T.MathUtils.clamp((f-.24)/.52,0,1),high=.1+.42*length
+      p.x=from.x+(to.x-from.x)*k;p.z=from.z+(to.z-from.z)*k
+      gait.hop=4*k*(1-k)*high
+      gait.rise=k>0&&k<1?(1-2*k)*2.2:0
+      gait.speed=k>0&&k<1?length/.26:0
+      const crouch=Math.sin(Math.PI*Math.min(1,f/.24))*(f<.24?1:0),land=f>.76?Math.sin(Math.PI*(f-.76)/.24):0
+      gait.stretch=1-.2*crouch-.26*land+.16*Math.sin(Math.PI*k)
+      gait.pitch=k>0&&k<1?-.42*(1-2*k):.1*crouch
+      gait.kick=k>0&&k<1?1.1*Math.sin(Math.PI*k):0
+    }}
+}
+
+// For the lens: how far each reaches to the sides, and from where to where.
+const reach={hare:[.42,0,1.2],mouse:[.45,0,1.05],moth:[.86,-.4,.5],bell:[.46,-.55,.5],ray:[.82,-.12,.24]}
+function melting({root},kind,size){
+  const [radius,low,high]=reach[kind]
+  return presence(root,{radius:radius*size,core:.4*size,low:low*size,high:high*size})
+}
+const hues={hare:0xffb6e1,mouse:0xffcf68,moth:0xff9c4a,bell:0xa8f6ff,ray:0x7bffee}
+// One creature of the field guide, at home around its own spot. It grazes,
+// notices Nyx, bolts when he charges in, and creeps back once he is quiet.
+function dweller(scene,entry,index,burst){
+  const {kind,p,id}=entry,paws=kind==='hare'||kind==='mouse',hover=paws?0:1.23
+  const size=kind==='ray'?1.12:1.25,pet=familiar(scene,kind,size),there=melting(pet,kind,size),rnd=random(6113+index*977)
+  const ground=shadow(scene,p.x,p.y+.014,p.z,1.49,1.08,.51)
+  const at=p.clone(),goal=p.clone(),refuge=v(),away=v(),before=v(),old=p.clone()
+  const legs=paws?hopper(at):null,glide=paws?null:springPoint(kind==='moth'?3.4:2.3,.62)
+  const mood={dt:0,look:{yaw:0,pitch:0},shy:0,joy:0,hop:0,stretch:1,pitch:0,bank:0,speed:0,surge:0,turn:0,rise:0,kick:0,tilt:0,
+    flap:1,fold:0,sneeze:0,way:1,swim:0,wound:0,push:0}
+  let attention=0,fear=0,joy=0,twirl=false,spin=0,known=null,watched=false,wait=1,yaw=rnd()*tau,turning=0,noticed=false,ready=false
+  let sneeze=9+rnd()*9,perch=0,resting=0,hide=null
+  return (t,cam,s,dt)=>{
+    const d=s.p.distanceTo(p),near=d<(pet.root.parent?51:48)
+    showBranch(scene,pet.root,near)
+    ground.visible=near
+    if(!near){ready=false;return}
+    for(const hair of pet.hairs)hair.visible=d<13
+    const marks=s.voyage.marks,drawn=marks.has(id),open=s.voyage.panel?.creature===entry
+    const fresh=!ready
+    if(fresh){
+      // Nobody saw it while it slept, so it starts from home.
+      ready=true;known??=drawn;old.copy(s.p)
+      at.copy(p);goal.copy(p);fear=joy=0;legs?.reset(at)
+      if(glide)glide(before.set(p.x,elevation(p.x,p.z)+hover,p.z),0,true)
+    }
+    const pace=dt>0?Math.min(16,Math.hypot(s.p.x-old.x,s.p.z-old.z)/dt):0
+    old.copy(s.p)
+    if(drawn&&!known||open&&!watched){
+      // The likeness is caught. A second look earns a smaller greeting: the
+      // last of the three springs, without the turn.
+      twirl=drawn&&!known;joy=twirl?1:1-.65*2/3
+      if(twirl)burst.throw(before.set(at.x,elevation(at.x,at.z)+(hover||.35),at.z),hues[kind])
+      if(drawn)pet.startle(1.2);else joy=0
+    }
+    known=drawn;watched=open
+    joy=Math.max(0,joy-dt*.3)
+    attention=T.MathUtils.damp(attention,1-T.MathUtils.smoothstep(d,2.4,5.3),5,dt)
+    if(d<8.5&&!noticed)pet.startle(.6)
+    noticed=d<(noticed?9.5:8.5)
+    // A rush within a few steps alarms it. Standing still calms it soonest.
+    const alarm=open||joy>.1?0:T.MathUtils.smoothstep(pace,4.2,9)*(1-T.MathUtils.smoothstep(d,2.6,6.2))
+    if(alarm>fear+.25&&fear<.3)pet.startle(1.4)
+    fear=alarm>fear?T.MathUtils.damp(fear,alarm,16,dt):Math.max(0,fear-dt*(s.voyage.still?.5:pace<3.6?.26:.08))
+    const shy=T.MathUtils.smoothstep(fear,.18,.62)*(1-Math.min(1,joy*3))
+    const dx=s.p.x-at.x,dz=s.p.z-at.z,gap=Math.hypot(dx,dz)||1
+    wait-=dt
+    if(shy>.25)shelterFor(refuge,away.set(-dx/gap,0,-dz/gap),goal)
+    else if(attention>.35){
+      // Brave again: half a pace out from home to meet him, never underfoot.
+      const step=Math.min(.42,Math.max(0,gap-1.15))
+      goal.set(p.x+(s.p.x-p.x)/Math.max(1,d)*step,0,p.z+(s.p.z-p.z)/Math.max(1,d)*step)
+      wait=1.2
+    }else if(wait<0){
+      const a=rnd()*tau,r=.2+rnd()*.5
+      goal.set(p.x+Math.sin(a)*r,0,p.z+Math.cos(a)*r);wait=2.2+rnd()*4
+    }
+    const time=t+index*4.11,facing=Math.atan2(dx,dz)
+    let heading=yaw,lift=0
+    mood.dt=dt
+    if(paws){
+      legs.step(at,goal,dt,Math.max(shy,joy),.5+rnd()*1.4)
+      const g=legs.gait
+      mood.hop=g.hop;mood.stretch=g.stretch;mood.pitch=g.pitch;mood.kick=g.kick;mood.rise=g.rise;mood.speed=g.speed
+      heading=g.moving?g.heading:attention>.2||noticed&&shy<.1?facing:yaw+.25*Math.sin(time*.4)*dt
+      if(joy>.35){
+        // Three springs on the spot, with a full turn in the middle one.
+        const beat=(1-joy)/.65*3,k=beat%1
+        mood.hop=Math.max(mood.hop,4*k*(1-k)*.52);mood.stretch=1+.2*Math.sin(Math.PI*k)-.2*(k<.12||k>.9?1:0)
+        mood.rise=(1-2*k)*2.4
+        spin=beat>1&&beat<2?tau*T.MathUtils.smootherstep(k,.05,.95):0
+      }else spin=0
+      lift=elevation(at.x,at.z)
+      before.set(at.x,lift,at.z)
+    }else{
+      const l=(1-attention)*(1-shy)*(1-Math.min(1,joy*2))
+      // A moth settles now and then, and opens its wings to the lamplight.
+      if(kind==='moth'){
+        perch-=dt
+        if(perch<-9)perch=5+rnd()*4
+        const down=perch>0&&attention<.5&&shy<.1&&joy<.1&&d>3.4
+        resting=T.MathUtils.damp(resting,down?1:0,down?1.8:7,dt)
+      }
+      goal.x+=l*(p.x+Math.sin(.91*time)*.62-goal.x);goal.z+=l*(p.z+.44*Math.cos(.81*time)*(1+.4*Math.sin(.37*time))-goal.z)
+      const floor=Math.max(elevation(goal.x,goal.z),waterLevel(goal.x,goal.z)===tide?tide:0)
+      const drift=kind==='bell'?.2*Math.sin(time*1.525-.5):.13*Math.sin(time*1.9)
+      goal.y=Math.max(floor,elevation(goal.x,goal.z))+T.MathUtils.lerp(hover+drift*(1-.5*attention)+.52*shy+.5*Math.sin(Math.PI*Math.min(1,joy*1.4))-.12*attention,.3,resting)
+      const flight=glide(goal,dt),{velocity:q}=glide
+      at.x=flight.x;at.z=flight.z;lift=elevation(at.x,at.z)
+      const speed=Math.hypot(q.x,q.z)
+      heading=attention>.15||joy>.1||shy>.2?facing:speed>.12?Math.atan2(q.x,q.z):yaw
+      spin=twirl&&joy>.3?tau*T.MathUtils.smootherstep((1-joy)/.7,.05,.95):0
+      mood.speed=speed;mood.surge=q.y;mood.rise=q.y;mood.hop=0
+      mood.pitch=T.MathUtils.clamp(-q.y*.32+speed*.1,-.6,.6)*(1-resting)
+      mood.bank=T.MathUtils.clamp(-turning*.22,-.6,.6)+(kind==='ray'&&joy>.3?spin:0)
+      mood.stretch=1+.06*Math.sin(time*3.05)*(kind==='bell'?1:.4)
+      mood.fold=resting;mood.flap=1+.35*Math.max(shy,joy)-.25*attention
+      mood.swim+=dt*(1.5+2.6*mood.sneeze+2*joy)*mood.way
+      if(kind==='bell'){
+        sneeze-=dt
+        if(sneeze<0){sneeze=11+rnd()*13;mood.way*=-1;pet.startle(1.5);mood.sneeze=1}
+        mood.sneeze=T.MathUtils.damp(mood.sneeze,0,3.2,dt)
+        mood.push=mood.sneeze*1.2
+      }
+      before.copy(flight)
+      if(kind==='ray')spin=0
+    }
+    const turn=angleDiff(yaw,heading),swing=turn*(1-Math.exp(-(shy>.2?11:6)*dt))
+    yaw+=swing;turning=T.MathUtils.damp(turning,dt>0?T.MathUtils.clamp(swing/dt,-7,7):0,9,dt)
+    mood.turn=turning
+    // Watch his face, or the road, or nothing in particular.
+    const watching=noticed||shy>.1
+    mood.look.yaw=watching?T.MathUtils.clamp(angleDiff(yaw,facing),-1.1,1.1):.5*wander(time*.42,index)
+    mood.look.pitch=watching?T.MathUtils.clamp(-(s.p.y+1.15-before.y-(paws?.6:0))/Math.max(1,gap),-.5,.35):.22*wander(time*.5,index+9)
+    mood.tilt=open&&!drawn?.34*Math.sin(time*2.2):0
+    mood.shy=shy;mood.joy=joy
+    mood.wound+=dt*(5*joy+3*shy)
+    pet.root.position.copy(before)
+    pet.root.rotation.y=yaw+spin
+    pet.pose(time,attention,drawn,mood)
+    there(dt,s,pet.root.position,open,fresh)
+    ground.position.set(at.x,lift+.026,at.z)
+    ground.material.opacity=(hover?.26:.57)*(1-Math.min(.45,mood.hop))
+  }
+  function shelterFor(out,dir,goal){
+    hide??=shelter(p,paws)
+    hide(dir.x,dir.z,out);goal.x=out.x;goal.z=out.z
+    wait=1.6
+  }
 }
 
 export function creatures({scene,updates}){
@@ -278,44 +316,44 @@ export function creatures({scene,updates}){
     [spot(brass,-21,3),0xffcc78],[spot(brass,-14,-15),0xffca57],[spot(brass,13,-9),0xffad53],[spot(brass,5,19),0xffa875],
     [spot(pearl,-16,-7),0x8affed],[spot(pearl,5,-3),0x8ce4ff,4,28],[spot(pearl,18,12),0x91dae9],[spot(pearl,-8,15),0xe6a9ff]
   ])
-  const sites=wildlife.map(({kind,p,id},i)=>{
-    const pet=familiar(scene,kind,kind==='ray'?1.12:1.25)
-    const ground=shadow(scene,p.x,p.y+.014,p.z,1.49,1.08,.51)
-    const hover=kind==='hare'||kind==='mouse'?0:1.23
-    let attention=0
-    return (t,cam,s,dt)=>{
-      const d=s.p.distanceTo(p),near=d<(pet.root.parent?51:48)
-      showBranch(scene,pet.root,near)
-      ground.visible=near
-      if(!near)return
-      attention=T.MathUtils.damp(attention,1-T.MathUtils.smoothstep(d,2.4,5.3),5,dt)
-      const time=t+i*4.11,l=1-attention
-      const x=p.x+l*Math.sin(.91*time)*.56,z=p.z+l*.37*Math.cos(.81*time)
-      const y=elevation(x,z)
-      pet.root.position.set(x,y+hover,z)
-      const angle=Math.atan2(s.p.x-x,s.p.z-z)
-      pet.root.rotation.y+=angleDiff(pet.root.rotation.y,d<4.4?angle:time*.68)*(1-Math.exp(-6*dt))
-      pet.pose(time,attention,s.voyage.marks.has(id))
-      ground.position.set(x,y+.026,z)
-      ground.material.opacity=hover?.26:.57
-    }
+  const burst=sparkle(scene),sites=wildlife.map((entry,i)=>dweller(scene,entry,i,burst))
+  // Three young rays that keep together, bank into their turns and lag a
+  // little behind whoever they follow.
+  const school=Array.from({length:3},(_,i)=>{
+    const size=.53+.097*i,pet=familiar(scene,'ray',size)
+    return {pet,there:melting(pet,'ray',size),swim:springPoint(4.6-.5*i,.66),
+      yaw:0,turn:0,mood:{dt:0,look:{yaw:0,pitch:0},shy:0,joy:0,hop:0,stretch:1,pitch:0,bank:0,speed:0,turn:0,rise:0,flap:1}}
   })
-  const school=Array.from({length:3},(_,i)=>familiar(scene,'ray',.53+.097*i))
+  const slot=v()
   let previous=0
   updates.push((t,cam,s)=>{
     const dt=Math.min(.1,t-previous);previous=t
-    fire(t,s.p)
+    fire(t,s.p,dt)
+    burst.step(dt)
     for(const update of sites)update(t,cam,s,dt)
     const a=s.voyage,r=a.run?.kind==='nursery'?a.run:null
     const den=a.stage>=9?spot(pearl,5,-3):chapter[8].p
     const p=r?r.fish:den
-    school.forEach((pet,i)=>{
-      showBranch(scene,pet.root,p.distanceToSquared(s.p)<32**2)
-      if(!pet.root.visible)return
+    school.forEach((ray,i)=>{
+      const {pet,swim,mood}=ray,near=p.distanceToSquared(s.p)<32**2,fresh=near&&!pet.root.visible||!pet.root.parent
+      showBranch(scene,pet.root,near)
+      if(!near)return
+      for(const hair of pet.hairs)hair.visible=false
       const w=i*tau/3+t*.73,scale=r?1.41:a.stage>=9?3.54:1.06
-      pet.root.position.set(p.x+Math.sin(w)*scale,p.y+(a.stage>=9?3.28:1.11)+.31*Math.sin(w*2),p.z+Math.cos(w)*scale)
-      pet.root.rotation.y=w+1.57
-      pet.pose(t+i,0,false)
+      slot.set(p.x+Math.sin(w)*scale,p.y+(a.stage>=9?3.28:1.11)+.31*Math.sin(w*2+i),p.z+Math.cos(w)*scale)
+      const q=swim(slot,dt,fresh||swim.value.distanceToSquared(slot)>8**2),{velocity:u}=swim
+      const speed=Math.hypot(u.x,u.z),goal=speed>.2?Math.atan2(u.x,u.z):ray.yaw
+      if(fresh)ray.yaw=w+1.57
+      const step=angleDiff(ray.yaw,goal)*(1-Math.exp(-7*dt))
+      ray.yaw+=step
+      ray.turn=T.MathUtils.damp(ray.turn,dt>0?T.MathUtils.clamp(step/dt,-5,5):0,7,dt)
+      mood.dt=dt;mood.speed=speed;mood.turn=ray.turn;mood.rise=u.y
+      mood.bank=T.MathUtils.clamp(-ray.turn*.3,-.75,.75);mood.pitch=T.MathUtils.clamp(-u.y*.4,-.6,.6)
+      mood.flap=.7+.18*Math.min(3,speed);mood.joy=r&&r.rest===0?.12:0
+      pet.root.position.copy(q)
+      pet.root.rotation.y=ray.yaw
+      pet.pose(t+i*1.7,0,false,mood)
+      ray.there(dt,s,q,false,fresh)
     })
   })
 }

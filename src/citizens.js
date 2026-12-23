@@ -2,15 +2,24 @@ import * as T from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {queueRig} from './rig-batches.js'
 import {showBranch} from './rendering.js'
+import {noticed} from './visibility.js'
 import {v,tau,damp,angleDiff,up} from './motion.js'
 import {mesh,joint,lit,halo,staticHalo,haloBatch,geo,mat,shadow,random,sweep,rgb,texture} from './art.js'
 import {elevation} from './land.js'
+import {residents} from './places.js'
+import {wander} from './springs.js'
 import {pip,chimes,nursery,conductor,berths} from './journey.js'
 import {batchRig,comb,latitudes,profile} from './groom.js'
-import {goggles} from './resident-optics.js'
+import {goggles,eyeglass} from './resident-optics.js'
 import {wingLobes} from './resident-silk.js'
+import {limber,hinge,pivot} from './resident-joints.js'
+import {trinket,kitmaker} from './resident-kit.js'
+import {outfit,jobOf,dyeing,marking,everyKit} from './resident-cast.js'
+import {performer,footwork,straggler,clearance,stroll,speech,at} from './resident-motion.js'
 import {localLights,pavingRelief} from './lamplight.js'
 import {turned,opal} from './turnery.js'
+import {roomCast} from './resident-framing.js'
+import {meltable,presence} from './presence.js'
 import {bellCasting,bellClapper} from './orrery.js'
 
 const gold=0xe4a65a,silk=0xffddae,night=0x28192e,ivory=0xffecd1
@@ -26,18 +35,92 @@ const pelts={
 }
 const cloth=new T.MeshStandardMaterial({vertexColors:true,roughness:.88})
 const enamel=new T.MeshStandardMaterial({vertexColors:true,roughness:.32,metalness:.31})
-const luminous=new T.MeshBasicMaterial({vertexColors:true})
+const luminous=meltable(new T.MeshBasicMaterial({vertexColors:true}))
 const skin=cloth.clone(),fibres=cloth.clone()
-enamel.onBeforeCompile=localLights
-cloth.onBeforeCompile=shader=>{
+// A lamp right against the fur, or a bump map seen edge on, can come out as
+// not a number, and bloom spreads one bad pixel over half the screen.
+const sane='if(!(dot(outgoingLight,vec3(1.))<60.))outgoingLight=diffuseColor.rgb*.4;'
+const weaving={weave:{value:0},thread:{value:rgb(0xffffff)}}
+function clothing(shader,uniforms){
   localLights(shader)
   if(cloth.bumpMap)pavingRelief(shader)
-  // A low satin sheen across the turned edges of the embroidered fabric.
-  shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+  Object.assign(shader.uniforms,uniforms)
+  shader.vertexShader='varying vec3 vRest;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvRest=position;')
+  // Every tailor has a favourite motif. It lies on the brocade in its own
+  // thread: bold on the waistcoat, tone on tone over the coat. Rows of small
+  // stitches hold the hem and the seam down the back.
+  shader.fragmentShader=`varying vec3 vRest;uniform float weave;uniform vec3 thread;
+    float band(float d,float w,float soft){return 1.-smoothstep(w-soft,w+soft,abs(d));}
+    float motif(vec2 p,float soft){
+      if(weave<.5)return 0.;
+      if(weave<1.5)return band(fract(p.x/.034)-.5,.075,soft/.034)+.4*band(fract(p.x/.034)-.27,.025,soft/.034);
+      if(weave<2.5){
+        vec2 q=vec2(p.x/.088,p.y/.118),c=abs(fract(q)-.5);float d=c.x+c.y;
+        vec2 l=abs(fract(q+.5)-.5);float line=band(l.x-l.y,.035,soft/.09)*step(.42,fract((p.x+p.y)/.011));
+        return .62*(1.-smoothstep(.42-soft/.09,.42+soft/.09,d))+.7*line;
+      }
+      if(weave<3.5){
+        vec2 q=p/.058;q.x+=.5*mod(floor(q.y),2.);vec2 c=abs(fract(q)-.5);
+        float s=sqrt(c.x)+sqrt(c.y);return 1.-smoothstep(.5-soft/.05,.5+soft/.05,s);
+      }
+      if(weave<4.5){vec2 c=step(.5,fract(p/.052));return .36*(c.x+c.y);}
+      if(weave<5.5){
+        vec2 q=vec2(p.x/.054,p.y/.038);float row=floor(q.y);q.x+=.5*mod(row,2.);
+        vec2 c=vec2(fract(q.x)-.5,(fract(q.y)-1.)*.7);return band(length(c)-.44,.05,soft/.045)+.32*(1.-smoothstep(.1,.34,length(c)));
+      }
+      if(weave<6.5){
+        vec2 q=vec2(p.x/.062,p.y/.044);float side=sign(fract(q.x)-.5);
+        vec2 c=vec2(abs(fract(q.x)-.5)-.2,fract(q.y+.5*step(0.,side))-.5);
+        c=mat2(.8,.6,-.6,.8)*c;return (1.-smoothstep(.85,1.1,length(c/vec2(.23,.12))))+.55*band(fract(q.x)-.5,.028,soft/.06);
+      }
+      vec2 q=p/.046;float odd=mod(floor(q.x)+floor(q.y),2.);vec2 c=fract(q)-.5;
+      return odd>.5?band(c.x,.055,soft/.046)*step(abs(c.y),.27):band(c.y,.055,soft/.046)*step(abs(c.x),.27);
+    }
+  `+shader.fragmentShader.replace('#include <color_fragment>',`
+    #include <color_fragment>
+    float worn=floor(vMapUv.x*.25+.001);
+    if(worn>.5){
+      vec2 across=vec2(mod(vMapUv.x,4.)*2.112,vRest.y);
+      vec2 q=worn>1.5?vRest.xy:across;
+      float soft=max(length(fwidth(vRest)),1e-5),plain=1.-smoothstep(.008,.03,soft);
+      float ink=min(1.,motif(q,min(soft,.02)))*plain;
+      diffuseColor.rgb=worn>1.5?mix(diffuseColor.rgb,thread*(.55+.45*diffuseColor.rgb),ink*.4):diffuseColor.rgb*(1.+.5*ink)+thread*ink*.03;
+      if(worn<1.5){
+        float seam=mod(vMapUv.x,1.);seam=min(seam,1.-seam)*2.112;
+        float back=step(vRest.z,0.)*(band(seam-.013,.0026,soft*.7)*step(.36,fract(vRest.y/.019))-.45*band(seam,.0022,soft));
+        float hem=band(vRest.y-.352,.0026,soft*.7)*step(.36,fract(across.x/.0198));
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.93,.66,.38),max(0.,max(back,hem))*plain*.72)*(1.+min(0.,back)*plain);
+      }
+    }
+  `).replace('#include <opaque_fragment>',`
+    // Velvet catches the light where it turns away from the eye.
     float nap=1.-clamp(abs(dot(normal,normalize(vViewPosition))),0.,1.);
-    outgoingLight+=nap*nap*nap*(vec3(.043,.031,.063)+diffuseColor.rgb*.19);
+    outgoingLight+=nap*nap*nap*(vec3(.066,.044,.11)+diffuseColor.rgb*.48);
+    ${sane}
     #include <opaque_fragment>`)
 }
+cloth.onBeforeCompile=shader=>clothing(shader,weaving)
+cloth.customProgramCacheKey=()=>'resident-cloth'
+const woven=cloth.customProgramCacheKey
+meltable(cloth)
+// Cloth in one person's own weave and thread.
+const bolts=new Map()
+function bolt({weave,thread}){
+  const key=weave+'/'+thread
+  if(!bolts.has(key)){
+    const own=cloth.clone(),uniforms={weave:{value:weave},thread:{value:rgb(thread)}}
+    own.onBeforeCompile=shader=>clothing(shader,uniforms)
+    own.customProgramCacheKey=woven
+    bolts.set(key,meltable(own))
+  }
+  return bolts.get(key)
+}
+enamel.onBeforeCompile=shader=>{
+  localLights(shader)
+  shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',sane+'\n#include <opaque_fragment>')
+}
+enamel.customProgramCacheKey=()=>'resident-enamel'
+meltable(enamel)
 fibres.side=T.DoubleSide
 for(const mat of [skin,fibres]){
   mat.onBeforeCompile=shader=>{
@@ -49,10 +132,15 @@ for(const mat of [skin,fibres]){
     shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
       float edge=pow(max(0.,1.-abs(dot(normal,normalize(vViewPosition)))),2.65);
       vec3 sheen=mix(vec3(.31,.079,.62),vec3(1.,.49,.71),smoothstep(-.06,.88,normal.y));
+      // Lamplight warms one cheek and the night cools the other.
+      sheen=mix(sheen,vec3(.27,.42,1.02),.6*smoothstep(.12,.86,normal.x));
+      sheen+=vec3(.36,.15,.01)*smoothstep(.12,.86,-normal.x);
       outgoingLight+=edge*sheen*${mat===fibres?'1.09':'.58'};
+      ${sane}
       #include <opaque_fragment>`)
   }
   mat.customProgramCacheKey=()=>mat===fibres?'resident-fibres':'resident-skin'
+  meltable(mat)
 }
 function part(parent,name,...position){
   const g=joint(parent,...position)
@@ -66,7 +154,8 @@ const smallRims={hoop:new T.TorusGeometry(1,.05,5,23),ring:new T.TorusGeometry(1
 function piece(parent,shape,color,x,y,z,w,h=w,d=w,mat=skin){
   if((shape==='hoop'||shape==='ring')&&Math.max(w,h)<.117)shape=smallRims[shape]
   const m=mesh(parent,shape,mat,x,y,z,w,h,d)
-  const geometry=m.geometry=m.geometry.clone()
+  // clone() would build a whole default sphere first and then overwrite it.
+  const geometry=m.geometry=new T.BufferGeometry().copy(m.geometry)
   const c=rgb(color),n=geometry.attributes.position.count,colors=new Float32Array(n*3)
   // Polyhedral gems arrive unindexed, unlike the stitched surfaces.
   if(!geometry.index)geometry.setIndex(Array.from({length:n},(_,i)=>i))
@@ -84,10 +173,8 @@ function line(parent,points,radii,color,aspect=1,mat=skin,steps=11,closed=null){
   const sides=width<=.004?4:width<=.012?5:7
   const segments=width<=.009?Math.min(steps,points.length*3):steps
   const geom=sweep(points.map(p=>v(...p)),radii,aspect,sides,segments,tint?()=>tint:color)
-  if(closed){
-    const target=sweep(closed.map(p=>v(...p)),radii,aspect,sides,segments)
-    geom.morphAttributes.position=[target.attributes.position]
-  }
+  if(closed)geom.morphAttributes.position=closed.map(points=>
+    sweep(points.map(p=>v(...p)),radii,aspect,sides,segments).attributes.position)
   return mesh(parent,geom,mat)
 }
 function fluff(parent,points,radii,color,tip,count){
@@ -112,6 +199,8 @@ const skull=[
   [.144,.445,.367,.362],[.262,.381,.3,.31],[.337,.286,.236,.229],
   [.387,.147,.142,.13],[.401,.006,.01,.01]
 ]
+// Half the width and the height of an open eye.
+const sockets={owl:[.127,.136],cat:[.119,.09],others:[.103,.109]}
 const eyes=new Map()
 function brocade(){
   if(cloth.map)return
@@ -219,7 +308,9 @@ function glass(kind){
     circle(128,119,97,117,'#211329')
     const iris=c.createLinearGradient(0,30,0,239)
     iris.addColorStop(0,'#100c1b');iris.addColorStop(.33,'#2f1d50')
-    iris.addColorStop(.826,'#'+rgb(pelts[kind][4]).getHexString());iris.addColorStop(1,'#ffe2cd')
+    const hue=rgb(pelts[kind][4])
+    iris.addColorStop(.6,'#'+hue.clone().lerp(rgb(0x3a2368),.42).getHexString())
+    iris.addColorStop(.826,'#'+hue.getHexString());iris.addColorStop(1,'#ffe2cd')
     circle(128,119,88,109,iris)
     for(let i=0;i<590;i++){
       const a=tau*rnd(),r=.7+.27*rnd()
@@ -245,34 +336,33 @@ function glass(kind){
       const a=.54+rnd()*2,r=.68+.23*rnd(),w=.6+rnd()*1.4
       circle(128+r*89*Math.cos(a),119+r*112*Math.sin(a),w,w,'#fff2c7aa')
     }
-    circle(103,58,51,27,'#bca3e72e')
-    const shine=c.createRadialGradient(93,86,8,93,86,42)
-    shine.addColorStop(0,'#fffde8ac');shine.addColorStop(1,'#dca5eb00')
-    circle(93,86,42,42,shine)
-    c.strokeStyle='#fffbe067';c.lineWidth=1.6
-    c.beginPath();c.moveTo(102,66);c.bezierCurveTo(122,41,168,41,179,66);c.stroke()
-    circle(93,86,20,22,'#fffafb');circle(124,63,9,8,'#ffe5da')
-    // A reflected garden star, painted inside the same moving iris.
-    circle(178,159,15,15,'#92efff33')
-    c.fillStyle='#f4ffff'
-    c.beginPath();c.moveTo(178,142)
-    for(const s of [1,-1]){
-      c.bezierCurveTo(178+3*s,159-5*s,178+4*s,159-3*s,178+14*s,159)
-      c.bezierCurveTo(178+4*s,159+3*s,178+3*s,159+5*s,178,159+17*s)
+    // A pale, broken ring around the pupil and a dark one around the rim.
+    // The reflections are not in the paint. See eyeglass().
+    for(let i=0;i<74;i++){
+      const a=i*tau/74+.05*rnd(),r=.62+.1*rnd()
+      c.strokeStyle='#'+hue.clone().lerp(rgb(0xffffff),i%2?.55:.2).getHexString()+(i%2?'4c':'66')
+      c.lineWidth=1+1.3*rnd()
+      c.beginPath();c.moveTo(128+88*.55*Math.cos(a),119+109*.6*Math.sin(a))
+      c.lineTo(128+88*r*Math.cos(a+.03),119+109*r*Math.sin(a+.03));c.stroke()
     }
-    c.fill()
-    circle(162,175,3,3,'#ffe8ceb8')
+    c.strokeStyle='#160c26d0';c.lineWidth=7
+    c.beginPath();c.ellipse(128,119,87,108,0,0,tau);c.stroke()
+    c.strokeStyle='#160c2638';c.lineWidth=8
+    c.beginPath();c.ellipse(128,119,81,101,0,0,tau);c.stroke()
+    // Two fine veins of rose at the corner of the white.
+    c.strokeStyle='#d98fae42';c.lineWidth=1.4
+    for(const [y,k] of [[88,9],[143,-7]]){c.beginPath();c.moveTo(4,y);c.quadraticCurveTo(16,y+k,29,y+k*.4);c.stroke()}
   })
-  const mat=new T.MeshBasicMaterial({map:image,side:T.DoubleSide})
-  eyes.set(kind,mat)
-  return mat
+  const {material}=eyeglass(image,sockets[kind]??sockets.others)
+  eyes.set(kind,material)
+  return material
 }
 function eye(head,kind,s,front,detail){
   // Mount both corners in the same sculpted face as the eye, so the
   // lid arcs hug the temple even when seen from the side.
   const owl=kind==='owl',cat=kind==='cat'
   const x0=owl?.195:.184,y0=owl?.031:.026
-  const w=owl?.127:cat?.119:.103,h=owl?.136:cat?.09:.109
+  const [w,h]=sockets[kind]??sockets.others
   const g=part(head,'eye'+s,s*x0,y0,0)
   const surface=(u,f)=>{
     const x=s*w*u,y=h*Math.sqrt(Math.max(0,1-u*u))*f+(cat?.025:.009)*u
@@ -281,16 +371,18 @@ function eye(head,kind,s,front,detail){
   }
   // Project both arcs onto one seam. The lash cross sections retain
   // their thickness all the way through a blink, including at the corners.
-  const closing=(x,offset=0,depth=.012)=>{
+  // A second seam arches upwards, for a smile that closes the eyes.
+  const closing=(x,offset=0,depth=.012,arch=-.017)=>{
     const a=T.MathUtils.clamp(s*x/w,-1,1)
-    const y=(cat?.025:.009)*a-.017*(1-a*a)+offset
+    const y=(cat?.025:.009)*a+arch*(1-a*a)+offset
     return [x,y,front(s*x0+x,y0+y)+depth]
   }
+  const seams=[-.017,.052]
   const lash=(points,radii,color,steps,offset=0,curl=0)=>{
-    const closed=points.map(([x],i)=>closing(x,offset+curl*(i/(points.length-1))**2))
+    const closed=seams.map(arch=>points.map(([x],i)=>closing(x,offset+curl*(i/(points.length-1))**2,.012,arch)))
     line(g,points,radii,color,1,skin,steps,closed)
   }
-  const geom=new T.BufferGeometry(),pos=[],rest=[],uv=[],index=[]
+  const geom=new T.BufferGeometry(),pos=[],rest=[[],[]],uv=[],index=[]
   const cols=detail?22:13,rows=detail?8:5
   for(let i=0;i<=cols;i++){
     const u=2*i/cols-1
@@ -298,14 +390,14 @@ function eye(head,kind,s,front,detail){
       const k=i*(rows+1)+j
       if(i&&j)index.push(k-rows-2,k-1,k,k-rows-2,k,k-rows-1)
       const p=surface(u,j*2/rows-1)
-      pos.push(...p);rest.push(...closing(p[0],0,.006))
+      pos.push(...p);seams.forEach((arch,n)=>rest[n].push(...closing(p[0],0,.006,arch)))
       uv.push(.5+s*(u*.49+.036),.5+p[1]/h*.49)
     }
   }
   geom.setIndex(index)
   geom.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
   geom.setAttribute('position',new T.Float32BufferAttribute(pos,3))
-  geom.morphAttributes.position=[new T.Float32BufferAttribute(rest,3)]
+  geom.morphAttributes.position=rest.map(list=>new T.Float32BufferAttribute(list,3))
   const cornea=mesh(g,geom,glass(kind))
   cornea.name='cornea'+s;cornea.userData.dynamic=true
   for(const j of [-1,1]){
@@ -421,7 +513,7 @@ function face(head,kind,detail){
       }
     }
   }
-  const mouth=part(head,'smile',0,-.153,front(0,-.153)+.004)
+  const mouth=part(head,'smile',0,-.153,front(0,-.153)+.004),lips=owl?null:part(head,'lips')
   if(owl){
     // The lower mandible is separate from the hooked upper bill.
     line(head,[[0,.006,.387],[0,-.041,.466],[0,-.115,.478],[0,-.127,.461]],
@@ -452,8 +544,9 @@ function face(head,kind,detail){
         const y=[-.127,-.146,-.146,-.124][i]+(cat&&s===1?.004*i:0)
         return [s*a,y,front(a,y)+.004]
       })
-      line(head,path,[.005,.008,.007,.002],night)
+      line(lips,path,[.005,.008,.007,.002],night)
     }
+    pivot(lips,0,-.139,front(0,-.139))
     bead(mouth,0x451d33,0,-.004,0,.057,.041,.011)
     bead(mouth,0xee8795,0,-.025,.009,.036,.014,.007)
     if(mouse||kind==='rabbit')for(const s of [-1,1])
@@ -471,8 +564,7 @@ function ears(head,kind,detail){
     if(moth){
       // The downy comb, stalk and glowing seed grow from the same
       // arched antenna. Leave a gap above the swirls of the forelock.
-      const arc=[[0,0,0],[s*.108,.193,.048],[s*.198,.288,.116],[s*.276,.277,.155],
-        [s*.298,.224,.172],[s*.271,.182,.183]]
+      const arc=antenna(s)
       line(ear,arc,[.023,.018,.014,.012,.011,.016],
         t=>rgb(night).lerp(rgb(0xb65b98),t).lerp(rgb(gold),smooth(t,.69,1)),1,skin,22)
       bead(ear,0x6a386a,s*.271,.182,.183,.039,.052,.039)
@@ -725,21 +817,23 @@ function headwear(head,kind,trade,detail){
         bead(head,silk,px+.019,py+.018,pz-.003,.0038)
       }
     }
-    line(head,[[-.205,.417,.151],[-.233,.523,.143],[-.311,.615,.092],[-.418,.652,.029]],
+    const plume=part(head,'plume')
+    line(plume,[[-.205,.417,.151],[-.233,.523,.143],[-.311,.615,.092],[-.418,.652,.029]],
       [.018,.057,.034,.001],t=>rgb(tie).lerp(rgb(cream),t),.37)
     if(detail){
-      line(head,[[-.203,.393,.192],[-.227,.508,.174],[-.31,.613,.114],[-.418,.652,.03]],
+      line(plume,[[-.203,.393,.192],[-.227,.508,.174],[-.31,.613,.114],[-.418,.652,.03]],
         [.005,.005,.003,.001],ivory)
       for(let i=0;i<10;i++){
         const u=i/10
         const x=-.219-.139*u*u,y=.465+.233*u-.056*u*u,z=.182-.055*u-.035*u*u
         for(const s of [-1,1]){
           const w=.051*Math.sin(u*Math.PI+.15)
-          line(head,[[x,y,z],[x+s*w*.68-.009,y+s*w*.51+.02,z-.009],[x+s*w-.024,y+s*w+.041,z-.016]],
+          line(plume,[[x,y,z],[x+s*w*.68-.009,y+s*w*.51+.02,z-.009],[x+s*w-.024,y+s*w+.041,z-.016]],
             [.006,.008,.001],i%2?cream:tie,.48,skin,5)
         }
       }
     }
+    pivot(plume,-.205,.417,.151)
     jewel(head,-.201,.368,.214,.045,.061,0xc3faff)
   }else if(kind==='rabbit'&&trade!=='bakery'){
     // Roux, Coralie and the two travelling rabbits wear a soft cap.
@@ -844,7 +938,7 @@ function headwear(head,kind,trade,detail){
 function wingPair(body,detail){
   for(const s of [-1,1]){
     const wing=part(body,'wing'+s,s*.194,.665,-.204)
-    wingLobes(wing,s,detail?'portrait':'street')
+    wingLobes(wing,s,detail?'portrait':'street',part(wing,'hind'+s))
   }
 }
 
@@ -854,6 +948,12 @@ const pattern=[
   [.148,.188,.151],[.187,.34,.29],[.266,.374,.311],[.4,.341,.298],
   [.55,.348,.296],[.644,.331,.277],[.736,.312,.246],[.821,.286,.215],[.888,.196,.171]
 ]
+// Whole turns of the woven tile look the same. Use them to tell the coat and
+// the waistcoat from sleeves and hats.
+function mark(geometry,layer){
+  const {uv}=geometry.attributes
+  for(let i=0;i<uv.count;i++)uv.setX(i,uv.getX(i)+4*layer)
+}
 function dress(body,kind,trade,detail){
   const [,,dye,ribbon]=pelts[kind]
   brocade()
@@ -869,7 +969,7 @@ function dress(body,kind,trade,detail){
     const col=rgb(dye).multiplyScalar(.57+.51*Math.sin(t*Math.PI)+.063*Math.cos(a*18+3*t))
     return [v(...fit(y,a)),col]
   })
-  rearSeam(mesh(body,jacket,cloth))
+  rearSeam(mesh(body,jacket,cloth));mark(jacket,1)
   const bib=latitudes(detail?18:10,detail?24:16,(t,a)=>{
     const y=(apron?.201:.264)+(apron?.622:.559)*t
     const r=Math.sin(t*Math.PI)
@@ -882,7 +982,7 @@ function dress(body,kind,trade,detail){
       .multiplyScalar(.8+.22*Math.sin(t*Math.PI)-.15*smooth(t,.773,1))
     return [v(x,y,z+.022*Math.cos(a)),color]
   })
-  rearSeam(mesh(body,bib,cloth))
+  rearSeam(mesh(body,bib,cloth));mark(bib,2)
   const low=apron?.214:.256
   // Hand-sewn hem that follows the scalloped silhouette on the back.
   for(const y of [low,low+.041]){
@@ -1063,6 +1163,8 @@ function accessories(arm,kind,s,detail){
     piece(pole,'post',0x552d3c,0,.001,0,.025,.168,.025)
     for(const y of [-.094,.086,.119,.207])piece(pole,'post',gold,0,y,0,.029,.017,.029,enamel)
     const x=.343,y=.897,z=-.064
+    // The lantern balances on the tip of the crook and nods after it.
+    const lamp=part(pole,'lamp')
     // Ribbed honey glass, amber at the seams and white at the flame.
     const frame=[[-.147,.094],[-.077,.114],[0,.128],[.094,.115],[.146,.094]]
     const pane=latitudes(detail?14:7,detail?36:12,(t,a)=>{
@@ -1071,9 +1173,9 @@ function accessories(arm,kind,s,detail){
       const c=rgb(0xe9764f).lerp(rgb(0xffcf78),smooth(hot,0,.56)).lerp(rgb(0xfff8c7),smooth(hot,.46,1))
       return [v(x+r*Math.sin(a),y+h,z+r*Math.cos(a)),c]
     })
-    mesh(pole,pane,luminous)
+    mesh(lamp,pane,luminous)
     if(detail){
-      piece(pole,'hoop',gold,x,y+.299,z,.049,.066,.132,enamel)
+      piece(lamp,'hoop',gold,x,y+.299,z,.049,.066,.132,enamel)
       const cord=new T.CatmullRomCurve3(hook.map(p=>v(...p)))
       for(let j=0;j<3;j++){
         const p=cord.getPoint(.651+.061*j)
@@ -1083,24 +1185,25 @@ function accessories(arm,kind,s,detail){
     for(let i=0;i<6;i++){
       const a=i*tau/6
       const rib=frame.map(([h,r])=>[x+r*Math.sin(a),y+h,z+r*Math.cos(a)])
-      line(pole,rib,[.007,.006,.0048,.006,.007],gold,1,enamel,8)
+      line(lamp,rib,[.007,.006,.0048,.006,.007],gold,1,enamel,8)
       if(detail){
-        piece(pole,'gem',gold,x+.13*Math.sin(a),y,z+.13*Math.cos(a),.022,.046,.014,enamel).rotation.y=a
-        bead(pole,0xffedcb,x+.142*Math.sin(a),y,z+.142*Math.cos(a),.005,.009,.005,luminous)
+        piece(lamp,'gem',gold,x+.13*Math.sin(a),y,z+.13*Math.cos(a),.022,.046,.014,enamel).rotation.y=a
+        bead(lamp,0xffedcb,x+.142*Math.sin(a),y,z+.142*Math.cos(a),.005,.009,.005,luminous)
       }
     }
     for(const k of [-1,1]){
       const mount=[[-.023,.109,0x744130],[-.018,.13,gold],[-.011,.133,0xffde92],
         [-.008,.122,0x905235],[.006,.119,0x673341],[.009,.127,gold],[.016,.125,gold],[.021,.087,0x6c3942]]
       if(k<0)mount.reverse()
-      turn(pole,x,y+.157*k,z,mount.map(([h,r,c])=>[h*k,r,c]),enamel,detail?24:12)
+      turn(lamp,x,y+.157*k,z,mount.map(([h,r,c])=>[h*k,r,c]),enamel,detail?24:12)
     }
-    turn(pole,x,y,z,[[.146,.001,0x492439],[.163,.095,0x854438],[.169,.145,gold],
+    turn(lamp,x,y,z,[[.146,.001,0x492439],[.163,.095,0x854438],[.169,.145,gold],
       [.179,.139,0xffdb94],[.202,.098,0xc67543],[.242,.049,0xa05b42],[.262,.021,gold]],enamel,detail?24:12)
-    turn(pole,x,y,z,[[-.205,.014,0x773b2c],[-.191,.05,gold],[-.17,.095,0xa65a3d]],enamel,16)
-    bead(pole,0xffce7b,x,y+.263,z,.029,.036,.029,enamel)
-    piece(pole,'hoop',0xd9904a,x-.054,y-.235,z-.016,.042,.071,.187,enamel).rotation.z=-.43
-    halo(pole,x,y+.019,z,1.04,0xff9244,.69).name='lamp-light'
+    turn(lamp,x,y,z,[[-.205,.014,0x773b2c],[-.191,.05,gold],[-.17,.095,0xa65a3d]],enamel,16)
+    bead(lamp,0xffce7b,x,y+.263,z,.029,.036,.029,enamel)
+    piece(lamp,'hoop',0xd9904a,x-.054,y-.235,z-.016,.042,.071,.187,enamel).rotation.z=-.43
+    halo(lamp,x,y+.019,z,1.04,0xff9244,.69).name='lamp-light'
+    pivot(lamp,x,y-.19,z)
   }
   if(kind==='mouse'&&s===1){
     // Porcelain, a bent gold handle and a meniscus of tea.
@@ -1160,39 +1263,66 @@ function paw(foot,kind,detail){
       [.021,.022,.001],silk,1,skin,6)
   }
 }
-function limbs(body,kind,detail){
+function limbs(body,torso,kind,detail){
   const [root,fur,dye,,,cream]=pelts[kind]
   for(const s of [-1,1]){
     const arm=part(body,'arm'+s,s*.312,.668,.019)
+    const fore=part(arm,'fore'+s)
     const foot=part(body,'shoe'+s,s*.18,.095,.074)
     piece(arm,detail?'orb':'bud',dye,0,-.111,.016,.126,.193,.121,cloth).rotation.x=-.13
-    piece(arm,'post',dye,0,-.227,.057,.123,.102,.117,cloth).rotation.x=-.341
+    piece(fore,'post',dye,0,-.227,.057,.123,.102,.117,cloth).rotation.x=-.341
     for(const y of [-.202,-.272]){
-      piece(arm,'post',gold,0,y,.059-(y+.22)*.34,.126,.017,.121,enamel).rotation.x=-.341
+      piece(fore,'post',gold,0,y,.059-(y+.22)*.34,.126,.017,.121,enamel).rotation.x=-.341
     }
+    // A raised arm shows the end of the cuff. Line it with shadow.
+    piece(fore,'post',rgb(dye).multiplyScalar(.42).getHex(),0,-.2745,.0775,.112,.017,.107).rotation.x=-.341
     if(detail){
-      jewel(arm,0,-.202,.177,.021,.024,0xffce91)
+      jewel(fore,0,-.202,.177,.021,.024,0xffce91)
       for(let i=-2;i<=2;i++){
         const a=i*.317
-        bead(arm,silk,.125*Math.sin(a),-.205,.06+.119*Math.cos(a),.006,.007,.006)
+        bead(fore,silk,.125*Math.sin(a),-.205,.06+.119*Math.cos(a),.006,.007,.006)
       }
     }
     if(kind==='owl'){
       for(let j=-1;j<=1;j++){
         const points=[[0,-.241,.068],[j*.038,-.32,.112],[j*.073,-.434+.043*j*j,.113]]
-        fluff(arm,points,[.04,.058,.003],root,cream,detail?55:0)
+        fluff(fore,points,[.04,.058,.003],root,cream,detail?55:0)
       }
     }else{
-      bead(arm,fur,0,-.311,.101,.095,.096,.091)
-      for(let j=-1;j<=1;j++)bead(arm,cream,j*.043,-.351+.009*j*j,.157-.014*j*j,.039,.049,.048)
-      bead(arm,fur,-s*.083,-.291,.15,.043,.064,.047)
+      bead(fore,fur,0,-.311,.101,.095,.096,.091)
+      for(let j=-1;j<=1;j++)bead(fore,cream,j*.043,-.351+.009*j*j,.157-.014*j*j,.039,.049,.048)
+      bead(fore,fur,-s*.083,-.291,.15,.043,.064,.047)
     }
-    bead(body,night,s*.157,.18,.011,.131,.092,.137)
+    bead(torso,night,s*.157,.18,.011,.131,.092,.137)
     bead(foot,root,0,.085,-.048,.098,.112,.089)
     paw(foot,kind,detail)
-    accessories(arm,kind,s,detail)
+    accessories(fore,kind,s,detail)
+    // The elbow is hidden in the sleeve. The cuff rolls around inside it.
+    pivot(fore,0,-.19,.045)
   }
 }
+const tails={
+  mouse:[[0,0,0],[.062,-.169,-.24],[.202,-.226,-.488],[.407,-.181,-.624],[.558,.021,-.74],[.518,.167,-.781],[.42,.15,-.759]],
+  cat:[[0,0,0],[.143,-.139,-.211],[.348,-.107,-.386],[.483,.109,-.518],[.471,.365,-.533],[.36,.488,-.433],[.256,.38,-.401]],
+  otter:[[0,0,0],[.012,-.092,-.18],[.05,-.142,-.36],[.112,-.128,-.53],[.176,-.052,-.665]],
+  owl:[[0,.061,0],[0,-.043,-.17],[0,-.071,-.293],[0,-.027,-.43]]
+}
+// What bends, along which line, and where its joints are.
+function limp(kind,trade){
+  const parts=[]
+  if(tails[kind])parts.push(['tail',tails[kind],kind==='owl'?[.45]:[.3,.62]])
+  for(const s of [-1,1]){
+    if(kind==='rabbit')parts.push(['ear'+s,[[0,0,0],[s*.12,.33,0],[s*.17,.648,0]],[.3,.62]])
+    if(kind==='cat')parts.push(['ear'+s,[[0,0,0],[s*.16,.382,0]],[.52]])
+    if(kind==='moth'){
+      parts.push(['ear'+s,antenna(s),[.3,.62]])
+      for(const [name,y] of [['wing',.533],['hind',-.437]])parts.push([name+s,[[0,0,0],[s*(y>0?.73:.534),y,0]],[.5]])
+    }
+  }
+  if(kind==='owl')parts.push(['plume',[[0,0,0],[-.028,.106,-.008],[-.106,.198,-.059],[-.213,.235,-.122]],[.4]])
+  return parts
+}
+const antenna=s=>[[0,0,0],[s*.108,.193,.048],[s*.198,.288,.116],[s*.276,.277,.155],[s*.298,.224,.172],[s*.271,.182,.183]]
 function tail(body,kind,detail){
   const [root,fur,,,,cream]=pelts[kind]
   if(kind==='moth')return wingPair(body,detail)
@@ -1205,20 +1335,26 @@ function tail(body,kind,detail){
     const tuft=mesh(g,shape,skin)
     if(detail)comb(tuft,958,331,(d,p)=>{d.set(p.x,-1,-.24);return .059},fibres)
   }else if(kind==='mouse'){
-    line(g,[[0,0,0],[.062,-.169,-.24],[.202,-.226,-.488],[.407,-.181,-.624],
-      [.558,.021,-.74],[.518,.167,-.781],[.42,.15,-.759]],[.042,.032,.024,.022,.019,.015,.004],0xd87e90,1,skin,27)
+    line(g,tails.mouse,[.042,.032,.024,.022,.019,.015,.004],0xd87e90,1,skin,27)
   }else if(kind==='owl'){
     for(let i=-2;i<=2;i++)fluff(g,[[0,.061,0],[i*.087,-.043,-.17],[i*.111,-.071,-.293],[i*.097,-.027,-.43+.043*i*i]],
       [.068,.08,.043,.001],root,fur,detail?81:0)
   }else if(kind==='cat'){
-    const path=[[0,0,0],[.143,-.139,-.211],[.348,-.107,-.386],[.483,.109,-.518],
-      [.471,.365,-.533],[.36,.488,-.433],[.256,.38,-.401]]
-    const strand=line(g,path,[.066,.079,.087,.082,.077,.064,.009],t=>rgb(root).lerp(rgb(fur),(.5+.5*Math.cos(t*29))*.87)
+    const strand=line(g,tails.cat,[.066,.079,.087,.082,.077,.064,.009],t=>rgb(root).lerp(rgb(fur),(.5+.5*Math.cos(t*29))*.87)
       .lerp(rgb(cream),smooth(t,.79,.88)),1,skin,32)
     if(detail)comb(strand,988,178,(d,p,t)=>{d.set(1-2*t,.78,-.16);return .033},fibres)
   }else{
-    fluff(g,[[0,0,0],[0,-.085,-.261],[.072,-.144,-.498],[.091,-.177,-.682]],
-      [.113,.145,.089,.009],fur,root,detail?759:0)
+    // A rudder: broad at the root, flattened by the water and rounded off,
+    // darker along the top than underneath.
+    const curve=new T.CatmullRomCurve3(tails.otter.map(p=>v(...p)))
+    const a=rgb(root),b=rgb(fur),c=rgb(cream)
+    const shape=latitudes(detail?17:9,detail?14:8,(t,u)=>{
+      const p=curve.getPoint(Math.min(1,t*1.0)),r=(.142-.052*t*t)*Math.sqrt(1-smooth(t,.62,1)**2*.999)
+      const color=a.clone().lerp(b,.35+.5*Math.sin(t*9)**2*(1-t)).lerp(c,.5*smooth(-Math.cos(u),.2,.95)).multiplyScalar(.72+.36*smooth(t,0,.5))
+      return [v(p.x+r*Math.sin(u)*1.12,p.y+r*Math.cos(u)*.66,p.z-.02*t),color]
+    })
+    const rudder=mesh(g,shape,skin)
+    if(detail)comb(rudder,759,337,(d,p,t)=>{d.copy(curve.getTangent(t));return .034-.012*t},fibres)
   }
 }
 
@@ -1228,14 +1364,20 @@ const wardrobe=new Map()
 function model(kind,trade,detail){
   const key=[kind,trade==='clockworks'||trade==='inn'||trade==='bakery'?trade:'',detail].join(':')
   if(!wardrobe.has(key)){
-    const root=new T.Group(),body=part(root,'body'),head=part(body,'head',0,1.116,.024)
-    dress(body,kind,trade,detail)
-    limbs(body,kind,detail)
+    // The torso breathes, squashes and stretches. Everything that has to stay
+    // rigid, such as a staff or a cup, hangs from the body beside it.
+    const root=new T.Group(),body=part(root,'body'),torso=part(body,'torso'),head=part(body,'head',0,1.116,.024)
+    dress(torso,kind,trade,detail)
+    limbs(body,torso,kind,detail)
     tail(body,kind,detail)
     face(head,kind,detail)
     ears(head,kind,detail)
     headwear(head,kind,trade,detail)
     batchRig(root)
+    for(const [name,path,cuts] of limp(kind,trade)){
+      const group=root.getObjectByName(name)
+      if(group)limber(group,path,cuts)
+    }
     root.traverse(m=>{
       if(!m.isMesh)return
       m.castShadow=detail&&!m.userData.fibres&&!m.material.isMeshBasicMaterial
@@ -1243,14 +1385,22 @@ function model(kind,trade,detail){
     })
     wardrobe.set(key,root)
   }
-  return wardrobe.get(key).clone()
+  const copy=wardrobe.get(key).clone()
+  hinge(copy)
+  return copy
 }
 // Sculpting a character takes a quarter of a second, and copying one next to
-// nothing. The town holds most of them from the start. Make the last few,
-// who wait indoors or in the cities, while the cover is still up.
-export function dressCast(){
+// nothing. The town holds most of them from the start. The last few wait
+// indoors or in the cities. Hand them to whoever has time for them.
+const atOnce=job=>job()
+export function dressCast(soon=atOnce,later=soon){
   for(const [kind,trade] of [['owl','inn'],['rabbit','bakery'],['cat','clockworks'],['mouse',''],['rabbit','']])
-    model(kind,trade,true)
+    soon(()=>{model(kind,trade,true)})
+  // The kit of the whole town is a few hundred small shapes. Everyone who
+  // carries a watch carries the same watch.
+  const kit=[...everyKit]
+  for(const kind of Object.keys(pelts))for(const style of Object.keys(pins))kit.push('pin/'+style+'/'+kind)
+  for(let i=0;i<kit.length;i+=8)later(()=>kit.slice(i,i+8).forEach(kitted))
 }
 const dyes=new WeakMap()
 // Dye only the woven layer. Metallic thread, fur and glasses keep their
@@ -1266,7 +1416,10 @@ function tailorDye(root,variant){
     if(!options.has(variant)){
       const tint=base.clone(),c=tint.attributes.color,color=rgb(0xffffff)
       for(let i=0;i<c.count;i++){
-        color.fromBufferAttribute(c,i).offsetHSL(offsets[variant],.013,.015)
+        // A waistcoat stays close to linen. It would turn lime green beside a
+        // coat that only went from blue to violet.
+        const linen=base.attributes.uv?.getX(i)>=8
+        color.fromBufferAttribute(c,i).offsetHSL(offsets[variant]*(linen?.16:1),.013,.015)
         c.setXYZ(i,color.r,color.g,color.b)
       }
       options.set(variant,tint)
@@ -1274,24 +1427,45 @@ function tailorDye(root,variant){
     m.geometry=options.get(variant)
   })
 }
-function tailor(root,variant,kind,city){
-  if(!variant&&!city)return
-  tailorDye(root,variant+3*city)
-  const left=root.getObjectByName('ear-1'),right=root.getObjectByName('ear1')
-  if(variant===1){
-    left.scale.set(.92,1.043,.94);right.scale.set(.94,.88,.93)
-  }else{
-    left.scale.set(1.03,.89,1);right.scale.set(1,1.059,1)
-  }
-  // Keep the second adornment clear of the flower worn on the left.
-  const flower=kind==='mouse'||kind==='moth'
-  const pin=part(root.getObjectByName('head'),'pin',flower?.345:-.338,flower?.149:.156,.248)
-  pin.rotation.y=flower?.56:-.52
-  // A short stem goes into the hair. Seat the separate petals on a
-  // backing disk so the fastening still reads from the side.
-  piece(pin,'post',0x653e4b,0,0,-.069,.017,.127,.017,enamel).rotation.x=Math.PI/2
-  bead(pin,gold,0,0,-.016,.046,.043,.014,enamel)
-  if(city===1){
+const furs=new WeakMap()
+// Colour the coat of one person. The hair and the undercoat it grows from are
+// shapes shared by the whole species, so only the colours are new.
+function dyeFur(root,kind,{coat,marks}){
+  const [guard,under,,,,cream]=pelts[kind],dye=dyeing(kind,coat,[guard,under,cream]),mark=marking[marks]
+  if(!dye&&!mark)return
+  const pale=rgb(cream).lerp(rgb(0xffffff),.25),deep=rgb(guard).multiplyScalar(.55),color=rgb(0xffffff)
+  if(dye){dye(deep)}
+  const key=coat+'/'+marks
+  root.traverse(m=>{
+    if(!m.isMesh||m.material!==skin&&m.material!==pelt&&m.material!==fibres)return
+    const joint=m.parent.name
+    if(!/^(head|ear|tail|fore|shoe|brow|far)/.test(joint))return
+    const base=m.geometry
+    if(!furs.has(base))furs.set(base,new Map())
+    const options=furs.get(base)
+    if(!options.has(key)){
+      const {position:p,color:c}=base.attributes,out=new T.BufferAttribute(new Float32Array(c.array),3)
+      for(let i=0;i<c.count;i++){
+        color.fromBufferAttribute(c,i)
+        const shade=Math.min(1.25,(.3*color.r+.59*color.g+.11*color.b)*1.9+.28)
+        dye?.(color)
+        const f=mark?mark(joint,p.getX(i),p.getY(i),p.getZ(i)):0
+        // Blend towards the marking by how light the fur already was, or the
+        // shadows under the brow and jaw would be painted over.
+        if(f)color.lerp(target.copy(f>0?pale:deep).multiplyScalar(shade),Math.min(1,Math.abs(f)))
+        c.isBufferAttribute&&out.setXYZ(i,color.r,color.g,color.b)
+      }
+      const own=new T.BufferGeometry()
+      for(const [name,attr] of Object.entries(base.attributes))own.setAttribute(name,name==='color'?out:attr)
+      own.setIndex(base.index);own.morphAttributes=base.morphAttributes
+      options.set(key,own)
+    }
+    m.geometry=options.get(key)
+  })
+}
+const target=new T.Color()
+const pins={
+  gear(pin){
     // A tiny escapement rosette with an enamel face.
     for(let i=0;i<10;i++){
       const a=i*tau/10
@@ -1302,7 +1476,8 @@ function tailor(root,variant,kind,city){
     piece(pin,'hoop',gold,0,0,.017,.035,.035,.076,enamel)
     for(const s of [-1,1])bead(pin,ivory,.025*s,0,.024,.004)
     jewel(pin,0,0,.025,.013,.026,0xffc26c)
-  }else if(city===2){
+  },
+  shell(pin){
     for(let i=-3;i<=3;i++){
       const a=.336*i
       bead(pin,i%2?0x6ab9d0:0xe2c4ee,.037*Math.sin(a),.035*Math.cos(a),-.004,.013,.046,.01).rotation.z=-a
@@ -1311,20 +1486,70 @@ function tailor(root,variant,kind,city){
     bead(pin,0xffefdf,0,0,.012,.026)
     bead(pin,0xfffcf7,-.009,.01,.035,.006)
     jewel(pin,0,-.036,.019,.012,.019,0x95ffe9)
-  }else if(variant===1){
+  },
+  blossom(pin){
     for(let i=0;i<6;i++){
       const a=i*tau/6
       bead(pin,i%2?0xffb3ab:0xfa8aa6,.041*Math.cos(a),.041*Math.sin(a),0,.017,.039,.016).rotation.z=a-Math.PI/2
     }
     bead(pin,gold,0,0,.013,.021)
-  }else{
+  },
+  feather(pin,kind){
     for(let i=0;i<3;i++){
       const a=i*.55
       bead(pin,gold,-.012-.023*i,.042*Math.cos(a),0,.012,.043,.009).rotation.z=a+.087
     }
     jewel(pin,0,0,.013,.026,.044,pelts[kind][4])
   }
-  batchRig(pin)
+}
+const kitted=kitmaker({part,piece,bead,line,jewel,skin,enamel,luminous,pin(at,style,kind){
+  // Keep the second adornment clear of the flower worn on the left.
+  const flower=kind==='mouse'||kind==='moth'
+  const pin=at('pin',flower?.345:-.338,flower?.149:.156,.248)
+  // A short stem goes into the hair. Seat the separate petals on a
+  // backing disk so the fastening still reads from the side.
+  piece(pin,'post',0x653e4b,0,0,-.069,.017,.127,.017,enamel).rotation.x=Math.PI/2
+  bead(pin,gold,0,0,-.016,.046,.043,.014,enamel)
+  pins[style](pin,kind)
+}})
+function wear(root,item){
+  for(const {joint,on,spot,geometry} of kitted(item)){
+    let g=root.getObjectByName(joint)
+    if(!g){
+      g=part(root.getObjectByName(on),joint,...spot)
+      g.scale.setScalar(/^(tool|puff)/.test(joint)?.001:1)
+    }
+    const m=mesh(g,geometry,trinket)
+    m.userData.rigid=true;m.receiveShadow=true
+  }
+}
+// The few lit gems of a costume can go in the same draw as the kit.
+const glows=new WeakMap()
+function shareGlow(o){
+  if(o.name==='lantern'||o.name==='tea')return
+  if(o.material===luminous&&o.userData.rigid){
+    if(!glows.has(o.geometry)){
+      const g=new T.BufferGeometry(),{attributes}=o.geometry
+      for(const [name,attr] of Object.entries(attributes))g.setAttribute(name,attr)
+      g.setIndex(o.geometry.index)
+      g.setAttribute('uv',new T.BufferAttribute(new Float32Array(attributes.position.count*2).map((_,i)=>i%2),2))
+      glows.set(o.geometry,g)
+    }
+    o.geometry=glows.get(o.geometry);o.material=trinket;o.receiveShadow=true
+  }
+  o.children.forEach(shareGlow)
+}
+function tailor(root,variant,kind,city){
+  if(!variant&&!city)return
+  tailorDye(root,variant+3*city)
+  const left=root.getObjectByName('ear-1'),right=root.getObjectByName('ear1')
+  if(variant===1){
+    left.scale.set(.92,1.043,.94);right.scale.set(.94,.88,.93)
+  }else{
+    left.scale.set(1.03,.89,1);right.scale.set(1,1.059,1)
+  }
+  wear(root,'pin/'+(city===1?'gear':city===2?'shell':variant===1?'blossom':'feather')+'/'+kind)
+  root.getObjectByName('pin').rotation.y=kind==='mouse'||kind==='moth'?.56:-.52
 }
 
 // Past the dialogue distance only the silhouette, gait, lantern and wing
@@ -1405,47 +1630,130 @@ function streetPlane(root,size,shade){
     return local
   }
 }
-export function resident(parent,kind,x,y,z,size=1,{trade='',variant=0,detail=true,city=0}={}){
-  const moth=kind==='moth',owl=kind==='owl',otter=kind==='otter'
-  const root=model(kind,trade,detail)
+const {max,min,abs,sin,cos,sqrt}=Math
+// How far each of them reaches to the sides and how tall it stands, for the
+// lens. A moth takes its wings along and hovers.
+const reach={owl:[.6,1.7],otter:[.66,1.62],cat:[.6,1.64],moth:[.95,2.02,.3],rabbit:[.6,2],mouse:[.6,1.62]}
+// What a resident is saying, wherever the words come from.
+function wordsOf(p,own){
+  const d=p.voyage?.panel,person=p.visits?.speaking
+  return p.portrait&&p.visits?.dialog?.line||d?.lines?.[d.index]?.[1]||person?.line||own
+}
+// A line in the corner of the screen starts with the name of whoever says it.
+const quoted=(text,name)=>name&&text?.startsWith(name+'  ·  ')?text.slice(name.length+5):null
+export function resident(parent,kind,x,y,z,size=1,{trade='',variant=0,detail=true,city=0,role=trade,who=''}={}){
+  const moth=kind==='moth',owl=kind==='owl',otter=kind==='otter',rabbit=kind==='rabbit',mouse=kind==='mouse'
+  const root=model(kind,trade,detail),job=jobOf(who,role),own=outfit(who,kind,job,variant+3*city)
   tailor(root,variant,kind,city)
+  dyeFur(root,kind,own)
+  root.traverse(m=>{if(m.material===cloth)m.material=bolt(own)})
+  own.kit.forEach(item=>wear(root,item))
+  shareGlow(root.getObjectByName('body'))
   root.position.set(x,y,z);root.scale.setScalar(size);parent.add(root)
+  // At the rail she looks about from where the inn stood in the last picture.
+  if(owl&&!trade)root.userData.awake=true
   const shade=(!owl||trade)&&shadow(root,0,.022,0,1.44,1.13,.57,undefined,true)
   const pavement=shade&&!trade&&streetPlane(root,size,shade)
   const part=name=>root.getObjectByName(name)
-  const body=part('body'),head=part('head'),mouth=part('smile'),tail=part('tail'),prop=part('lantern')||part('tea')
+  const body=part('body'),torso=part('torso'),head=part('head'),mouth=part('smile'),lips=part('lips'),prop=part('lantern')||part('tea')
+  const tail=['tail','tail.1','tail.2'].map(part).filter(Boolean)
   const sides=[-1,1].map(s=>({
-    s,eye:part('eye'+s),brow:part('brow'+s),arm:part('arm'+s),shoe:part('shoe'+s),ear:part('ear'+s),wing:part('wing'+s)
+    s,eye:part('eye'+s),brow:part('brow'+s),arm:part('arm'+s),fore:part('fore'+s),shoe:part('shoe'+s),
+    ear:part('ear'+s),tips:['ear'+s+'.1','ear'+s+'.2'].map(part).filter(Boolean),
+    wing:part('wing'+s),flex:part('wing'+s+'.1'),hind:part('hind'+s),trail:part('hind'+s+'.1')
   }))
+  const plume=['plume','plume.1'].map(part).filter(Boolean),toque=part('toque')
   // A texture transform lets the eyelids close over a fixed iris. Share the
   // painted source but keep each pair's gaze independent of its neighbours.
-  const glass=part('cornea1').material.clone()
-  const gaze=glass.map=glass.map.clone()
+  const {material:glass,seen}=eyeglass(part('cornea1').material.map.clone(),sockets[kind]??sockets.others)
+  const gaze=glass.map
   for(const {s} of sides)part('cornea'+s).material=glass
-  const far=!trade&&kind!=='rabbit'&&kind!=='mouse'?distanceRig(kind):null
+  const far=!trade&&!rabbit&&!mouse?distanceRig(kind):null
   if(far){
     tailorDye(far,variant+3*city)
+    dyeFur(far,kind,{coat:own.coat,marks:''})
     root.add(far)
     far.visible=false
     if(moth)for(const side of sides)side.fold=far.getObjectByName('wing'+side.s)
   }
-  const shaft=part('shaft'),hand=v(),sole=v(),upright=new T.Quaternion()
+  const shaft=part('shaft'),lamp=part('lamp'),hand=v(),sole=v(),tip=v(),spot=v()
+  const round=v(.53,.43,.45),upright=new T.Quaternion(),grip=new T.Quaternion(),pose=new T.Euler(0,0,0,'YXZ')
+  const hung=['sash','trail','satchel','keys','loupe'].map(part),[sash,trail,satchel,keys,loupe]=hung
+  const toolA=part('toolA'),toolB=part('toolB'),puff=part('puff'),page=part('page')
+  const tools=[[0,toolA],[1,toolB]].filter(([,tool])=>tool)
   const steam=part('steam'),light=part('lamp-light')
   if(light)light.material=light.material.clone()
   const phase=x*.317+z+variant*2.755+city*1.65
   const hairs=[]
   root.traverse(m=>{if(m.userData.fibres)hairs.push(m)})
   queueRig(body,{prop,hairs,height:1,radius:1.8})
-  let last=null,talk=0,attention=0,walk=0,hover=1,carry=0
-  let lookX=0,lookY=0,voice=0,swing=0
-  function animate(t,p,angle=0,talking=false,pace=0,gift=null,step=0){
-    const dt=last===null?0:Math.min(.099,Math.max(0,t-last))
-    if(p)root.rotation.y+=angleDiff(root.rotation.y,angle)*(last===null||talking&&p.portrait&&!voice?1:1-Math.exp(-dt*8.6))
+  if(prop)queueRig(prop,{height:.12,radius:1.45})
+  body.rotation.order=head.rotation.order='YXZ'
+  for(const {arm,fore} of sides)arm.rotation.order=fore.rotation.order='YXZ'
+
+  const act=performer({kind,role:job,seed:phase}),feet=footwork()
+  const [wide,high,low=0]=reach[kind],there=presence(root,{radius:wide*size,core:.48*size,low:low*size,high:high*size})
+  // Its shadows stay. They tell that somebody is still standing there.
+  if(shade)shade.userData.stays=true
+  // Ears, feathers and hats answer quickly, tips and tails take their time.
+  const crisp=straggler(17,.4,.2*size),loose=straggler(9.5,.3,.3*size),behind=straggler(8,.36,.3*size),swinging=straggler(10,.16,.3*size)
+  const see={distance:99,yaw:0,pitch:0,talking:false,line:null,carry:false,pace:0,portrait:false,arrived:false,served:false,dance:false,quiet:false,clock:0}
+  let last=null,hover=1,carry=0,holding=0,voice=0,spin=0,flap=phase*8.07,tall=1,flutter=0,orders=null,heard=null,said=null,until=0
+  // From the frame of the model out to the world, by the root alone.
+  function outside(q){
+    const a=root.rotation.y,sx=q.x,sz=q.z
+    q.x=root.position.x+size*(cos(a)*sx+sin(a)*sz)
+    q.z=root.position.z+size*(cos(a)*sz-sin(a)*sx)
+    q.y=root.position.y+size*q.y
+    return q
+  }
+  function late(lag,out){
+    const a=root.rotation.y
+    return out.set(cos(a)*lag.x-sin(a)*lag.z,lag.y,sin(a)*lag.x+cos(a)*lag.z).divideScalar(size)
+  }
+  // Short arms, large heads. A paw that would end up inside the cheek slides
+  // out along the fur until it only touches, and takes its sleeve along.
+  function rest(arm,fore,share){
+    hand.set(0,-.121,.056).applyQuaternion(fore.quaternion).add(fore.position).applyQuaternion(arm.quaternion).add(arm.position)
+      .sub(head.position).applyQuaternion(grip.copy(head.quaternion).invert())
+    hand.y-=.03
+    spot.copy(hand).divide(round)
+    const near=spot.length()
+    if(near>1||near<.01)return
+    spot.divide(round).divideScalar(near)
+    spot.multiplyScalar(share*min(.24,(1-near)/spot.length())/spot.length())
+    arm.position.add(spot.applyQuaternion(head.quaternion))
+  }
+  // Callers that move the root need not say how fast. The gait is read from
+  // the ground it covers, so a paw is never out of step with the road.
+  function animate(t,p,angle=0,talking=false,pace=0,gift=null){
+    const gap=last===null?0:t-last,dt=min(.099,max(0,gap)),arrived=last===null||gap>.7
+    if(p){
+      const off=-angleDiff(root.rotation.y,angle)
+      if(last===null||talking&&p.portrait&&!voice){root.rotation.y-=off;spin=0}
+      else{
+        // Ease into a turn and out of it again.
+        const rate=talking?10.5:8.5,push=spin+rate*off,fall=Math.exp(-rate*dt),to=fall*(off+push*dt)
+        spin=fall*(spin-rate*push*dt);root.rotation.y+=to-off
+      }
+    }
     last=t
+    const aboard=owl&&!trade&&!p?.room&&p?.quest
+    if(p?.heard!==heard){
+      heard=p?.heard
+      said=arrived?null:quoted(heard?.text,who||root.name||(aboard?'Orla':''))
+      until=said?t+Math.min(5.8,speech(said).time+1.2):0
+    }
+    if(t>until)said=null
+    talking=talking||!!said
     voice=talking?voice+dt:0
-    const at=owl&&!trade&&!p?.room&&p?.quest?p.quest.inn:root.position
-    const d2=p?.p?at.distanceToSquared(p.p):0
-    const time=t+phase,breath=Math.sin(time*3.4)
+    const place=aboard?p.quest.inn:root.position
+    const d2=p?.p?place.distanceToSquared(p.p):0
+    const time=t+phase,breath=sin(time*2.05)
+    if(arrived)feet.reset()
+    const gait=feet(dt,root.position.x,root.position.z,root.rotation.y,size)
+    if(moth)flap+=dt*(7.6+2.4*min(1.5,gait.pace)+5*max(0,flutter))
+    const beat=sin(flap)
     if(far){
       const distant=!talking&&!p?.room&&d2>(far.visible?800:900)
       // A setup pose has no player yet. Leave the hidden model attached
@@ -1453,111 +1761,229 @@ export function resident(parent,kind,x,y,z,size=1,{trade='',variant=0,detail=tru
       if(p||far.visible)showBranch(root,far,distant)
       showBranch(root,body,!distant)
       if(far.visible){
-        far.position.y=moth?.34+.11*Math.sin(time*2.53):.007*breath+.023*step*step
-        far.rotation.z=.055*pace
-        if(moth)for(const side of sides)side.fold.rotation.y=side.s*(.55+.391*Math.sin(time*8.07))
+        far.position.y=moth?.34+.11*sin(time*2.53)-.02*beat:.007*breath+.05*gait.bob
+        far.rotation.z=.07*gait.roll;far.rotation.x=.05*gait.ahead
+        if(moth)for(const side of sides)side.fold.rotation.y=side.s*(.55+.42*beat)
         return root
       }
     }
     const ground=pavement&&!p?.room&&p?.quest?pavement():up
     for(const layer of hairs)layer.visible=d2<190
-    const pause=voice%2.77
-    const phrase=smooth(pause,0,.248)*(1-smooth(pause,2.08,2.41))*(1-smooth(voice,4.18,5.15))
-    talk=damp(talk,talking?phrase:0,13,dt)
-    attention=damp(attention,talking||p?.p&&d2<17?1:0,5,dt)
-    walk=damp(walk,pace,24,dt)
-    swing=damp(swing,step,24,dt)
+
+    // --- what there is to see and say
+    const quest=p?.quest
+    see.distance=p?.p?sqrt(d2):99
+    if(p?.portrait){see.yaw=0;see.pitch=.08}
+    else if(p?.p){
+      let facing=root.rotation.y,tx=p.p.x-root.position.x,ty=p.p.y+1.22-root.position.y-size*(1.14+(moth?.34:0)),tz=p.p.z-root.position.z
+      if(aboard){
+        const e=root.matrixWorld.elements
+        facing=Math.atan2(e[8],e[10]);tx=p.p.x-e[12];ty=p.p.y+1.2-e[13]-1.4;tz=p.p.z-e[14]
+      }
+      see.yaw=angleDiff(facing,Math.atan2(tx,tz));see.pitch=Math.atan2(ty,max(.6,Math.hypot(tx,tz)))
+    }
+    see.talking=talking;see.line=talking?said||wordsOf(p,animate.line):null
+    see.carry=!!gift;see.pace=gait.pace;see.portrait=!!p?.portrait;see.arrived=arrived;see.clock=t
+    see.served=orders!==null&&!arrived&&!gift&&!!trade&&p?.visits?.done?.size>orders
+    orders=p?.visits?.done?.size??null
+    see.quiet=quest?.stage==='music'
+    // The night of the festival belongs to the quarter that hosts it, and the
+    // rest of Vesper joins in for a few bars at a time.
+    see.dance=!city&&!p?.room&&quest?.stage==='open'&&(hosts(quest,root.position)||(t/13+phase)%3<1)
+    const now=act(dt,time,see),X=now.x
+    flutter=X[at.wings]
     hover=damp(hover,p?.portrait?.32:1,6,dt)
-    const syllable=.51+.31*Math.sin(time*17.7)+.179*Math.sin(time*27.31)
-    const lift=moth?.34+.11*hover*Math.sin(time*2.53):0
-    carry=damp(carry,gift?1:0,14,dt)
+    const posed=(1-hover)/.68
+    // Both arms close round a parcel. They start gently, like everything else.
+    holding=T.MathUtils.clamp(holding+(gift?dt:-dt)/.36,0,1);carry=smooth(holding,0,1)
+
+    // --- the body
+    const lively=gait.lively,sway=X[at.sway],rise=X[at.rise],bank=T.MathUtils.clamp(-gait.turn*gait.ahead*.035,-.16,.16)
+    const hopping=max(0,rise-.075)
+    const lift=moth?.34+.11*hover*sin(time*2.53)-.022*beat*(1-.6*posed):0
+    tall=T.MathUtils.clamp(1+X[at.squash]+(moth?.012*beat:.062*(gait.bob-.42)*lively),.82,1.2)
+    body.position.set(-sway-.022*gait.roll,lift+rise+.052*gait.bob,X[at.push])
+    body.rotation.set(X[at.lean]+(moth?.2:.085)*gait.ahead+.012*gait.push,X[at.twist]+.2*gait.stride,X[at.tilt]+.055*gait.roll+bank)
+    torso.scale.set(1/sqrt(tall),tall,1/sqrt(tall))
     // A completed order travels with both paws. Ease the parcel into a
     // cradled pose and put the keeper's usual accessory away.
     if(gift){
       if(gift.parent!==body)body.add(gift)
-      gift.position.set(0,.524+.021*breath-.091*(1-carry),.534)
-      gift.rotation.z=.042*Math.sin(time*2.41)
-      gift.scale.setScalar(.25+.75*carry)
+      gift.position.set(0,.524+.012*breath-.091*(1-carry)+.668*(tall-1),.534)
+      gift.rotation.z=.042*sin(time*2.41)
+      gift.scale.setScalar(max(.01,smooth(holding,0,.7)))
     }
-    body.position.y=lift+.013*breath+.012*talk*Math.sin(time*6.57)+(moth?0:.023*swing*swing)
-    const emphasis=talk*Math.sin(time*4.19)
-    body.rotation.y=.037*Math.sin(time*1.9)-.092*walk+.041*emphasis
-    body.rotation.z=.045*swing+.025*talk*Math.sin(time*4.16)
-    upright.copy(body.quaternion).invert()
-    if(!moth)sole.copy(ground).applyQuaternion(upright)
-    head.rotation.set(.057*Math.cos(time*1.86)-.093*attention+.093*talk*Math.sin(time*6.33),
-      .185*Math.sin(time)*(1-.79*attention)+.082*talk*Math.sin(time*4.19),
-      .066*Math.cos(time*1.52)+.071*attention*Math.sin(time*1.9))
-    // A short paired blink, an ear flick and a slower emphasis with the
-    // brows keep the character present through pauses in the dialogue.
-    const pulse=(time%8.1+8.1)%8.1
-    const eyelid=a=>smooth(a,0,.058)*(1-smooth(a,.076,.183))
-    const blink=1-.989*Math.max(eyelid(pulse-.193),eyelid(pulse-3.971),eyelid(pulse-4.243))
-    const aperture=blink*(1-.033*talk*Math.sin(time*6.21)-.022*attention)
-    const glance=pulse>2.27&&pulse<3.52?1:pulse>5.92&&pulse<6.81?-1:0
-    lookX=damp(lookX,.039*glance*(1-.52*attention)+head.rotation.y*.32-.011*emphasis,21,dt)
-    lookY=damp(lookY,.018*glance-.035*attention,15,dt)
+    // The head rides level through a stride and counters most of the twist.
+    head.position.set(0,1.116+X[at.neck]+.78*(tall-1)-.016*lively*gait.bob,.024)
+    head.rotation.set(X[at.nod]-(moth?.15:.05)*gait.ahead,X[at.look]-.17*gait.stride,X[at.cock]-.045*gait.roll-.7*bank)
+
+    // --- whatever is loose is late
+    outside(tip.set(0,.34,0).applyQuaternion(head.quaternion).add(head.position).applyQuaternion(body.quaternion).add(body.position))
+    late(crisp(dt,tip,arrived),spot)
+    const cx=spot.x,cy=spot.y,cz=spot.z
+    late(loose(dt,tip,arrived),spot)
+    const lx=spot.x,ly=spot.y,lz=spot.z
+    outside(tip.set(0,.34,-.3).applyQuaternion(body.quaternion).add(body.position))
+    late(behind(dt,tip,arrived),spot)
+    const tx=spot.x,ty=spot.y,tz=spot.z
+    // Its shadow stays as it is while the distant figure stands in.
+    if(shade)shade.scale.setScalar(T.MathUtils.clamp(1-1.5*hopping-(moth?.35*(lift-.34):0),.6,1.1))
+    // What follows only shows on the outside and starts afresh each time, so it
+    // can wait until somebody looks. But a lamp on a staff swings on.
+    if(!shaft&&!owl&&!arrived&&p?.p&&!p.room&&!p.portrait&&!noticed(root.position,size,.5+2.8*size)){
+      fade(dt,p,talking,arrived)
+      return root
+    }
+
+    // --- the face
+    const joy=T.MathUtils.clamp(X[at.joy],0,1)
+    const shut=(1-joy)*(1-(1-now.blink)*(1-T.MathUtils.clamp(X[at.lids]+max(0,-now.gazeY-.13)*.8,0,.97)))
+    const aperture=1-joy-shut
     gaze.repeat.set(1,aperture)
-    gaze.offset.set(lookX,.43*(1-aperture)+lookY)
-    mouth.scale.y=owl?1:.075+.93*talk*syllable
-    mouth.position.y=-.153-(owl?.036:.006)*talk*syllable
-    for(const {s,eye,brow,arm,shoe,ear,wing} of sides){
-      for(const lid of eye.children)lid.morphTargetInfluences[0]=1-aperture
+    gaze.offset.set(T.MathUtils.clamp(-now.gazeX*.34,-.112,.112),.43*(1-aperture)+T.MathUtils.clamp(-now.gazeY*.32,-.08,.08))
+    seen.open.value=aperture;seen.pupil.value=T.MathUtils.clamp(1+.3*X[at.pupil],.82,1.24)
+    const open=max(now.open,min(1.2,X[at.gape])),purse=T.MathUtils.clamp(X[at.purse]+now.round*now.open,-.5,1.1),smile=X[at.smile]
+    if(owl){
+      mouth.position.y=-.153-.052*open;mouth.rotation.x=.34*open
+    }else{
+      mouth.scale.set(1.02-.36*purse+.1*smile,.075+1.06*open,1)
+      mouth.position.y=-.153-.007*open
+      lips.scale.set(1.01-.2*purse+.055*smile,1+.42*smile-.3*purse,1)
+    }
+    for(const {s,eye,brow,arm,fore,shoe,ear,tips,wing,flex,hind,trail} of sides){
+      const A=s<0,raise=X[A?at.raiseA:at.raiseB],out=X[A?at.outA:at.outB],turn=X[A?at.turnA:at.turnB]
+      for(const lid of eye.children){lid.morphTargetInfluences[0]=shut;lid.morphTargetInfluences[1]=joy}
       if(brow){
-        brow.position.y=.006*breath+.011*attention+.014*talk*Math.sin(time*6.4+s)-.008*(1-blink)
-        brow.rotation.z=s*(.014+.031*talk*Math.sin(time*4.18))+.034*glance
+        const frown=X[at.frown]
+        brow.position.y=X[A?at.browA:at.browB]-.01*frown-.008*shut+.006*joy
+        brow.rotation.z=s*(.014-.055*frown+.5*(X[A?at.browA:at.browB]))
       }
-      const twitch=Math.max(0,Math.cos(time*2.17+s*1.26))**33
-      ear.rotation.z=-s*((kind==='rabbit'?.041:0)+.033*breath+.181*twitch+.062*attention)
-      ear.rotation.x=.071*Math.cos(time*2.5+s)+.19*talk*twitch+.057*s*swing
-      const free=s<0||!(otter||kind==='mouse')
-      const gesture=s<0?1:.19
-      const beckon=(.41+.15*Math.sin(time*4.82))*talk+.078*attention
-      arm.rotation.z=s*(.245+.03*breath+(free?beckon*gesture:.069))
-      arm.rotation.x=free?-.232+.454*s*walk-.033*breath-gesture*(.78*beckon+.156*talk*Math.sin(time*6.1)):-.173
-      if(otter&&s===1)arm.rotation.z+=.159
-      arm.rotation.z=T.MathUtils.lerp(arm.rotation.z,s*.145,carry)
-      arm.rotation.x=T.MathUtils.lerp(arm.rotation.x,-.762-.059*breath,carry)
-      arm.position.z=.019+.098*carry
+      // Positive folds an ear back and lets it droop. The rabbit's never cross.
+      const fold=X[A?at.earA:at.earB]
+      let droop=(rabbit?.06:0)+.42*fold-1.5*ly+s*2.1*cx
+      if(rabbit)droop=max(0,droop)
+      ear.rotation.set(2.3*cz-.62*fold+.4*cy,s*.5*X[at.earTurn],-s*droop)
+      for(let k=0;k<tips.length;k++){
+        // The upper joints keep going after the root has stopped.
+        const soft=(rabbit?1:moth?.8:.5)*(1+.5*k),{rotation}=tips[k]
+        rotation.set(soft*(2.6*lz+.9*ly-.55*fold)-(rabbit?.06:0),rotation.y,soft*(-2.4*lx-s*.32*fold+s*.9*ly))
+      }
+
+      // --- arms. A paw that crosses the chest brings its shoulder with it.
+      const free=A||!prop,easy=lively*(free?.52:.1)
+      const swing=raise-s*easy*gait.stride+.18*lively*free
+      const cross=smooth(swing,.6,1.8)*smooth(turn,.3,.95)
+      // Each write to a rotation works out its quaternion, so write it once.
+      let armX=-(free?.232:.173)-swing,armY=-s*turn,armZ=s*(.245+out*(free?1:.8)+(!free&&otter?.16:0)+.06*lively+1.2*max(0,-ly))
+      let foreX=-X[A?at.bendA:at.bendB]-.25*easy*max(0,-s*gait.stride)-.2*lively*free+1.1*cz,foreZ=s*X[A?at.wagA:at.wagB]-.8*cx
+      arm.position.set(s*(.312-.05*cross),.668*tall+.03*cross,.019+.17*cross+X[A?at.reachA:at.reachB])
+      if(carry>.001){
+        armZ=T.MathUtils.lerp(armZ,s*.145,carry)
+        armX=T.MathUtils.lerp(armX,-.762-.034*breath,carry)
+        armY*=1-carry
+        arm.position.x=T.MathUtils.lerp(arm.position.x,s*.312,carry)
+        arm.position.z=T.MathUtils.lerp(arm.position.z,.117,carry)
+        foreX*=1-carry;foreZ*=1-carry
+      }
+      arm.rotation.set(armX,armY,armZ);fore.rotation.set(foreX,0,foreZ)
+      if(raise>.9)rest(arm,fore,1-carry)
+
+      // --- paws and wings
       if(moth){
-        shoe.position.z=-.017+.026*s*walk
-        shoe.position.y=.095+.023*Math.sin(time*2.5+s)
-        shoe.rotation.x=.61+.154*Math.sin(time*2+s)
-        wing.rotation.y=s*(.55+.391*Math.sin(time*8.07))
-        wing.rotation.z=s*(.04*Math.cos(time*8.07)+.066*talk)
+        shoe.position.set(s*.17,.1+.014*sin(time*2.5+s)+.35*ty,-.012+.5*tz)
+        shoe.rotation.set(.58+1.9*tz+.08*sin(time*1.9+s),0,s*.05-1.4*tx)
+        // In a portrait the wings frame the face: held wider, on a softer beat.
+        const spread=X[at.spread]+.26*posed,reach=(.42-.15*posed)*(1+.2*X[at.wings])
+        wing.rotation.set(.12*cos(flap),s*(.55-spread+reach*beat),s*(.05*cos(flap)+.6*ty)-.1*gait.roll)
+        // Air holds the edge back, so every stroke ends with a flick.
+        flex.rotation.y=-s*.42*reach*2.1*cos(flap-.35)
+        hind.rotation.y=s*.62*reach*(sin(flap-.75)-beat)
+        trail.rotation.y=-s*.36*reach*2*cos(flap-1.2)
       }else{
-        // A foot swings up as it passes the planted foot. The sole clears
-        // the floor even when the shoulders rock or the character nods.
-        const forward=s*walk,passing=Math.max(0,s*swing)
-        const pitch=-.237*forward
-        shoe.position.z=.063+.166*forward
-        shoe.quaternion.setFromUnitVectors(up,sole)
-        shoe.rotateX(pitch)
-        const level=.104+.084*passing+.051*Math.max(0,pitch)-.011*pitch
-        shoe.position.y=(level-body.position.y*ground.y-shoe.position.x*sole.x-shoe.position.z*sole.z)/sole.y
+        const f=gait.feet[A?0:1],tap=X[A?at.tapA:at.tapB],up=f.lift+hopping*1.35
+        // Work in the frame of the pavement, then take out whatever the body
+        // does, so that no nod or sway can lift a planted sole.
+        const pitch=f.pitch-.55*tap+.5*min(.3,hopping*3)
+        const level=clearance(pitch)+up
+        spot.set(f.x,(level-ground.x*f.x-ground.z*f.z)/ground.y,f.z)
+        upright.copy(body.quaternion).invert()
+        shoe.position.copy(spot).sub(body.position).applyQuaternion(upright)
+        shoe.quaternion.setFromUnitVectors(sole.set(0,1,0),ground).premultiply(upright)
+        shoe.quaternion.multiply(grip.setFromEuler(pose.set(pitch,f.yaw,0)))
       }
     }
-    if(tail)tail.rotation.set(.065*breath,.261*Math.sin(time*2.21)+.33*walk,.095*Math.cos(time*1.77))
+    for(let k=0;k<tail.length;k++){
+      const late=1+.55*k,wave=X[at.tail]*(k?.62:.8)
+      tail[k].rotation.set((k?.5:.7)*X[at.curl]+2.1*late*ty+.045*sin(time*1.77-k*.9)+(k?0:.2*lively),
+        wave*(k?cos(k*1.1):1)+.11*sin(time*2.21-k*1.05)-2.2*late*tx+(k?0:-.24*gait.stride),.07*cos(time*1.77-k))
+    }
+    if(plume.length){
+      plume[0].rotation.set(1.7*cz,0,-1.7*cx);plume[1].rotation.set(3.4*lz+.05*sin(time*2.3),0,-3.4*lx+1.6*ly)
+    }
+    // Scarf ends, straps and keys have weight. They swing against the hips.
+    if(sash)sash.rotation.set(-1.9*tz+.06*sin(time*1.9)-.5*X[at.lean],0,2.2*tx-.05*sin(time*1.3))
+    if(trail)trail.rotation.set(-2.1*tz+.16*lively+.05*sin(time*1.6),0,2.2*tx)
+    if(satchel)satchel.rotation.set(-1.3*tz,0,1.1*tx+.1*gait.roll)
+    if(keys)keys.rotation.set(-2.6*tz,0,2.8*tx+.16*gait.roll)
+    if(loupe)loupe.rotation.set(-2.2*tz-X[at.lean],0,2.6*tx)
+    // Things for a moment come out of a pocket as the paw goes by.
+    if(toolA)toolA.scale.setScalar(max(.001,(1-carry)*min(1.12,X[at.tool])))
+    if(toolB)toolB.scale.setScalar(max(.001,(1-carry)*min(1.12,X[at.gadget])))
+    for(const [i,tool] of tools)if(tool.scale.x>.01){
+      // Level for whoever is reading it, whatever the arm is up to.
+      const {arm,fore}=sides[i]
+      tool.quaternion.copy(body.quaternion).multiply(arm.quaternion).multiply(fore.quaternion).invert()
+      if(i)tool.quaternion.multiply(grip.setFromEuler(pose.set(-.42,0,0)))
+    }
+    if(page)page.rotation.z=T.MathUtils.clamp(X[at.page],0,1)*2.82+.16
+    if(puff){
+      const f=max(0,X[at.puff])
+      puff.scale.set(max(.001,.5*f+.5*f*f),max(.001,.3+f)*min(1,f*3)+.001,max(.001,.5*f+.4*f*f));puff.position.y=.52+.07*f;puff.rotation.y=time*.7
+    }
+    if(toque)toque.rotation.set(1.5*lz,0,.181-1.7*lx),toque.scale.y=T.MathUtils.clamp(1+2.2*ly,.86,1.16)
+
     if(prop){
       prop.visible=!gift
       if(steam){
         steam.rotation.y=time*1.7
-        steam.scale.y=1+.14*Math.sin(time*2.93)
+        steam.scale.y=1+.14*sin(time*2.93)
       }
-      if(light)light.material.opacity=.68+.062*Math.sin(4.3*time)+.027*Math.sin(13.7*time)
-      // Counter the shoulder and torso rotations to keep tea level and
-      // the street lantern upright even through the walking cycle.
-      const arm=sides[1].arm
-      prop.quaternion.copy(arm.quaternion).invert().multiply(upright)
+      if(light)light.material.opacity=.68+.062*sin(4.3*time)+.027*sin(13.7*time)
+      // Counter the shoulder, elbow and torso to keep tea level and the
+      // street lantern upright even through the walking cycle.
+      const {arm,fore}=sides[1]
+      grip.copy(arm.quaternion).multiply(fore.quaternion)
+      hand.copy(prop.position).applyQuaternion(fore.quaternion).add(fore.position).applyQuaternion(arm.quaternion).add(arm.position)
+        .applyQuaternion(body.quaternion).add(body.position)
+      prop.quaternion.copy(upright.copy(body.quaternion).multiply(grip)).invert()
       if(shaft){
-        hand.copy(prop.position).applyQuaternion(arm.quaternion).add(arm.position)
-          .applyQuaternion(body.quaternion).add(body.position)
-        shaft.scale.y=Math.max(.05,hand.dot(ground)/ground.y)
+        // Leaning on it, he plants the ferrule. To carry the light higher he
+        // takes the whole staff along, and on a walk it swings with each step.
+        const carried=T.MathUtils.clamp(X[at.staff],0,1),high=hand.dot(ground)/ground.y
+        shaft.scale.y=max(.05,high-carried*max(.03,high-.45)-.05*gait.bob)
+        prop.quaternion.multiply(grip.setFromEuler(pose.set(.16*carried,0,0)))
+        outside(tip.copy(hand).addScaledVector(up,.7))
+        late(swinging(dt,tip,arrived),spot)
+        lamp.rotation.set(1.5*spot.z,0,-1.5*spot.x)
+      }else{
+        const drink=smooth(X[at.raiseB],1.05,1.55)
+        prop.quaternion.multiply(grip.setFromEuler(pose.set(-.62*drink,0,0)))
       }
     }
+    if(!aboard)fade(dt,p,talking,arrived)
     return root
   }
-  return Object.assign(animate,{root})
+  function fade(dt,p,talking,arrived){
+    if(!p?.lens)return
+    // In a portrait the lens is on whoever is speaking instead of Nyx.
+    // The lens lingers there a moment after the last word, and
+    // whoever spoke it stays whole for as long.
+    const portrait=p.portrait&&roomCast[p.sitter]
+    const sitting=portrait&&Math.hypot(portrait.x-root.position.x,portrait.z-root.position.z)<.5
+    there(dt,p,root.position,sitting||talking&&p.framed===animate.stand,arrived,portrait||p.p)
+  }
+  // `stand` is the very vector that the camera frames when this one talks.
+  return Object.assign(animate,{root,presence:there.out,stand:root.position,perform:act.cue,line:'Good evening! Mind the lamps, and do look up now and then.'})
 }
 export function carillon({scene,put,glow}){
   const {x,y,z}=chimes,hang=[]
@@ -1580,52 +2006,70 @@ export function carillon({scene,put,glow}){
     cast.attributes.color.array.forEach((c,j,tint)=>tint[j]=.8*c)
     mesh(g,cast,opal)
     const light=halo(g,0,-1.261,.27,2.55,note,.41)
-    hang.push({g,light})
+    hang.push({g,light,swing:.04})
   }
+  let last=null
   return (t,camera,s)=>{
-    hang.forEach(({g,light},i)=>{
-      const playing=s.quest.stage==='music'&&s.quest.beat===i
-      g.rotation.z=(playing?.322:.04)*Math.sin(6.8*t+i)
+    // On the first frame, or on a clock set back, they hang as they should.
+    const afresh=last===null||t<last,dt=afresh?0:Math.min(.1,t-last);last=t
+    hang.forEach((bell,i)=>{
+      const {g,light}=bell,playing=s.quest.stage==='music'&&s.quest.beat===i,arc=playing?.322:.04
+      // A struck bell swings out from where it hangs and dies away slowly.
+      bell.swing=afresh?arc:T.MathUtils.damp(bell.swing,arc,playing?12:2.6,dt)
+      g.rotation.z=bell.swing*Math.sin(6.8*t+i)
       light.material.opacity=playing?1:.154
     })
   }
 }
+const passers=residents().slice(0,6).map(r=>r.name)
+// Port residents stroll between shop fronts, independent of the quest.
+// Keep these in the same order as residents() in places.js. Each has
+// enough clearance for wings, a tail or Skiff's lantern, even if a
+// neighbour stops to talk in the middle of a walk.
+export const walks=[
+  [-18,-51.54,3.6,.64,'cat'],[-17.8,-54.49,2.8,.68,'otter'],
+  [16,-60.89,1.68,.91,'moth'],[10.2,-29.47,1.76,.74,'cat'],
+  [7.2,4.3,2.36,.84,'moth'],[-5.4,-13.4,3,1,'moth']
+]
+// Whether a place lies in the quarter where tonight's festival is held.
+const hosts=(quest,place)=>place.distanceToSquared(berths[quest.berth].p)<400
 export function citizens(context){
   const {scene,updates}=context
   updates.push(carillon(context))
-  for(const [point,kind] of [[pip,'otter'],[conductor,'cat'],[nursery,'moth']]){
-    const update=resident(scene,kind,...point.toArray(),1.11),delta=v()
+  // Each has a job and a view to go with it: Pip minds the pond, Cato keeps an
+  // eye on the plaza from beneath the rails and Nell watches the lagoon. They
+  // turn round for Nyx.
+  for(const [who,point,kind,role,view] of [
+    ['Pip',pip,'otter','lamplighter',[-4.5,2]],['Cato',conductor,'cat','conductor',[9,-52]],['Nell',nursery,'moth','nursery',[28,-10]]
+  ]){
+    const update=resident(scene,kind,...point.toArray(),1.11,{who,role}),delta=v()
+    update.stand=point
+    const post=Math.atan2(view[0]-point.x,view[1]-point.z)
+    let met=false
     updates.push((t,camera,s)=>{
-      delta.subVectors(s.p,point)
+      const near=delta.subVectors(s.p,point).lengthSq()
+      met=near<(met?81:64)
       const talking=kind==='cat'?s.quest.trip?.phase==='approach':kind==='otter'&&s.quest.stage==='intro'
-      update(t,s,Math.atan2(delta.x,delta.z),talking&&delta.lengthSq()<14)
+      update(t,s,met?Math.atan2(delta.x,delta.z):post+.2*wander(t*.13,point.x),talking&&near<14)
     })
   }
-  // Port residents stroll between shop fronts, independent of the quest.
-  // Keep these in the same order as residents() in places.js. Each has
-  // enough clearance for wings, a tail or Skiff's lantern, even if a
-  // neighbour stops to talk in the middle of a walk.
-  const walks=[
-    [-18,-51.54,3.6,.64,'cat'],[-17.8,-54.49,2.8,.68,'otter'],
-    [16,-60.89,1.68,.91,'moth'],[10.2,-29.47,1.76,.74,'cat'],
-    [7.2,4.3,2.36,.84,'moth'],[-5.4,-13.4,3,1,'moth']
-  ]
   walks.forEach(([x,z,a,b,kind],i)=>{
-    const animate=resident(scene,kind,x,elevation(x,z),z,.83,{detail:false,variant:1+i%2})
-    const root=animate(0,null)
-    let phase=x,last=0,gait=0
+    const animate=resident(scene,kind,x,elevation(x,z),z,.83,{detail:false,variant:1+i%2,who:passers[i]})
+    const root=animate(0,null),walk=stroll({x,z,a,b,seed:i+.37})
+    let last=0
     updates.push((t,camera,s)=>{
       const local=s.visits?.locals?.[i]
-      const speaking=local&&s.visits.speaking===local
+      animate.stand=local?.p
+      const speaking=!!local&&s.visits.speaking===local
       const dt=Math.min(.1,t-last)
       last=t
-      if(!speaking)phase+=dt*.56
-      const u=Math.sin(phase),v=Math.cos(phase)
-      const xx=x+a*u,zz=z+b*v
-      const facing=speaking?Math.atan2(s.p.x-xx,s.p.z-zz):Math.atan2(a*v,-b*u)
-      if(!speaking)gait+=dt*.56*6.83*Math.hypot(a*v,b*u)
-      root.position.set(xx,elevation(xx,zz),zz)
-      animate(t,s,facing,!!speaking,speaking?0:Math.sin(gait),null,speaking?0:Math.cos(gait))
+      // Near the festival a walk is mostly an excuse to stop and dance.
+      const dancing=s.quest.stage==='open'&&hosts(s.quest,root.position)&&(t/11+i*.41)%1<.64
+      const at=walk(dt,speaking||dancing,s,root.position.y),dx=s.p.x-at.x,dz=s.p.z-at.z
+      root.position.set(at.x,elevation(at.x,at.z),at.z)
+      // Somebody who has stopped to look about turns to whoever comes by.
+      const facing=speaking||at.met||at.resting&&dx*dx+dz*dz<30?Math.atan2(dx,dz):at.heading
+      animate(t,s,facing,speaking)
       local?.p.copy(root.position)
     })
   })

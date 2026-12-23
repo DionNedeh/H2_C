@@ -3,7 +3,7 @@ import {newVoyage,voyageGoal} from './almanac.js'
 import {stepVoyage} from './voyage.js'
 import {startPost,tickPost,checkPost,postalGoal} from './post.js'
 import {inn,allShops,furniture,stationKeys,residents} from './places.js'
-import {angleDiff,clamp,damp,heading,flat,v,airJump} from './motion.js'
+import {angleDiff,clamp,damp,heading,flat,airJump} from './motion.js'
 
 const sequence={
   inn:['left','back','right'],bakery:['left','right','back'],clockworks:['left','right','back'],
@@ -129,8 +129,10 @@ function moveInside(s,dt,k,signal){
   for(const [key,r] of roundObjects)avoid(p,furniture[key].x,furniture[key].z,r)
   // The keeper's side of the counter is private, like the space behind the shelves.
   avoid(p,clamp(p.x,-2.26,2.26),clamp(p.z,-6.16,-2.6),.4)
-  if(Math.abs(p.x)>3.3)p.z=Math.min(p.z,5.12)
-  p.x=clamp(p.x,-5.47,5.47);p.z=clamp(p.z,-5.7,5.75)
+  // A sofa fills the wall on either side of the door. Curve in front of it
+  // over a few steps, so walking along the wall never skips sideways.
+  const clear=clamp((3.3-Math.abs(p.x))/.7,0,1)
+  p.x=clamp(p.x,-5.47,5.47);p.z=clamp(p.z,-5.7,5.12+.63*clear)
 }
 
 // Interior motion and the story operate in separate coordinate spaces.
@@ -181,7 +183,8 @@ export function installVisits(s,signal=()=>{}){
         k==='host'?r.story:'I put in an order for '+r.item.toLowerCase()+'. '+r.host+' has the recipe at the counter.'
       a.dialog={target:k,kind,title:label(r,k)+'  ·  '+r.item,line}
     }else if(k===a.target)a.dialog=activity(r,a.active.progress)
-    else signal('hint','Try '+label(r,a.target)+' first')
+    else signal('hint',a.target!=='exit'?'Try '+label(r,a.target)+' first':
+      'Order served · [B] to '+(a.post?'continue your route':'leave or [P] to carry a letter'))
     if(a.dialog){s.vel.set(0,0,0);s.bank=s.sprint=0;signal('greet')}
   }
   function respond(dt,k){
@@ -246,6 +249,8 @@ export function installVisits(s,signal=()=>{}){
       startPost(s,origin,signal)
     }else if(k.door||k.reset)exit()
     else if(a.dialog){
+      // Finish the bend of a landing that led straight into the conversation.
+      s.impact=damp(s.impact,0,11,dt)
       s.yaw+=angleDiff(s.yaw,heading(furniture[a.dialog.target].clone().sub(s.p)))*(1-Math.exp(-dt*9))
       respond(dt,k)
     }else{

@@ -3,6 +3,7 @@ import {luminousMap} from './lamplight.js'
 import {mesh,texture,random,rgb} from './art.js'
 import {latitudes} from './groom.js'
 import {tau,v} from './motion.js'
+import {meltable} from './presence.js'
 
 // The outline and all the markings share this profile. A wing vein
 // can't float free of the underlying silk when the wing beats.
@@ -93,15 +94,20 @@ function scales(){
   map.anisotropy=4
   silk=new T.MeshStandardMaterial({map,emissiveMap:map,emissive:0x603654,roughness:.69,vertexColors:true})
   silk.onBeforeCompile=luminousMap
+  meltable(silk)
   silk.name='Moth silk'
   return silk
 }
 const tessellation={portrait:[32,24],street:[19,16],far:[10,8]}
-export function wingLobes(wing,sign,detail){
+// The lower pair may hang from a joint of its own and beat a little later.
+export function wingLobes(wing,sign,detail,hind=wing){
   const [rows,sides]=tessellation[detail]
   for(let i=0;i<2;i++){
     const span=i?.69:.903,height=i?.224:.308
-    const shape=latitudes(rows,sides,(t,a)=>{
+    const shape=latitudes(rows,sides,(row,a)=>{
+      // Both ends turn sharply, so more of the rows go there and the outline
+      // stays round.
+      const t=.62*row+.38*(.5-.5*Math.cos(Math.PI*row))
       // Reverse ring orientation on the left so that normals face out.
       const s=-sign*Math.sin(a),y=height*s*width(t),r=Math.sin(t*Math.PI)
       const depth=Math.cos(a)*r*.046+.058*t*t
@@ -112,6 +118,6 @@ export function wingLobes(wing,sign,detail){
     for(let j=0;j<position.count;j++)uv.setXY(j,Math.abs(position.getX(j))/span,.5+position.getY(j)/(2.32*height))
     // Both lobes share their material and collapse into the wing hinge.
     shape.rotateZ(i?-sign*.686:sign*.632)
-    mesh(wing,shape,scales())
+    mesh(i?hind:wing,shape,scales())
   }
 }

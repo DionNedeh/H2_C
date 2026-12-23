@@ -4,13 +4,17 @@ import {shopContact} from './plots.js'
 import {facadeDistance} from './sight.js'
 import {islandAt,cityOf,wards} from './isles.js'
 import {districts,allDistricts,here,elevation,shore,districtAt,rail,carriageGap} from './land.js'
-import {journey} from './journey.js'
+import {journey,berths} from './journey.js'
 import {newLuna} from './luna.js'
 import { Box3, Vector3, CatmullRomCurve3, MathUtils } from 'three'
 export const v=(x=0,y=0,z=0)=>new Vector3(x,y,z)
 export const up=v(0,1,0), tau=Math.PI*2, clamp=MathUtils.clamp, damp=MathUtils.damp
+const {lerp}=MathUtils
 export const angleDiff=(a,b)=>Math.atan2(Math.sin(b-a),Math.cos(b-a))
-export const flat=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z)
+export const flat=(a,b)=>{
+  const x=a.x-b.x,z=a.z-b.z
+  return Math.sqrt(x*x+z*z)
+}
 export const forward=(a,out=v())=>out.set(Math.sin(a),0,Math.cos(a))
 export const heading=d=>Math.atan2(d.x,d.z)
 export const obstacles=[]
@@ -241,7 +245,7 @@ export function createPlayer(signal=()=>{}){
   const p=home.clone(),vel=v(),safe=home.clone(),previewContact=previewSweep()
   const state={p,vel,yaw:Math.PI,floor:districts[0],last:0,ground:true,ride:null,aim:null,unlocked:false,canCast:true,
     links:[natural],quest:journey(signal),luna:newLuna(),finished:false,sprint:0,transfer:0,impact:0,bank:0,rings:0,airJumped:false}
-  let coyote=.12,jumpBuffer=0,rideTime=0,bend=0,airTime=0,departure=0
+  let coyote=.12,jumpBuffer=0,rideTime=0,bend=0,airTime=0,floatTime=0,departure=0
   const origin=v(),bearing=v()
   function aim(dir,next){
     // A fresh Q starts with no curve, even at the same point as a
@@ -279,7 +283,7 @@ export function createPlayer(signal=()=>{}){
     const speed=line===natural&&!state.unlocked?10.45:clamp(10+length*.16,11,17)
     state.ride={line,reverse,u,cast,length,start:p.clone(),speed}
     state.aim=null;state.near=null;state.sprint=0;state.ground=false
-    rideTime=0;coyote=0;departure=state.transfer=0;state.canCast=!cast
+    rideTime=airTime=floatTime=0;coyote=0;departure=state.transfer=0;state.canCast=!cast
     signal('ride')
   }
   function land(floor,hard){
@@ -289,8 +293,13 @@ export function createPlayer(signal=()=>{}){
       if(floor.id!==state.last)signal('place',floor.name)
       state.last=floor.id
       if(shore(p.x,p.z)<.97||islandAt(p.x,p.z,-.4))safe.copy(p)
+      // Wading along the waterline, keep the way back a few steps inland.
+      else if(!cityOf(floor.id)){
+        const x=lerp(p.x,-2,.08),z=lerp(p.z,-29,.08)
+        safe.set(x,elevation(x,z),z)
+      }
     }
-    coyote=.115;airTime=0;state.airJumped=false
+    coyote=.115;airTime=floatTime=0;state.airJumped=false
   }
   function rescue(homeward=false){
     state.luna.gliding=false;state.luna.guide=0;state.luna.chat=null;state.luna.voice=0
@@ -301,7 +310,9 @@ export function createPlayer(signal=()=>{}){
       state.quest.parked=null
       if(state.voyage){
         state.voyage.panel=state.voyage.run=null
-        if(state.visits.post?.port)state.visits.post=null
+        // This skips the walk that a delivery times, and Vesper's postbox
+        // is nine metres from the landing. No letter comes along.
+        state.visits.post=null
       }
     }
     state.ride=null;state.sprint=state.transfer=0;state.aim=null;state.yaw=Math.PI
@@ -362,7 +373,10 @@ export function createPlayer(signal=()=>{}){
       dest.lerp(r.start,1-MathUtils.smoothstep(rideTime,0,.16))
       // A walking house or train can cross an otherwise clear shortcut.
       const hit=obstruction(p,dest,state.quest)
-      if(hit<=1){
+      // One drawn from beside a wall may brush it again on the way back. In
+      // the last few centimetres that is an arrival.
+      const arriving=p.distanceToSquared(r.line.curve.points.at(r.reverse?0:-1))<.09
+      if(hit<=1&&!arriving){
         p.lerp(dest,Math.max(0,hit-.08))
         state.ride=null;state.canCast=true;vel.set(0,-1,0)
         signal('hint','The path is blocked · Try a different bend')
@@ -417,8 +431,9 @@ export function createPlayer(signal=()=>{}){
     for(const axis of ['x','z'])vel[axis]=damp(vel[axis],hasMove?move[axis]*speed:0,response,dt)
     if(glide)vel.y=damp(vel.y,-3.48,8,dt)
     else vel.y-=dt*(vel.y>0&&k.up?23:33)*(state.aim ? .22:1)
-    const old=p.y
+    const old=p.y,wasX=p.x,wasZ=p.z
     p.addScaledVector(vel,dt)
+    const freeX=p.x,freeZ=p.z
     for(const o of obstacles){
       if(o.koiOnly||p.y>o.y+o.h||p.y<o.y-height)continue
       const d=separate(p,o,o.r+radius,o.facade?.angle??state.yaw)
@@ -427,16 +442,31 @@ export function createPlayer(signal=()=>{}){
         if(edge){p.x=edge.x;p.z=edge.z}
       }
     }
+    // Coming down on a roof, slide off it instead of appearing beside it.
+    const shove=Math.hypot(p.x-freeX,p.z-freeZ)
+    if(shove>.3&&!state.ground){
+      const part=Math.min(1,14*dt/shove)
+      p.x=lerp(freeX,p.x,part);p.z=lerp(freeZ,p.z,part)
+      vel.y=Math.max(vel.y,-1.5)
+    }
     const q=state.quest
-    if((q.stage==='open'||q.stage==='arrival'&&!q.walking)&&p.y<q.inn.y+7)
-      separate(p,q.inn,2.4,q.direction)
+    // The inn settles where Nyx may be standing. Usher him off the mooring at
+    // a walk as it arrives, so that he is clear when it comes to rest.
+    const berth=q.stage==='docking'?berths[q.berth].p:null
+    const yard=berth?flat(q.inn,berth)<3.2&&berth:(q.stage==='open'||q.stage==='arrival'&&!q.walking)&&q.inn
+    if(yard&&p.y<yard.y+7)
+      separate(p,yard,Math.min(2.4,Math.hypot(wasX-yard.x,wasZ-yard.z)+5*dt),q.direction)
     const city=cityOf(state.last)
     if(city){
-      const d=Math.hypot(p.x-city.x,p.z-city.z)
-      if(d>city.r-.76){
-        p.x=city.x+(p.x-city.x)*(city.r-.76)/d
-        p.z=city.z+(p.z-city.z)*(city.r-.76)/d
+      // A koi arc can swing out over the sea. After a leap out there, draw
+      // Nyx back over the wall instead of setting him down on it at once.
+      const d=Math.hypot(p.x-city.x,p.z-city.z),edge=city.r-.76
+      const limit=Math.max(edge,Math.hypot(wasX-city.x,wasZ-city.z)-16*dt)
+      if(d>limit){
+        p.x=city.x+(p.x-city.x)*limit/d
+        p.z=city.z+(p.z-city.z)*limit/d
       }
+      if(limit>edge&&p.y>-5){state.ground=false;airTime+=dt;return}
     }
     const floor=surface(p)
     if(!floor||cityOf(floor.id)!==city){
@@ -447,8 +477,13 @@ export function createPlayer(signal=()=>{}){
       land(floor,!state.ground&&airTime>.12)
       state.luna.gliding=false
     }else{
+      // Rising along a steep bank can be slower than the bank itself.
+      p.y=Math.max(p.y,floor.p.y)
       state.ground=false;airTime+=dt
-      if(p.y<-5||airTime>(glide?8:4.5))rescue()
+      // Gliding and aiming slow Nyx down on purpose, so neither counts as a
+      // fall. Letting go just above the ground still leaves time to land.
+      if(glide||state.aim)floatTime+=dt
+      if(p.y<-5||floatTime>8||airTime-floatTime>4.5)rescue()
     }
   }
   function step(dt,k){
@@ -466,12 +501,12 @@ export function createPlayer(signal=()=>{}){
     state.ground=state.canCast=true
     state.aim=state.ride=state.near=null
     state.impact=state.bank=state.transfer=state.sprint=0;state.airJumped=false
-    coyote=.115;jumpBuffer=departure=airTime=rideTime=bend=0
+    coyote=.115;jumpBuffer=departure=airTime=floatTime=rideTime=bend=0
     state.floor=surface(p);state.last=state.floor.id;state.yaw=angle
     const city=cityOf(state.last)
     state.quest.parked=city?branches[city.id-1]:null
     if(city)state.quest.engine=carriageGap
   }
-  function clearJump(){jumpBuffer=departure=airTime=0;coyote=.115;state.airJumped=false}
+  function clearJump(){jumpBuffer=departure=airTime=floatTime=0;coyote=.115;state.airJumped=false}
   return Object.assign(state,{step,rescue,restore,clearJump})
 }

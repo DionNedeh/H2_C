@@ -70,13 +70,16 @@ test('koi share one shape, swim on their own and survive a trail being removed',
   assert.equal(beats.size,7);assert.equal(new Set(fish.map(f=>silk(f).material)).size,7)
   const lost=new Set(),watch=o=>o.addEventListener('dispose',()=>lost.add(o))
   for(const f of fish)for(const m of meshes(f)){watch(m.geometry);watch(m.material)}
-  const tubes=[]
-  scene.traverse(o=>{if(o.geometry?.type==='TubeGeometry'){watch(o.geometry);tubes.push(o.geometry)}})
+  // Everything a path draws besides its fish belongs to that path alone.
+  const paths=trails.map(f=>{
+    const own=[]
+    f.parent.traverse(o=>{if((o.isMesh||o.isPoints)&&!o.userData.shared){own.push(o.geometry,o.material);watch(o.geometry);watch(o.material)}})
+    assert.ok(own.length>=4)
+    return own
+  })
   s.links=[natural]
   fx.update(.2,1/60,s)
-  // Only the silk of the two fish that left, and the ribbons of their trails.
-  const silks=[...lost].filter(o=>o.isMaterial)
-  assert.deepEqual(new Set(silks),new Set(trails.slice(1).map(f=>silk(f).material)))
-  assert.equal([...lost].filter(o=>o.isBufferGeometry).length,6)
-  assert.ok([...lost].every(o=>o.isMaterial||tubes.includes(o)))
+  // Only the silk of the two fish that left, and the braids of their paths.
+  assert.deepEqual(lost,new Set([...trails.slice(1).map(f=>silk(f).material),...paths.slice(1).flat()]))
+  assert.equal(trails[1].parent.parent,null);assert.ok(trails[0].parent.parent)
 })

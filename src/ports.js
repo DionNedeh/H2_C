@@ -14,15 +14,22 @@ import {highStreet} from './shopfront.js'
 import {clocktower,nacreCourt,dial,wardSeals} from './landmarks.js'
 import {quays} from './quays.js'
 import {borders,teaTables,paperFlights} from './streets.js'
+import {brassworks} from './brass-works.js'
+import {makeRoom,inGarden} from './brass-garden.js'
 import {resident} from './citizens.js'
-import {lit,joint,mesh,batcher,random,texture,sweep,rgb} from './art.js'
+import {stroll} from './resident-motion.js'
+import {geo,lit,joint,mesh,batcher,random,texture,sweep,rgb} from './art.js'
 import {masonry} from './harbor-mesh.js'
-import {harborMaterial,tile} from './harbor-atlas.js'
+import {harborMaterial,tile,fronts,columns,straps} from './harbor-atlas.js'
+import {frontage} from './frontage.js'
 import {lanternField} from './lanterns.js'
 import {weatherStone} from './herbarium.js'
-import {prepareFixtures,prepareScenery} from './distance.js'
+import {coarsePatch,prepareFixtures,prepareScenery} from './distance.js'
 import {tileSurface} from './visibility.js'
 import {lawn} from './meadow.js'
+import {commons} from './commons.js'
+import {seats} from './strays.js'
+import {reefCity,coralBough} from './pearl-details.js'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 
 const honey=0xffdb8b,half=Math.PI/2
@@ -32,8 +39,8 @@ const themes=[
 ]
 // Tall residential crescents are a single textured mesh. Keep an open sea
 // view between groups, particularly on the approaches to the two stations.
-function crescent({city:c,main,material,metal,roof,rnd,solid,lamps,foliage,free,street}){
-  const m=masonry(main,material),warm=c===brass,sprigRnd=random(6151+c.id)
+function crescent({city:c,main,metal,roof,rnd,solid,lamps,foliage,free,street,works,dwellings}){
+  const m=masonry(main,frontage(),0,null,true),warm=c===brass,sprigRnd=random(6151+c.id)
   for(let j=0;j<38;j++){
     const a=j*tau/38,dx=Math.sin(a),dz=Math.cos(a)
     if(j%7===0||j%7===1||warm&&dx<-.72&&dz>-.12||!warm&&dz>.81)continue
@@ -48,20 +55,35 @@ function crescent({city:c,main,material,metal,roof,rnd,solid,lamps,foliage,free,
       base=Math.min(base,elevation(x+s*dz*w*.5+t*dx*1.74,z-s*dx*w*.5+t*dz*1.74)-.16)
     }
     m.block(x,base,z,w,y+.26-base,3.48,angle,tile.panel,col)
-    m.block(x,y+.21,z,w,h,3.19,angle,style[j%3],col,roof)
+    // Every other house of the clock city keeps a workshop, with its door
+    // beside it. The rest have theirs in the middle, at the top of two steps.
+    const front=warm&&works.fronts.length%2===0?fronts.workshop:fronts.door
+    m.block(x,y+.21,z,w,h,3.19,angle,style[j%3],col,roof,1,front)
+    // The steps stay inside the ring that keeps Nyx off the wall.
+    const porch=front===fronts.workshop?(columns[0]-.5)*w:0
+    for(const [rise,wide,reach] of porch?[[.1,1.16,1.74]]:[[.2,1.3,1.86],[.08,1.62,2.08]]){
+      m.block(x-dx*reach-dz*porch,base-.3,z-dz*reach+dx*porch,wide,y+rise-base+.3,.44,angle,tile.panel,col)
+    }
     m.block(x,y+.15+h,z,w+.3,.17,3.62,angle,tile.panel,metal)
-    for(const k of [.33,.66])m.block(x,y+h*k,z,w+.18,.13,3.32,angle,0,metal)
+    for(const l of straps(h,warm))m.block(x,y+.21+l,z,w+.18,.13,3.32,angle,0,metal)
+    if(!warm)dwellings.push({x,y,z,w,h,angle,j})
     let tip=y+h+.28
+    // Bays, workshops, hoists and stacks make each house of the clock city
+    // its own. They only add to the walls and leave the plot as it was.
+    works?.house(m,{x,y,z,w,h,angle,j,top:tip,domed:j%3===0,col})
     if(!warm||j%3===0){
+      const dome=[[1.721,0],[1.59,.56],[1.31,1.29],[.938,1.83],[.18,2.38],[0,2.51]]
       m.drum(x,tip,z,1.48,1.94,16,tile.gallery,col,1.32,4)
       tip+=1.94
-      m.turn(x,tip,z,[[1.721,0],[1.59,.56],[1.31,1.29],[.938,1.83],[.18,2.38],[0,2.51]],20,tile.dome,warm?0x80c2a7:0x9e8adf,1.39,4)
+      if(works)works.cap(m,x,tip,z,dome,11,j)
+      else m.turn(x,tip,z,dome,20,tile.dome,0x9e8adf,1.39,4)
       tip+=2.47
     }else{
       tip=m.roof(x,tip,z,w+.23,2.97,3.64,angle,0x93bfba,j%3)-.047
     }
     m.turn(x,tip,z,[[.16,0],[.05,1.22],[.19,1.35],[0,1.58]],7,0,metal,2)
     lamps.light(x,tip+1.34,z,1.95,warm?0xffab55:0xff92d9)
+    if(works)works.fronts.at(-1).tip=tip+1.58
     foliage.vine(x-dx*1.71,y+h+.16,z-dz*1.71,angle,1.33)
     // A wall needs shade at its foot to sit on the plot. Two small pools
     // follow the slope where one would lift off it, and neither is laid
@@ -70,7 +92,9 @@ function crescent({city:c,main,material,metal,roof,rnd,solid,lamps,foliage,free,
     for(const side of [-1,1]){
       const u=x-dx*1.7-dz*.95*side,q=z-dz*1.7+dx*.95*side,floor=elevation(u,q)
       if(Math.abs(elevation(u-dz*.7,q+dx*.7)+elevation(u+dz*.7,q-dx*.7)-2*floor)<.03)lamps.pool(u,floor,q,2.8,2.8)
-      const p=here(x-dx*1.95-dz*.9*side,z-dz*1.95+dx*.9*side)
+      // A door beside a workshop sends the bush in front of it to the corner.
+      const off=porch&&side<0?w*.5+.2:.9
+      const p=here(x-dx*1.95-dz*off*side,z-dz*1.95+dx*off*side)
       if(street(p.x,p.z)>.2&&free(p.x,p.z,.1))foliage.bush(p.x,p.y,p.z,.8,sprigRnd)
     }
     solid(x,y-.74,z,2.19,tip-y+2.51)
@@ -78,7 +102,7 @@ function crescent({city:c,main,material,metal,roof,rnd,solid,lamps,foliage,free,
   m.flush(c.name+' · Sea wall residences')
 }
 function highRoad(ctx){
-  const {city:c,main,close,updates,fine,solid,foliage,lamps,roof,wall,metal,accent}=ctx
+  const {city:c,main,close,updates,fine,solid,foliage,lamps,roof,wall,metal,accent,works}=ctx
   const houses=guestHouses.filter(r=>r.city===c),signs=highStreet(close,updates,houses)
   const skyline=masonry(main,ctx.material)
   for(const r of houses){
@@ -98,6 +122,7 @@ function highRoad(ctx){
     else far.turn(0,6.06,0,[[1.17,0],[1.19,1.17],[.07,2.63]],12,tile.dome,0x8e80c1)
     townhouse(g,color,top,false,{put,flush(){},stripe:c===brass?0xac3437:0x4a3c85})
     signs.hang(r,g,put,foliage)
+    works?.shop(g,variant)
     solid(x,y-.43,z,2.01,8.41*g.scale.y,{x,y:y-.09,z,angle,scale:1,stretch:g.scale.y})
     // A hanging brass conservatory or a pearly observatory above the attic.
     if(c===brass){
@@ -110,7 +135,6 @@ function highRoad(ctx){
       put('gilt',metal,0,9,0,.066,1.05,.066)
     }else{
       put('lustre',roof,0,7.09,0,1.19,1.31,1.18)
-      for(let j=0;j<6;j++)put('ring',metal,0,7.1,0,1.2,1.34,1.28,0,j*Math.PI/6)
       put('bud',accent,0,8.51,0,.142,.242,.142,0,0,0,true)
     }
     for(const k of [-1,1]){
@@ -147,6 +171,7 @@ function terminal(ctx){
   ctx.gateway=new T.Box2().setFromCenterAndSize(new T.Vector2(x,z),
     city===brass?new T.Vector2(5.47,.35):new T.Vector2(.35,5.47))
   const frame=ctx.frame.inFrame(arch.matrix)
+  ctx.works?.gate(arch.matrix)
   arch.name=city.name+' · station gateway'
   far('enamel',roof,p.x,y+.013,p.z,1.21,.066,1.21)
   medallion(main,city.id,p.x,y+.051,p.z,1.064)
@@ -213,7 +238,7 @@ function terminal(ctx){
   for(const s of [-1,1])mesh(arch,new T.PlaneGeometry(5.14,1.21),sign,0,4.21,s*.11).rotation.y=s===1?0:Math.PI
 }
 function gardens(ctx){
-  const {city:c,rnd,street,free,foliage,far,put,glow,solid,main,lamps,flowers,accent,routes}=ctx
+  const {city:c,rnd,street,free,foliage,far,put,glow,solid,main,lamps,flowers,accent,routes,works}=ctx
   const warm=c===brass
   const flower=()=>flowers[Math.floor(rnd()*flowers.length)]
   // The city's own stream decides where each tree, bed and lamp stands.
@@ -238,7 +263,8 @@ function gardens(ctx){
     // Fruit hangs from the underside of a cushion, which thickens with the
     // tree. The .19 is ring over wide, squared and rounded, and has to
     // follow them by hand.
-    const belly=deep*Math.sqrt(scale*scale-.19)
+    const belly=deep*Math.sqrt(scale*scale-.19),limbs=[]
+    works?.trees.push({x,y,z,h,scale,limbs})
     solid(x,y-.41,z,.366*scale,h+.63);n++
     lamps.pool(x,y,z,3.81,3.74)
     const branch=(pts,radii)=>timber.push(sweep(pts,radii,1,9,13,(f,a)=>stain(.06+.69*f,f,a)))
@@ -265,26 +291,23 @@ function gardens(ctx){
     for(let j=0;j<7;j++){
       const turn=j*2.4+a,dx=Math.sin(turn),dz=Math.cos(turn),reach=(1.03+rnd()*1.46)*scale
       const u=x+dx*reach,w=z+dz*reach,top=y+h*(.741+rnd()*.37)
+      limbs.push([u,top,w])
       branch([fork,v(x+.49*reach*dx,y+.71*h,z+.39*reach*dz),v(u,top-.53,w),v(u+.15*dx,top,w+.26*dz)],[.161,.113,.079,.015])
       foliage.bough(u,top,w,scale*(warm?1.41:1.07),warm?1.44:1.96)
+      // Pearlveil's boughs carry coral, dealt from the same hand.
+      if(!warm){coralBough(ctx,{x,z,u,top,w,scale,turn,tree:n,bough:j},flower,rnd);continue}
       for(let k=0;k<9;k++){
         const b=k*2.39,xx=u+ring*Math.cos(b),zz=w+ring*Math.sin(b)
         // Each leaf is rooted in the cushion and leans out along its own
-        // radius: a ruff around the orchard's rims, an open fan of coral.
-        // The ruff is slim and tips down a little. A fuller leaf that
-        // points at the eye shows as a stud on the face of its cushion.
-        const hue=warm?(k%2?0x958741:0xb74f45):flower(),lean=warm?1.5+.45*rnd():.659+rnd()
-        const len=(warm?.52:.8)*scale,out=ring+.5*len*Math.sin(lean)
-        put('shard',hue,u+out*Math.cos(b),top+.5*len*Math.cos(lean),w+out*Math.sin(b),warm?.21:.243,len,warm?.05:.096,lean,half-b)
-        if(k%3===0)put('bud',warm?0xf58138:0x73dbea,xx,top-.09-belly,zz,.142,.164,.139)
+        // radius, a ruff around the rim that tips down a little. A fuller
+        // leaf that points at the eye shows as a stud on the cushion's face.
+        const lean=1.5+.45*rnd(),len=.52*scale,out=ring+.5*len*Math.sin(lean)
+        put('shard',k%2?0x958741:0xb74f45,u+out*Math.cos(b),top+.5*len*Math.cos(lean),w+out*Math.sin(b),.21,len,.05,lean,half-b)
+        if(k%3===0)put('bud',0xf58138,xx,top-.09-belly,zz,.142,.164,.139)
       }
       glow('bud',accent,u,top-.1-deep*scale,w,.07,.126,.07)
       lamps.light(u,top-.07-deep*scale,w,1.29,accent,.42)
-      if(!warm){
-        put('pole',0xead1e2,u,top-.583,w,.012,1.169,.012)
-        for(let k=0;k<8;k++)put('bud',k%2?0xf7d7ec:0xc37de3,u+.024*Math.sin(k),top-.091-k*.149,w,.05)
-      }
-      far('crown',(warm?[0x9e4646,0x8a3a4c,0xb05c3e]:[0x69469e,0x51489c,0x7c4a94])[j%3],u,top-.02,w,wide*scale,deep*scale,.766*scale,0,turn)
+      far('crown',[0x9e4646,0x8a3a4c,0xb05c3e][j%3],u,top-.02,w,wide*scale,deep*scale,.766*scale,0,turn)
     }
   }
   if(timber.length){
@@ -306,8 +329,13 @@ function gardens(ctx){
   }
   for(let i=0;i<430;i++){
     const a=tau*rnd(),r=Math.sqrt(rnd())*32.91
-    const {x,y,z}=spot(c,Math.sin(a)*r,Math.cos(a)*r)
+    let {x,y,z}=spot(c,Math.sin(a)*r,Math.cos(a)*r)
     if(street(x,z)<.39||!free(x,z,.37))continue
+    if(works){
+      // A bed dealt into the middle of a clock garden frames it instead.
+      const [u,w]=makeRoom(x,z,(x,z)=>street(x,z)>=.39&&free(x,z,.37)&&!inGarden(x,z,.3))
+      if(u!==x||w!==z)({x,y,z}=here(u,w))
+    }
     const s=.26+.79*rnd()
     foliage.bush(x,y,z,s)
     const hue=flower()
@@ -330,6 +358,8 @@ function gardens(ctx){
       const {x,y,z}=here(a.x+dir.z*side,a.z-dir.x*side)
       if(!free(x,z,.46)||used.some(p=>p.distanceTo(a)<5.32)||street(x,z)<.182)continue
       used.push(a)
+      // Every other lamp by the pearl streets burns coral.
+      const accent=warm||used.length%2?ctx.accent:0xff9c86
       const h=used.length%3?1.27:2.93
       solid(x,y-.163,z,.154,h+.56)
       // The illuminated globe survives the distance cut. Keep its support
@@ -337,7 +367,8 @@ function gardens(ctx){
       far('copper',ctx.metal,x,y+h*.49,z,.061,h+.062,.061)
       put('enamel',ctx.roof,x,y+.17,z,.207,.44,.207)
       for(const k of [.061,.36,h])put('giltPost',ctx.metal,x,y+k,z,.223,.074,.223)
-      far('bud',accent,x,y+h+.27,z,.192,.32,.192,0,0,0,true)
+      if(works)works.lamp(x,y+h+.27,z)
+      else far('bud',accent,x,y+h+.27,z,.192,.32,.192,0,0,0,true)
       far('spike',ctx.roof,x,y+h+.697,z,.319,.332,.319)
       put('giltPost',ctx.metal,x,y+h+.532,z,.249,.058,.249)
       put('gem',ctx.metal,x,y+h+.92,z,.071,.16,.071)
@@ -362,35 +393,30 @@ function neighbours({city:c,close,updates}){
   let dressing
   const wait=t=>dressing===t||(dressing=t,false)
   for(const walk of ramblers.filter(r=>r.city===c)){
-    let phase=walk.sketch,last=0,feet=0,animate,model,local
+    const {center:p,dx,dz}=walk,stroller=stroll({x:p.x,z:p.z,along:[dx,dz],across:[.47,-.53],start:walk.sketch,seed:walk.sketch+.71})
+    let last=0,animate,model,local
     updates.push((t,cam,s)=>{
       local??=s.visits.locals.find(r=>r.name===walk.name)
       if(!local)return
       const dt=Math.min(.08,t-last);last=t
-      const {center:p,dx,dz}=walk
       if(!close.parent){
         if(model)showBranch(close,model,false)
         return
       }
       if(!animate){
         if(wait(t))return
-        animate=resident(close,walk.kind,...p.toArray(),.87,{city:c.id,variant:walk.sketch%2,detail:false})
+        animate=resident(close,walk.kind,...p.toArray(),.87,{city:c.id,variant:walk.sketch%2,detail:false,who:walk.name})
+        animate.stand=local.p
         prepareDraws(animate.root)
         model=animate(t,s);model.name=walk.name
       }
       showBranch(close,model,true)
       const talk=s.visits.speaking===local
-      if(!talk)phase+=dt*.41
-      const x=p.x+dx*Math.sin(phase)+.47*Math.cos(phase)
-      const z=p.z+dz*Math.sin(phase)-.53*Math.cos(phase)
-      const vx=dx*Math.cos(phase)-.47*Math.sin(phase)
-      const vz=dz*Math.cos(phase)+.53*Math.sin(phase)
-      const speed=talk?0:.41*Math.hypot(vx,vz)
-      const angle=talk?Math.atan2(s.p.x-x,s.p.z-z):Math.atan2(vx,vz)
-      feet+=dt*speed*6.83
-      local.p.set(x,elevation(x,z),z)
+      const at=stroller(dt,talk,s,model.position.y),ox=s.p.x-at.x,oz=s.p.z-at.z
+      const facing=talk||at.met||at.resting&&ox*ox+oz*oz<30?Math.atan2(ox,oz):at.heading
+      local.p.set(at.x,elevation(at.x,at.z),at.z)
       model.position.copy(local.p)
-      animate(t,s,angle,talk,Math.sin(feet)*Math.min(1,speed),null,Math.cos(feet)*Math.min(1,speed))
+      animate(t,s,facing,talk)
     })
   }
   const cast=keepers.filter(k=>k.city===c).map((k,i)=>({k,i}))
@@ -406,7 +432,8 @@ function neighbours({city:c,close,updates}){
       }
       if(!actor.animate){
         if(wait(t))continue
-        actor.animate=resident(close,k.kind,...p.toArray(),i?1.03:1.16,{variant:i%2+1,detail:true,city:c.id})
+        actor.animate=resident(close,k.kind,...p.toArray(),i?1.03:1.16,{variant:i%2+1,detail:true,city:c.id,who:k.name})
+        actor.animate.stand=p
         prepareDraws(actor.animate.root)
         actor.root=actor.animate(t,s,i*2.4)
         actor.root.name=k.name
@@ -418,6 +445,31 @@ function neighbours({city:c,close,updates}){
       actor.animate(t,s,angle,talking)
     }
   })
+}
+// An icosahedron with soft normals looks rounder than a coarse sphere of
+// nearly twice the faces. It is swollen a little to keep the same outline.
+function pebble(){
+  const g=new T.IcosahedronGeometry(1)
+  g.setAttribute('normal',g.attributes.position.clone())
+  return g.scale(1.1,1.1,1.1)
+}
+// The clock gardens fill the middle distance of Brasswick with leaves,
+// blooms and wheels of their own. Give the small round things their plain
+// shapes a little sooner there, where a few pixels cannot tell them apart.
+function thinOut(close){
+  const plans=new Map([
+    [geo.ring,[()=>new T.TorusGeometry(1,.018,4,24),12,Infinity]],
+    [geo.bud,[pebble,15,Infinity]],
+    [geo.leaf,[()=>new T.OctahedronGeometry(1),15,102]],
+    [geo.shard,[()=>new T.OctahedronGeometry(1),15,102]]
+  ])
+  for(const batch of close.children){
+    const g=batch.geometry
+    if(batch.userData.flowers){
+      batch.userData.flowers=false
+      batch.userData.detailPlan=[()=>coarsePatch(g,15,3,5,2),10,102]
+    }else if(plans.has(g))batch.userData.detailPlan=plans.get(g)
+  }
 }
 // Skyline and walkable detail have separate batches. The gardens and fine
 // metalwork are culled as a group before the costs of their shadow passes.
@@ -443,24 +495,34 @@ export function ports(context){
       return true
     }
     const ctx={main,close,city,frame,fine,far:frame.put,put:fine.put,glow,solid,free,updates:detail,foliage,lamps,material,
+      ripple:(x,z,strength)=>scene.userData.ripple?.(x,z,strength),
       ...themes[city.id-1],source,rnd,garden:context.garden}
     main.name=city.name
     scene.userData.streets.push(close)
     Object.assign(ctx,quays(ctx))
+    ctx.works=city===brass?brassworks(ctx):null
     highRoad(ctx);terminal(ctx);wardSeals(ctx)
     if(city===brass)clocktower(ctx)
     else nacreCourt(ctx)
     crescent(ctx);teaTables(ctx);gardens(ctx);borders(ctx);neighbours(ctx);paperFlights(ctx)
+    if(city===brass)ctx.works.finish()
+    else reefCity(ctx)
     ctx.lamplight(scene.userData.lanterns)
     ctx.garden.flushFlowers(close)
     fine.flush();frame.flush()
+    if(ctx.works)thinOut(close)
     weatherStone(close)
     // The pads and shards over the lawns part for Nyx as Vesper's boughs do.
     dressCanopy([...main.children,...close.children],city===brass?0xe9a24f:0x86e6e0,ctx.accent,'shard')
     const showHarbor=prepareFixtures(main,{roomy:true})
     // Lit windows and lamps belong to the skyline, not to the street detail.
     const flicker=lamps.finish()
-    const showLawn=lawn(ctx)
+    // No tuft comes up through gravel, glass or a bed of flowers.
+    const showLawn=lawn(ctx.works?{...ctx,free:(x,z,r)=>!inGarden(x,z,.05)&&free(x,z,r)}:ctx)
+    // Turf, ground cover and small plants fill what is left around them. The
+    // seats of the strays are set down later, so their places are kept.
+    const pools=(ctx.planted??[]).filter(p=>p.kind==='pool')
+    const showTurf=commons(ctx,{marks:[...anchors,...seats],keep:ctx.works?(x,z)=>+!inGarden(x,z,.05):(x,z)=>+!pools.some(p=>Math.hypot(p.x-x,p.z-z)<1.5)})
     const showDetails=prepareScenery(close,{roomy:true})
     const center=spot(city,0,0),distant=ctx.distantShops
     updates.push((t,camera,s,sun)=>{
@@ -474,6 +536,7 @@ export function ports(context){
       showHarbor(camera,sun)
       showBranch(main,close,d<(cutoff+(close.visible?2:0))**2)
       showLawn(t,camera,close.visible&&d<52**2,scene.userData.reduced)
+      showTurf(t,camera,close.visible&&d<52**2,scene.userData.reduced)
       distant.visible=!close.visible
       close.userData.reduced=scene.userData.reduced
       if(d<156**2)for(const update of detail)update(t,camera,s,sun)

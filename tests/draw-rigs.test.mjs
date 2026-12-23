@@ -112,11 +112,11 @@ test('Nyx keeps the weighted hems, head and tail through a turn, and the shadow 
 })
 
 test('welding keeps joints and sides apart, and gives up rather than mixing them',()=>{
-  const build=(joints,shift=0)=>{
+  const build=(joints,shift=0,slot=0)=>{
     // Two small triangles a millimetre apart, and one of ordinary size.
     const at=[0,0,0, .1,0,0, 0,.1,0,  .001,0,0, .101,0,0, .001,.1,0,  0,0,0, .001,0,0, 0,.001,0].map(x=>x+shift)
     const skinIndex=new Uint16Array(36),skinWeight=new Uint8Array(36)
-    for(let i=0;i<9;i++){skinIndex[4*i]=joints[i/3|0];skinWeight[4*i]=255}
+    for(let i=0;i<9;i++){skinIndex[4*i+slot]=joints[i/3|0];skinWeight[4*i+slot]=255}
     return {position:new T.BufferAttribute(new Float32Array(at),3),
       skinIndex:new T.BufferAttribute(skinIndex,4),skinWeight:new T.BufferAttribute(skinWeight,4,true)}
   }
@@ -127,7 +127,12 @@ test('welding keeps joints and sides apart, and gives up rather than mixing them
   assert.deepEqual(simplify(build([0,7,0]),index,.02),[0,1,2,3,4,5])
   // A face seen from behind is another face.
   assert.equal(simplify(build([0,0,0]),[0,1,2,3,5,4],.02).length,6)
-  assert.equal(simplify(build([0,32,0]),index,.02),null)
+  // A skirt and two ears need more joints than a hand has fingers.
+  assert.deepEqual(simplify(build([0,32,0]),index,.02),[0,1,2,3,4,5])
+  assert.deepEqual(simplify(build([31,255,31]),index,.02),[0,1,2,3,4,5])
+  assert.equal(simplify(build([0,256,0]),index,.02),null)
+  // A hem that hangs from its last joint alone still knows which side it is.
+  for(const slot of [1,2,3])assert.deepEqual(simplify(build([12,29,12],0,slot),index,.02),[0,1,2,3,4,5])
   assert.equal(simplify(build([0,0,0],2.7),index,.02),null)
 })
 

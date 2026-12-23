@@ -5,10 +5,15 @@ import {letters} from './letters.js'
 import {chapter,wardPins,doors,wildlife,entryById,entryPlace,lockedPort,prisms,landmarks} from './almanac.js'
 import {activity} from './visits.js'
 import {berths} from './journey.js'
+import {saveNotice} from './save.js'
 import {feats,ranks,rankAt,totalStars,describeStar,districtPins,nextFestival,placeOf,sourceOf,chooseTrail,stops,travelStatus} from './progress.js'
 import {engraving} from './fox-chart.js'
 import {memories,postcards,conversations,heard,duet} from './luna.js'
 import {printCard} from './postcards.js'
+import {peoplePage,chapterCrops,crop} from './people-page.js'
+import {peopleTotals,completion} from './whos-who.js'
+import {flyHome} from './hud-ui.js'
+import {lessMotion} from './comfort.js'
 
 const paths={
   moon:'M16 3A9.5 9.5 0 1 0 21 17A8.5 8.5 0 0 1 16 3ZM18 6L19 9L22 10L19 11L18 14L17 11L14 10L17 9Z',
@@ -21,11 +26,12 @@ const paths={
   log:'M4 8A9 9 0 1 1 4 16M4 3V8H9M12 7V12L16 14',
   pin:'M5 10A7 7 0 1 1 19 10Q19 15 12 22Q5 15 5 10ZM10 10A2 2 0 1 1 14 10A2 2 0 1 1 10 10',
   lock:'M6 10H18V21H6ZM8 10V7A4 4 0 1 1 16 7V10M12 14V17',
-  check:'M4 12L9 17L20 6'
+  check:'M4 12L9 17L20 6',
+  people:'M8.5 4A3.5 3.5 0 1 1 8.49 4M2 20Q2 12 8.5 12T15 20ZM15 5A3.2 3.2 0 1 1 15 11.2M16.5 13Q22 13.5 22 20H18'
 }
 const glyph=id=>`<svg aria-hidden="true" viewBox="0 0 24 24"><path d="${paths[id]}"/></svg>`
 const tabs=[
-  ['story','Story & feats','book'],['voyage','Moon atlas','star'],['luna','Luna','moon'],['areas','Districts','compass'],['orders','Orders','cup'],
+  ['story','Story & feats','book'],['voyage','Moon atlas','star'],['luna','Luna','moon'],['people','Who’s who','people'],['areas','Districts','compass'],['orders','Orders','cup'],
   ['post','Night Post','mail'],['trails','Star trails','comet'],['log','History','log']
 ]
 const placeName=id=>allDistricts[id].name
@@ -110,12 +116,12 @@ export function atlasGroups(s){
   ].filter(([, ,left])=>left)
 }
 
-export function journalUI(el,s,{track,travel,save,celebrate,panorama}){
+export function journalUI(el,s,{track,travel,save,celebrate,panorama,warn}){
   const j=s.journal,a=s.visits,body=el('records'),count=()=>j.earned.size
   let tab='story',filter='all',region='',noticeTime=0
   const tabButtons=tabs.map(([id,name,icon])=>{
     const b=document.createElement('button')
-    b.innerHTML=glyph(icon)+'<span>'+name+'</span><em></em>'
+    b.innerHTML=glyph(icon)+'<span>'+name+'</span><i></i><em></em>'
     b.onclick=()=>show(id)
     el('chapters').append(b)
     return b
@@ -132,16 +138,20 @@ export function journalUI(el,s,{track,travel,save,celebrate,panorama}){
   el('byDistrict').append(...allDistricts.map(r=>new Option(r.name,r.id)))
   el('byDistrict').onchange=()=>{region=el('byDistrict').value;renderList()}
   for(const b of el('stateFilter').children)b.onclick=()=>{filter=b.dataset.mode;renderList()}
-  function hud(){
+  // The ring round the crest and the thread under the book share one number.
+  function fill(){
     const i=rankAt(count()),rank=ranks[i],next=ranks[i+1]
+    el('hud').style.setProperty('--rank',next?((count()-rank.at)/(next.at-rank.at)*100).toFixed(1):100)
+  }
+  function hud(){
+    const i=rankAt(count()),rank=ranks[i]
     el('level').textContent='Lv. '+(i+1)
     const button=el('openBook')
     button.dataset.tip='Journal ([J]) · '+rank.name+' · '+starCount(count())+' stars'
     button.title=promptText(button.dataset.tip)
-    el('levelMeter').style.width=(next?(count()-rank.at)/(next.at-rank.at)*100:100)+'%'
   }
   function head(){
-    hud()
+    hud();fill()
     const i=rankAt(count()),rank=ranks[i],next=ranks[i+1]
     const lunar=tab==='voyage'
     el('foxSky').classList.toggle('lunar',lunar)
@@ -149,20 +159,57 @@ export function journalUI(el,s,{track,travel,save,celebrate,panorama}){
     el('viewStars').hidden=!!(s.room||s.visits.post||s.ride||s.quest.trip||s.voyage.panel||s.voyage.run||!s.ground||['choose','music'].includes(s.quest.stage))
     el('rankName').textContent=rank.name
     el('rankNumber').textContent='Level '+(i+1)
-    el('rankFill').style.width=el('levelMeter').style.width
+    el('rankFill').style.width=el('hud').style.getPropertyValue('--rank')+'%'
     el('rankNext').textContent=next?(next.at-count())+' more to '+next.name:'The Astral Fox shines over Vesper'
     el('totalStars').textContent=lunar?s.voyage.marks.size+' / '+entryById.size+' lights':starCount(count())+' stars'
     el('saveState').textContent=j.status
     el('saveState').classList.toggle('temporary',j.status.startsWith('Session'))
+    const met=peopleTotals(s)
     const scores=[feats.filter(f=>j.earned.has(f.id)).length+' / '+feats.length,
       s.voyage.marks.size+' / '+entryById.size,
       s.luna.memories.size+s.luna.postcards.size+' / '+conversations.length,
+      met.met+' / '+met.all,
       (districtPins.filter(d=>j.earned.has(d.id)).length+wardPins.filter(w=>s.voyage.marks.has(w.id)).length)+' / '+allDistricts.length,
       a.done.size+' / '+allAddresses.length,a.best.size+' / '+allAddresses.length,(i+1)+' / '+ranks.length,'']
     tabButtons.forEach((b,k)=>{
       b.setAttribute('aria-pressed',String(tab===tabs[k][0]))
       b.lastElementChild.textContent=scores[k]
+      b.style.setProperty('--part',share(scores[k])*100+'%')
     })
+    const score=scores[tabs.findIndex(x=>x[0]===tab)]
+    el('tally').hidden=!score
+    el('tallyCount').textContent=score
+    el('tallyFill').style.setProperty('--part',share(score))
+    const whole=completion(journeyTotals(s),{totalStars,totalLights:entryById.size,totalShared:conversations.length})
+    el('wholeCount').textContent=whole+'%'
+    el('wholeRing').style.setProperty('--whole',whole)
+  }
+  const share=score=>{
+    const [n,all]=score.split(' / ').map(Number)
+    return all?n/all:0
+  }
+  // Turning to another chapter lifts a blank leaf across the page. The new
+  // text is already underneath, so a quick reader never waits for the paper.
+  function turnLeaf(){
+    // The page only clears where nothing may turn.
+    body.animate([{opacity:.25},{opacity:1}],{duration:360,easing:'ease-out'})
+    if(lessMotion())return
+    el('leaf').animate([
+      {visibility:'visible',transform:'rotateY(0deg)',opacity:1},
+      {visibility:'visible',transform:'rotateY(-74deg)',opacity:1,offset:.6},
+      {visibility:'visible',transform:'rotateY(-112deg)',opacity:0}
+    ],{duration:460,easing:'cubic-bezier(.4,.1,.3,1)'})
+  }
+  function meters(li,rows){
+    const box=document.createElement('div')
+    box.className='meters'
+    for(const [name,n,all] of rows){
+      const line=document.createElement('div'),label=document.createElement('span'),bar=document.createElement('i'),total=document.createElement('span')
+      label.textContent=name;total.textContent=n+' / '+all
+      bar.style.setProperty('--part',n/all*100+'%')
+      line.append(label,bar,total);box.append(line)
+    }
+    li.querySelector('.entry').append(box)
   }
   function row(info,icon){
     const li=document.createElement('li')
@@ -171,6 +218,7 @@ export function journalUI(el,s,{track,travel,save,celebrate,panorama}){
     li.innerHTML='<div class="stamp">'+glyph(stamp)+'</div><div class="entry"><div class="where"></div><h4></h4><div class="detail"></div></div>'
     li.querySelector('h4').textContent=info.title
     li.querySelector('.where').textContent=(info.done&&tab!=='areas'?'Complete · ':info.current?'Active · ':'')+info.where
+    li.querySelector('.detail').dataset.ink='caps'
     writePrompt(li.querySelector('.detail'),(info.unlock?info.unlock+'. ':'')+info.hint)
     if(info.letter){
       const [to,line]=info.letter
@@ -284,7 +332,7 @@ export function journalUI(el,s,{track,travel,save,celebrate,panorama}){
       ]
       for(const [at,name,desc] of gifts){
         const gift=document.createElement('div')
-        gift.className='gift'+(n>=at?' ready':'')
+        gift.className='gift'+(n>=at?' ready':'');gift.dataset.ink='caps'
         writePrompt(gift,(n>=at?'✦  ':at+(at===1?' memory · ':' memories · '))+name+'  ·  '+desc)
         card.querySelector('.entry').append(gift)
       }
@@ -310,9 +358,21 @@ export function journalUI(el,s,{track,travel,save,celebrate,panorama}){
     }
   }
   let citiesOnly=false
-  function renderList(preserve=false){
+  // The pressed button goes away with the old list. Its row takes the focus
+  // over when it is still there, or else the new list itself.
+  function keepPlace(rebuild){
+    const held=document.activeElement,entry=held&&held!==body&&body.contains(held)?held.closest('li'):null
+    if(!entry&&held!==el('allShores')){rebuild();return}
+    const name=entry?.querySelector('h4,h3')?.textContent
+    rebuild()
+    const again=name&&[...body.children].find(li=>li.querySelector('h4,h3')?.textContent===name)?.querySelector('button:not(:disabled)')
+    if(entry||held.hidden)(again||body).focus({preventScroll:true})
+  }
+  const renderList=preserve=>keepPlace(()=>list(preserve))
+  function list(preserve=false){
     const scroll=body.scrollTop
     body.replaceChildren()
+    body.classList.toggle('people',tab==='people')
     const shops=tab==='orders'||tab==='post'
     el('byDistrict').hidden=!shops
     el('byDistrict').value=region
@@ -325,6 +385,7 @@ export function journalUI(el,s,{track,travel,save,celebrate,panorama}){
       voyage:!s.quest.roundTrip?'Finish Cato’s circuit in Vesper to open the east line.':
         s.voyage.stage<5?'Restore the great clock in Brasswick to open the north line.':'Explore all three shores to light Luna’s crescent.',
       luna:'Track a place to share a memory. Read past conversations under Done.',
+      people:'Everybody we’ve met, and one or two we haven’t. The pages fill in as the night goes on.',
       areas:travelStatus(s)||(s.voyage.stage<chapter.length?'Travel within Vesper. Finish the story to travel between shores.':'Travel to any discovered district.'),
       orders:'Earn a star in Vesper or a light in the cities. Unfinished orders keep their place.',
       post:'Follow five chimes to the postbox. Open delivered letters under Done.',
@@ -335,6 +396,7 @@ export function journalUI(el,s,{track,travel,save,celebrate,panorama}){
     if(tab==='trails')rewards()
     else if(tab==='voyage')moonPage()
     else if(tab==='luna')companionPage()
+    else if(tab==='people')peoplePage(body,s,filter)
     else if(tab==='log'){
       let light=s.voyage.marks.size
       for(const key of [...s.voyage.marks].reverse()){
@@ -350,8 +412,9 @@ export function journalUI(el,s,{track,travel,save,celebrate,panorama}){
       if(tab==='story'&&filter==='all'){
         const {stars,lights,shared,complete}=journeyTotals(s)
         const li=row({title:complete?'Every window is lit':'The night so far',where:complete?'Complete · Nyx & Luna':'Nyx & Luna',
-          hint:stars+' / '+totalStars+' stars   ·   '+lights+' / '+entryById.size+' lights   ·   '+shared+' / '+conversations.length+' Luna stories'},'moon')
+          hint:complete?'All the stars, all the lights and every story.':'Stars belong to Vesper, lights to the moon atlas and stories to Luna.'},'moon')
         li.classList.add('moonChart')
+        meters(li,[['Stars',stars,totalStars],['Lights',lights,entryById.size],['Luna’s stories',shared,conversations.length]])
         if(complete)li.querySelector('.detail').append(document.createElement('br'),'Luna   “I think I can see our whole journey from here.”')
       }
       if(tab==='story'&&s.quest.roundTrip&&filter==='all'){
@@ -393,19 +456,44 @@ export function journalUI(el,s,{track,travel,save,celebrate,panorama}){
   el('allShores').onclick=()=>show(tab,'',filter)
   function show(id,area='',mode='all',onlyCities=false){
     if(!el('foxSky').style.backgroundImage)el('foxSky').style.backgroundImage='linear-gradient(0deg,#171331 0%,#19133844 70%),url("'+panorama+'")'
-    if(!id){head();renderList(true);return}
+    if(!id){
+      if(!el('chapterArt').style.length)el('chapterArt').style.cssText=crop(...chapterCrops[tab],.15)
+      head();renderList(true);return
+    }
+    const turning=tab!==id||!el('chapterArt').style.length
     tab=id;filter=mode;region=area;citiesOnly=onlyCities
     for(const option of el('byDistrict').options){
       option.hidden=onlyCities&&option.value!==''&&!allDistricts[option.value].city
     }
     el('byDistrict').options[0].textContent=onlyCities?'Both cities':'All districts'
     head();renderList()
+    if(turning){
+      el('chapterArt').style.cssText=crop(...chapterCrops[tab],.15)
+      turnLeaf()
+    }
   }
-  const pending=[],lights=[]
+  const pending=[],lights=[],tellSaving=saveNotice(j,el('openBook'),warn)
   s.voyage.onMark=entry=>lights.push(entry)
   j.onAward=(key,where,i,levelUp)=>{
     hud()
     pending.push({key,where,i,levelUp})
+  }
+  function present(lunar){
+    const card=el('award')
+    card.classList.toggle('moonlit',lunar)
+    card.hidden=false
+    if(lessMotion()){card.animate([{opacity:0},{opacity:1}],{duration:460,easing:'ease-out'});return}
+    card.animate([{opacity:0,transform:'translateX(28px) scale(.97)'},{opacity:1,transform:'none'}],{duration:460,easing:'cubic-bezier(.22,.8,.26,1)'})
+    el('awardStar').animate([{transform:'rotate(-140deg) scale(.2)'},{transform:'none'}],{duration:760,easing:'cubic-bezier(.22,.8,.26,1)'})
+  }
+  // The card folds away while its star goes home to the book.
+  function dismiss(){
+    const card=el('award')
+    flyHome(el,el('awardStar'),fill)
+    card.animate([{opacity:1},lessMotion()?{opacity:0}:{opacity:0,transform:'translateX(18px)'}],{duration:260,easing:'ease-in',fill:'forwards'}).onfinish=e=>{
+      e.target.cancel()
+      if(noticeTime<=0)card.hidden=true
+    }
   }
   // Reaching the pier can award a discovery, Koi Leap and a level in
   // the same frame. Show one legible announcement and play one chime.
@@ -418,19 +506,19 @@ export function journalUI(el,s,{track,travel,save,celebrate,panorama}){
     el('awardLabel').textContent=levelUp?'Level '+(i+1)+' · '+ranks[i].name:(pending.length>1?pending.length+' stars':'Star earned')+' · '+starCount(count())
     el('awardTitle').textContent=levelUp?ranks[i].trail+' trail unlocked':title
     writePrompt(el('awardWhere'),travelUnlocked?'Fast travel unlocked · [J] → Districts':levelUp?title:stars.at(-1).place)
-    el('award').hidden=false;noticeTime=levelUp?5:3.7
-    if(!matchMedia('(prefers-reduced-motion: reduce)').matches)el('award').animate(
-      [{opacity:0,transform:'translateX(20px)'},{opacity:1,transform:'translateX(0)'}],{duration:350,easing:'ease-out'})
+    noticeTime=levelUp?5:3.7
+    present(false)
     pending.length=0
     celebrate(levelUp)
   }
-  hud()
+  hud();fill()
   return {show,step(dt,busy){
     if(busy){
       if(noticeTime>0)el('award').hidden=true
       return
     }
     if(noticeTime>0&&el('award').hidden)el('award').hidden=false
+    tellSaving()
     if(pending.length)announce()
     else if(lights.length&&noticeTime<=0){
       const next=lights.at(-1),n=s.voyage.marks.size
@@ -438,9 +526,9 @@ export function journalUI(el,s,{track,travel,save,celebrate,panorama}){
       el('awardTitle').textContent=n===entryById.size?'The Borrowed Moon shines':next.name
       writePrompt(el('awardWhere'),n===entryById.size?'All lights found · Look north in the journal':
         (lights.length>1?lights.length+' lights   ·   ':'')+entryPlace(next))
-      el('award').hidden=false;noticeTime=3.67;lights.length=0
+      noticeTime=3.67;lights.length=0;present(true)
       celebrate(false)
     }
-    if(noticeTime>0&&(noticeTime-=dt)<=0)el('award').hidden=true
+    if(noticeTime>0&&(noticeTime-=dt)<=0)dismiss()
   }}
 }

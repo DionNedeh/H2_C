@@ -148,7 +148,7 @@ export function trackedGoal(s){
 }
 
 export function newJournal(){
-  return {earned:new Map(),trail:0,auto:true,dirty:false,restored:false,status:'',onAward:null}
+  return {earned:new Map(),trail:0,auto:true,dirty:false,restored:false,status:'',notice:'',onAward:null}
 }
 export function chooseTrail(j,index){
   if(!ranks[index]||ranks[index].at>j.earned.size)return false

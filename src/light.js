@@ -1,9 +1,15 @@
 import * as T from 'three'
 import {enableShadowLayer,fixed,pointScale,sceneScale} from './rendering.js'
 import {createBloom} from './bloom.js'
-import {boundLights,lampPool,solidShadow,sunDepth} from './lamplight.js'
+import {boundLights,lampPool,skyRim,solidShadow,sunDepth} from './lamplight.js'
+import {breathe,createAirlight,richness} from './atmosphere.js'
+import {gradeMaterial,toneFor} from './grade.js'
+import {flame,flicker} from './lanterns.js'
+import {roomState} from './roomlight.js'
 import {roomCast} from './resident-framing.js'
 import {SunView} from './sun-view.js'
+import {flatScene} from './flat-scene.js'
+import {uniformFeed} from './uniform-feed.js'
 import {FullScreenQuad} from 'three/addons/postprocessing/Pass.js'
 
 // How far the shadow map can slide along one level axis, across the light,
@@ -24,6 +30,7 @@ export function viewSlide(camera,p,axis,span,depth=60){
 }
 
 export function lighting(scene){
+  const flat=flatScene(scene),feed=uniformFeed()
   const hemi=new T.HemisphereLight(0xbad3ff,0x825097,.63)
   scene.add(hemi)
   const sun=new T.DirectionalLight(0xffc6ae,2.46)
@@ -38,7 +45,11 @@ export function lighting(scene){
   sun.shadow.getFrustum=()=>receivers
   const rim=new T.DirectionalLight(0x758aff,.76)
   rim.position.set(6,5,9);scene.add(rim)
-  const aura=new T.PointLight(0xffdbbd,4.1,4.2),back=new T.PointLight(0xc865ff,6.7,4.2)
+  // The light behind Nyx stands in the street, where an awning or a post can
+  // come within a hand's breadth of it. A true lantern would burn such cloth
+  // to white. This one hardly gains by closeness, so whatever it touches is
+  // lit about as much as Nyx is.
+  const aura=new T.PointLight(0xffdbbd,4.1,4.2),back=new T.PointLight(0xc865ff,3.7,3.3,.4)
   scene.add(aura,back)
   // Limit local lights to a small pool. Fade at the edge of their coverage.
   const lamps=Array.from({length:6},()=>{
@@ -54,47 +65,11 @@ export function lighting(scene){
     dark.layers.set(2);dark.position.set(0,-1000,0);scene.add(fixed(dark))
   }
   const nearby=lampPool(lamps.length)
-  const target=new T.WebGLRenderTarget(1,1,{samples:4,type:T.HalfFloatType,resolveDepthBuffer:false})
-  const bloom=createBloom()
-  const material=new T.ShaderMaterial({
-    depthTest:false,depthWrite:false,
-    uniforms:{dither:{value:false},image:{value:target.texture},bloom:{value:bloom.texture},
-      stretch:{value:false},imageSize:{value:new T.Vector2(1,1)}},
-    vertexShader:'varying vec2 coord;void main(){coord=uv;gl_Position=vec4(position.xy,0.,1.);}',
-    fragmentShader:`varying vec2 coord;uniform sampler2D image,bloom;uniform bool dither,stretch;uniform vec2 imageSize;
-    // A Catmull-Rom enlargement. Linear filtering folds its sixteen reads
-    // into nine. It keeps more of the fine detail than the browser would.
-    vec3 sharp(vec2 uv){
-      vec2 p=uv*imageSize,c=floor(p-.5)+.5,f=p-c;
-      vec2 w0=f*(-.5+f*(1.-.5*f)),w1=1.+f*f*(-2.5+1.5*f);
-      vec2 w2=f*(.5+f*(2.-1.5*f)),w3=f*f*(-.5+.5*f),w=w1+w2;
-      vec2 a=(c-1.)/imageSize,b=(c+w2/w)/imageSize,d=(c+2.)/imageSize;
-      vec3 sum=
-        (texture2D(image,a).rgb*w0.x+texture2D(image,vec2(b.x,a.y)).rgb*w.x+texture2D(image,vec2(d.x,a.y)).rgb*w3.x)*w0.y+
-        (texture2D(image,vec2(a.x,b.y)).rgb*w0.x+texture2D(image,b).rgb*w.x+texture2D(image,vec2(d.x,b.y)).rgb*w3.x)*w.y+
-        (texture2D(image,vec2(a.x,d.y)).rgb*w0.x+texture2D(image,vec2(b.x,d.y)).rgb*w.x+texture2D(image,d).rgb*w3.x)*w3.y;
-      // Stay within the four nearest pixels, so bright lamps gain no dark rings.
-      ivec2 last=ivec2(imageSize)-1,q=clamp(ivec2(c-.5),ivec2(0),last),r=min(q+1,last);
-      vec3 s=texelFetch(image,q,0).rgb,t=texelFetch(image,ivec2(r.x,q.y),0).rgb;
-      vec3 u=texelFetch(image,ivec2(q.x,r.y),0).rgb,v=texelFetch(image,r,0).rgb;
-      return clamp(sum,min(min(s,t),min(u,v)),max(max(s,t),max(u,v)));
-    }
-    void main(){
-      vec4 glow=texture2D(bloom,coord);
-      vec3 c=(stretch?sharp(coord):texture2D(image,coord).rgb)+glow.rgb*glow.a;
-      float v=length(coord-.5);
-      c*=1.09-smoothstep(.24,.77,v)*.55;
-      c=pow(max(c,vec3(0.)),vec3(1.13,1.08,1.06));
-      c=c*(1.+.25*c)/(1.+.46*c+.17*c*c);
-      c+=vec3(.001,.001,.003);
-      gl_FragColor=vec4(c,1.);
-      #include <colorspace_fragment>
-      if(dither){
-        float grain=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
-        gl_FragColor.rgb+=(grain-.5)/255.;
-      }
-    }`
-  })
+  // The airlight reads the depth that the scene leaves behind.
+  const target=new T.WebGLRenderTarget(1,1,{samples:4,type:T.HalfFloatType,
+    depthTexture:new T.DepthTexture(1,1,T.UnsignedIntType)})
+  const bloom=createBloom(),airlight=createAirlight()
+  const material=gradeMaterial({image:target.texture,bloom:bloom.texture,haze:airlight.texture})
   const quad=new FullScreenQuad(material)
   for(const light of [sun,hemi,rim])light.layers.enable(2)
   const size=new T.Vector2()
@@ -125,20 +100,30 @@ export function lighting(scene){
     uniforms.stretch.value=high&&(target.width!==size.x||target.height!==size.y)
     pointScale.value=(high?target.height:size.y)/1080
     sceneScale.value=high?target.height/size.y:1
+    richness.value=high?1:0
+    airlight.setSize(target.width,target.height)
+    uniforms.hazeSize.value.set(airlight.target.width,airlight.target.height)
     bloom.setSize(Math.max(1,Math.floor(target.width*.67)),Math.max(1,Math.floor(target.height*.67)))
     sun.castShadow=high
     // Disabling shadows alone keeps the 2048² colour and depth targets.
     if(!high)freeShadow()
-    else if(!sun.shadow.map){
-      sun.shadow.map=shadowTarget()
+    else{
+      if(!sun.shadow.map){
+        sun.shadow.map=shadowTarget()
+        drawn=false
+      }
       // The lake can read the map before the first shadow pass draws it.
+      // A context that was lost and came back needs it made once more.
       renderer.initRenderTarget?.(sun.shadow.map)
-      drawn=false
     }
   }
   const amber=new T.Color(0xffac71),lagoon=new T.Color(0x83ecff),peach=new T.Color(0xffb4af)
   const away=new T.Vector3(),ax=new T.Vector3(),ay=new T.Vector3(),az=new T.Vector3()
-  let lastRoom=false
+  let lastRoom=false,lake=false
+  // Whether the light box of this picture is known before it is drawn. Without
+  // it anything may cast a shadow into the view.
+  let aimed=false
+  const everywhere={intersectsSphere:()=>true}
   // Pass the actual directional-light frustum to the scenery before
   // packing the depth instances. The mirror pass never casts shadows.
   function prepareSun(p,inside,high,camera){
@@ -163,12 +148,13 @@ export function lighting(scene){
     sun.position.copy(sun.target.position).add(away)
     // The western shallows have a second, reflected view which can see
     // past the main camera. Keep its full shadow map on both approaches.
-    const mirror=!inside&&p.x<4&&p.z<5&&p.z> -59
-    receivers.aim(camera,sun,high&&!mirror)
+    lake=!inside&&p.x<4&&p.z<5&&p.z> -59
+    receivers.aim(camera,sun,high&&!lake)
     if(!inside&&high){
       sun.target.updateMatrixWorld()
       sun.updateMatrixWorld()
       sun.shadow.updateMatrices(sun)
+      aimed=true
       return sun.shadow.getFrustum()
     }
   }
@@ -176,7 +162,10 @@ export function lighting(scene){
     const previous=renderer.getRenderTarget()
     try{
       renderer.setRenderTarget(high?target:null)
-      return renderer.compileAsync(root,camera,scene)
+      // Three polls its shaders until all are ready. If the context is lost
+      // and comes back in between, they are gone and it never answers.
+      return Promise.race([renderer.compileAsync(root,camera,scene),new Promise(done=>
+        renderer.domElement?.addEventListener('webglcontextrestored',done,{once:true}))])
     }finally{renderer.setRenderTarget(previous)}
   }
   // The lake is drawn before this frame's shadow pass and reads the last map.
@@ -191,7 +180,10 @@ export function lighting(scene){
     try{scene.userData.reflect?.(renderer,camera,p,high)}
     finally{matrix.copy(latest)}
   }
-  const subject=new T.Vector3(),side=new T.Vector3()
+  const subject=new T.Vector3(),side=new T.Vector3(),behind=new T.Vector3()
+  const place={copper:0,reef:0,west:0,inside:false}
+  const gust={lights:lamps,level:0,clock:0,shafts:0,mist:0,haze:0}
+  const dusky=new T.Color(0xb978ff),skylit=new T.Color(0x7fa6ff),shallows=new T.Color(0x6fd6ff),hearth=new T.Color(0xffb27a)
   function render(renderer,camera,player,high){
     const p=player.p
     const inside=!!player.room
@@ -208,7 +200,12 @@ export function lighting(scene){
     hemi.intensity=inside?.66:.63+.244*west+.11*reef
     sun.intensity=inside?1.63:2.46+.56*west
     rim.intensity=inside?.5:.76+.22*west
+    Object.assign(place,{copper,reef,west,inside})
+    breathe(place)
+    toneFor(material.uniforms,place)
     const sources=nearby(scene.userData.lanterns,p)
+    // Indoors the town stands still, and its clock with it.
+    const clock=inside?roomState.time.value:flame.value
     const far=sources[lamps.length]?.distanceTo(p)??13
     lamps.forEach((light,i)=>{
       const src=sources[i]
@@ -218,7 +215,11 @@ export function lighting(scene){
       light.distance=inside?6.8:4.8
       const d=light.position.distanceTo(p)
       const strength=(src.power??3.7)*(1-T.MathUtils.smoothstep(d,6,12))
-      light.intensity=high||inside&&i<3?strength*T.MathUtils.smoothstep(far-d,0,inside?1.25:2):0
+      // Each lamp wavers with its own flame. A lamp about to give up its
+      // light has already faded to nothing, over a wider stretch outdoors
+      // where a run or a leap would cross a narrow one in a frame or two.
+      const held=T.MathUtils.smootherstep(far-d,0,inside?1.25:3)
+      light.intensity=high||inside&&i<3?strength*held*flicker(src.x,src.z,clock):0
     })
     aura.intensity=player.portrait?2.06:inside?3.27:4.1
     aura.position.lerpVectors(p,camera.position,.28);aura.position.y=p.y+1.96;aura.position.x-=.6
@@ -232,33 +233,52 @@ export function lighting(scene){
       aura.position.z=p.z+fillZ*length
       aura.intensity*=T.MathUtils.smoothstep(radius,0,.41)
     }
-    back.position.copy(p);back.position.y+=2;back.position.z-=1.45
+    // The sky lights him from the far side of the lens, wherever that is, so
+    // his dark coat always has an edge against a dark street.
+    behind.subVectors(p,camera.position).setY(0)
+    if(behind.lengthSq()<1e-4)camera.getWorldDirection(behind).setY(0)
+    behind.normalize()
+    back.position.copy(p).addScaledVector(behind,1.42).addScaledVector(side.set(-behind.z,0,behind.x),-.55)
+    back.position.y+=2.05
+    back.intensity=player.portrait?3.1:inside?2.54:3.7
+    back.color.copy(dusky).lerp(skylit,inside?.12:.42).lerp(shallows,.4*reef)
+    skyRim.value.copy(skylit).lerp(shallows,.6*reef).lerp(dusky,.35*copper).lerp(hearth,inside?.6:0)
+      .multiplyScalar(player.portrait?0:inside?.22:.6)
     if(player.portrait){
-      const role=player.visits.dialog.target
+      const role=player.sitter
       subject.copy(roomCast[role]).setY(role==='guest'?1.19:1.34)
       camera.getWorldDirection(side).cross(camera.up)
       aura.position.lerpVectors(camera.position,subject,.41).addScaledVector(side,-1.05);aura.position.y+=.68
       back.position.lerpVectors(camera.position,subject,1.43).addScaledVector(side,.64)
       back.position.y+=.76
     }
-    if(high)enableShadowLayer(renderer.shadowMap)
+    if(high)enableShadowLayer(renderer.shadowMap,flat)
     const automatic=scene.matrixWorldAutoUpdate
+    feed(renderer)
+    flat.look(camera,!high?null:aimed?receivers:everywhere,lake)
+    aimed=false
     scene.updateMatrixWorld()
     scene.matrixWorldAutoUpdate=false
     try{
       reflect(renderer,camera,p,high)
       boundLights(locals,p,camera.matrixWorldInverse)
       if(high)renderer.setRenderTarget(target)
-      renderer.render(scene,camera)
+      flat.render(renderer,camera)
       held.copy(sun.shadow.matrix);drawn=high
     }finally{scene.matrixWorldAutoUpdate=automatic}
     if(!high)return
+    gust.level=3.15*Math.max(copper,reef)-.1;gust.clock=clock
+    if(inside)gust.level=p.y
+    // The copper city lies open to the low sun. At full strength its light
+    // veils the houses across the square instead of drawing beams.
+    gust.shafts=inside?.0008:(.0038-.0018*west)*(1-.45*reef-.4*copper);gust.mist=inside?0:.02;gust.haze=(inside?.0018:.0068)*(1-.35*reef)
+    airlight.render(renderer,camera,target,sun,gust)
     bloom.render(renderer,target.texture)
     renderer.setRenderTarget(null)
     quad.render(renderer)
   }
   function dispose(){
-    target.dispose();bloom.dispose();material.dispose();quad.dispose()
+    target.dispose();bloom.dispose();airlight.dispose();material.dispose();quad.dispose()
     freeShadow();sun.shadow.dispose()
   }
   return {resize,prepareSun,render,compile,dispose,sun}

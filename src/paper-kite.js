@@ -2,6 +2,7 @@ import * as T from 'three'
 import {mesh,texture,rgb,random} from './art.js'
 import {localLights,luminousMap} from './lamplight.js'
 import {tau} from './motion.js'
+import {loosePages} from './loose-pages.js'
 
 // The same sheet wraps the top and underside. Paint in the wing's plan
 // view so the compass, leaf gold and paper fibres follow the actual folds.
@@ -66,7 +67,7 @@ function foldedWing(){
   function vertex(x,y,z,shade){
     positions.push(x,y,z);colors.push(shade,shade,shade);uv.push(x/.82,1-(.34-z)/.79)
   }
-  for(const f of [0,.13,.35,.68,.89]){
+  for(const f of [0,.13,.35,.5,.6,.68,.79,.89]){
     const bow=Math.sin(f*Math.PI),front=.34-.79*f,back=-.27-.18*f+.067*bow
     for(const [u,h] of profile){
       const i=positions.length/3
@@ -122,6 +123,21 @@ function spindle(warm){
   return g
 }
 
+// Half way along, the sheet is creased and the outer half beats a moment
+// late. All fliers share one material, so each wing tells its own bend to
+// the shader through a hair more or less thickness.
+const crease=`#include <beginnormal_vertex>
+  vec3 bent=position;
+  {
+    float bend=(length(modelMatrix[1].xyz)/length(modelMatrix[2].xyz)-1.)*10.;
+    float k=smoothstep(.26,.52,position.x),reach=max(0.,position.x-.36);
+    bent.x-=reach*(1.-cos(bend*k));
+    bent.y+=reach*sin(bend*k);
+    // Loose paper along the hem, most where the wing is broad and thin.
+    float hem=1.-smoothstep(-.36,.02,position.z+.48*position.x);
+    bent.y+=.026*hem*sin(flutter-13.*position.x+dot(modelMatrix[3].xz,vec2(.4)))+.011*hem*sin(1.7*flutter+21.*position.x);
+  }`
+const flutter={value:0}
 function lacquer(map=null){
   const material=new T.MeshStandardMaterial({vertexColors:true,map,flatShading:true,roughness:map?.57:.31,metalness:map?.08:.38})
   // Let some lamplight through the printed paper when seen from below.
@@ -129,7 +145,13 @@ function lacquer(map=null){
     material.emissiveMap=map
     material.emissive.setScalar(.145)
   }
-  material.onBeforeCompile=map?luminousMap:localLights
+  material.onBeforeCompile=map?shader=>{
+    luminousMap(shader)
+    shader.uniforms.flutter=flutter
+    shader.vertexShader='uniform float flutter;\n'+shader.vertexShader
+      .replace('#include <beginnormal_vertex>',crease)
+      .replace('#include <begin_vertex>','#include <begin_vertex>\ntransformed=bent;')
+  }:localLights
   return material
 }
 
@@ -149,6 +171,7 @@ export function paperKites(warm,accent){
   }
   const pearl=jewel(new T.IcosahedronGeometry(1,1),warm?0xffefbc:0xd9ffff)
   const cut=jewel(new T.OctahedronGeometry(),0xffffff)
+  const flock=[]
   return (root,center,span,index)=>{
     const wings=[-1,1].map(side=>{
       const wing=mesh(root,shell,paper,side*.022,0,0,side,1,1)
@@ -166,7 +189,19 @@ export function paperKites(warm,accent){
     sparks.boundingSphere=new T.Sphere(new T.Vector3(0,-.18,-1.14),1.4)
     for(let i=0;i<sparks.count;i++)sparks.setColorAt(i,rgb(i%2?0xffffcd:accent))
     root.add(sparks)
+    // Three notes at a time, let go one by one along the way. As with the
+    // sparks, where each began follows from the time alone.
+    const mail=index?null:loosePages(9),start=new T.Vector3()
+    if(mail){
+      // They hang in the air of the town and not from the bird itself.
+      mail.pages.matrixWorldAutoUpdate=false
+      root.add(mail.pages)
+    }
     const rate=.38
+    function place(u,out){
+      return out.set(center.x+span*Math.sin(u),center.y+4.67+.56*Math.sin(3*u),center.z+.63*span*Math.cos(u))
+    }
+    flock[index]=(time,out)=>place(time*rate+index*2.516,out)
     function direction(u){
       return tangent.set(span*Math.cos(u),1.68*Math.cos(3*u),-.63*span*Math.sin(u))
     }
@@ -175,7 +210,7 @@ export function paperKites(warm,accent){
       root.visible=range<32**2
       if(!root.visible)return
       const u=t*rate+index*2.516,phase=4.37*t+index
-      root.position.set(center.x+span*Math.sin(u),center.y+4.67+.56*Math.sin(3*u),center.z+.63*span*Math.cos(u))
+      place(u,root.position)
       const clearance=root.position.distanceToSquared(camera.position)
       if(clearance<1.21){root.visible=false;return}
       root.scale.setScalar(T.MathUtils.smoothstep(clearance,1.21,6.76)*(1-T.MathUtils.smoothstep(range,28**2,32**2)))
@@ -185,8 +220,23 @@ export function paperKites(warm,accent){
       const {x,y,z}=direction(u),flat=Math.hypot(x,z)
       const bank=Math.atan2(.63*span*span*rate*rate,3.4*flat)
       root.rotation.set(-Math.atan2(y,flat),Math.atan2(x,z),-bank,'YXZ')
-      const flap=.27+.4*Math.sin(phase)+.054*Math.sin(2*phase)
+      // It rows uphill and glides down the far side on raised wings.
+      const work=.62+.38*Math.tanh(1.4*y),beat=phase+.32*Math.sin(phase)
+      const flap=.27+.12*(1-work)+work*(.44*Math.sin(beat)+.054*Math.sin(2*beat))
+      const bend=work*.52*Math.sin(beat-1.05)+.05*Math.sin(phase*.37)
       wings[0].rotation.z=-flap;wings[1].rotation.z=flap
+      wings[0].rotation.x=wings[1].rotation.x=.12*work*Math.cos(beat)
+      wings[0].scale.y=wings[1].scale.y=1+.1*bend
+      flutter.value=(t*17)%628.32
+      if(mail){
+        for(let i=0;i<9;i++){
+          const life=6.3,f=(t/life+i/9)%1,age=f*life
+          flock[i%flock.length](t-age,start)
+          start.y-=.2
+          mail.fall(i,start,age,f,i*1.7+1)
+        }
+        mail.show(t)
+      }
 
       // Lay the next bead along the previous stretch of the flight path.
       // Recover the trail directly from time so it survives a camera cut

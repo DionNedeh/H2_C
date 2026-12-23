@@ -1,16 +1,18 @@
 import {defaultLevels} from './sound.js'
+import {lessMotion} from './comfort.js'
 
 const defaults={high:true,steady:false,sensitivity:100,invert:false,opaque:false,dither:true,sharp:false}
 const key='nyx.borrowedSky.view.v1'
-export function viewSettings(storage){
-  const view={...defaults}
+// Someone who asked the system for less motion starts with the Steady camera.
+export function viewSettings(storage,steady=lessMotion()){
+  const initial={...defaults,steady},view={...initial}
   try{
     const data=JSON.parse(storage().getItem(key))
     for(const field of ['high','steady','invert','opaque','dither','sharp'])if(typeof data?.[field]==='boolean')view[field]=data[field]
     const n=data?.sensitivity
     if(Number.isInteger(n)&&n>=35&&n<=200&&n%5===0)view.sensitivity=n
   }catch{}
-  return {view,save(){try{storage().setItem(key,JSON.stringify(view))}catch{}}}
+  return {view,initial,save(){try{storage().setItem(key,JSON.stringify(view))}catch{}}}
 }
 
 const padDefaults={sensitivity:100,invert:false,family:'auto'}
@@ -52,7 +54,7 @@ export function controllerUI(el,{options,save},relabel){
 }
 
 export function settingsUI(el,settings,sound,resize,refreshSound){
-  const {view,save}=settings
+  const {view,initial,save}=settings
   const speed=el('lookSpeed'),invert=el('invertLook')
   const detail=el('quality'),camera=el('steady')
   const visuals=['opaque','dither','sharp']
@@ -88,9 +90,11 @@ export function settingsUI(el,settings,sound,resize,refreshSound){
   detail.onclick=()=>{view.high=!view.high;resize();paint();save()}
   camera.onclick=()=>{view.steady=!view.steady;paint();save()}
   el('resetSettings').onclick=()=>{
-    Object.assign(view,defaults)
+    Object.assign(view,initial)
     Object.assign(sound.levels,defaultLevels)
     resize();paint();save();sound.save();refreshSound()
   }
   paint()
+  // For a change that is taken back later than the click that asked for it.
+  return ()=>{paint();save()}
 }

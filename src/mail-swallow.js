@@ -2,6 +2,8 @@ import * as T from 'three'
 import {geo,halo,joint,mesh,rgb} from './art.js'
 import {localLights} from './lamplight.js'
 import {tau,v,angleDiff} from './motion.js'
+import {spring,springPoint} from './springs.js'
+import {loosePages} from './loose-pages.js'
 
 const paper=0xffedc5,apricot=0xffbb83,gold=0xf8b14b,red=0xbb354a,ink=0x492746
 
@@ -78,12 +80,16 @@ function sail(){
   const section=[[1,.004],[.82,.012],[.61,.046],[.22,.027],[.12,.021],[.065,.016],
     [0,.004],[0,-.006],[.065,-.011],[.12,-.012],[.22,-.013],[.61,-.023],[.82,-.01],[1,-.005]]
   const tints=[red,0xff916a,paper,apricot,ink,gold,0xcf692c,gold,ink,apricot,paper,0xff916a,red,gold]
-  const rings=[[0,.014,1,.157,-.165],[.096,.026,1,.144,-.179],
-    [.28,.062,.82,.063,-.203],[.403,.061,.54,-.054,-.234],[.505,.074,.27,-.178,-.258]]
-    .map(([x,y,k,front,back])=>section.map(([u,h])=>[x,y+h*k,front+u*(back-front)]))
+  // Stations along the spar. Between them the trailing edge is cut back in
+  // steps, so the hem reads as a row of folded paper feathers.
+  const spar=[[0,.014,1,.157,-.165],[.096,.026,1,.144,-.179],[.13,.034,.97,.128,-.158],
+    [.2,.047,.9,.099,-.199],[.222,.051,.88,.089,-.172],[.28,.062,.82,.063,-.211],[.302,.062,.77,.045,-.187],
+    [.36,.061,.66,-.009,-.231],[.38,.061,.6,-.03,-.212],[.435,.065,.46,-.091,-.252],[.456,.068,.4,-.115,-.236],
+    [.505,.074,.27,-.178,-.264]]
+  const rings=spar.map(([x,y,k,front,back])=>section.map(([u,h])=>[x,y+h*k,front+u*(back-front)]))
   rings.unshift([[0,.014,0]])
   rings.push([[.566,.102,-.266]])
-  loft(rings,(k,j)=>k===0?apricot:tints[j])
+  loft(rings,(k,j)=>k===0?apricot:(j===12||j===0)&&k%2?gold:tints[j])
   return finish()
 }
 
@@ -112,8 +118,46 @@ function stationery(){
   return m
 }
 
+// A swallow rows with the whole wing but steers with the hand. Everything
+// beyond the wrist lags the arm, tucks in as it rises and spreads as it falls.
+const wrist=`#include <beginnormal_vertex>
+  vec3 bent=position;
+  {
+    float k=smoothstep(.12,.34,position.x),reach=max(0.,position.x-.2);
+    float a=hand.x*k,back=hand.y*k;
+    bent.x-=reach*(1.-cos(a)*cos(back));
+    bent.y+=reach*sin(a);
+    bent.z-=reach*sin(back);
+    // The loose hem ripples from the shoulder out to the tip.
+    float hem=(1.-smoothstep(-.2,.02,position.z))*smoothstep(.05,.3,position.x);
+    bent.y+=hem*.016*sin(hand.z-19.*position.x)*(1.+hand.w);
+  }`
+// The two long streamers behind it swing out of a turn and flutter in turn.
+const streamers=`#include <beginnormal_vertex>
+  vec3 bent=position;
+  {
+    float k=1.-smoothstep(-.53,-.14,position.z);
+    float side=position.x<0.?-1.:1.;
+    bent.x+=k*k*(hand.x+side*hand.w)+.021*k*sin(hand.z*.61+side*1.3+9.*position.z);
+    bent.y+=k*k*hand.y+.028*k*sin(hand.z*.53+side*.9+11.*position.z);
+  }`
+function supple(material,hand,shape){
+  const lit=material.onBeforeCompile
+  material.onBeforeCompile=shader=>{
+    lit(shader)
+    shader.uniforms.hand=hand
+    shader.vertexShader='uniform vec4 hand;\n'+shader.vertexShader
+      .replace('#include <beginnormal_vertex>',shape)
+      .replace('#include <begin_vertex>','#include <begin_vertex>\ntransformed=bent;')
+  }
+  // Without this Three draws the wings with the program of the body.
+  material.customProgramCacheKey=()=>shape
+  return material
+}
+
 export function mailSwallow(parent){
   const bird=joint(parent),shell=stationery(),foil=stationery()
+  const feather={value:new T.Vector4()},tail={value:new T.Vector4()}
   bird.name='Night Post · Swallow'
   foil.onBeforeCompile=shader=>{
     localLights(shader)
@@ -132,39 +176,66 @@ export function mailSwallow(parent){
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.52,.041,.073),ink*(1.-foil));
     `)
   }
-  mesh(bird,swallowBody(),shell)
+  supple(foil,feather,wrist)
+  mesh(bird,swallowBody(),supple(stationery(),tail,streamers))
   const wing=sail(),wings=[-1,1].map(s=>mesh(bird,wing,foil,s*.037,.018,0,s,1,1))
   const parcel=mesh(bird,letter(),shell,0,-.073,.036)
   halo(bird,0,.037,0,1.173,0xffbb57,.37)
-  let lastPost,bank=0
+  // Loose sheets slip out from under the letter whenever it hurries.
+  const mail=loosePages(9),slips=Array.from({length:9},()=>({from:v(),age:9,seed:0}))
+  parent.add(mail.pages)
+  const flight=springPoint(6.6,.82),bank=spring(9,.7),sway=spring(8,.34),drag=spring(9,.4),lift=spring(8,.5)
+  let lastPost,power=1,owed=0,turnNext=0
   const dir=v(),next=v()
   return (t,dt,s,p)=>{
     dir.subVectors(p,s.p).setY(0)
     const lead=Math.min(2.93,dir.length()*.64)
     dir.normalize()
-    const yaw=Math.atan2(dir.x,dir.z)
-    if(lastPost!==s.visits.post||bird.position.distanceToSquared(s.p)>12**2){
-      bird.position.copy(s.p).y+=1.57
-      bird.rotation.y=yaw;bank=0
+    const yaw=Math.atan2(dir.x,dir.z),{velocity:u}=flight
+    const fresh=lastPost!==s.visits.post||bird.position.distanceToSquared(s.p)>12**2
+    if(fresh){
+      flight(next.set(s.p.x,s.p.y+1.57,s.p.z),0,true)
+      bird.rotation.y=yaw
+      bank(0,0,true);sway(0,0,true);drag(0,0,true);lift(0,0,true)
+      for(const slip of slips)slip.age=9
     }
     lastPost=s.visits.post
+    // A long weave from side to side, highest at each end of the swing.
     next.copy(s.p).addScaledVector(dir,lead)
-    next.y+=1.84+.235*Math.cos(t*3.34)
-    next.x+=dir.z*.48*Math.sin(t*3.1);next.z-=dir.x*.48*Math.sin(t*3.1)
-    bird.position.lerp(next,1-Math.exp(-dt*7.1))
-    const turn=angleDiff(bird.rotation.y,yaw)
-    bank=T.MathUtils.damp(bank,T.MathUtils.clamp(-turn*.45,-.53,.53),6,dt)
-    const flap=.68+.21*Math.cos(3.3*t),beat=12.88*t
-    bird.rotation.set(.109*Math.sin(t*3.34)-.058*Math.cos(beat),
-      bird.rotation.y+turn*(1-Math.exp(-13*dt)),bank+.19*Math.cos(t*3.1),'YXZ')
+    const weave=Math.sin(t*2.3),along=dir.x*u.x+dir.z*u.z,aside=dir.z*u.x-dir.x*u.z
+    next.y+=1.84+.2*Math.cos(t*4.6)+.06*Math.cos(t*3.34)
+    next.x+=dir.z*.6*weave;next.z-=dir.x*.6*weave
+    bird.position.copy(flight(next,dt))
+    const turn=angleDiff(bird.rotation.y,yaw+T.MathUtils.clamp(aside*.16,-.4,.4))
+    const tilt=bank(T.MathUtils.clamp(-turn*.45-aside*.26,-.6,.6),dt)
+    // Quick beats to climb or to catch up, then a glide on open wings.
+    const work=T.MathUtils.clamp(.5+u.y*.7+Math.abs(along)*.12+.85*Math.sin(t*1.7+3.2),.12,1)
+    power=T.MathUtils.damp(power,work,5,dt)
+    const flap=(.68+.21*Math.cos(3.3*t))*power,beat=12.88*t+.3*Math.sin(12.88*t)
+    bird.rotation.set(T.MathUtils.clamp(-u.y*.17+.02*along,-.45,.45)-.058*power*Math.cos(beat),
+      bird.rotation.y+turn*(1-Math.exp(-13*dt)),tilt,'YXZ')
     // The bird tucks the letter in on a deep downstroke. Otherwise a
     // sharp reversal can carry a corner through the folded primary.
-    const lift=.11+flap*Math.cos(beat)
-    const swing=1-.42*T.MathUtils.smoothstep(-lift,.32,.74)
-    parcel.rotation.set(.19*Math.sin(t*3.34-.8),0,(-.77*bank-.17*Math.cos(t*3.1-.5))*swing)
+    const raise=.11+.16*(1-power)+flap*Math.cos(beat)
+    const swing=1-.42*T.MathUtils.smoothstep(-raise,.32,.74)
+    const loose=sway(T.MathUtils.clamp(-.77*tilt-turn*.2,-.55,.55),dt)
+    parcel.rotation.set(T.MathUtils.clamp(drag(.12*along+.2*u.y,dt),-.5,.5),0,T.MathUtils.clamp(loose,-.6,.6)*swing)
     for(const wing of wings){
-      wing.rotation.z=wing.scale.x*lift
-      wing.rotation.x=.14*Math.sin(beat)
+      wing.rotation.z=wing.scale.x*raise
+      wing.rotation.x=.14*power*Math.sin(beat)
     }
+    // The hand still falls while the arm has begun to rise.
+    const rise=Math.max(0,Math.sin(beat+Math.PI))
+    feather.value.set(.62*power*Math.cos(beat-1.05)+.1*(1-power)*Math.sin(t*5),.16+.5*power*rise,(t*21)%628.32,.8*(1-power))
+    tail.value.set(-.2*tilt-.12*T.MathUtils.clamp(turn,-1,1),lift(T.MathUtils.clamp(-u.y*.07,-.16,.16),dt),(t*21)%628.32,.05*power*Math.cos(beat)-.03*Math.abs(tilt))
+    owed-=dt
+    if(owed<0&&!fresh&&along*along+aside*aside>1.6){
+      const slip=slips[turnNext]
+      owed=.34+.3*(turnNext%3)
+      slip.from.set(0,-.12,-.16).applyQuaternion(bird.quaternion).add(bird.position)
+      slip.age=0;slip.seed=turnNext*1.93+1;turnNext=(turnNext+1)%slips.length
+    }
+    slips.forEach((slip,i)=>{slip.age+=dt;mail.fall(i,slip.from,slip.age,slip.age/3.1,slip.seed)})
+    mail.show(t)
   }
 }

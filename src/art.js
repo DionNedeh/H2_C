@@ -3,6 +3,7 @@ import {solidColor} from './rig-batches.js'
 import {fixed} from './rendering.js'
 import {localLights} from './lamplight.js'
 import {v,tau} from './motion.js'
+import {spline} from './forms.js'
 // Loading asks for the same few colours hundreds of thousands of times.
 // Convert each one once, and hand out copies that callers may change.
 const swatches=new Map()
@@ -58,11 +59,12 @@ export const geo={
 // Material variants share one instance batch per primitive. The channel
 // number selects the correct atlas tile for each piece (in its local axes).
 export const finishes={}
-const variants={
+export const variants={
   lime:['cube',0],slate:['cube',1],walnut:['cube',2],gilt:['cube',3],
   giltPost:['post',3],limestone:['post',0],copper:['pole',3],
   enamel:['post',4],casing:['cube',4],veneer:['pole',2],ceramic:['bud',5],lustre:['orb',5],facing:['gable',0],
   pane:['cube',6],printed:['cube',7],glassware:['vial',8],binding:['cube',9],
+  board:['salver',2],salverRim:['salver',3],salver:['salver',4],
   tea:['china',5],saucerRim:['saucer',5],teapot:['kettle',5],giltSpout:['spout',3]
 }
 const mats=new Map()
@@ -107,13 +109,28 @@ export const radial=sharp=>texture(128,c=>{
   for(const [x,k] of (sharp?sharpStops:[[0,1],[.1,.78],[.25,.37],[.54,.09],[1,0]]))grad.addColorStop(x,'rgba(255,255,255,'+k+')')
   c.fillStyle=grad;c.fillRect(0,0,128,128)
 })
+export const glowTexture=()=>glowMap??=radial(false)
 export function halo(g,x,y,z,size,color,opacity=.6,shared=false){
-  glowMap??=radial(false)
+  glowTexture()
   const key=color+'-'+opacity
   const material=shared&&glows.get(key)||new T.SpriteMaterial({color,map:glowMap,transparent:true,opacity,depthWrite:false,blending:T.AdditiveBlending})
   if(shared)glows.set(key,material)
   const s=attach(g,new T.Sprite(material),x,y,z)
   s.scale.setScalar(size);return s
+}
+// A wide glow close to a wall would be cut off along a straight line, where
+// its card runs into the plaster. Drawn as if it hung a little nearer to the
+// eye, it spills over whatever stands within that reach.
+export function spill(glow,reach){
+  glow.material.onBeforeCompile=shader=>{
+    shader.vertexShader=shader.vertexShader.replace('#include <logdepthbuf_vertex>',`
+      #include <logdepthbuf_vertex>
+      vec4 ahead=projectionMatrix*vec4(mvPosition.xyz*max(.2,1.-${reach.toFixed(2)}/length(mvPosition.xyz)),1.);
+      gl_Position.z=ahead.z/ahead.w*gl_Position.w;
+    `)
+  }
+  glow.material.customProgramCacheKey=()=>'spill'+reach
+  return glow
 }
 export function staticHalo(g,x,y,z,size,color,opacity){
   return fixed(halo(g,x,y,z,size,color,opacity,true))
@@ -121,8 +138,7 @@ export function staticHalo(g,x,y,z,size,color,opacity){
 // The same radial texture, opacity and camera-facing size as an ordinary
 // halo, without the lantern field's animated intensity.
 export function haloBatch(parent,count,size,color,opacity=.6){
-  glowMap??=radial(false)
-  const material=new T.MeshBasicMaterial({map:glowMap,color,opacity,transparent:true,depthWrite:false,blending:T.AdditiveBlending})
+  const material=new T.MeshBasicMaterial({map:glowTexture(),color,opacity,transparent:true,depthWrite:false,blending:T.AdditiveBlending})
   material.onBeforeCompile=shader=>{
     shader.vertexShader=shader.vertexShader.replace('#include <project_vertex>',`
       vec4 mvPosition=modelViewMatrix*instanceMatrix[3];
@@ -148,32 +164,36 @@ export function staticShadow(g,x,y,z,a,b,opacity,col){
 }
 // Sweep an elliptical section over a 3D spine. Per-ring widths give tapered, curved silhouettes.
 export function sweep(points,radii,aspect=1,sides=12,steps=20,gradient=null){
-  const curve=new T.CatmullRomCurve3(points)
-  const positions=[],indices=[],colors=[],uv=[]
-  let axis=v(1,0,0)
-  if(Math.abs(curve.getTangent(0).x)>.9)axis=v(0,0,1)
+  // Hundreds of these are drawn out at the start, so no vertex makes a vector.
+  const curve=spline(points),count=sides*(steps+1)
+  const [positions,uv,colors]=[3,2,gradient?3:0].map(n=>new Float32Array(n*count))
+  const indices=new (count>65535?Uint32Array:Uint16Array)(6*sides*steps)
+  const center=v(),normal=v(),side=v(),axis=v(1,0,0)
+  if(Math.abs(curve.getTangent(0).x)>.9)axis.set(0,0,1)
   for(let i=0;i<=steps;i++){
-    const t=i/steps,center=curve.getPoint(t),f=t*(radii.length-1),k=Math.floor(f)
+    const t=i/steps,f=t*(radii.length-1),k=Math.floor(f)
     const radius=T.MathUtils.lerp(radii[k],radii[Math.min(k+1,radii.length-1)],f-k)
-    const normal=curve.getTangent(t)
-    const side=normal.clone().cross(axis).normalize()
-    axis=side.clone().cross(normal).normalize()
+    curve.getPoint(t,center);curve.getTangent(t,normal)
+    side.crossVectors(normal,axis).normalize()
+    axis.crossVectors(side,normal).normalize()
     for(let j=0;j<sides;j++){
-      const a=tau*j/sides
-      positions.push(...center.clone().addScaledVector(axis,radius*Math.cos(a)).addScaledVector(side,radius*aspect*Math.sin(a)).toArray())
-      uv.push(j/sides,t)
-      if(gradient)colors.push(...gradient(t,a).toArray())
+      const a=tau*j/sides,p=radius*Math.cos(a),q=radius*aspect*Math.sin(a)
+      const l=i*sides+j,o=3*l
+      positions[o]=center.x+axis.x*p+side.x*q;positions[o+1]=center.y+axis.y*p+side.y*q;positions[o+2]=center.z+axis.z*p+side.z*q
+      uv[2*l]=j/sides;uv[2*l+1]=t
+      if(gradient){const {r,g,b}=gradient(t,a);colors[o]=r;colors[o+1]=g;colors[o+2]=b}
       if(i){
-        const l=i*sides+j,m=i*sides+(j+1)%sides
-        indices.push(l-sides,m-sides,l,m-sides,m,l)
+        const m=i*sides+(j+1)%sides,k=6*(l-sides)
+        indices[k]=l-sides;indices[k+1]=m-sides;indices[k+2]=l
+        indices[k+3]=m-sides;indices[k+4]=m;indices[k+5]=l
       }
     }
   }
   const geo=new T.BufferGeometry()
-  geo.setAttribute('position',new T.Float32BufferAttribute(positions,3))
-  geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
-  if(gradient)geo.setAttribute('color',new T.Float32BufferAttribute(colors,3))
-  geo.setIndex(indices);geo.computeVertexNormals();return geo
+  geo.setAttribute('position',new T.BufferAttribute(positions,3))
+  geo.setAttribute('uv',new T.BufferAttribute(uv,2))
+  if(gradient)geo.setAttribute('color',new T.BufferAttribute(colors,3))
+  geo.setIndex(new T.BufferAttribute(indices,1));geo.computeVertexNormals();return geo
 }
 // Batch thousands of plant and architectural parts into a small set of draw calls.
 export function batcher(g){
@@ -194,6 +214,7 @@ export function batcher(g){
       const material=surface&&finishes.enamel?finishes.enamel:light?lit(0xffffff):matte
       const m=new T.InstancedMesh(model,material,entries.length)
       m.userData.fixture=true
+      m.userData.detailPlan=shape.userData.detailPlan
       m.userData.architecture=surface||shape===geo.cube||shape===geo.twig||shape===geo.post||shape===geo.pole||shape===geo.spike
       entries.forEach(([matrix,c],i)=>{m.setMatrixAt(i,matrix);m.setColorAt(i,c)})
       m.castShadow=!light&&[geo.post,geo.pole,geo.rock,geo.ford,geo.crown,geo.spike,geo.cube,geo.twig].includes(shape)

@@ -6,6 +6,8 @@ import {mesh,texture,batcher,joint,lit,geo,rgb} from './art.js'
 import {clock} from './almanac.js'
 import {wards} from './isles.js'
 import {clockDrive,clockworks,towerCase,windmills,clockflowers} from './brasswick.js'
+import {parade} from './parade.js'
+import {pointHands} from './clockwork.js'
 
 const gold=0xf7bd64,ivory=0xffe5ae,ink=0x331e39
 const half=Math.PI/2
@@ -142,12 +144,17 @@ export function clocktower(ctx){
   mergeFixed(g,plates)
   const pivot=new T.Matrix4(),part=new T.Matrix4()
   const orbit=joint(g,0,18.93,0),drive=clockDrive(.93,.6)
+  const figures=parade(main,clock),wheels=clockDrive(2,.21)
   orbit.rotation.z=.53
   for(let k=0;k<2;k++)mesh(orbit,'ring',lit(ivory),0,0,0,2.54+k*.53,2.54+k*.53,1.03).rotation.x=half
   mesh(orbit,'orb',0xe77962,0,0,2.52,.49)
   mesh(orbit,'orb',lit(0xffdb91),-3.08,0,0,.24)
   updates.push((t,cam,s)=>{
     const minute=drive(t,s.voyage.stage)*.143
+    // XII is where the minute hand has turned back its first small lean. The
+    // hands of the flower clock and the figures below the dials go by it too.
+    pointHands(minute-.19)
+    figures(t,minute-.19,s.voyage.stage>=5,wheels(t,s.voyage.stage))
     for(let i=0;i<hands.length;i++){
       const {anchor,needle,ring,j}=hands[i]
       pivot.makeRotationZ(j?.19-minute:-.523-minute/12).premultiply(anchor)

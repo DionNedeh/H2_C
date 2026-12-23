@@ -139,19 +139,28 @@ test('koi rides and train leaps throw the same sparks on every screen',async t=>
     if(old)Object.defineProperty(globalThis,'document',old)
     else delete globalThis.document
   })
-  const {magic}=await import('../src/magic.js')
-  const alive=(rate,change)=>{
+  const {magic}=await import('../src/magic.js'),{rates}=await import('../src/footwork.js')
+  // Count every spark that is born in eight seconds, and how many are in the
+  // air on average. A ride adds the wind that rushes past to its own sparks.
+  const thrown=(rate,change)=>{
     const scene=new T.Group(),fx=magic(scene),s=createPlayer()
     s.journal=newJournal();change(s)
-    const specks=scene.children.filter(o=>o.isInstancedMesh).find(o=>o.instanceMatrix.count===160)
-    let sum=0
-    for(let i=0;i<9*rate;i++){fx.update(i/rate,1/rate,s);if(i>=rate)sum+=specks.count}
-    return sum/(8*rate)
+    let sum=0,before=0
+    for(let i=0;i<9*rate;i++){
+      fx.update(i/rate,1/rate,s)
+      if(i===rate-1)before=fx.sparks.born
+      if(i>=rate)sum+=fx.sparks.mesh.geometry.instanceCount
+    }
+    return [(fx.sparks.born-before)/8,sum/(8*rate)]
   }
-  // Sparks last .545 s on average, so their number gives the rate.
   const ride=s=>{s.ride={line:natural,u:.4,length:20}},leap=s=>{s.transfer=1}
-  for(const [change,persecond] of [[ride,160],[leap,148]])for(const rate of [60,75,144,240]){
-    const seen=alive(rate,change)/.545
-    assert.ok(Math.abs(seen/persecond-1)<.1,rate+' Hz: '+seen+' of '+persecond)
+  for(const [change,persecond] of [[ride,rates.ride+rates.rush],[leap,rates.leap]]){
+    const [,usual]=thrown(60,change)
+    for(const rate of [30,60,75,144,240]){
+      const [born,alive]=thrown(rate,change)
+      assert.ok(Math.abs(born-persecond)<=.25,rate+' Hz: '+born+' of '+persecond)
+      assert.ok(Math.abs(alive/usual-1)<.1,rate+' Hz: '+alive+' in the air, '+usual+' at 60 Hz')
+    }
   }
+  assert.equal(rates.ride,160);assert.equal(rates.leap,148)
 })

@@ -38,10 +38,21 @@ function direction(mask,x,y){
   return Math.abs(x)>Math.abs(y)?(x<0?14:15):(y<0?12:13)
 }
 
+// An unknown layout may have a trigger or a throttle where a stick belongs, and
+// those rest at an end stop. Leave out a pair of axes that starts off centre
+// until it has settled in the middle. A trigger only passes through there.
+// This is the time from which the pair counts, or zero once it does.
+function settle(from,radius,now){
+  if(now>=from)return 0
+  if(radius>.2)return Infinity
+  return from===Infinity?now+250:from
+}
+
 export function createPad(read=()=>navigator.getGamepads?.()){
   const state={index:-1,connected:false,standard:true,family:'xbox',disconnected:false,
     buttons:0,pressed:0,used:false,moveX:0,moveY:0,lookX:0,lookY:0,
-    direction:-1,flick:-1,held:new Set(),bend:0,zoom:0}
+    direction:-1,flick:-1,held:new Set(),bend:0,zoom:0,
+    time:0,room:false,leaving:0,leftAt:-Infinity}
   const slots=[]
   let probe=0,repeatAt=0,lastDir=-1,focused=true,owned=false
   function wake(){probe=0}
@@ -72,6 +83,7 @@ export function createPad(read=()=>navigator.getGamepads?.()){
       return state
     }
     if(now<probe)return state
+    state.time=now
     let list
     try{list=read()}catch{/* Gamepad access may be disabled by the host. */}
     const active=state.index
@@ -83,8 +95,9 @@ export function createPad(read=()=>navigator.getGamepads?.()){
         continue
       }
       if(first<0)first=i
+      const strange=!slots[i]&&p.mapping!=='standard'
       const s=slots[i]??={mask:0,blocked:0,x:0,y:0,u:0,v:0,left:0,right:0,
-        family:padFamily(p.id),waitLeft:false,waitRight:false,flicked:false}
+        family:padFamily(p.id),waitLeft:false,waitRight:false,flicked:false,leftFrom:0,rightFrom:0}
       const mask=buttons(p,s.mask)
       const x=axis(p.axes[0]),y=axis(p.axes[1]),u=axis(p.axes[2]),v=axis(p.axes[3])
       const left=Math.hypot(x,y),right=Math.hypot(u,v)
@@ -94,6 +107,9 @@ export function createPad(read=()=>navigator.getGamepads?.()){
       s.blocked&=mask
       if(left<=.2){s.waitLeft=false;s.flicked=false}
       if(right<=.2)s.waitRight=false
+      if(strange){s.leftFrom=left>.2?Infinity:0;s.rightFrom=right>.2?Infinity:0}
+      if(s.leftFrom=settle(s.leftFrom,left,now))s.waitLeft=true
+      if(s.rightFrom=settle(s.rightFrom,right,now))s.waitRight=true
       s.edges=mask&~s.mask&~s.blocked
       const motion=!s.waitLeft&&left>.2&&(s.left<=.2||Math.hypot(x-s.x,y-s.y)>.08)||
         !s.waitRight&&right>.2&&(s.right<=.2||Math.hypot(u-s.u,v-s.v)>.08)

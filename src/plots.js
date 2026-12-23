@@ -43,7 +43,14 @@ export function shopContact(x,z,house,radius){
   const end=v-MathUtils.clamp(v,-1.67*scale,1.97*scale)
   const d=Math.hypot(side,end)
   if(d>=radius-1e-6)return null
-  if(!d)return {x:house.x+2.75*a,z:house.z+2.75*b}
+  if(!d){
+    // Inside the walls, after a fall onto the roof. Leave by the nearest one.
+    const wide=1.93*scale-Math.abs(u),back=v+1.67*scale,front=1.97*scale-v
+    const near=Math.min(wide,back,front)
+    const s=near===wide?(u<0?-1:1)*(1.93*scale+radius):u
+    const e=near===wide?v:near===back?-1.67*scale-radius:1.97*scale+radius
+    return {x:house.x+s*b+e*a,z:house.z+e*b-s*a}
+  }
   const k=radius/d-1
   return {x:x+(side*b+end*a)*k,z:z+(end*b-side*a)*k}
 }

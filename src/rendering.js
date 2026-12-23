@@ -48,15 +48,19 @@ const variants=new WeakMap(),depths=new Map()
 // the extra layer only inside that pass, after the colour list is built.
 export const shadowLayer=3
 const shadowMaps=new WeakSet()
-export function enableShadowLayer(map){
+export function enableShadowLayer(map,flat){
   if(shadowMaps.has(map))return
   shadowMaps.add(map)
   const render=map.render
   map.render=function(lights,scene,camera){
     const mask=camera.layers.mask
     camera.layers.enable(shadowLayer)
+    const kids=flat?.shorten(lights)
     try{return render.call(this,lights,scene,camera)}
-    finally{camera.layers.mask=mask}
+    finally{
+      camera.layers.mask=mask
+      if(kids)scene.children=kids
+    }
   }
 }
 
@@ -77,7 +81,9 @@ function remember(o){
   registered.add(o)
   draws.add(new WeakRef(o))
 }
-export function releaseDraws(){
+// A texture that a material only hands to its shader as it compiles is known
+// to the renderer alone. Each one left out keeps a whole retired renderer.
+export function releaseDraws(renderer){
   const resources=new Set()
   for(const ref of draws){
     const o=ref.deref()
@@ -89,7 +95,8 @@ export function releaseDraws(){
       if(!m||resources.has(m))continue
       resources.add(m)
       for(const value of Object.values(m))if(value?.isTexture)resources.add(value)
-      for(const u of Object.values(m.uniforms??{}))if(u.value?.isTexture&&!u.value.isRenderTargetTexture)resources.add(u.value)
+      for(const set of [m.uniforms,renderer?.properties.get(m).uniforms])for(const u of Object.values(set??{}))
+        if(u.value?.isTexture&&!u.value.isRenderTargetTexture)resources.add(u.value)
     }
   }
   for(const resource of resources)resource.dispose()
