@@ -211,7 +211,9 @@ export function makeTail(body){
   const chain=strand(lengths,{
     firm,calm:u=>2*(.8-.22*u)*Math.sqrt(firm(u)),air:u=>3+7*u,heavy:u=>1.6+2*u,
     loose:u=>.05+.4*u,bend:u=>.42+.36*u*u,
-    radius:u=>width((u*(links-1)+1)/links)})
+    radius:u=>width((u*(links-1)+1)/links),
+    // The locks stand a little proud of the brush, and further at the tip.
+    pile:u=>.035+.035*u})
   const {spine:{value:knot},side:{value:edge}}=uniforms
   const climb=new Float64Array(links),sideways=new Float64Array(links)
   const inverse=new T.Matrix4(),turn=new T.Quaternion(),before=v(),next=v(),tip=v(),gust=v(),point=v()

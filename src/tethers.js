@@ -67,9 +67,11 @@ function within(dir,axis,cos,sin){
 //   air    drag through the world, 1/s   heavy gravity, m/s²
 //   loose  0 aims at the frame, 1 only continues the previous link
 //   bend   the sharpest corner between two links, radians
-export function strand(lengths,{firm,calm,air,heavy,loose,bend,radius=()=>0}){
+//   radius how thick it is, for solids and the floor    pile  how far its fur
+//          stands above that floor
+export function strand(lengths,{firm,calm,air,heavy,loose,bend,radius=()=>0,pile=()=>0}){
   const n=lengths.length,table=f=>Float64Array.from({length:n},(_,i)=>typeof f==='function'?f(n>1?i/(n-1):0):f)
-  const k=table(firm),ci=table(calm),ca=table(air),g=table(heavy),slack=table(loose),size=table(radius)
+  const k=table(firm),ci=table(calm),ca=table(air),g=table(heavy),slack=table(loose),size=table(radius),nap=table(pile)
   const corner=table(bend),cos=corner.map(Math.cos),sin=corner.map(Math.sin)
   const points=Array.from({length:n+1},()=>new Vector3()),speed=points.map(()=>new Vector3())
   const aim=lengths.map(()=>new Vector3(0,0,-1)),meant=aim.map(a=>a.clone()),wish=aim.map(a=>a.clone())
@@ -138,7 +140,7 @@ export function strand(lengths,{firm,calm,air,heavy,loose,bend,radius=()=>0}){
             if(depth){deep+=depth;push.addScaledVector(out,depth)}
           }
           if(floor){
-            const low=floor(p.x,p.z)+r*.98-p.y
+            const low=floor(p.x,p.z)+r*.98+nap[i]-p.y
             if(low>0){p.y+=low;push.y+=low;deep+=low}
           }
           if(!deep)break

@@ -51,8 +51,8 @@ function bindEar(ear){
 export function followThrough({tail,ears,locks,tails}){
   const body=tail.root.parent,roll=body.parent
   const bones=find(body)
-  const solids=[capsule(.235,{far:.25,from:1,reach:.8}),capsule(.13,{far:.115,from:1,reach:.62}),capsule(.13,{far:.115,from:1,reach:.62}),
-    capsule(.105,{far:.12,from:1,reach:.62}),capsule(.105,{far:.12,from:1,reach:.62}),capsule(.36,{from:2,reach:.8})]
+  const solids=[capsule(.235,{far:.25,from:1,reach:.95}),capsule(.13,{far:.115,from:1,reach:.62}),capsule(.13,{far:.115,from:1,reach:.62}),
+    capsule(.105,{far:.12,from:1,reach:.62}),capsule(.105,{far:.12,from:1,reach:.62}),capsule(.45,{from:2,reach:1})]
   const from=v(),to=v(),origin=v(),lean=new T.Quaternion(),upright=new T.Quaternion(),frame=new T.Quaternion(),air=v(),flow=v()
   const ground={x:0,z:0,y:0,dx:0,dz:0,real:0}
   const floor=(x,z)=>ground.y+(x-ground.x)*ground.dx+(z-ground.z)*ground.dz
@@ -99,7 +99,7 @@ export function followThrough({tail,ears,locks,tails}){
       from.setFromMatrixPosition(paw.matrixWorld)
       solids[3+i].place(to,from,reset)
     })
-    from.set(0,.03,.01).applyMatrix4(head.matrixWorld)
+    from.set(0,.12,-.03).applyMatrix4(head.matrixWorld)
     solids[5].place(from,from,reset)
   }
   // Direct the tail: choose a silhouette for what he is doing, then add the
