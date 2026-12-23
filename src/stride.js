@@ -275,9 +275,7 @@ export function strideController(){
     const accel=!reset&&grounded&&wasGrounded?clamp((pace-cruise)/3.7,-1,1):0
     cruise=reset||!moving?0:damp(cruise,pace,6.5,dt)
     const force=drive(accel,dt,reset)
-    // One leg takes the whole skid. Choosing again halfway through would throw
-    // the paws past each other.
-    if(m.brake<.05&&force<=-.05&&m.skid<.02&&m.crouch<.02)m.brace=Math.sin(m.phase)>=0?1:-1
+    if(m.brake<.05&&force<=-.05)m.brace=Math.sin(m.phase)>=0?1:-1
     m.push=clamp(force,0,1);m.brake=clamp(-force,0,1)
     // The same two filters on the velocity itself. Their difference is the
     // push he has to lean into, whichever way it points: ahead on a start,
