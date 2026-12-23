@@ -232,7 +232,7 @@ footer{position:absolute;bottom:3%;text-align:center;width:100%;font-size:calc(v
 <div id="overlay" role="dialog" aria-modal="true" aria-labelledby="storyName" hidden><article><section>
 <small id="storyStep">Nyx &amp; Luna: The Borrowed Sky</small><h2 id="storyName">The Wandering Inn</h2>
 <p id="storyBrief" data-ink="caps">Luna missed the midnight train. Without her light, Orla’s inn is wandering the salt lake. Talk to Pip by the pond, lead the fry to the bells and echo the inn’s call. Choose a berth and show the inn the way.</p>
-<div id="pauseActions"><button id="resume">Resume</button><button id="mapJournal" data-ink="caps" data-prompt="Journal [J]">Journal <kbd>J</kbd></button><button id="home">Back to garden</button></div>
+<div id="pauseActions"><button id="resume">Resume</button><button id="mapJournal" data-ink="caps" data-prompt="Journal [J]">Journal <kbd>J</kbd></button><button id="photoButton" data-ink="caps" data-prompt="Photo mode [V]">Photo mode <kbd>V</kbd></button><button id="home">Back to garden</button></div>
 <div id="optionsTabs" role="group" aria-label="Game options">
 <button id="controlsTab" aria-controls="controlsPage" aria-pressed="true">Controls</button>
 <button id="settingsTab" aria-controls="settingsPage" aria-pressed="false">Settings</button>
@@ -252,7 +252,8 @@ footer{position:absolute;bottom:3%;text-align:center;width:100%;font-size:calc(v
 <dt>Bend · cast · cancel</dt><dd data-prompt="[A]/[D] · release [Q] · [X]">A/D · release Q · X</dd>
 <dt>Face marker · map</dt><dd data-prompt="[T] · [G]">T · G</dd>
 <dt>Recenter · return to safety</dt><dd data-prompt="[F] · [R]">F · R</dd>
-<dt>Hide HUD · sound</dt><dd data-prompt="[H] · [M]">H · M</dd></dl>
+<dt>Hide HUD · sound</dt><dd data-prompt="[H] · [M]">H · M</dd>
+<dt>Photo mode</dt><dd data-prompt="[V]">V</dd></dl>
 <dl class="padOnly">
 <dt>Move · look</dt><dd data-prompt="Left · right stick"></dd>
 <dt>Walk slowly · sprint</dt><dd data-prompt="[C] · [Shift]"></dd>
@@ -268,6 +269,7 @@ footer{position:absolute;bottom:3%;text-align:center;width:100%;font-size:calc(v
 <dt>Return to safety</dt><dd data-prompt="[R]"></dd>
 <dt>Map · journal</dt><dd data-prompt="[G] · [J]"></dd>
 <dt>Zoom · HUD · sound</dt><dd data-prompt="D-pad ↕ · ← · →"></dd>
+<dt>Photo mode, from this menu</dt><dd data-prompt="[V]"></dd>
 </dl>
 <p class="padOnly">You can also flick the left stick for notes. Use ← and → for two choices. Center the stick between answers.</p>
 <p id="abilityHelp" data-ink="caps"></p>
@@ -387,12 +389,12 @@ footer{position:absolute;bottom:3%;text-align:center;width:100%;font-size:calc(v
 <div class="photoCast" role="group" aria-label="In the picture"><button id="photoNyx" aria-pressed="true">Nyx</button><button id="photoLuna" aria-pressed="true">Luna</button></div>
 </div>
 <div class="photoRow">
-<p class="keysOnly"><span><kbd>Drag</kbd> turn</span><span><kbd>W A S D</kbd> move</span><span><kbd>R</kbd><kbd>C</kbd> up, down</span><span><kbd>Wheel</kbd> closer</span><span><kbd>Q</kbd><kbd>E</kbd> tilt</span></p>
+<p class="keysOnly"><span><kbd>Drag</kbd> turn</span><span><kbd data-prompt="[WASD]">WASD</kbd> move</span><span><kbd data-prompt="[R]">R</kbd><kbd data-prompt="[C]">C</kbd> up, down</span><span><kbd>Wheel</kbd> closer</span><span><kbd data-prompt="[Q]">Q</kbd><kbd data-prompt="[E]">E</kbd> tilt</span></p>
 <p class="padOnly"><span data-prompt="Right stick turn"></span><span data-prompt="Left stick move"></span><span data-prompt="[C] + sticks rise, tilt"></span><span data-prompt="[Q] / [Shift] distance"></span><span data-prompt="D-pad ↕ lens · ↔ colours"></span><span data-prompt="[E] frame"></span><span data-prompt="[L] cast"></span></p>
-<div class="photoActs"><button id="photoReset">Reset</button><button id="photoHide"><kbd class="keysOnly">H</kbd><kbd class="padOnly" data-prompt="[B]"></kbd>Hide panel</button><button id="photoSave"><kbd class="keysOnly">P</kbd><kbd class="padOnly" data-prompt="[Space]"></kbd>Save picture</button><button id="photoClose"><kbd class="keysOnly">V</kbd><kbd class="padOnly" data-prompt="[X]"></kbd>Done</button></div>
+<div class="photoActs"><button id="photoReset">Reset</button><button id="photoHide"><kbd class="keysOnly" data-prompt="[H]">H</kbd><kbd class="padOnly" data-prompt="[B]"></kbd>Hide panel</button><button id="photoSave"><kbd class="keysOnly" data-prompt="[P]">P</kbd><kbd class="padOnly" data-prompt="[Space]"></kbd>Save picture</button><button id="photoClose"><kbd class="keysOnly" data-prompt="[V]">V</kbd><kbd class="padOnly" data-prompt="[X]"></kbd>Done</button></div>
 </div>
 </div>
 </div>
-<div id="padStatus" role="status"><span id="pictureLost" hidden>The picture was interrupted. If it does not return, reload the page.</span><span id="padLost" hidden>Controller disconnected</span><span id="soundHint" hidden>Press any key or click once for sound</span></div>
+<div id="padStatus" role="status"><span id="pictureLost" hidden>The picture was interrupted. If it does not return, reload the page.</span><span id="detailLost" hidden>This device could not switch the graphics mode, so nothing has changed.</span><span id="stuck" hidden>The game has run into a problem. Reload the page to continue from your last save.</span><span id="padLost" hidden>Controller disconnected</span><span id="soundHint" hidden>Press any key or click once for sound</span></div>
 <!--game-->
 </body></html>

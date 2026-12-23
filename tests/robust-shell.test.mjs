@@ -3,10 +3,10 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {createPad} from '../src/gamepad.js'
 import {padActions,takeInput} from '../src/controls.js'
-import {label,setKeycaps} from '../src/bindings.js'
+import {buttons,label,setKeycaps} from '../src/bindings.js'
 import {keycapLearner,watchKeycaps,releaseKey} from '../src/keyboard.js'
 import {writePrompt,showDevice} from '../src/prompts.js'
-import {adjust} from '../src/pad-menu.js'
+import {adjust,padMenu} from '../src/pad-menu.js'
 import {viewSettings,settingsUI} from '../src/settings.js'
 import {createOrbit} from '../src/look.js'
 import {createPlayer} from '../src/motion.js'
@@ -210,4 +210,18 @@ test('a window that is narrow and low, as at 200% zoom, spends its height on the
   assert.match(block,/#hud footer>span:has\(\[data-prompt="\[T\]"\]\)\{display:none\}/)
   // The hint it drops can still be found in the list of controls.
   assert.match(read('page.html'),/<dt>Face marker · map<\/dt>/)
+})
+
+test('the shoulder buttons reach every page of the pause menu',()=>{
+  const shown=[],nodes={},names=['controlsTab','settingsTab','creditsTab']
+  const el=id=>nodes[id]??={id,hidden:id!=='overlay'}
+  let at=0
+  el('mapCursor').hidden=true
+  el('optionsTabs').children=names.map((id,i)=>Object.assign(el(id),{getAttribute:()=>String(i===at),click(){at=i;shown.push(id)},focus(){}}))
+  el('journal').hidden=true
+  const menu=padMenu(el,{leave(){},pickAt(){}})
+  const press=pressed=>menu.update({pressed,direction:-1,lookX:0,lookY:0},.016)
+  for(let i=0;i<3;i++)press(buttons.rightShoulder)
+  press(buttons.leftShoulder)
+  assert.deepEqual(shown,['settingsTab','creditsTab','controlsTab','creditsTab'])
 })

@@ -39,12 +39,52 @@ test('the canvas a change of detail gives up is not a lost picture',()=>{
   assert.equal(blackout.dark,false);assert.equal(notice.hidden,true)
 })
 
+test('a browser that never hands the context back is asked for a fresh canvas until it gives one',t=>{
+  t.mock.timers.enable({apis:['setTimeout']})
+  const old=new EventTarget(),next=new EventTarget(),notice={hidden:true}
+  let canvas=old,asked=0
+  const blackout=blackouts({current:()=>canvas,notice,restore(){},patience:5000,replace(){
+    // The first two tries fail, as they do while a driver restarts.
+    if(++asked===3){canvas=next;blackout.clear()}
+  }})
+  blackout.watch(old);blackout.watch(next)
+  lose(old);t.mock.timers.tick(4999)
+  assert.equal(asked,0)
+  t.mock.timers.tick(1);assert.equal(asked,1);assert.equal(notice.hidden,false)
+  t.mock.timers.tick(5000);t.mock.timers.tick(5000);assert.equal(asked,3)
+  assert.equal(blackout.dark,false);assert.equal(notice.hidden,true)
+  t.mock.timers.tick(60000);assert.equal(asked,3)
+  // One that does return in time is never replaced.
+  lose(next);t.mock.timers.tick(3000);regain(next);t.mock.timers.tick(60000)
+  assert.equal(asked,3)
+})
+
+test('one frame that fails does not end the game',()=>{
+  const main=readFileSync(new URL('../src/main.js',import.meta.url),'utf8')
+  const source=main.slice(main.indexOf('let faults=0'),main.indexOf('function draw(now){'))
+  const run=(draw,qa=false)=>{
+    const seen={queued:0,told:[],flushed:0,logged:0}
+    const frame=Function('requestAnimationFrame','draw','saves','tell','console','__QA__','let debt=1;'+source+'return frame')(
+      ()=>seen.queued++,draw,{flush(){seen.flushed++}},id=>seen.told.push(id),{error(){seen.logged++}},qa)
+    return {seen,frame}
+  }
+  let n=0
+  const once=run(()=>{if(++n===2)throw Error('one bad frame')})
+  for(let i=0;i<5;i++)once.frame(i)
+  assert.deepEqual(once.seen,{queued:5,told:[],flushed:0,logged:1})
+  // If none works any more, the player hears of it once, with the night saved.
+  const never=run(()=>{throw Error('broken')})
+  for(let i=0;i<400;i++)never.frame(i)
+  assert.deepEqual(never.seen,{queued:400,told:['stuck'],flushed:1,logged:3})
+  assert.throws(()=>run(()=>{throw Error('broken')},true).frame(0),/broken/)
+})
+
 test('the game holds while the picture is gone and prepares the scene again when it returns',()=>{
   const read=f=>readFileSync(new URL('../src/'+f,import.meta.url),'utf8'),main=read('main.js')
   assert.match(read('page.html'),/<div id="padStatus" role="status">.*<span id="pictureLost" hidden>[^<]*reload/)
   // The hold comes before the frame takes its steps, so not one is lost.
-  const frame=main.slice(main.indexOf('function frame(now){'),main.indexOf('visits.step(step,input)'))
-  assert.match(frame,/if\(blackout\.dark&&!pause&&t>0\)togglePause\(true\)[\s\S]*if\(!pause\)\{[\s\S]*while\(debt/)
+  const frame=main.slice(main.indexOf('function draw(now){'),main.indexOf('visits.step(step,input)'))
+  assert.match(frame,/if\(blackout\.dark&&!pause&&t>0\)\{photo\.leave\(\);togglePause\(true\)\}[\s\S]*if\(!pause&&!wipe\.covering\)\{[\s\S]*while\(debt/)
   const create=main.slice(main.indexOf('function createRenderer('),main.indexOf('document.body.append(renderer.domElement)'))
   assert.match(create,/new T\.WebGLRenderer\([\s\S]*blackout\.watch\(canvas\)/)
   // Three forgets the clear colour, and Light would show the page through it.

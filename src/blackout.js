@@ -3,9 +3,18 @@
 // stops drawing without a word, and Nyx would run on unseen with a letter's
 // clock ticking. Say what happened, and let the game hold until the browser
 // hands the context back.
-export function blackouts({current,notice,restore}){
-  let dark=false
-  function set(on){dark=on;notice.hidden=!on}
+// Some never do. After a while ask for a fresh canvas, and keep asking.
+export function blackouts({current,notice,restore,replace,patience=5000}){
+  let dark=false,timer=0
+  function set(on){
+    dark=on;notice.hidden=!on
+    clearTimeout(timer)
+    if(on&&replace)timer=setTimeout(retry,patience)
+  }
+  function retry(){
+    replace()
+    if(dark)timer=setTimeout(retry,patience)
+  }
   return {
     get dark(){return dark},
     clear(){set(false)},

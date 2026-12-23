@@ -12,7 +12,7 @@ import {createDirector} from './director.js'
 import {createWipe} from './wipe.js'
 import {createTitle} from './title.js'
 import {adventureUI} from './adventure.js'
-import {photoEntry,photoMode,photoReady} from './photo.js'
+import {photoMode,photoReady} from './photo.js'
 import {createNyx} from './nyx.js'
 import {createGarden} from './garden.js'
 import {lighting} from './light.js'
@@ -57,10 +57,12 @@ let renderer,photo=null
 // A context that was lost comes back empty. Three has forgotten the clear
 // colour as well, so set it again and prepare everything as after a switch.
 const night=0x150f2a
-let renewed=false
+let renewed=false,spent=false,giveUp=null
 const blackout=blackouts({
   current:()=>renderer.domElement,notice:el('pictureLost'),
-  restore(){renderer.setClearColor(night);renewed=true;resize()}
+  restore(){renderer.setClearColor(night);renewed=true;resize()},
+  // Shaders that are still compiling belong to the canvas that is gone.
+  replace(){spent=true;resize();giveUp?.()}
 })
 // Context attributes cannot be changed after creation. High only blits
 // the graded quad here. Light still draws and blends directly on canvas.
@@ -193,6 +195,11 @@ function watchPixels(){
   catch{} // Safari has no such count. The rounded product has to do.
 }
 watchPixels()
+// Notes above every menu, for what the browser takes away.
+function tell(id,hold=6000){
+  el(id).hidden=false
+  if(hold)setTimeout(()=>{el(id).hidden=true},hold)
+}
 function resize(){
   recount=measured=false
   if(tagX!==undefined)placeTag()
@@ -200,12 +207,14 @@ function resize(){
   if(compiling){resizePending=true;return}
   resizePending=false
   let swapped=renewed
-  if(detail!==view.high||!detail&&opaqueEdges!==view.opaque){
+  const change=detail!==view.high||!detail&&opaqueEdges!==view.opaque
+  if(change||spent){
+    spent=false
     let next
     try{next=createRenderer(view)}
     catch{
       view.high=detail;view.opaque=opaqueEdges
-      message('Could not switch graphics mode',4)
+      if(change)tell('detailLost')
       return
     }
     const old=renderer
@@ -423,7 +432,6 @@ function start(){
 // A photograph borrows the frozen picture. It opens from the street or from
 // the pause menu and returns to where it was opened.
 let menuBehind=false
-photoEntry(el)
 const eye=v()
 photo=photoMode({el,camera,player,sound,plain:reduced,canvas:()=>renderer.domElement,
   parts:()=>[nyx.root,scene.getObjectByName('Crescent')],
@@ -766,12 +774,25 @@ function redraw(){
   dress(t+debt)
   lights.render(renderer,camera,renderPose,detail)
 }
+// One bad frame must not end the night. Ask for the next one first, drop the
+// steps that this one still owed and carry on. If they keep failing, say so.
+let faults=0
 function frame(now){
+  requestAnimationFrame(frame)
+  try{draw(now);faults=0}
+  catch(error){
+    debt=0
+    if(++faults<4)console.error(error)
+    if(faults===90){saves.flush();tell('stuck',0)}
+    if(__QA__)throw error
+  }
+}
+function draw(now){
   const dt=Math.max(.001,Math.min((now-last)*.001,.085));last=now
   pollPad(now,dt)
   if(recount)resize()
   // Never play on unseen. While loading there is only the cover to look at.
-  if(blackout.dark&&!pause&&t>0)togglePause(true)
+  if(blackout.dark&&!pause&&t>0){photo.leave();togglePause(true)}
   // Nothing moves while the star closes. The old picture stays behind it.
   if(photo.open){if(!compiling)photo.step(dt)}
   else if(!pause&&!wipe.covering){
@@ -788,7 +809,7 @@ function frame(now){
     }
     book.step(dt,t<messageUntil||player.visits.dialog||player.voyage.panel||player.voyage.run||
       player.quest.trip||player.luna.voice>0||shot.stargazing||title.open)
-    if(wipe.covering){requestAnimationFrame(frame);return}
+    if(wipe.covering)return
     // Blend the two simulation poses for displays above or below 120 Hz.
     const f=previous.distanceToSquared(player.p)>4?1:debt*120
     shot.blend(f)
@@ -834,7 +855,6 @@ function frame(now){
     stale=false
     redraw()
   }
-  requestAnimationFrame(frame)
 }
 // Tools that move Nyx have no use for the title.
 function arrive(){greeting=false;title.close(true);shot.title=false}
@@ -861,7 +881,8 @@ async function warm(...roots){
   compiling=true
   try{
     for(const root of roots){
-      await lights.compile(renderer,root,camera,detail)
+      await Promise.race([lights.compile(renderer,root,camera,detail),new Promise(done=>{giveUp=done})])
+      if(spent)break
       uploadTextures(root)
     }
   }catch(error){
@@ -869,7 +890,7 @@ async function warm(...roots){
     if(__QA__)throw error
     console.warn('Could not warm shaders',error)
   }finally{
-    compiling=false
+    compiling=false;giveUp=null
     if(resizePending)resize()
   }
 }

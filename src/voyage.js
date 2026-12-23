@@ -64,7 +64,9 @@ const runs={
 function startRun(s,kind){
   const a=s.voyage
   a.run={...runs[kind],kind,index:0,time:0,rest:0,fish:s.p.clone()}
-  s.visits.pin=null
+  // The story moves on, so follow it. A route run again for fun leaves the
+  // player's own marker alone, and it shows once more at the end.
+  if(a.stage===a.run.stage)s.visits.pin=null
 }
 function begin(s,next){
   const a=s.voyage

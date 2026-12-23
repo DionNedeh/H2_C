@@ -100,15 +100,10 @@ export function padMenu(el,map){
     if(s.pressed&(buttons.leftShoulder|buttons.rightShoulder)){
       hideCursor()
       const right=!!(s.pressed&buttons.rightShoulder)
-      if(inBook){
-        const tabs=el('chapters').children
-        const index=[...tabs].findIndex(b=>b.getAttribute('aria-pressed')==='true')
-        const next=tabs[(index+(right?1:-1)+tabs.length)%tabs.length]
-        next.click();next.focus()
-      }else{
-        const tab=el(right?'settingsTab':'controlsTab')
-        tab.click();tab.focus()
-      }
+      const tabs=el(inBook?'chapters':'optionsTabs').children
+      const index=[...tabs].findIndex(b=>b.getAttribute('aria-pressed')==='true')
+      const next=tabs[(index+(right?1:-1)+tabs.length)%tabs.length]
+      next.click();next.focus()
       return
     }
     // A shortcut to the camera, like the letter on the keyboard.

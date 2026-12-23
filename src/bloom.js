@@ -63,6 +63,9 @@ export function createBloom(){
     vec4 bright(vec2 uv){
       vec3 c=texture2D(tDiffuse,uv).rgb;
       float light=luminance(c);
+      // A pixel that is no number would spread through every blur and blot
+      // out half the picture. The comparison is false for one, so it goes dark.
+      if(!(light<1e4)){c=vec3(0.);light=0.;}
       return vec4(c*smoothstep(luminosityThreshold,luminosityThreshold+smoothWidth,light),light/(1.+light));
     }
     void main(){

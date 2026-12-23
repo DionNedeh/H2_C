@@ -324,3 +324,17 @@ test('a landing finishes its bend after E opens a conversation outdoors or in a 
     assert.ok(indoors?s.visits.dialog:s.voyage.panel)
   }
 })
+
+test('a route run again for fun leaves the player\'s own marker alone',()=>{
+  for(const [stage,kept] of [[3,false],[5,true]]){
+    const g=fixture(stage),pin=guestHouses[1]
+    g.at(clock);g.s.visits.pin=pin
+    g.E();assert.equal(g.s.voyage.panel?.kind,'race')
+    g.E();assert.equal(g.s.voyage.run?.kind,'race')
+    assert.equal(g.s.visits.pin,kept?pin:null)
+    // While the route runs, it alone says where to go.
+    assert.equal(visitGoal(g.s).p,chase[0])
+    g.step({cancel:true})
+    if(kept)assert.equal(visitGoal(g.s).label,pin.name)
+  }
+})

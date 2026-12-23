@@ -28,24 +28,6 @@ export function borrow(camera,parts,free){
   }
 }
 
-// Its place in the pause menu, next to the journal, and in the two lists of
-// controls. Both are part of the page that another hand keeps in shape.
-export function photoEntry(el){
-  const add=(tag,parent,props,before=null)=>{
-    const node=Object.assign(document.createElement(tag),props)
-    parent.insertBefore(node,before)
-    return node
-  }
-  const button=add('button',el('pauseActions'),{id:'photoButton',textContent:'Photo mode · V'},el('home'))
-  button.dataset.prompt='Photo mode · [V]'
-  for(const list of el('controlsPage').querySelectorAll('dl')){
-    const pad=list.classList.contains('padOnly')
-    add('dt',list,{textContent:pad?'Photo mode, from this menu':'Photo mode'})
-    const how=add('dd',list,{textContent:'V'})
-    if(pad)how.dataset.prompt='[V]'
-  }
-}
-
 const held={KeyW:['z',1],KeyS:['z',-1],KeyD:['x',1],KeyA:['x',-1],KeyR:['y',1],KeyC:['y',-1],
   ArrowLeft:['yaw',1],ArrowRight:['yaw',-1],ArrowUp:['pitch',1],ArrowDown:['pitch',-1],
   KeyQ:['roll',1],KeyE:['roll',-1],Equal:['dolly',-1],NumpadAdd:['dolly',-1],Minus:['dolly',1],NumpadSubtract:['dolly',1]}
