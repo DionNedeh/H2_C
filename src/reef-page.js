@@ -14,7 +14,7 @@ export const leaves={
 let page
 export function reefPage(){
   if(page)return page
-  const rnd=random(77123)
+  const rnd=random(77123),grow=random(60211)
   page=texture(size,c=>{
     const tone=(t,g)=>'rgb('+Math.round(255*Math.min(1,t))+','+Math.round(255*Math.min(1,g))+',255)'
     c.fillStyle='#000000';c.fillRect(0,0,size,size)
@@ -30,36 +30,69 @@ export function reefPage(){
         c.lineWidth=w0+(w1-w0)*f;c.strokeStyle=tone(t0+(t1-t0)*f,g*f);c.stroke()
       }
     }
-    // A sea fan: ribs that wander out from one foot, tied to their
-    // neighbours by short bridges, with a polyp at every joint.
+    // A sea fan. Its twigs grow outward from one foot, wander, and fork as
+    // soon as there is room for another, so the mesh is as fine at the rim as
+    // in the middle. Here and there two neighbours have grown together.
     region(0,0,512,512,()=>{
-      const n=25,ribs=[]
-      for(let i=0;i<n;i++){
-        const f=i/(n-1)*2-1,a=f*1.2,length=(455-95*f*f)*(.86+.14*rnd()),bend=.1*Math.sin(i*2.4),rib=[]
-        for(let k=0;k<=17;k++){
-          const s=k/17,r=length*s,b=a*(.38+.62*Math.min(1,s*1.8))+bend*Math.sin(s*5+i)*s
-          rib.push([256+r*Math.sin(b),503-r*Math.cos(b)])
-        }
-        ribs.push(rib)
+      const rows=30,twigs=[],links=[],skin=[]
+      const rim=f=>(442-88*f*f+13*Math.sin(f*7+1)+7*Math.sin(f*17))
+      const place=({f,k})=>{
+        const s=k/rows,r=rim(f)*s,a=f*1.23*(.34+.66*Math.min(1,s*1.7))
+        return [256+r*Math.sin(a),500-r*Math.cos(a)]
       }
-      // Between the ribs hangs a skin so thin that it only shows from afar,
+      let tips=[-.78,-.42,-.12,.17,.47,.8].map(f=>({f,k:1,drift:0,path:[{f:f*.2,k:0},{f,k:1}]}))
+      twigs.push(...tips)
+      for(let k=2;k<=rows;k++){
+        const next=[]
+        tips.forEach((tip,i)=>{
+          const room=((tips[i+1]?.f??1)-(tips[i-1]?.f??-1))*.5*1.23*rim(tip.f)*k/rows
+          // Keep clear of both neighbours, and never run straight for long.
+          const lean=((tips[i+1]?.f??1.04)+(tips[i-1]?.f??-1.04))*.5-tip.f
+          tip.drift=.62*tip.drift+.006*(grow()-.5)*Math.min(2.4,rows/k)
+          tip.f=Math.max(-1,Math.min(1,tip.f+tip.drift+.17*lean));tip.k=k;tip.path.push({f:tip.f,k})
+          next.push(tip)
+          if(room>17&&k<rows-1&&grow()<.62){
+            const gap=.0068*rows/k,twin={f:tip.f+gap,k,drift:.006,path:[...tip.path.slice(-2)]}
+            tip.drift-=.006;twigs.push(twin);next.push(twin)
+          }
+        })
+        tips=next
+        for(let i=1;i<tips.length;i++)if(k>5&&grow()<.2)links.push([tips[i-1],tips[i]].map(t=>({f:t.f,k})))
+        skin.push(tips.map(t=>place(t)))
+      }
+      // Between the twigs hangs a skin so thin that it only shows from afar,
       // where the lace is too fine to see.
-      for(let i=1;i<n;i++)for(let k=1;k<17;k++){
-        c.beginPath()
-        for(const p of [ribs[i-1][k],ribs[i-1][k+1],ribs[i][k+1],ribs[i][k]])c.lineTo(...p)
-        c.closePath();c.fillStyle='rgb('+Math.round(40+4.2*k)+','+(k>14?26:4)+',92)';c.fill()
+      skin.forEach((row,k)=>{
+        const outer=skin[k+1]
+        if(!outer)return
+        c.beginPath();for(const p of row)c.lineTo(...p)
+        for(const p of [...outer].reverse())c.lineTo(...p)
+        c.closePath();c.fillStyle='rgb('+Math.round(40+2.4*k)+','+(k>24?26:4)+',92)';c.fill()
+      })
+      for(const [a,b] of links){
+        const p=place(a),q=place(b),low=place({f:(a.f+b.f)/2,k:a.k-.7-.5*grow()})
+        c.beginPath();c.moveTo(...p);c.quadraticCurveTo(...low,...q)
+        c.lineWidth=4.6;c.strokeStyle=tone(.34+.4*a.k/rows,.08);c.stroke()
       }
-      ribs.forEach((rib,i)=>{
-        for(let k=3;k<17;k++){
-          const next=ribs[i+1]
-          if(next&&rnd()<.88)stroke([rib[k],next[Math.min(17,k+(rnd()<.5?0:1))]],6,5.4,.36+.022*k,.4+.022*k,.1)
+      for(const {path} of twigs){
+        const points=path.map(place),wide=k=>4.4+11*(1-k/rows)**1.7
+        for(let i=1;i<points.length;i++){
+          // Round each bend through the middle of its two pieces.
+          const from=i>1?points[i-2].map((n,j)=>(n+points[i-1][j])/2):points[0],to=points[i-1].map((n,j)=>(n+points[i][j])/2)
+          const {k}=path[i],t=k/rows
+          c.beginPath();c.moveTo(...from);c.quadraticCurveTo(...points[i-1],...to)
+          if(i===points.length-1)c.lineTo(...points[i])
+          c.lineWidth=wide(k);c.strokeStyle=tone(.28+.6*t,.3*t*t);c.stroke()
         }
-      })
-      ribs.forEach((rib,i)=>{
-        stroke(rib,i%4===0?16:11,6.4,.3,.92,.28)
-        for(let k=4;k<=17;k++)dot(...rib[k],2.2+k*.16,.9,.75*(k/17)**2.2)
-      })
-      stroke([[256,510],[256,452]],30,22,.22,.36)
+        // Polyps open along both edges, and one sits on every tip.
+        path.forEach(({f,k},i)=>{
+          if(k<6)return
+          const [x,y]=points[i],s=i%2?1:-1
+          dot(x+s*wide(k)*.42,y,2.1,.96,.7*(k/rows)**1.6)
+        })
+        dot(...points.at(-1),4.6,1,.8)
+      }
+      stroke([[256,510],[256,468]],34,20,.2,.32)
     })
     // Staghorn: blunt fingers that fork, brightest at the growing tips.
     region(512,0,512,512,()=>{

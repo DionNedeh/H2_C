@@ -573,12 +573,14 @@ const stations={
 const turns=[pi/2,-pi/2,.57]
 
 export function benches(root,batch){
+  // Nyx leans over these tables, so their edges are turned finer than a post.
+  geo.salver??=new T.CylinderGeometry(1,1,1,44)
   stationKeys.forEach((key,i)=>{
     const {x,z}=furniture[key],put=frame(batch,x,0,z,turns[i])
     staticShadow(root,x,.002,z,2.83,2.72,.77)
-    for(const [y,r,h,col] of [[.067,.664,.126,wood],[.148,.596,.062,brass],[.374,.243,.409,navy],
-      [.416,.257,.071,gold],[.613,.426,.133,brass],[.751,.962,.174,wood],[.841,.989,.063,gold],[.891,.968,.043,navy]]){
-      put('post',col,0,y,0,r,h,r)
+    for(const [y,r,h,col,kind='post'] of [[.067,.664,.126,wood,'board'],[.148,.596,.062,brass,'salverRim'],[.374,.243,.409,navy],
+      [.416,.257,.071,gold],[.613,.426,.133,brass],[.751,.962,.174,wood,'board'],[.841,.989,.063,gold,'salverRim'],[.891,.968,.043,navy,'salver']]){
+      put(kind,col,0,y,0,r,h,r)
     }
     for(let j=0;j<12;j++){
       const a=j*tau/12,u=Math.sin(a),b=Math.cos(a)

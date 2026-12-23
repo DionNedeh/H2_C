@@ -1,7 +1,7 @@
 import * as T from 'three'
 import {mergeFixed} from './rendering.js'
 import {v,tau} from './motion.js'
-import {mesh,halo,staticHalo,geo,random,rgb,staticShadow,batcher,texture} from './art.js'
+import {mesh,halo,staticHalo,spill,geo,random,rgb,staticShadow,batcher,texture} from './art.js'
 import {frame} from './parlour.js'
 import {desktop} from './desktop.js'
 import {bottle,cup,lantern,pastry} from './workshop.js'
@@ -320,7 +320,7 @@ function hearth(root,batch,lamps,rnd){
   air.embers(-6.36,.42,0,1.7,1.25,30)
   air.dust(0xffecd2,120)
   air.flush('Parlour · air')
-  const glow=halo(root,-6.067,.718,0,4.26,0xff7426,.94)
+  const glow=spill(halo(root,-6.067,.718,0,4.26,0xff7426,.94),1.1)
   const lamp=Object.assign(v(-5.937,1.44,.013),{color:0xff883e,power:7})
   lamps.push(lamp)
   return t=>{
