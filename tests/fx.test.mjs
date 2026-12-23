@@ -203,7 +203,7 @@ test('every reward has its own ceremony, noticed once, in the open air and in a 
   const gifts={
     star:s=>s.journal.earned.set('leap',1),light:s=>s.voyage.marks.add(chapter[0].id),riddle:s=>s.voyage.marks.add('door/0'),
     memory:s=>s.luna.memories.add(0),postcard:s=>s.luna.postcards.add(7),letter:s=>{s.visits.lastPosted={id:'x'}},
-    order:s=>s.visits.done.add('x'),ring:s=>{s.rings++},festival:s=>{s.quest.stage='open';s.quest.docked=0},aurora:s=>{s.voyage.flare=9},
+    order:s=>s.visits.done.add('x'),ring:s=>{s.rings++},festival:s=>{s.quest.stage='open';s.quest.docked=1;s.quest.finale++},aurora:s=>{s.voyage.flare=9},
     weave:s=>s.links.push(passage(1,2,[v(0,1,0),v(2,3,-4),v(4,1,-9)])),
     level:s=>{for(let i=0;i<4;i++)s.journal.earned.set('order/'+i,0)}
   }

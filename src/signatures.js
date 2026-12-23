@@ -205,7 +205,7 @@ export function signatures(pool){
     o.stars=size(s.journal?.earned);o.lights=size(g?.marks);o.memories=size(l?.memories);o.postcards=size(l?.postcards)
     o.done=size(a?.done);o.posted=a?.lastPosted??null;o.chime=a?.post?a.post.index:-1;o.run=g?.run?g.run.index:-1
     o.rings=s.rings??0;o.links=s.links?.length??0;o.link=s.links?.at(-1)??null;o.flare=g?.flare??0
-    o.docked=s.quest?.docked??null;o.job=a?.active??null;o.stage=o.job?.progress??0
+    o.finale=s.quest?.finale??0;o.job=a?.active??null;o.stage=o.job?.progress??0
     return o
   }
   function update(dt,s,eye){
@@ -222,7 +222,8 @@ export function signatures(pool){
     if(next.chime>old.chime&&old.chime>=0||next.run>old.run&&old.run>=0)play.chime(s)
     if(next.job&&next.job===old.job&&next.stage>old.stage)play.craft(s)
     if(next.flare>old.flare+4)play.aurora(s,eye)
-    if(next.docked!==null&&old.docked===null&&s.quest?.stage==='open')play.festival(s,eye)
+    // The inn may be walked to its other berth on another evening.
+    if(next.finale>old.finale)play.festival(s,eye)
     if(next.posted!==old.posted&&next.posted)answer('letter',1.1)
     if(next.memories>old.memories)answer('memory',1.4)
     if(next.postcards>old.postcards)answer('postcard',1.2)
