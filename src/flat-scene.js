@@ -32,9 +32,10 @@ const few=5,many=40
 const room=.6,share=.2
 
 export function flatScene(scene){
-  let made=-1,fresh=true,size=0
+  let made=-1,fresh=true,size=0,most=0
   // Everything, parents first. `past` is the row after a branch.
-  let all=[],above=new Int32Array(0),past=new Int32Array(0),kinds=new Uint8Array(0),roles=new Uint8Array(0)
+  const all=[]
+  let above=new Int32Array(0),past=new Int32Array(0),kinds=new Uint8Array(0),roles=new Uint8Array(0)
   // How each stood the last time, and whether its place in the world is new.
   let stood=new Float64Array(0),moved=new Uint8Array(0),late=new Uint8Array(0)
   // Balls: as the thing or its geometry has it, then in the world.
@@ -47,38 +48,55 @@ export function flatScene(scene){
   const seen=[],casters=[],shades=[]
   let castBalls=new Float64Array(0)
   const planes=new Float64Array(24),frustum=new T.Frustum(),clip=new T.Matrix4(),ball=new T.Sphere()
-  let watch=null,links=[]
+  // A joint of this branch holds something that draws, somebody reads where it
+  // is, and the skin that last came by it on the way up from its bones.
+  let holds=new Uint8Array(0),busy=new Uint8Array(0),climbed=new Int32Array(0)
+  const index=new Map(),dressed=new Map()
+  let watch=null
 
   function place(o,parent){
-    const row=all.length,kind=o===scene?OWN:kindOf(o)
-    all.push(o)
-    const link=[parent,kind]
-    links.push(link)
-    if(kind!==OTHER)for(const c of o.children)place(c,row)
-    link.push(all.length)
+    const row=size++,kind=o===scene?OWN:kindOf(o)
+    all[row]=o
+    if(size>most)grow()
+    above[row]=parent;kinds[row]=kind
+    if(kind!==OTHER)for(let k=0;k<o.children.length;k++)place(o.children[k],row)
+    past[row]=size
   }
+  function grow(){
+    most=Math.max(512,2*most)
+    const longer=list=>{const next=new Int32Array(most);next.set(list);return next}
+    above=longer(above);past=longer(past)
+    const more=new Uint8Array(most);more.set(kinds);kinds=more
+  }
+  // Somebody comes or goes every few seconds while Nyx is on his way, and that
+  // picture must not be late for it.
   function renew(){
     if(made===edits)return
-    made=edits;fresh=true
-    all=[];links=[]
+    made=edits;fresh=true;size=0
     place(scene,-1)
-    size=all.length
-    above=Int32Array.from(links,l=>l[0]);kinds=Uint8Array.from(links,l=>l[1]);past=Int32Array.from(links,l=>l[2])
-    links=[]
-    roles=Uint8Array.from(all,(o,i)=>i&&kinds[i]===OTHER?WHOLE:roleOf(o))
-    stood=new Float64Array(size*10).fill(NaN);balls=new Float64Array(size*8).fill(NaN);castBalls=new Float64Array(size*4)
-    moved=new Uint8Array(size);late=new Uint8Array(size);asleep=new Uint8Array(size)
-    dens=new Uint8Array(size);wet=new Uint8Array(size);within=new Int32Array(size).fill(-1)
-    reach=new Float64Array(size).fill(-1)
-    posed=new Uint8Array(size)
-    const index=new Map(all.map((o,i)=>[o,i])),busy=new Uint8Array(size),holds=new Uint8Array(size)
+    all.length=size
+    if(roles.length<size){
+      stood=new Float64Array(most*10);balls=new Float64Array(most*8);castBalls=new Float64Array(most*4);reach=new Float64Array(most)
+      ;[roles,moved,late,asleep,dens,wet,posed,busy,holds]=Array.from({length:9},()=>new Uint8Array(most))
+      ;[within,climbed,rows,leap]=Array.from({length:4},()=>new Int32Array(most))
+    }
+    stood.fill(NaN);balls.fill(NaN);reach.fill(-1);within.fill(-1);climbed.fill(-1)
+    for(const list of [moved,late,asleep,dens,wet,posed,busy,holds])list.fill(0)
+    index.clear();dressed.clear()
+    for(let i=0;i<size;i++){
+      roles[i]=i&&kinds[i]===OTHER?WHOLE:roleOf(all[i])
+      index.set(all[i],i)
+    }
     for(let i=0;i<size;i++){
       // Somebody reads the place of this one without bringing it up to date.
       if(all[i].userData.awake)for(let k=i;k>=0;k=above[k])busy[k]=1
       if(!all[i].isSkinnedMesh)continue
-      const line=new Set
-      for(let k=i;k>=0;k=above[k])line.add(k)
-      for(const bone of all[i].skeleton?.bones??[])for(let k=index.get(bone)??-1;k>=0&&!line.has(k);k=above[k])posed[k]=1
+      const {skeleton}=all[i]
+      // The parts of one figure stand side by side on the same bones.
+      if(!skeleton||dressed.get(skeleton)===above[i])continue
+      dressed.set(skeleton,above[i])
+      for(let k=i;k>=0;k=above[k])climbed[k]=i
+      for(const bone of skeleton.bones)for(let k=index.get(bone)??-1;k>=0&&climbed[k]!==i;k=above[k]){climbed[k]=i;posed[k]=1}
     }
     for(let i=size-1;i>0;i--){
       if(roles[i])holds[i]=1
@@ -96,15 +114,14 @@ export function flatScene(scene){
     }
     // Only what draws, and what holds it.
     count=0
-    rows=new Int32Array(size);leap=new Int32Array(size)
-    const list=i=>{
-      if(!holds[i])return
-      const row=count++
-      rows[row]=i
-      if(roles[i]!==WHOLE)for(let k=i+1;k<past[i];k=past[k])list(k)
-      leap[row]=count
-    }
     for(let k=1;k<size;k=past[k])list(k)
+  }
+  function list(i){
+    if(!holds[i])return
+    const row=count++
+    rows[row]=i
+    if(roles[i]!==WHOLE)for(let k=i+1;k<past[i];k=past[k])list(k)
+    leap[row]=count
   }
 
   // Say who is looking before the places of things are settled. Whatever is
