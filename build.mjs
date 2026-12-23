@@ -38,7 +38,8 @@ const journal=await readFile('src/journal.css','utf8')
 const cover=await webp('assets/nyx-and-luna-title.png')
 const luna=await readFile('src/luna.css','utf8')
 const wayfinding=await readFile('src/wayfinding.css','utf8')
-const template=(await readFile('src/page.html','utf8')).replace('SCRIPT_HASH',hash).replace('/*journal*/',()=>journal+luna+wayfinding+
+const photo=await readFile('src/photo.css','utf8')
+const template=(await readFile('src/page.html','utf8')).replace('SCRIPT_HASH',hash).replace('/*journal*/',()=>journal+luna+wayfinding+photo+
   '\n#loading,.lunaIcon,#records .stamp.lunaIcon{background-image:url("data:image/webp;base64,'+cover+'")}')
 const license=await readFile('node_modules/three/LICENSE','utf8')
 const page=template.replace('<!--game-->',()=> '<!-- Three.js\n'+license+'-->\n<script>'+bundle.text+'</script>')
