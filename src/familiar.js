@@ -29,6 +29,8 @@ export function flag(g,kind,seed=0){
   for(let i=0;i<uv.count;i++)uv.setX(i,kind+Math.min(.99,Math.max(0,seed)))
   return g
 }
+// Every kind sits on a whole number, so the shader asks halfway between them:
+// a value carried across a triangle can come out a hair too small.
 // lean: sideways and backward pull at the tip, fold, length of a strand.
 // beat: phase, strength, squeeze of the skirt, which way a wing faces.
 // mood: light within the skin, kind of marking.
@@ -36,15 +38,15 @@ const soften=`#include <beginnormal_vertex>
   vec3 softened=position;
   fabric=vec4(uv.x,uv.y,0.,0.);
   rest=position;
-  if(uv.x>=8.){
-  }else if(uv.x>=6.){
+  if(uv.x>7.5){
+  }else if(uv.x>5.5){
     // A pulse runs up the bell from its hem, and the hem flicks last.
     float hem=1.-uv.y;
     float squeeze=beat.z*(.5-.5*cos(beat.x-1.7*hem))*hem*sqrt(hem);
     softened.xz*=1.-.34*squeeze;
     softened.y-=.09*squeeze*hem;
     softened.xz+=lean.xy*hem*hem*.5;
-  }else if(uv.x>=4.){
+  }else if(uv.x>3.5){
     // A wave leaves the shoulder and grows toward the tip of the wing.
     float f=uv.y,across=beat.w>.5?position.y:position.z;
     float turn=beat.x-2.5*f+(beat.w>.5?1.6:-2.1)*across,reach=beat.w>.5?.66:.83;
@@ -58,7 +60,7 @@ const soften=`#include <beginnormal_vertex>
       softened.y+=lift;
       objectNormal.xz-=objectNormal.y*vec2(along,chord);
     }
-  }else if(uv.x>=2.){
+  }else if(uv.x>1.5){
     float k=uv.y,seed=(uv.x-2.)*6.2832,side=uv.x>2.5?1.:-1.;
     vec2 pull=lean.xy*k*k;
     pull.x+=side*lean.z*k*k*k;
@@ -79,20 +81,20 @@ function supple(shader,u){
 const markings=`#include <color_fragment>
   float coat=1.,glint=0.;
   vec3 ember=vec3(0.),lamp=vec3(0.);
-  if(fabric.x>=10.)coat=.25;
-  else if(fabric.x>=8.){lamp=diffuseColor.rgb;diffuseColor.rgb=vec3(0.);coat=0.;}
+  if(fabric.x>9.5)coat=.25;
+  else if(fabric.x>7.5){lamp=diffuseColor.rgb;diffuseColor.rgb=vec3(0.);coat=0.;}
   else{
-    vec3 bend=abs(normalize(cross(dFdx(rest),dFdy(rest)))+1e-4);
+    vec3 bend=abs(normalize(cross(dFdx(rest),dFdy(rest))+vec3(1e-12)))+1e-4;
     float nap=mix(texture2D(pelt,rest.xy*vec2(2.7,.62)).r,texture2D(pelt,rest.zy*vec2(2.7,.62)).r,smoothstep(.4,.6,bend.x/(bend.x+bend.z)));
     float tuft=mix(texture2D(pelt,rest.xy*vec2(6.1,1.7)).r,texture2D(pelt,rest.zy*vec2(6.1,1.7)).r,smoothstep(.4,.6,bend.x/(bend.x+bend.z)));
-    if(fabric.x>=6.){
+    if(fabric.x>5.5){
       // Light gathers along the ribs of the bell and in beads at its hem.
-      float a=atan(rest.x,rest.z),rib=pow(.5+.5*cos(12.*a),7.);
-      float drop=pow(.5+.5*cos(24.*a),6.)*exp(-pow((fabric.y-.09)*17.,2.));
-      float wave=pow(.5+.5*cos(beat.x-1.7*(1.-fabric.y)-1.2),5.);
+      float a=atan(rest.x,rest.z),rib=pow(max(0.,.5+.5*cos(12.*a)),7.),hem=(fabric.y-.09)*17.;
+      float drop=pow(max(0.,.5+.5*cos(24.*a)),6.)*exp(-hem*hem);
+      float wave=pow(max(0.,.5+.5*cos(beat.x-1.7*(1.-fabric.y)-1.2)),5.);
       ember=shine*(rib*(.1+.34*wave)*(1.-.4*fabric.y)+1.1*drop+.16*wave*nap);
       diffuseColor.rgb*=.86+.28*nap;
-    }else if(fabric.x>=4.&&motif<.5){
+    }else if(fabric.x>3.5&&motif<.5){
       // Sailfin and ribbon ray: a tide chart between dark ribs, with a
       // string of lamps that light in turn from the shoulder to the tip.
       float f=fabric.y,rib=sin(f*23.+rest.z*9.+2.*nap);
@@ -101,7 +103,7 @@ const markings=`#include <color_fragment>
       float cell=fract(f*9.),lead=mix(.3,.035,f)-.48*f*f;
       float spot=length(vec2((cell-.5)*.1,rest.z-lead+.045));
       float bulb=(1.-smoothstep(.012,.02,spot));
-      float turn=pow(.5+.5*cos(beat.x*.5-floor(f*9.)*.72),4.);
+      float turn=pow(max(0.,.5+.5*cos(beat.x*.5-floor(f*9.)*.72)),4.);
       vec2 chart=vec2(f*7.3,rest.z*8.+f*3.4);
       vec2 star=fract(chart)-.5;
       float mote=fract(sin(dot(floor(chart),vec2(12.99,78.23)))*4375.5);
@@ -109,7 +111,7 @@ const markings=`#include <color_fragment>
       float line=1.-smoothstep(.0,.05,abs(rib-.97));
       ember=shine*(bulb*(.55+1.1*turn)+speck*(.35+.5*mote)+.12*line);
       coat=edge;
-    }else if(fabric.x>=4.){
+    }else if(fabric.x>3.5){
       // Cinder moth: last autumn's leaf, veined, scalloped and still warm.
       vec2 q=vec2(abs(rest.x)/.66,rest.y);
       vec2 d=(q-vec2(.655,.264))/vec2(.171,.11);
@@ -526,14 +528,16 @@ export function familiar(scene,kind,size=1){
         feelers.push(feeler)
       }
       if(ray){
-        // Three lengths of tail, each hinged on the last, and a lit barb.
-        let at=joint(body,0,0,-.36),from=v()
-        const path=[v(),v(0,.057,-.235),v(.06,.05,-.52),v(.04,.193,-.875)],r=[.075,.043,.028,.012]
-        for(let i=0;i<3;i++){
-          const to=path[i+1].clone().sub(path[i]),mid=to.clone().multiplyScalar(.5).add(v(i===2?.02:0,i===2?-.03:.012,0))
-          mesh(at,sweep([v(),mid,to],[r[i],(r[i]+r[i+1])/2,r[i+1]],1,10,7,()=>rgb(base).lerp(rgb(trim),i*.3)),coat)
+        // A whip of six short lengths cut from one curve, with a lit barb.
+        const path=new T.CatmullRomCurve3([v(),v(0,.057,-.235),v(.045,.05,-.52),v(.05,.11,-.7),v(.04,.193,-.875)]),n=6
+        const slim=t=>.012+.063*(1-t)**1.7
+        let at=joint(body,0,0,-.36)
+        for(let i=0;i<n;i++){
+          const from=path.getPointAt(i/n),part=t=>path.getPointAt((i+t)/n).sub(from),to=part(1)
+          mesh(at,sweep([v(),part(.5),to],[slim(i/n),slim((i+.5)/n),slim((i+1)/n)],1,9,3,t=>rgb(base).lerp(rgb(trim),(i+t)/n*.8)),coat)
+          mesh(at,knob,rgb(base).lerp(rgb(trim),(i+1)/n*.8).getHex(),...to.toArray(),slim((i+1)/n)*.98)
           tails.push(at)
-          if(i<2){at=joint(at,...to.toArray())}
+          if(i<n-1)at=joint(at,...to.toArray())
           else{
             mesh(at,'gem',lit(accent),...to.toArray(),.056,.095,.055)
             mesh(at,'gem',lit(cream),to.x,to.y,to.z,.03,.05,.061)
@@ -650,8 +654,9 @@ export function familiar(scene,kind,size=1){
           tail.rotation.z=.2*Math.sin(3.05*t+i*1.122)+.3*swing
           tail.rotation.x=.5*pull-.25*fall
         }else if(ray){
-          tail.rotation.y=.4*Math.sin(2.9*t-i*.95)*(i?.8:.5)+twist*(1+.5*i)
-          tail.rotation.x=.15*Math.sin(2.21*t-i*.85)+.3*fall
+          const k=i/(tails.length-1)
+          tail.rotation.y=.4*Math.sin(2.9*t-k*2.1)*(.2+.26*k)+twist*(.5+.5*k)
+          tail.rotation.x=.08*Math.sin(2.21*t-k*1.8)+.15*fall
         }else if(moth)tail.rotation.x=.16*Math.sin(t*10.42-1.1)*flap*(1-rest)-.2*pull
         else if(hare)tail.rotation.set(.2*fall,(wag+(joy>.1?.4*Math.sin(t*22)*joy:0))*.8,.3*twist)
         else{

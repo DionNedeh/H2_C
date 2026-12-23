@@ -117,16 +117,28 @@ function fan(points,color){
 const mirror=points=>points.map(([x,y,z])=>[-x,y,z])
 
 // ---- Moths and butterflies --------------------------------------------------
+// Two rings of an outline: coloured paper out to the inner one, then a dark
+// margin, with the little lights of the margin left to the spots.
+function wing(points,inner,edge){
+  const [hinge,...rim]=points,core=rim.map((p,i)=>i===0||i===rim.length-1?p:p.map((x,k)=>lerp(hinge[k],x,.76)))
+  const n=rim.length,flat=[hinge,...core,...rim],ids=[]
+  for(let i=1;i<n;i++)ids.push(0,i,i+1,i,i+n,i+n+1,i,i+n+1,i+1)
+  const g=new T.BufferGeometry(),colors=[]
+  g.setAttribute('position',new T.Float32BufferAttribute(flat.flat(),3))
+  g.setIndex(ids);g.computeVertexNormals()
+  flat.forEach((_,i)=>colors.push(...(i===0?rgb(0xffffff):i<=n?rgb(inner):rgb(edge)).toArray()))
+  g.setAttribute('color',new T.Float32BufferAttribute(colors,3))
+  return g
+}
 function flutterer(){
-  const fore=[[.02,0,.05],[.1,0,.3],[.34,0,.5],[.58,0,.52],[.62,0,.36],[.5,0,.12],[.3,0,-.02],[.02,0,-.03]]
-  const hind=[[.02,.004,-.02],[.3,.004,-.03],[.45,.004,-.16],[.42,.004,-.36],[.27,.004,-.5],[.17,.004,-.4],[.06,.004,-.24]]
-  const shade=i=>i===0?0xffffff:i<3||i>5?0xe9ddee:0x5c3f66
+  const fore=[[.02,0,.02],[.05,0,.17],[.17,0,.36],[.35,0,.5],[.52,0,.55],[.62,0,.49],[.6,0,.36],[.55,0,.22],[.44,0,.09],[.28,0,.01],[.03,0,-.03]]
+  const hind=[[.02,.004,-.02],[.12,.004,0],[.3,.004,-.02],[.43,.004,-.1],[.47,.004,-.22],[.4,.004,-.35],[.31,.004,-.42],[.25,.004,-.54],[.19,.004,-.41],[.1,.004,-.27],[.03,.004,-.13]]
   const parts=[]
-  for(const [outline,paint] of [[fore,shade],[hind,i=>i===0?0xffffff:i>1&&i<5?0x7a5578:0xf4e4f0]])for(const s of [1,-1]){
-    parts.push({g:fan(s>0?outline:mirror(outline),paint),limb:p=>[Math.sign(p.x)*Math.max(.02,Math.abs(p.x)),1,1]})
+  for(const [outline,inner,edge] of [[fore,0xf3e4f2,0x5c3f66],[hind,0xffeef8,0x7a5578]])for(const s of [1,-1]){
+    parts.push({g:wing(s>0?outline:mirror(outline),inner,edge),limb:p=>[Math.sign(p.x)*Math.max(.02,Math.abs(p.x)),1,.8]})
     // One pale spot on each wing, a hair above and below the paper.
-    const [x,z]=outline===fore?[.4,.32]:[.29,-.28]
-    for(const y of [.012,-.008])parts.push({g:painted(new T.CircleGeometry(.07,6).rotateX(-Math.PI/2).translate(s*x,y,z),0xfff3d6),limb:[s*x,.3,1.6]})
+    const [x,z,r]=outline===fore?[.37,.3,.062]:[.29,-.22,.052]
+    for(const y of [.009,-.006])parts.push({g:painted(new T.CircleGeometry(r,8).rotateX(-Math.PI/2).translate(s*x,y,z),0xffdf9e),limb:[s*x,.35,.7]})
   }
   parts.push({g:ball(0,0,-.03,.035,.04,.2,0x4a3550,5,6),limb:[0,.2,0]},{g:ball(0,.012,.18,.036,.036,.04,0x4a3550,4,6),limb:[0,.2,0]})
   for(const s of [-1,1])parts.push({g:fan([[s*.012,.03,.2],[s*.07,.1,.36],[s*.09,.1,.36]],()=>0x6b4d63),limb:[0,.2,0]})
@@ -185,24 +197,50 @@ const harbours=[[63,6.4,4],[-46,7.2,-10],[2,6.6,34],[99,6.2,32],[2,6.4,-98]]
 
 // ---- Pond folk --------------------------------------------------------------
 function frog(){
-  const parts=[],skinTone=(p,y)=>rgb(0xffffff).lerp(rgb(0xfff5c8),1-smooth(y,-.02,.1))
-  const trunk=(h,z)=>latitudes(7,10,(f,a)=>{
-    const r=Math.sin(f*Math.PI)**.8,y=-Math.cos(f*Math.PI)
-    return [v(.21*r*Math.sin(a),.16+h*y+.05*z*Math.cos(a)*r,.24*r*Math.cos(a)*(1+z)),skinTone(null,y*.15)]
-  })
-  parts.push({g:trunk(.145,0),far:trunk(.105,.3),limb:p=>[0,p.y>.12?1:.4,0]})
-  for(const s of [-1,1]){
-    const z=dz=>.12+dz
-    for(const [y,w,c,l] of [[.3,.062,0xffffff,[0,1,0]],[.312,.05,0xffd766,[0,0,.8]]]){
-      const forward=w<.06?.03:0
-      parts.push({g:ball(s*(.105+forward*.4),y,z(forward),w,w,w,c),far:ball(s*(.105+forward*.4),y-.05,z(forward)+.1,w,w,w,c),limb:l})
+  const parts=[],belly=(c,y)=>c.lerp(rgb(0xfff5c8),1-smooth(y,-.02,.1))
+  // A point of the hide, by height and bearing, crouched or at full stretch.
+  const hide=(h,z)=>(f,a,out=1)=>{
+    const r=Math.sin(f*Math.PI)**.8*out,y=-Math.cos(f*Math.PI)
+    return v(.21*r*Math.sin(a),.16+h*y*out+.05*z*Math.cos(a)*r,.24*r*Math.cos(a)*(1+z))
+  }
+  const poses=[hide(.145,0),hide(.105,.3)]
+  const [sat,leapt]=poses.map(at=>latitudes(8,12,(f,a)=>{
+    const y=-Math.cos(f*Math.PI),c=belly(rgb(0xffffff),y*.15)
+    // Darker freckles down the back.
+    if(y>.2)c.multiplyScalar(1-.16*Math.max(0,Math.sin(a*4+f*9)))
+    return [at(f,a),c]
+  }))
+  parts.push({g:sat,far:leapt,limb:p=>[0,p.y>.12?1:.4,0]})
+  // A long contented mouth, drawn on the skin from cheek to cheek.
+  const [closed,wide]=poses.map(at=>{
+    const flat=[],ids=[],n=8
+    for(let i=0;i<=n;i++){
+      const a=(i/n-.5)*1.9,f=.53+.055*(a*a)
+      for(const e of [-.013,.013*Math.cos(a*1.6)])flat.push(...at(f+e,a,1.018).toArray())
+      if(i<n)ids.push(i*2,i*2+2,i*2+3,i*2,i*2+3,i*2+1)
     }
-    parts.push({g:ball(s*.123,.314,.19,.018,.034,.014,0x1c1526,4,5),far:ball(s*.123,.264,.29,.018,.034,.014,0x1c1526,4,5),limb:[0,0,0]})
-    parts.push({g:ball(s*.15,.21,.2,.03,.017,.016,0xff9f94,4,5),far:ball(s*.15,.18,.29,.03,.017,.016,0xff9f94,4,5),limb:[0,0,0]})
+    const g=new T.BufferGeometry()
+    g.setAttribute('position',new T.Float32BufferAttribute(flat,3));g.setIndex(ids);g.computeVertexNormals()
+    return painted(g,0x345a48)
+  })
+  parts.push({g:closed,far:wide,limb:[0,.25,0]})
+  for(const s of [-1,1]){
+    // Lid and iris are one ball: golden in front, the frog's own green behind.
+    const eye=(y,z)=>latitudes(6,10,(f,a)=>{
+      const r=Math.sin(f*Math.PI),p=v(r*Math.sin(a),-Math.cos(f*Math.PI),r*Math.cos(a))
+      const open=smooth(p.z*.9+p.x*s*.35-p.y*.12,.3,.42)
+      return [v(s*.108+.062*p.x,y+.062*p.y,z+.062*p.z),rgb(0xffffff).lerp(rgb(0xffd257),open)]
+    })
+    const seen=eye(.29,.13),c=seen.attributes.color
+    parts.push({g:seen,far:eye(.245,.23),limb:(p,i)=>[0,smooth(c.getZ(i),.2,.9),.5*(1-smooth(c.getZ(i),.2,.9))]})
+    parts.push({g:ball(s*.125,.293,.183,.019,.034,.014,0x1c1526,5,7),far:ball(s*.125,.248,.283,.019,.034,.014,0x1c1526,5,7),limb:[0,0,0]})
+    parts.push({g:ball(s*.118,.31,.197,.007,.008,.005,0xffffff,3,5),far:ball(s*.118,.265,.297,.007,.008,.005,0xffffff,3,5),limb:[0,0,1]})
+    parts.push({g:ball(s*.156,.187,.149,.024,.014,.011,0xff9f94,3,6),far:ball(s*.156,.172,.2,.024,.014,.011,0xff9f94,3,6),limb:[0,0,0]})
     // Folded haunch and webbed foot, which kick out straight behind a leap.
-    parts.push({g:ball(s*.19,.1,-.08,.075,.09,.13,0xffffff),far:ball(s*.13,.13,-.34,.05,.05,.2,0xffffff),limb:[0,1,0]})
-    parts.push({g:ball(s*.24,.022,.03,.06,.022,.09,0xe2f2c0,3,6),far:ball(s*.12,.12,-.62,.06,.02,.12,0xe2f2c0,3,6),limb:[0,.8,0]})
-    parts.push({g:ball(s*.13,.05,.17,.035,.07,.035,0xffffff,4,6),far:ball(s*.17,.11,.2,.03,.035,.11,0xffffff,4,6),limb:[0,1,0]})
+    parts.push({g:ball(s*.185,.1,-.07,.075,.092,.13,0xffffff,5,7),far:ball(s*.13,.13,-.34,.05,.05,.2,0xffffff,5,7),limb:[0,1,0]})
+    parts.push({g:ball(s*.235,.022,.03,.062,.02,.095,0xe2f2c0,3,7),far:ball(s*.12,.12,-.62,.06,.02,.12,0xe2f2c0,3,7),limb:[0,.8,0]})
+    parts.push({g:ball(s*.135,.065,.155,.036,.075,.04,0xffffff,4,6),far:ball(s*.17,.11,.2,.03,.035,.11,0xffffff,4,6),limb:[0,1,0]})
+    parts.push({g:ball(s*.145,.014,.187,.042,.013,.045,0xe2f2c0,3,6),far:ball(s*.185,.1,.31,.035,.014,.05,0xe2f2c0,3,6),limb:[0,.8,0]})
   }
   return shaped(parts)
 }
@@ -232,18 +270,23 @@ function snail(){
 const shellTints=[0xffb566,0xff9fb8,0x9fe9ff,0xd3b0ff].map(c=>rgb(c))
 // A little fish with a lamp on its brow and long trailing fins.
 function lanternfish(){
-  const parts=[{g:latitudes(8,10,(f,a)=>{
-    const z=.42-.8*f,r=Math.sin(Math.PI*Math.min(1,f*1.04+.02))**.75*(1-.45*f)
-    return [v(.13*r*Math.sin(a),.17*r*Math.cos(a),z),rgb(0xffffff).lerp(rgb(0xffb26e),smooth(-Math.cos(a),-.2,.9))]
+  const parts=[{g:latitudes(9,10,(f,a)=>{
+    const z=.42-.8*f,r=Math.sin(Math.PI*Math.min(1,f*1.04+.02))**.75*(1-.45*f),up=Math.cos(a)
+    // Scales in soft bands, a pale belly and a dusky back.
+    const c=rgb(0xffffff).lerp(rgb(0xffb26e),smooth(-up,-.2,.9)).lerp(rgb(0x9a5a86),.55*smooth(up,.45,1))
+    return [v(.13*r*Math.sin(a),.17*r*up,z),c.multiplyScalar(1-.2*Math.max(0,Math.sin(f*25)))]
   }),limb:[0,.8,.35]}]
+  const veil=i=>i?0xffc07a:0xe88a7a
   for(const s of [-1,1]){
-    parts.push({g:fan([[0,0,-.36],[s*.05,.22,-.7],[s*.02,.05,-.58],[s*.05,-.2,-.72]],i=>i?0xffd59e:0xffffff),limb:[0,1,.9]})
-    parts.push({g:fan([[s*.1,-.02,.12],[s*.36,.02,.02],[s*.34,-.04,-.12],[s*.11,-.03,0]],()=>0xffd9a8),limb:p=>[Math.sign(p.x)*Math.abs(p.x),1,.9]})
-    parts.push({g:ball(s*.1,.04,.27,.022,.028,.03,0x1d1630,4,6),limb:[0,0,0]})
+    parts.push({g:fan([[0,0,-.34],[s*.03,.1,-.46],[s*.055,.23,-.68],[s*.05,.2,-.78],[s*.03,.07,-.62],[s*.02,0,-.55],[s*.03,-.07,-.62],[s*.05,-.18,-.8],[s*.055,-.21,-.7],[s*.03,-.1,-.46]],veil),limb:[0,1,.8]})
+    parts.push({g:fan([[s*.1,-.02,.12],[s*.26,.03,.09],[s*.37,.02,0],[s*.36,-.03,-.12],[s*.24,-.045,-.09],[s*.11,-.03,0]],veil),limb:p=>[Math.sign(p.x)*Math.abs(p.x),1,.8]})
+    parts.push({g:ball(s*.1,.04,.27,.022,.03,.03,0x1d1630,4,7),limb:[0,0,0]},{g:ball(s*.115,.054,.283,.008,.009,.009,0xffffff,3,5),limb:[0,0,1.4]})
+    // Three small ports along the side, like the windows of a night boat.
+    for(let i=0;i<3;i++)parts.push({g:ball(s*(.128-.02*i),-.012,.1-.13*i,.009,.017-.003*i,.017-.003*i,0xffd98c,3,5),limb:[0,0,2]})
   }
-  parts.push({g:fan([[0,.15,.1],[0,.33,-.02],[0,.29,-.16],[0,.12,-.14]],()=>0xffd9a8),limb:[0,1,.9]})
-  parts.push({g:fan([[-.006,.15,.3],[-.006,.33,.44],[.006,.33,.45],[.006,.15,.31]],()=>0x7a4b3d),limb:[0,0,0]})
-  parts.push({g:ball(0,.35,.47,.042,.042,.042,0xfff0b0,5,7),limb:[0,0,4]})
+  parts.push({g:fan([[0,.12,.12],[0,.27,.07],[0,.34,-.05],[0,.31,-.17],[0,.21,-.2],[0,.1,-.15]],veil),limb:[0,1,.8]})
+  parts.push({g:fan([[-.006,.15,.3],[-.006,.27,.35],[-.006,.36,.45],[.006,.36,.46],[.006,.27,.36],[.006,.15,.31]],()=>0x7a4b3d),limb:[0,0,0]})
+  parts.push({g:ball(0,.35,.47,.042,.042,.042,0xffd27a,5,8),limb:[0,0,2.1]})
   return shaped(parts)
 }
 const fishTint=rgb(0xff9a72)
@@ -303,7 +346,7 @@ function shadows(scene){
         vec2 away=c-fox.xz;float near=length(away);
         c+=away/max(.2,near)*1.1*(1.-smoothstep(.6,3.2,near));
         float s=.86*lot.w,k=.5-position.z,wave=.085*k*k*sin(clock*5.*lot.w-5.*k+lot.x*40.);
-        vec2 q=(dir*(-position.z)+vec2(dir.y,-dir.x)*(position.x+wave))*s;
+        vec2 q=(dir*(-position.z)+vec2(-dir.y,dir.x)*(position.x+wave))*s;
         at=vec3(position.x/.15,k,lot.y);
         vec4 view=viewMatrix*vec4(c.x+q.x,place.y,c.y+q.y,1.);
         fade=(1.-smoothstep(16.,30.,-view.z));
@@ -312,14 +355,19 @@ function shadows(scene){
     fragmentShader:`varying vec3 at; varying float fade;
       void main(){
         float k=at.y,x=abs(at.x);
-        float body=.52*sqrt(max(0.,1.-pow((k-.34)/.36,2.)))+.12*(1.-smoothstep(.5,1.,k))*step(.3,k);
+        float along=(k-.34)/.36,gill=(k-.36)*13.;
+        float body=.52*sqrt(max(0.,1.-along*along))+.12*(1.-smoothstep(.5,1.,k))*step(.3,k);
         float tail=smoothstep(.68,1.,k)*.82-step(.86,k)*(1.-x)*.4;
-        float fin=.95*exp(-pow((k-.36)*13.,2.));
+        float fin=.95*exp(-gill*gill);
         float w=max(max(body,tail),fin);
         float a=(1.-smoothstep(w-.12,w+.07,x))*smoothstep(0.,.04,k)*(1.-smoothstep(.95,1.,k));
-        float patch=smoothstep(.25,.6,sin(k*17.+at.z*31.)+.6*sin(at.x*2.3+at.z*17.))*(1.-smoothstep(body-.3,body,x));
-        vec3 c=mix(vec3(.02,.03,.1),mix(vec3(.95,.38,.2),vec3(.95,.82,.6),step(.5,at.z)),.5*patch);
-        gl_FragColor=vec4(c,a*fade*(.42+.22*patch));
+        float mottle=smoothstep(.25,.6,sin(k*17.+at.z*31.)+.6*sin(at.x*2.3+at.z*17.))*(1.-smoothstep(body-.3,body,x));
+        // Cream or gold beneath the patches, darker towards the edge and to the
+        // fins, and all of it dimmed by the water above.
+        float back=1.-smoothstep(0.,body+.08,x),pale=step(.45,at.z);
+        vec3 scales=mix(vec3(.62,.27,.12),vec3(.5,.46,.42),pale),patches=mix(vec3(.86,.72,.5),vec3(.74,.2,.1),pale);
+        vec3 c=mix(vec3(.05,.09,.16),mix(scales,patches,mottle),.25+.6*back);
+        gl_FragColor=vec4(c,a*fade*(.34+.44*back));
         #include <colorspace_fragment>
       }`
   }))
@@ -379,9 +427,9 @@ export function critters(context){
     }
   }
 
-  // Birds. Six to a flock on the ground, and a dozen gulls over the harbours.
+  // Birds. Five to a flock on the ground, and a few gulls over every harbour.
   const flocks=greens.map((sites,f)=>({sites,here:0,birds:Array.from({length:5},(_,i)=>({
-    from:v(),to:v(),at:v(),phase:1,delay:0,hop:rnd()*2,yaw:rnd()*tau,want:rnd()*tau,size:.32+.06*rnd(),tint:birdTints[(f+(i>3?1:0))%4],
+    from:v(),to:v(),at:v(),phase:1,delay:0,hop:rnd()*2,yaw:rnd()*tau,want:rnd()*tau,size:.4+.07*rnd(),tint:birdTints[(f+(i>3?1:0))%4],
     a:i*tau/5+rnd(),r:.5+1.2*rnd(),seed:f*11+i*2.3,peck:0,bend:0}))}))
   const land=(site,b,out)=>{
     const x=site.x+b.r*Math.sin(b.a),z=site.z+b.r*Math.cos(b.a)
@@ -397,7 +445,9 @@ export function critters(context){
   const frogs=pads.map(([x,z,r,a],i)=>{
     const u=x+r*Math.cos(a),n=z+r*Math.sin(a),y=waterLevel(u,n),yaw=Math.atan2(x-u,z-n)
     put('post',i%2?0x3f8a6f:0x4b9a72,u,y+.012,n,.3,.022,.28,0,a)
-    put('post',0x6fbf8f,u,y+.02,n,.2,.018,.185,0,a)
+    // Paler toward the middle in two steps, like the big pads.
+    put('post',i%2?0x4b9a7a:0x57a87d,u,y+.02,n,.25,.018,.232,0,a)
+    put('post',0x6fbf8f,u,y+.028,n,.09,.012,.08,0,a)
     put('leaf',0xffb3e0,u+.2*Math.cos(a),y+.06,n+.2*Math.sin(a),.05,.026,.07,.5,-a)
     const dive=v(x+(r-1.25)*Math.cos(a+.36),y,n+0)
     dive.z=z+(r-1.25)*Math.sin(a+.36)
@@ -476,7 +526,7 @@ export function critters(context){
       const gap=Math.hypot(m.at.x-s.p.x,m.at.z-s.p.z),push=(1-smooth(gap,.25,.8))*(visit?0:.7)
       w.copy(m.at);w.x+=(m.at.x-s.p.x)*push;w.z+=(m.at.z-s.p.z)*push
       const beat=t*(26+3*(i%3))+m.seed
-      wing.put(w,a+(i%2?1.57:-1.57),-.3,.4*wander(t*2,m.seed+1),m.size*m.grown*1.4,m.tint,0,.2+.95*Math.sin(beat),.8,-.4*Math.cos(beat-.8))
+      wing.put(w,a+(i%2?1.57:-1.57),-.3,.4*wander(t*2,m.seed+1),m.size*m.grown*1.4,m.tint,0,.2+.95*Math.sin(beat),.3,-.4*Math.cos(beat-.8))
     })
     wing.end()
 
@@ -596,7 +646,8 @@ export function critters(context){
       const pace2=c.trail+.012*Math.sin(t*2.4+c.seed),slide=Math.sin(pace2),away=c.home.yaw
       p.set(c.home.x+Math.sin(away)*.7*slide,0,c.home.z+Math.cos(away)*.7*slide)
       p.y=elevation(p.x,p.z)+.004
-      const yaw=away+(Math.cos(pace2)>0?0:Math.PI)+.2*wander(t*.1,c.seed)
+      // At either end of its beat it takes some seconds to come about.
+      const yaw=away+Math.PI*(1-smooth(Math.cos(pace2),-.12,.12))+.2*wander(t*.1,c.seed)
       trail.put(p,yaw,0,.03*Math.sin(t*1.3+c.seed)*(1-tucked),c.size*(1-smooth(d,14**2,18**2)),c.tint,tucked,0,.62+.2*Math.sin(t*.9+c.seed)-.25*tucked)
     }
     trail.end()

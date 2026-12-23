@@ -124,14 +124,19 @@ export function cat(scene,{coat:[base,pale,mark],iris,collar},seed){
   })
   const eyes=[-1,1].map(s=>gaze(head,s,.083,.043,.152,.78,...iris))
   // The tail lies round the side of the seat, with its tip hanging over.
-  const tails=[],reach=[v(0,0,0),v(.17,-.02,-.02),v(.13,-.1,.13),v(.01,-.13,.13)]
+  // Six short lengths are cut from one curve, so that it bends like a rope.
+  const tails=[],lengths=6,lie=new T.CatmullRomCurve3([v(0,0,0),v(.16,-.005,-.03),v(.285,-.09,.09),v(.32,-.23,.2),v(.27,-.29,.33),v(.19,-.25,.4)])
+  const girth=t=>.043-.013*t*t
   let at=joint(body,.09,.055,-.2)
-  for(let i=0;i<3;i++){
-    const to=reach[i+1]
-    mesh(at,sweep([v(),to.clone().multiplyScalar(.5).add(v(0,.012,0)),to],[.043-.004*i,.041-.004*i,.038-.006*i],1,7,4,t=>stripe(rgb(base),(i+t)*9).lerp(rgb(mark),i===2?.7*t:0)),fur)
-    mesh(at,ballOf(to,.037-.006*i,i===2?mark:base),fur)
+  for(let i=0;i<lengths;i++){
+    const from=lie.getPointAt(i/lengths),part=t=>lie.getPointAt(clamp((i+t)/lengths,0,1)).sub(from),to=part(1)
+    const tone=t=>stripe(rgb(base),(i+t)*4.6).lerp(rgb(mark),.8*smooth((i+t)/lengths,.68,.9))
+    // Each runs a little way into its neighbours, which hides the seams.
+    mesh(at,sweep([part(-.16),part(.33),part(.67),part(1.16)],[girth(i/lengths),girth((i+.5)/lengths),girth((i+1)/lengths)],1,7,2,tone),fur)
+    // A bead in every joint closes the bend.
+    mesh(at,ballOf(to,girth((i+1)/lengths)*.985,tone(1)),fur)
     tails.push(at)
-    if(i<2)at=joint(at,...to.toArray())
+    if(i<lengths-1)at=joint(at,...to.toArray())
   }
   oneCloth(root,fur)
   batchRig(root)
@@ -176,15 +181,17 @@ export function cat(scene,{coat:[base,pale,mark],iris,collar},seed){
       const s=swish(.16+.3*near*(1-calm*.6)+.4*scare,dt,first)
       flick=Math.sin(phase)
       tails.forEach((tail,i)=>{
-        tail.rotation.y=s*Math.sin(phase-i*.95)*(.25+.45*i)*.7
-        tail.rotation.x=s*(.12+.3*i)*Math.max(-.3,Math.sin(phase*.7-i*.8))*.7
-        tail.rotation.z=i===2?s*.9*Math.max(0,Math.sin(phase-1.9)):0
+        // The wave runs outwards and grows, and the very tip flicks last.
+        const k=i/(lengths-1)
+        tail.rotation.y=s*Math.sin(phase-k*1.9)*(.1+.42*k)
+        tail.rotation.x=s*(.05+.3*k)*Math.max(-.3,Math.sin(phase*.7-k*1.6))*.6
+        tail.rotation.z=k>.7?s*.5*Math.max(0,Math.sin(phase-1.9)):0
       })
     }}
 }
 const ballOf=(c,r,tint)=>latitudes(4,7,(f,a)=>{
   const k=Math.sin(f*Math.PI)
-  return [v(c.x+r*k*Math.sin(a),c.y-r*Math.cos(f*Math.PI),c.z+r*k*Math.cos(a)),rgb(tint)]
+  return [v(c.x+r*k*Math.sin(a),c.y-r*Math.cos(f*Math.PI),c.z+r*k*Math.cos(a)),tint.clone()]
 })
 
 export function strays(context){

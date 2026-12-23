@@ -9,8 +9,10 @@ import {v,tau} from './motion.js'
 const smooth=T.MathUtils.smoothstep
 // Station along the backbone, half-width, half-height and height of the keel.
 // The pleats, mouth, irises and luminous constellations share this surface.
+// The tail stock is part of the same skin, right up to the flukes.
 const form=[
-  [-2.166,.002,.002,.04],[-2.053,.122,.119,.04],[-1.673,.167,.181,.059],[-1.223,.286,.309,.07],
+  [-3.236,.002,.002,.04],[-3.16,.066,.07,.04],[-2.95,.086,.092,.04],[-2.5,.099,.108,.042],
+  [-2.053,.123,.132,.046],[-1.673,.171,.186,.059],[-1.223,.286,.309,.07],
   [-.672,.471,.435,.052],[-.279,.593,.559,.028],[.351,.668,.619,.023],
   [.792,.643,.551,.054],[1.256,.565,.465,.07],[1.601,.43,.327,.038],
   [1.788,.259,.178,-.008],[1.868,.085,.065,-.052],[1.881,.003,.004,-.068]
@@ -101,8 +103,9 @@ function hides(song){
 }
 
 function whaleBody(adult){
-  const shape=latitudes(adult?56:40,adult?36:28,(t,a)=>{
-    const z=-2.166+t*4.047,c=Math.cos(a)
+  const stern=form[0][0],length=form.at(-1)[0]-stern
+  const shape=latitudes(adult?68:50,adult?36:28,(t,a)=>{
+    const z=stern+t*length,c=Math.cos(a)
     const high=smooth(-c,-.06,.76)
     const cheek=smooth(z,-1.21,.759)
     const wave=.055*Math.sin(5*z+.7*Math.cos(8*a))+.033*Math.sin(10*z)
@@ -116,9 +119,10 @@ function whaleBody(adult){
     return [flank(z,a),color]
   })
   // One arc per side, one set of maps for the pod. Fold the saddle at the
-  // spine and keel so neither the markings nor the normals need a seam.
+  // spine and keel so neither the markings nor the normals need a seam. The
+  // charts end where the tail stock begins.
   const uv=shape.attributes.uv
-  for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getY(i),1-Math.abs(uv.getX(i)*2-1))
+  for(let i=0;i<uv.count;i++)uv.setXY(i,Math.max(0,(stern+uv.getY(i)*length+2.166)/4.047),1-Math.abs(uv.getX(i)*2-1))
   return shape
 }
 function ribbon(path,radius,tint,steps=14){
@@ -155,8 +159,9 @@ function barnacles(add,adult){
   const rnd=random(adult?4127:4129),beds=[[1.66,.62,9],[1.36,2.24,7],[.5,2.7,6],[-.62,2.9,5],[.96,.4,6]]
   for(const s of [-1,1])for(const [z,a,n] of beds)for(let i=0;i<(adult?n:n>>1);i++){
     const u=z+(rnd()-.5)*.34,w=a+(rnd()-.5)*.42,r=.017+.021*rnd()
-    const foot=flank(u,w,s,-.006),tip=flank(u,w,s,.034+.02*rnd()),place=along(0,0,u)
-    add('skin',sweep([foot,tip],[r*1.7,r*.85],1,6,2,t=>rgb(0x5d86b8).lerp(rgb(0xe9f6ff),t)),()=>place)
+    // Those under the jaw lie flat and blue, so as not to look like teeth.
+    const low=a<1,foot=flank(u,w,s,-.006),tip=flank(u,w,s,(low?.007:.034)+(low?.006:.02)*rnd()),place=along(0,0,u)
+    add('skin',sweep([foot,tip],[r*(low?1.3:1.7),r*.85],1,6,2,t=>rgb(0x5d86b8).lerp(rgb(low?0x7fb0dc:0xe9f6ff),t)),()=>place)
     add('light',bead(tip,r*.72,r*.72,r*.72,rnd()<.36?0xffcf8b:0x8ff6ff),()=>place)
   }
 }
@@ -267,16 +272,12 @@ function skywhale(scene,scale,adult){
   const parts={coat:[],skin:[],light:[]}
   const add=(kind,g,share)=>parts[kind].push(share?weigh(g,share):g)
   add('coat',whaleBody(adult),along)
-  const hue=(t,a)=>rgb(midnight).lerp(rgb(azure),smooth(-Math.sin(a),.12,1)*.76)
-  const stock=v(0,.04,-1.917)
-  add('skin',sweep([v(0,0,-1.32),v(0,.014,-1.192),v(0,.008,-.66),v(0,0,-.078),v(0,0,.134)].map(p=>p.add(stock)),
-    [.003,.095,.111,.133,.004],.89,16,24,hue),along)
   // Dorsal fin sweeps back toward the flexible peduncle, over a row of knuckles.
   add('skin',sweep([v(0,.409,-.735),v(0,.569,-.835),v(0,.688,-1.015),v(0,.701,-1.163)],
     [.137,.086,.031,.001],1.487,12,14,t=>rgb(midnight).lerp(rgb(0x7ae7fa),t*t)),along)
   for(let i=0;i<6;i++){
-    const z=-1.36-i*.17,[,h,c]=profile(form,Math.max(z,-2.1))
-    add('skin',bead(v(0,Math.max(c+h,.13)-.004*i,z),.034-.003*i,.044-.004*i,.07,i%2?teal:0x1d4a86),along)
+    const z=-1.36-i*.17,[,h,c]=profile(form,z)
+    add('skin',bead(v(0,c+h-.004*i,z),.034-.003*i,.044-.004*i,.07,i%2?teal:0x1d4a86),along)
   }
   for(const [i,s] of [-1,1].entries()){
     face(add,s)
@@ -362,7 +363,8 @@ function starMist(scene){
       float leap(float a){
         float f=atan(sin(a+1.570796),cos(a+1.570796))/${width.toFixed(2)};
         float rise=abs(f)<1.?max(0.,cos(1.570796*f)):0.;
-        return rise*rise*rise-.17*exp(-pow((f+1.)/.26,2.))-.1*exp(-pow((f-1.04)/.26,2.));
+        float a=(f+1.)/.26,b=(f-1.04)/.26;
+        return rise*rise*rise-.17*exp(-a*a)-.1*exp(-b*b);
       }
       void main(){
         const float span=.66;
@@ -377,7 +379,7 @@ function starMist(scene){
         float big=step(.9,fract(position.z*37.));
         gl_PointSize=pointScale*clamp((210.+520.*big)*(1.-.4*age)/max(1.,-view.z),1.2,34.);
         float twinkle=.55+.45*sin(clock*(1.4+position.y)+position.x*81.);
-        float life=smoothstep(0.,.05,age)*pow(1.-age,1.6)*twinkle*smoothstep(3.,9.,-view.z);
+        float life=smoothstep(0.,.05,age)*pow(max(0.,1.-age),1.6)*twinkle*smoothstep(3.,9.,-view.z);
         glow=vec4(mix(vec3(.24,.72,1.),mix(vec3(.72,.5,1.),vec3(1.,.8,.5),step(.7,position.y)),smoothstep(.1,.9,position.z)),life*(.5+.5*big));
       }`,
     fragmentShader:`varying vec4 glow;

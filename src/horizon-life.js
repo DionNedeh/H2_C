@@ -88,7 +88,8 @@ function workshop(parent,material){
     }}
 }
 const twoSided=(m,points,hue,a=1,b=a)=>{
-  m.face(...points,0,hue,a,b);m.face(...[...points].reverse(),0,hue,b,a)
+  const back=[...points].reverse()
+  m.face(points[0],points[1],points[2],points[3]??null,0,hue,a,b);m.face(back[0],back[1],back[2],back[3]??null,0,hue,b,a)
 }
 
 // Rudder screw, two engine pods on struts, a string of lamps from bow to stern
@@ -245,10 +246,11 @@ function shipping(group,updates){
     fragmentShader:`uniform float clock; varying vec2 at; varying float far; varying float lot;
       void main(){
         float k=at.y,x=abs(at.x);
-        float arm=exp(-pow((x-.12-.7*k)*9.,2.))*(1.-k)*(1.-k)*smoothstep(.2,.36,k);
-        float churn=exp(-x*x*60.)*smoothstep(.3,.42,k)*pow(1.-k,3.);
+        float vee=(x-.12-.7*k)*9.,core=(k-.28)*5.2;
+        float arm=exp(-vee*vee)*(1.-k)*(1.-k)*smoothstep(.2,.36,k);
+        float churn=exp(-x*x*60.)*smoothstep(.3,.42,k)*pow(max(0.,1.-k),3.);
         float lap=.6+.4*sin(k*58.-clock*2.6+x*5.+lot);
-        float glow=exp(-pow((k-.28)*5.2,2.)-x*x*7.)*(.6+.4*sin(k*92.+clock*1.7+x*13.));
+        float glow=exp(-core*core-x*x*7.)*(.6+.4*sin(k*92.+clock*1.7+x*13.));
         vec3 c=vec3(.5,.62,.8)*(arm*.6+churn*.5)*lap+vec3(1.,.5,.2)*glow*.62;
         gl_FragColor=vec4(c*far,1.);
         #include <colorspace_fragment>

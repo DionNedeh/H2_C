@@ -1,5 +1,6 @@
 import test,{after} from 'node:test'
 import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
 import * as T from 'three'
 import {createPlayer,v,tau,obstacles} from '../src/motion.js'
 import {rail,elevation,waterLevel,tide,roadPaths,lotusPool} from '../src/land.js'
@@ -249,6 +250,28 @@ test('new shaders finish in the same colour space, and models keep two matching 
     shaders++
     assert.match(o.material.fragmentShader,/^\s*#include <colorspace_fragment>\s*$/m,o.name)
   })
+  // Node never compiles these. A name that GLSL ES 3 keeps for itself would
+  // only fail on the player's machine, and take the whole mesh with it.
+  const kept=/\b(?:float|int|bool|vec[234]|mat[234])\s+(?:[a-z]\w*(?:=[^,;]*)?,)*(patch|sample|flat|smooth|filter|input|output|common|partition|active|half|fixed|resource|texture|this|cast|using|union|template|goto|inline|noinline|volatile|public|static|extern|external|interface|long|short|double|unsigned|superp|class|enum|typedef|packed|subroutine|coherent|restrict|readonly|writeonly|centroid|precise|shared|buffer|layout|invariant|lowp|mediump|highp)\b/
+  assert.match('float body=1.;float patch=2.;',kept)
+  let read=0
+  context.scene.traverse(o=>{
+    if(!o.isMesh&&!o.isPoints)return
+    const shader={uniforms:{},vertexShader:'',fragmentShader:''}
+    for(const [stage,lib] of [['vertexShader',T.ShaderLib.standard],['fragmentShader',T.ShaderLib.standard]])shader[stage]=o.material[stage]??lib[stage]
+    if(!o.material.isShaderMaterial)o.material.onBeforeCompile?.(shader)
+    for(const text of [shader.vertexShader,shader.fragmentShader]){assert.doesNotMatch(text.replace(/\/\/.*$/gm,''),kept,o.name);read++}
+  })
+  assert.ok(read>20)
+  // A colour that lands in the wrong argument comes out black.
+  let painted=0
+  context.scene.traverse(o=>{
+    if(!/^Horizon · (sails|balloons)|Brass propeller/.test(o.name))return
+    const c=o.geometry.attributes.color
+    for(let i=0;i<c.count;i++)assert.ok(c.getX(i)+c.getY(i)+c.getZ(i)>.01,o.name+' is black at '+i)
+    painted++
+  })
+  assert.equal(painted,4)
   assert.ok(shaders>5)
   for(const [name,make] of Object.entries(models)){
     const {position,reach,limb}=make().attributes
@@ -259,4 +282,12 @@ test('new shaders finish in the same colour space, and models keep two matching 
   const shader={uniforms:{},vertexShader:T.ShaderLib.basic.vertexShader,fragmentShader:T.ShaderLib.basic.fragmentShader}
   horizonMaterial().onBeforeCompile(shader)
   assert.ok(shader.fragmentShader.includes('float pane')&&shader.vertexShader.includes('spot='))
+})
+
+test('no shader here raises a number to a power that may dip below zero',()=>{
+  // The result is undefined, and one such pixel fills the bloom with white.
+  for(const name of ['nightlife','familiar','critters','strays','skywhales','horizon-life','mail-swallow','paper-kite','loose-pages']){
+    const source=readFileSync(new URL('../src/'+name+'.js',import.meta.url),'utf8')
+    assert.doesNotMatch(source,/(?<!Math\.)\bpow\((?!max\(0\.|abs\(|length\()/,name)
+  }
 })

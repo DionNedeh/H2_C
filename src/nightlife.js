@@ -40,7 +40,8 @@ export function fireflies(parent,sites,seed=423){
         p.xz+=stir*(draught*.62+.6*vec2(-behind.z,behind.x));
         p.y+=stir*(.24+.3*sin(3.*t));
         float beat=sin(clock*2.75-.73*seed.z+.88*sin(t)+seed.x*.45);
-        float pulse=pow(.5+.5*beat,3.);
+        // A sine may land a hair below minus one, where pow has no answer.
+        float pulse=max(0.,.5+.5*beat);pulse*=pulse*pulse;
         vec4 mv=modelViewMatrix*vec4(p,1.);
         gl_Position=projectionMatrix*mv;
         gl_PointSize=pointScale*clamp((119.+pulse*143.)/max(.6,-mv.z),1.,58.);
