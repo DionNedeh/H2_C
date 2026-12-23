@@ -17,6 +17,7 @@ import {allAddresses} from '../src/places.js'
 import {roomCast} from '../src/resident-framing.js'
 import {postalRun} from '../src/post.js'
 import {rgb} from '../src/art.js'
+import {seats} from '../src/strays.js'
 
 // One full outdoor world, built as in the game but without its pictures.
 // Building it takes most of the time, and each test file runs in a process
@@ -229,8 +230,12 @@ test('the trees and the flower beds stand where each city first put them',()=>{
   // added anywhere along the way moves what follows. Whatever stands solid
   // in a city is counted and its places and girths are added up, which finds
   // a tree out of place without knowing a tree by its look.
+  // The stray cat's seat has a fixed place that no stream deals, so it is
+  // looked for by that place and set aside. There is one to a city.
+  const seat=o=>seats.some(c=>c.x===o.x&&c.z===o.z)
   const solid=cities.map(city=>{
-    const inside=obstacles.filter(o=>Math.hypot(o.x-city.x,o.z-city.z)<city.r)
+    const near=obstacles.filter(o=>Math.hypot(o.x-city.x,o.z-city.z)<city.r),inside=near.filter(o=>!seat(o))
+    assert.equal(near.length-inside.length,1,city.name+' seat')
     return [inside.length,+inside.reduce((sum,o)=>sum+o.x+o.z+o.r,0).toFixed(3)]
   })
   assert.deepEqual(solid,[[65,5953.557],[78,-10753.202]])

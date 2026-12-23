@@ -22,6 +22,7 @@ import {ports} from './ports.js'
 import {keepsakes} from './keepsakes.js'
 import {teaTables} from './streets.js'
 import {creatures} from './nightlife.js'
+import {critters} from './critters.js'
 import {grove} from './grove.js'
 import {harbor} from './harbor.js'
 import {installFinishes} from './finishes.js'
@@ -210,6 +211,7 @@ export function createGarden(scene){
   citizens(context)
   ports(context)
   creatures(context)
+  critters(context)
   keepsakes(context)
   teaTables(context)
   updates.push(highTide(scene),wood.update,flowers.bloom(),foliage.build(),garden.build(roadAt))
