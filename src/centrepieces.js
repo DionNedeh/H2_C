@@ -1,7 +1,6 @@
-import * as T from 'three'
 import {tau} from './motion.js'
 import {random} from './art.js'
-import {bottle,pastry,lantern} from './workshop.js'
+import {lantern} from './workshop.js'
 import {sculptor} from './roomware.js'
 import {vapour} from './roomlife.js'
 
