@@ -41,3 +41,11 @@ export function watchKeycaps(win,changed){
     setKeycaps(letters);changed()
   }).catch(()=>{})
 }
+
+// Returns true if the whole held set can no longer be trusted. macOS sends no
+// keyup for a letter that is let go while Cmd is down, only for Cmd itself.
+export function releaseKey(held,event){
+  if(event.key==='Meta')return true
+  held.delete(event.code)
+  return false
+}

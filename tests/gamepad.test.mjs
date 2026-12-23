@@ -87,6 +87,8 @@ test('last active slot wins, only loss of an in-use pad signals a disconnect',()
 
 test('unmapped layouts expose two sticks and four face buttons only',()=>{
   const p=fake('Other',''),pad=createPad(()=>[p])
+  // An axis that is off centre at first sight may be a trigger at rest.
+  pad.poll(0)
   p.axes=[1,0,-1,0]
   for(const b of p.buttons)b.pressed=true
   const s=pad.poll(1)
