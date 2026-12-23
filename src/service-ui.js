@@ -1,4 +1,4 @@
-import {writePrompt} from './prompts.js'
+import {writePrompt,promptText} from './prompts.js'
 import {notes,berths} from './journey.js'
 import {conversations,heard} from './luna.js'
 import {allAddresses as addresses} from './places.js'
@@ -6,19 +6,47 @@ import {chapter,lockedPort,fieldPins,prisms} from './almanac.js'
 import {cityOf} from './isles.js'
 import {districtPins,nextGoal,stops,destinations} from './progress.js'
 import {visitGoal} from './visits.js'
+import {setTokens,shrug} from './dialogue.js'
+import {cameo,hostCameo,guestCameo} from './emblems.js'
+import {gauge,dial,chart} from './puzzle-art.js'
+import {ware} from './wares.js'
+import {liveAtlas} from './atlas.js'
 
+const stationCore={inn:'inn',teahouse:'teahouse',bakery:'bakery',apothecary:'apothecary',clockworks:'clockworks',lanterns:'lanterns'}
 export function serviceUI(el,s){
-  const a=s.visits,card=el('service'),items=el('items'),track=el('timing')
+  const a=s.visits,card=el('service'),items=el('items'),art=el('serviceArt'),face=el('serviceFace')
+  const star=el('workDone')
   let served=-1
-  let last=null,lastValue='',lastRoom=null,lastStep=-1
-  const token=(text,style='')=>{
-    const b=document.createElement('span')
-    writePrompt(b,text);b.className=style
-    return b
+  let last=null,lastValue='',lastRoom=null,lastStep=-1,move=null,said=''
+  // A finished step leaves its gold star behind for a moment. The bench is
+  // already free again, so this never holds anybody up.
+  function finished(step){
+    star.dataset.step=step
+    star.replaceChildren(...[1,2,3].map(n=>{const i=document.createElement('i');i.className=n<=step?'done':'';return i}))
+    star.hidden=false
+    clearTimeout(star.timer)
+    star.timer=setTimeout(()=>{star.hidden=true},1500)
+  }
+  function open(d,r){
+    const host=d.target==='host',guest=d.target==='guest'
+    card.classList.toggle('dialogue',host||guest)
+    card.dataset.kind=d.kind
+    face.hidden=!(host||guest)
+    face.innerHTML=host?cameo(hostCameo(r)):guest?cameo(guestCameo(r)):''
+    const [name,...rest]=d.title.split('  ·  ')
+    const lead=document.createElement('b'),item=document.createElement('span')
+    lead.textContent=name;item.textContent=rest.length?'  ·  '+rest.join('  ·  '):''
+    el('serviceTitle').replaceChildren(lead,item)
+    writePrompt(el('speech'),d.line)
+    art.hidden=!['time','dial','trace'].includes(d.kind)
+    art.replaceChildren()
+    move=d.kind==='time'?gauge(art,{center:d.center,half:.15,core:stationCore[r.trade]}):
+      d.kind==='dial'?dial(art):d.kind==='trace'?chart(art,d.pattern,notes.map(promptText),notes):null
   }
   return ()=>{
     const r=s.room,d=a.dialog,step=a.active?.progress??-1
     if(r!==lastRoom||step!==lastStep||served!==a.done.size){
+      if(r&&r===lastRoom&&step>lastStep&&lastStep>=0)finished(step)
       lastRoom=r;lastStep=step
       el('roomKeys').hidden=!r
       el('koiKeys').hidden=!!r
@@ -28,27 +56,27 @@ export function serviceUI(el,s){
     }
     if(d!==last){
       card.hidden=!d
-      last=d;lastValue=''
+      last=d;lastValue=said=''
       if(!d)return
-      card.classList.toggle('dialogue',['host','guest'].includes(d.target))
-      el('serviceTitle').textContent=d.title
-      writePrompt(el('speech'),d.line)
-      track.hidden=d.kind!=='time'
-      if(!track.hidden)el('band').style.left=100*(d.center-.15)+'%'
+      open(d,r)
     }
     if(!d)return
-    if(d.kind==='time')el('needle').style.left=(100*d.needle)+'%'
+    if(d.kind==='time')move(d.needle)
     const signature=[d.error,d.index,d.hour,d.wrong].join('|')
     if(signature===lastValue)return
     lastValue=signature
     writePrompt(el('feedback'),d.error||'')
+    if(d.error&&d.error!==said)shrug(card)
+    said=d.error||''
     if(d.kind==='pick'){
-      items.replaceChildren(...d.choices.map((name,i)=>token(notes[i]+'  '+name,i===d.wrong?'wrong':'')))
+      setTokens(items,d.choices.map((name,i)=>({text:notes[i]+'  '+name,state:i===d.wrong?'wrong':'',art:ware(r.trade,name)})))
     }else if(d.kind==='trace'){
-      items.replaceChildren(...d.pattern.map((n,i)=>token(notes[n],i<d.index?'done':i===d.index?'next':'')))
+      move(d.index)
+      setTokens(items,[])
     }else if(d.kind==='dial'){
-      items.replaceChildren(token('[A]  ‹'),token(d.hour+' o’clock','done'),token('›  [D]'))
-    }else items.replaceChildren()
+      move(d.hour)
+      setTokens(items,[{text:'[A]  ‹'},{text:d.hour+' o’clock',state:'done'},{text:'›  [D]'}])
+    }else setTokens(items,[])
   }
 }
 
@@ -71,10 +99,20 @@ export function storyBrief(s){
   return ['Nyx & Luna   ·   The Borrowed Sky',q.finale?'The midnight express':'The Wandering Inn',steps[q.stage]]
 }
 
+const mark=(d,fill)=>`<svg viewBox="-13 -13 26 26" aria-hidden="true"><path d="${d}" fill="${fill}" stroke="#3b2145" stroke-width="1.6"/></svg>`
+const legend={
+  found:'✦ Discovered',
+  inn:mark('M-9 2V-5L0 -12L9 -5V2ZM-5 2L-8 11H-3L-2 2ZM5 2L8 11H3L2 2Z','#d8493f')+'Inn',
+  post:mark('M-6 11V-4Q-6 -10 0 -10Q6 -10 6 -4V11ZM-3 -3H3','#c4485f')+'Postbox',
+  nyx:mark('M0 -11L8 9L0 5L-8 9Z','#7a2fae')+'Nyx, facing',
+  way:'<svg viewBox="0 0 26 26" aria-hidden="true"><path d="M3 21Q9 8 23 5" fill="none" stroke="#a3324f" stroke-width="3.4" stroke-dasharray=".1 6"/></svg>Your way',
+  rail:'<svg viewBox="0 0 26 26" aria-hidden="true"><path d="M1 13H25" stroke="#7a4a35" stroke-width="7"/><path d="M1 13H25" stroke="#f0bf66" stroke-width="3.6"/></svg>Current line'
+}
 export function mapChoices(el,s,draw){
   const menu=el('route'),a=s.visits,canvas=el('atlas'),help=el('mapHelp')
   const locations=addresses.slice().sort((a,b)=>a.label.localeCompare(b.label)||a.name.localeCompare(b.name))
   const prompt='Select a map marker or choose below'
+  const live=liveAtlas(el('atlasLive'),el('overlay'))
   const options=new Map(destinations.map(p=>[p.id,p]))
   function hover(x,y){
     if(menu.disabled)return
@@ -91,8 +129,8 @@ export function mapChoices(el,s,draw){
     const city=cityOf(s.last),voyage=s.voyage
     el('mapTitle').textContent=s.quest.trip?.line?'Skytrain · Intercity':(city?.name||'Vesper')+' · Next stop'
     el('shopKey').hidden=!!s.quest.trip?.line
-    el('mapKey').textContent=s.quest.trip?.line?'Gold line · Current route     Violet arrow · Nyx':
-      city?'✦ Discovered · ⊙ Postbox · Violet arrow · Nyx':'✦ Discovered · Red dot · Inn · Violet arrow · Nyx'
+    el('mapKey').innerHTML=(s.quest.trip?.line?['rail','nyx']:city?['found','post','way','nyx']:['found','inn','way','nyx'])
+      .map(key=>'<span>'+legend[key]+'</span>').join('')
     const [step,title,brief]=storyBrief(s)
     el('storyStep').textContent=step;el('storyName').textContent=title;writePrompt(el('storyBrief'),brief)
     const memories=s.luna.memories.size
@@ -111,7 +149,7 @@ export function mapChoices(el,s,draw){
     help.textContent=menu.disabled?'Finish the current activity to change route':prompt
     canvas.style.cursor='default'
     el('ledger').textContent=a.done.size+' / '+addresses.length+' orders served  ·  '+a.orders.size+' in progress  ·  '+a.best.size+' letters sent'
-    draw(s,yaw)
+    draw(s,yaw);live(draw.live)
     const trip=s.quest.trip
     el('destination').textContent=trip?.line?'Skytrain to '+(trip.returning?'Vesper':trip.line.city.name):trip?'Riding the midnight express':
       s.room&&a.pin?'Outside  ·  '+a.pin.name:(s.room?s.room.name+'  ·  ':'')+visitGoal(s).label

@@ -1,47 +1,54 @@
-/* One local illustration supplies both the opening and Luna’s portrait. */
-#loading{background:#0f0a22 48% 40%/cover no-repeat;pointer-events:none;padding:6vh 4vw;align-items:end;text-align:center;backdrop-filter:none;text-shadow:0 2px 8px #130f31}
-#loading span{padding:12px 26px;color:#fff0c9;font:600 12px "Segoe UI",sans-serif;letter-spacing:.27em;text-transform:uppercase;background:linear-gradient(90deg,transparent,#150c2bd9 17% 83%,transparent)}
+/* One local illustration supplies the opening, the chapter heads and the two
+   painted portraits in the journal. */
+#loading{background:#0f0a22 48% 40%/cover no-repeat;pointer-events:none;padding:6vh 4vw;align-items:end;text-align:center;text-shadow:0 2px 8px #130f31}
+#loading span{padding:12px 26px;color:#fff0c9;font:600 12px var(--sans);letter-spacing:.27em;text-transform:uppercase;background:linear-gradient(90deg,transparent,#150c2bd9 17% 83%,transparent)}
 #loading span:after{content:' ';height:2px;display:block;margin:10px auto 0;background:linear-gradient(90deg,transparent,#ffda91,#fff1df,#ffda91,transparent);animation:moonrise 1.3s ease-in-out alternate infinite}
 @keyframes moonrise{from{transform:scaleX(.32);opacity:.6}to{transform:scaleX(1);opacity:1}}
 @media(max-aspect-ratio: 4/3),(min-aspect-ratio: 21/9){#loading{background-size:contain;background-position:center}}
 .lunaIcon,#records .stamp.lunaIcon{width:46px;height:46px;border-radius:50%;flex:none;border:1px solid #ffdd94b5;box-shadow:0 0 18px #ffb44542;background:#2b174c 47.6% 39.2% / 1050% auto no-repeat}
-#companion{position:absolute;left:3.2%;top:calc(4% + clamp(67px,5vw,85px));display:flex;gap:10px;align-items:center;color:#fff3db;max-width:min(335px,35vw);font-size:14px}
-#companion.chatting{align-items:flex-start;max-width:min(375px,39vw);padding:12px 16px 13px 11px;border:1px solid #ffc58668;border-radius:23px 8px;background:linear-gradient(130deg,#241438f5,#15122cf2);box-shadow:0 4px 20px #08041752}
-#companion:not(.chatting) .lunaIcon{height:37px;width:37px}
-#companion:not(.chatting) #lunaKey{border-radius:15px;padding:4px 11px 4px 5px;margin-left:-6px;background:#170f30a3}
-#companion.nyx .lunaIcon{display:none}
-#companion.nyx #lunaName{color:#d6bdff}
-#hud:has(#companion.chatting:not([hidden])) #note{top:auto;bottom:20%;font-size:clamp(17px,1.6vw,25px);padding:0 9%}
-#lunaName{font-size:11px;letter-spacing:.17em}
-#lunaLine{font:clamp(16px,1.24vw,19px)/1.31 Georgia;overflow-wrap:anywhere;text-wrap:pretty}
-#lunaLine:not(:empty){margin:3px 0 8px}
-#lunaKey{font-size:13px;color:#ffdfaf;letter-spacing:.01em}
-#lunaKey kbd{margin-right:2px}
-#companion.talk .lunaIcon{border-color:#ffecae;box-shadow:0 0 0 3px #412644,0 0 0 4px #ffd88ca3,0 0 22px #ffbd6996}
-#companion.talk #lunaKey{color:#fff1c1}
-#phraseKeys .echo{box-shadow:0 0 17px #9ceaff;outline:2px solid #befcff;color:#d9fbff}
-#chapters{grid-template-rows:repeat(7,minmax(35px,1fr))}
-#records .memory .detail{white-space:pre-line}
-#records .memory .stamp{color:#ffdc8e}
-#records .memory .where{color:#ffdb99}
-#records .gift{margin-top:8px;color:#c4b6d5;font:13px/1.35 "Segoe UI",sans-serif}
-#records .gift.ready{color:#ffda96}
-@media(max-height:670px){
-  #chapters{grid-template-rows:repeat(7,minmax(31px,1fr))}
-  #companion{top:calc(4% + 65px)}
-  #companion.chatting{padding:9px}
-}
-@media(max-width:850px){
-  #companion{left:2.5%;top:calc(4% + 59px)}
-  #companion.chatting{max-width:43vw}
-  #lunaLine{font-size:15px}
-  #companion.chatting .lunaIcon{width:35px;height:35px}
+
+/* Luna keeps to her corner. Her face is drawn once with every mood in it. */
+#companion{position:absolute;left:3.2%;top:calc(4% + clamp(74px,5.6vw,96px));display:flex;gap:9px;align-items:center;color:#fff3db;max-width:min(355px,37vw);font-size:calc(var(--k)*14px);transition:top .6s var(--ease)}
+#hud.quiet header:not(.arriving)~#companion{top:calc(4% + 58px)}
+#lunaFace{position:relative;width:54px;height:54px;flex:none}
+#lunaFace svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;stroke:none}
+#lunaFace>svg:first-child{animation:drift 3.4s ease-in-out infinite alternate;filter:drop-shadow(0 0 9px #ffc46d9c)}
+#lunaFace .cameo{opacity:0}
+#companion.nyx #lunaFace .cameo{opacity:1}
+#companion.nyx #lunaFace>svg:first-child{opacity:0}
+@keyframes drift{from{transform:translateY(2px) rotate(-5deg)}to{transform:translateY(-3px) rotate(4deg)}}
+.moonface g[class]{display:none}
+.moonface .open{display:block}
+[data-mood=smile] .m-smile,[data-mood=talk] .m-talk,[data-mood=cheer] .m-talk,[data-mood=wow] .m-wow,[data-mood=nap] .m-nap{display:block!important}
+[data-mood=cheer] .open,[data-mood=nap] .open{display:none!important}
+[data-mood=cheer] .happy,[data-mood=nap] .shut{display:block!important}
+.moonface .open{animation:blink 4.6s linear infinite;transform-box:fill-box;transform-origin:50% 60%}
+@keyframes blink{0%,95.5%,100%{transform:none}97.5%{transform:scaleY(.08)}}
+.m-talk{transform-box:fill-box;transform-origin:50% 10%}
+[data-mood=talk] .m-talk{animation:chatter .34s ease-in-out 7 alternate}
+@keyframes chatter{from{transform:scaleY(.45)}to{transform:none}}
+#lunaFace .spark{animation:glint 2.8s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
+@keyframes glint{50%{transform:scale(.55) rotate(45deg);opacity:.6}}
+#companion.chatting{align-items:flex-start;gap:12px;max-width:min(395px,40vw);padding:14px 20px 14px 13px;border-radius:26px 10px}
+#companion.chatting #lunaFace{width:62px;height:62px;margin:-3px 0 0 -3px}
+#companion:not(.chatting) #lunaKey{border-radius:15px;padding:5px 14px 5px 7px;margin-left:-5px;background:#1a1135d9;border:1px solid #edcfa440;text-shadow:none}
+#companion.nyx #lunaName{color:#dcc4ff}
+#lunaName{font-size:calc(var(--k)*11px);letter-spacing:.17em}
+#lunaLine{font:clamp(calc(var(--k)*16px),calc(var(--k)*1.24vw),calc(var(--k)*20px))/1.34 var(--serif);overflow-wrap:anywhere;text-wrap:pretty}
+#lunaLine:not(:empty){margin:3px 0 9px}
+#lunaKey{font-size:calc(var(--k)*13px);color:#ffe4bb;letter-spacing:.01em}
+#lunaKey kbd{margin-right:3px}
+#companion.talk #lunaKey{color:#fff1c1;border-color:#ffd88c}
+#companion.talk #lunaFace>svg:first-child{filter:drop-shadow(0 0 13px #ffd07ddb)}
+/* While she talks a notice moves to the free corner under the buttons. */
+#hud:has(#companion.chatting:not([hidden])) #note{left:auto;right:3.2%;transform:none;top:calc(4.2% + 58px);max-width:42vw;font-size:clamp(calc(var(--k)*15px),calc(var(--k)*1.2vw),calc(var(--k)*20px))}
+@media(max-width:850px),(max-height:600px){
+  #lunaFace{width:42px;height:42px}
+  #companion.chatting{padding:10px 14px 10px 9px;gap:9px}
+  #companion.chatting #lunaFace{width:46px;height:46px}
+  #lunaLine{font-size:calc(var(--k)*15px)}
 }
 @media(max-width:720px){
-  #companion{top:calc(4% + 43px)}
-  #companion.chatting{max-width:46vw}
-  #companion.chatting .lunaIcon{display:none}
-  #companion:not(.chatting) .lunaIcon{width:30px;height:30px}
-  #lunaLine{font-size:14px}
+  #companion.chatting{max-width:52vw}
+  #lunaLine{font-size:calc(var(--k)*14px)}
 }
-@media(prefers-reduced-motion:reduce){#loading span:after{animation:none}}
