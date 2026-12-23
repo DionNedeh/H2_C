@@ -5,7 +5,7 @@ import {createNyx} from '../src/nyx.js'
 import {createPlayer,v,damp,angleDiff,clamp} from '../src/motion.js'
 import {strand,trail,capsule,clear} from '../src/strand.js'
 import {along,links} from '../src/tail.js'
-import {visage} from '../src/visage.js'
+import {visage,surface} from '../src/visage.js'
 
 // Everything here hangs from Nyx and moves by itself. The checks look at the
 // simulation, not at the shader, so they need no renderer.
@@ -309,6 +309,21 @@ test('each cue moves the right part of his face',t=>{
   const awe=hold({wonder:1})
   assert.ok(awe.open[1]>rest.open[1]+.15&&awe.brow[0]>rest.brow[0]+.05&&awe.look[0][2]>rest.look[0][2]+.4)
   assert.ok(awe.gasp&&!awe.voice&&awe.mouth.round>.5,'he gasps without a word')
+  // How far the open edge of a soft pad stands outside the skin around it.
+  const bare=pad=>{
+    const skin=pad.children.find(o=>o.isMesh&&!o.userData.fibres).geometry.attributes,p=v(),mid=v()
+    let most=-1,swell=-1
+    for(let i=0;i<skin.position.count;i++){
+      p.fromBufferAttribute(skin.position,i).add(pad.position)
+      // Measure across the skin, which is steep under the chin.
+      const down=(surface(p.x,p.y+.004)-surface(p.x,p.y-.004))/.008,over=(surface(p.x+.004,p.y)-surface(p.x-.004,p.y))/.008
+      const out=(p.z-surface(p.x,p.y))/Math.hypot(1,down,over)
+      if(skin.uv.getY(i)>.999)most=Math.max(most,out);else swell=Math.max(swell,out)
+    }
+    return [most,swell]
+  }
+  const {chin}=head.userData.face,[rim,swell]=bare(chin)
+  assert.ok(rim<.0005&&swell>.005,'his jaw drops '+swell+' and bares '+rim)
   const strain=hold({effort:1})
   assert.ok(strain.brow[1]<rest.brow[1]-.04&&strain.knit>rest.knit+.1&&strain.mouth.press>.8&&strain.open[1]<rest.open[1]-.12)
   assert.ok(strain.slant[0]>.5&&!strain.gasp)

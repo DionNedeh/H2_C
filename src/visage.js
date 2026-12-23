@@ -66,12 +66,15 @@ function skull(head){
   })
 }
 // A soft pad under the skin with the markings of the skin above it. At rest
-// it is sunk out of sight. Pushed forward, it swells out of the fur.
+// it is sunk out of sight. Pushed forward, it swells out of the fur. Sink it
+// straight in, not just backwards: the skin under his chin is nearly level,
+// and the rim of the pad would come out there as soon as his jaw drops.
 function pad(head,cx,cy,rx,ry,seed){
   const g=joint(head),at=v(),{sin,cos}=Math
+  const inward=(x,y)=>v(surface(x+.004,y)-surface(x-.004,y),surface(x,y+.004)-surface(x,y-.004),-.008).normalize()
   const part=mesh(g,latitudes(9,26,(t,a)=>{
     const x=cx+rx*t*cos(a),y=cy+ry*t*sin(a),[r]=profile(shape,y)
-    return [v(x,y,surface(x,y)-.0045-.013*t*t),coatAt(x,y,Math.sqrt(Math.max(0,1-(x/r)**2)))]
+    return [v(x,y,surface(x,y)).addScaledVector(inward(x,y),.0045+.013*t*t),coatAt(x,y,Math.sqrt(Math.max(0,1-(x/r)**2)))]
   }),velvet)
   comb(part,420,seed,(d,p)=>{
     d.set(Math.sign(p.x)*(.56+Math.abs(p.x)),-.39+p.y*2.05,-.73)
