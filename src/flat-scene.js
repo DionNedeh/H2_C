@@ -169,10 +169,10 @@ export function flatScene(scene){
         if(o.matrixWorldNeedsUpdate||x!==stood[at]||y!==stood[at+1]||z!==stood[at+2]||a!==stood[at+3]||b!==stood[at+4]||
           c!==stood[at+5]||d!==stood[at+6]||u!==stood[at+7]||v!==stood[at+8]||w!==stood[at+9]){
           // A branch that grows reaches farther by as much. One that was next to
-          // nothing has to be measured again.
+          // nothing, or is pulled more one way than another, is measured again.
           if(reach[i]>=0&&(u!==stood[at+7]||v!==stood[at+8]||w!==stood[at+9])){
-            const was=Math.max(stood[at+7],stood[at+8],stood[at+9])
-            reach[i]=was>1e-6?reach[i]*Math.max(u,v,w)/was:-1
+            const was=stood[at+7],even=was>1e-6&&was===stood[at+8]&&was===stood[at+9]&&u===v&&v===w
+            reach[i]=even?reach[i]*u/was:-1
           }
           stood[at]=x;stood[at+1]=y;stood[at+2]=z;stood[at+3]=a;stood[at+4]=b
           stood[at+5]=c;stood[at+6]=d;stood[at+7]=u;stood[at+8]=v;stood[at+9]=w

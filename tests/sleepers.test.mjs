@@ -54,13 +54,25 @@ test('a branch that grew while nobody looked comes into view with all its parts'
   }
 })
 
-test('a branch that draws breath all the while still goes to sleep',()=>{
+test('a branch pulled out along one side is seen as far as it was pulled',()=>{
+  // Thinner in one direction and longer in another, with the long side as the
+  // smaller number at first.
+  for(const [from,to] of [[[.1,1,1],[1,1,1]],[[1,1.6,1.6],[1,.03,.03]]]){
+    const {root,look,due}=bird()
+    root.scale.set(...from);look(0);look(Math.PI)
+    root.scale.set(...to)
+    for(let k=0;k<=400;k++){
+      const drawn=look(Math.PI*(1-k/400)),right=due()
+      assert.ok(drawn>=right,`${right-drawn} parts missing at ${to}`)
+    }
+    assert.equal(look(0),6)
+  }
+})
+
+test('a branch that swells and shrinks all the while still goes to sleep',()=>{
   const {root,look}=bird(),bead=root.children[5],stood=()=>bead.matrixWorld.elements.join()
   look(0)
-  for(let k=0;k<2000;k++){
-    const deep=1+.2*Math.sin(k)
-    root.scale.set(1/Math.sqrt(deep),deep,1/Math.sqrt(deep));look(Math.PI)
-  }
+  for(let k=0;k<2000;k++){root.scale.setScalar(1+.2*Math.sin(k));look(Math.PI)}
   // Asleep, its parts are left where they were until somebody looks.
   const before=stood()
   bead.position.x-=1;look(Math.PI)
