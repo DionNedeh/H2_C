@@ -50,21 +50,29 @@ function readLink({a,b,points,hoop}){
   if(hoop)line.hoop=vector(hoop)
   return line
 }
+// A later game may add to the record of a night. What this version does not
+// know travels along as the text it will be stored as, so the night can go
+// back there with nothing missing. The version number only has to change if
+// the names below get another meaning.
+const known=new Set(['version','checkpoint','earned','trail','auto','rings','memories','voyage','orders','best','pin','post',
+  'stage','inn','berth','docked','finale','nursery','travel','links','school','road'])
+const knownVoyage=new Set(['marks','prisms','best','postcards'])
+const unknown=(record,names)=>Object.entries(record).filter(([k])=>!names.has(k)).map(([k,x])=>','+JSON.stringify(k)+':'+JSON.stringify(x)).join('')
 // A checkpoint is the last patch of solid ground. Inside a shop use the
 // outside of the door. A reload never places Nyx mid-jump or inside a train.
-function encode(s,checkpoint){
+function encode(s,checkpoint,later){
   const q=s.quest,a=s.visits,j=s.journal,v=s.voyage
   const stage=q.stage==='music'?'shoal':q.stage==='choose'?(q.finale?'open':'arrival'):q.stage
   const data=JSON.stringify({
     version:1,checkpoint,earned:[...j.earned],trail:j.trail,auto:j.auto,rings:s.rings,memories:[...s.luna.memories],
-    voyage:{marks:[...v.marks],prisms:v.prisms,best:v.best,postcards:[...s.luna.postcards]},
     orders:[...a.orders].map(([id,o])=>[id,o.progress]),best:[...a.best],
     pin:a.pin?.id,post:a.post&&[a.post.id,a.post.index,a.post.elapsed,a.post.origin],
     stage,inn:q.inn.toArray(),berth:stage==='open'?q.docked:q.berth,docked:q.docked,finale:q.finale,
     nursery:q.nursery,travel:q.travel,
     links:s.links.filter(l=>l!==natural).map(savedLink)
   })
-  return data.slice(0,-1)+',"school":'+track(q.school)+',"road":'+track(q.road)+'}'
+  const voyage=JSON.stringify({marks:[...v.marks],prisms:v.prisms,best:v.best,postcards:[...s.luna.postcards]})
+  return data.slice(0,-1)+',"voyage":'+voyage.slice(0,-1)+later.voyage+'},"school":'+track(q.school)+',"road":'+track(q.road)+later.night+'}'
 }
 // Validate the entire record before changing the running simulation. A
 // damaged or newer save stays untouched, even if another session is opened.
@@ -117,7 +125,8 @@ function decode(raw){
     if(islandAt(d.checkpoint[0],d.checkpoint[1])!==city)throw Error('Delivery on wrong island')
     Object.assign(post,{index,elapsed,origin})
   }
-  return {...d,extra,school,road,earned,done,orders,best,post,links:d.links.map(readLink)}
+  const later={night:unknown(d,known),voyage:unknown(d.voyage??{},knownVoyage)}
+  return {...d,extra,later,school,road,earned,done,orders,best,post,links:d.links.map(readLink)}
 }
 function readVoyage(d,earned){
   const v=d.voyage===undefined?{marks:[],prisms:[0,0,0],best:0}:d.voyage
@@ -183,14 +192,14 @@ export function saveNotice(j,book,say){
 export function installSave(s,storage){
   const j=s.journal=newJournal(),a=s.visits,q=s.quest
   const unsaved=(reason,notice=notices[reason])=>{j.status='Session only · '+reason;j.notice=notice}
-  let last=null,delay=0,file,checkpoint=[s.p.x,s.p.z,s.yaw]
+  let last=null,delay=0,file,checkpoint=[s.p.x,s.p.z,s.yaw],later={night:'',voyage:''}
   try{
     file=storage??globalThis.localStorage
     last=file.getItem(saveKey)
     if(last!==null){
       const data=decode(last)
       restore(s,data)
-      checkpoint=data.checkpoint
+      checkpoint=data.checkpoint;later=data.later
     }
   }catch{
     unsaved(last===null?'storage unavailable':'unreadable save protected')
@@ -205,26 +214,29 @@ export function installSave(s,storage){
       checkpoint[0]=s.p.x;checkpoint[1]=s.p.z;checkpoint[2]=s.yaw
     }
   }
+  // Returns whether the browser now holds the night as it is.
   function flush(){
     groundPoint();delay=0;j.dirty=false
-    if(!file)return
+    if(!file)return false
     try{
-      const next=encode(s,checkpoint)
+      const next=encode(s,checkpoint,later)
       // An idle tab can still open the journal after another tab has saved.
       const found=file.getItem(saveKey)
       if(found!==last){
         file=null
         unsaved('save changed in another tab',found===null?removed:undefined)
-        return
+        return false
       }
       if(last!==next){
         file.setItem(saveKey,next);last=next
       }
       j.status='Saved in this browser';j.notice=''
+      return true
     }catch{
       // Other pages share this storage and can fill it for a moment. Keep the
       // file, so that the next save tries again.
       unsaved('save failed')
+      return false
     }
   }
   let previousStage=q.stage,previousPost=a.post,previousIndex=a.post?.index,previousOrders=a.orders.size,previousStep=a.active?.progress

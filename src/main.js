@@ -11,7 +11,7 @@ import {cameraRange,roomRange,stepRoom} from './sight.js'
 import {createDirector} from './director.js'
 import {createWipe} from './wipe.js'
 import {createTitle} from './title.js'
-import {adventureUI} from './adventure.js'
+import {adventureUI,settle} from './adventure.js'
 import {photoMode,photoReady} from './photo.js'
 import {createNyx} from './nyx.js'
 import {createGarden} from './garden.js'
@@ -100,6 +100,8 @@ const preferences=soundSettings(()=>window.localStorage),{levels}=preferences
 const audio=soundscape(levels,garden.roadAt),{unlock,sound}=audio
 const companion=moon(scene,nyx),pod=whales(outside),rooms=interiors(scene,outside.userData.firmament)
 const player=createPlayer(event),visits=installVisits(player,event)
+// Finish an exchange of two nights that the page was closed in.
+try{settle(window.localStorage)}catch{}
 const saves=installSave(player)
 const motion=matchMedia('(prefers-reduced-motion: reduce)'),reduced=()=>motion.matches
 const wipe=createWipe(el('veil'),{plain:reduced}),walkers=outside.userData.movingFacades
