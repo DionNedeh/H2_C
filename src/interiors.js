@@ -18,7 +18,7 @@ import {mementoes,gallery} from './mementoes.js'
 import {craftwork} from './craft.js'
 
 // Slice out small obstructions between Nyx and the trailing camera.
-function sightLine(){
+export function sightLine(){
   const ray=v(),offset=v(),focus=v()
   function occluded(point,r,height){
     offset.subVectors(point,focus)
@@ -28,7 +28,7 @@ function sightLine(){
   }
   return (camera,player)=>{
     focus.copy(player.p).setY(player.p.y+1.17)
-    if(player.portrait)focus.copy(roomCast[player.visits.dialog.target]).setY(1.2)
+    if(player.portrait)focus.copy(roomCast[player.sitter]).setY(1.2)
     ray.subVectors(camera.position,focus)
     return occluded
   }
