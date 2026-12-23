@@ -8,7 +8,7 @@ const layout=[
 ]
 // Bit masks for simultaneous buttons and held directions, in layout order.
 export const buttons={
-  confirm:1<<0,back:1<<1,leftShoulder:1<<4,rightShoulder:1<<5,aim:1<<6,
+  confirm:1<<0,back:1<<1,use:1<<2,photo:1<<3,leftShoulder:1<<4,rightShoulder:1<<5,aim:1<<6,sprint:1<<7,
   journal:1<<8,map:1<<9,leftClick:1<<10,rightClick:1<<11,
   up:1<<12,down:1<<13,left:1<<14,right:1<<15
 }
@@ -19,7 +19,7 @@ const caps={}
 for(const [family,col] of Object.entries(columns)){
   const map=caps[family]={WASD:'Left stick',Look:'Right stick'}
   for(const row of layout)map[row[0]]=row[col]??row[1]
-  Object.assign(map,{P:map.Q,Esc:map.G,Enter:map.Space,A:map.H,S:map.ZoomOut,D:map.M,
+  Object.assign(map,{P:map.Q,V:map.L,Esc:map.G,Enter:map.Space,A:map.H,S:map.ZoomOut,D:map.M,
     R:family==='playstation'?'L3 + R3':'Click both sticks'})
 }
 
