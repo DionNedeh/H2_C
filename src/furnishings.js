@@ -5,6 +5,8 @@ import {mesh,halo,staticHalo,geo,random,rgb,staticShadow,batcher,texture} from '
 import {frame} from './parlour.js'
 import {desktop} from './desktop.js'
 import {bottle,cup,lantern,pastry} from './workshop.js'
+import {burning,roomState,weathered} from './roomlight.js'
+import {vapour} from './roomlife.js'
 
 const pi=Math.PI
 const gold=0xf0ba69,brass=0xb8754c,cream=0xffdda0,walnut=0x79413e,cherry=0x994d43,ebony=0x362030,fern=0x408765
@@ -168,7 +170,7 @@ function casework(put,width,height,rnd){
   garland(put,0,height+.123,.543,rnd,width*.911)
 }
 
-function shelf(put,x,y,z,trade,row,rnd){
+function shelf(put,x,y,z,trade,row,rnd,dials){
   const color=spines[Math.floor(rnd()*6)]
   if(trade==='library'||trade==='inn'&&row===2){
     for(let j=-1;j<=1;j++){
@@ -199,17 +201,17 @@ function shelf(put,x,y,z,trade,row,rnd){
     put('bud',color,x,y+.392,z,.179,.177,.093)
     put('post',cream,x,y+.343,z+.084,.14,.039,.14,pi/2)
     put('hoop',gold,x,y+.343,z+.107,.14,.14,.316)
-    const a=rnd()*tau
-    for(const [angle,r,d] of [[a,.113,.111],[a/12+2,.081,.126]])
-      put('walnut',ebony,x+.5*r*Math.sin(angle),y+.343+.5*r*Math.cos(angle),z+d,.018,r,.016,0,0,-angle)
+    // The hands are fitted later, since every clock in the shop has to agree.
+    dials.push([x,y+.343,z+.111,.118])
     put('gilt',gold,x,y+.343,z+.137,.033,.033,.021,0,0,pi/4)
     put('bud',brass,x,y+.116,z+.115,.039)
   }
 }
 const cabinets=[[-5.048,-6.88,0,2.55,4.65],[5.048,-6.88,0,2.55,4.65],[6.873,0,-pi/2,5.224,4.47]]
 export function stock(root,trade){
-  const batch=batcher(root),rnd=random(8534+trade.length)
+  const batch=batcher(root),rnd=random(8534+trade.length),clocks=[]
   for(const [x,z,a,w,h] of cabinets){
+    const at=new T.Matrix4().makeRotationY(a).setPosition(x,0,z),dials=[]
     const put=frame(batch,x,0,z,a)
     for(let i=0;i<5;i++){
       const y=.889+i*(h-.839)/5
@@ -225,13 +227,15 @@ export function stock(root,trade){
             put('leaf',fern,x+k*.083,y+.409,z,.074,.157,.075,.047*k,0,-k*.513)
             rosette(put,x+k*.091,y+.512-.087*Math.abs(k),z+.136,.075,blossoms[(i+j)%4])
           }
-        }else shelf(put,x,y,z,trade,i,rnd)
+        }else shelf(put,x,y,z,trade,i,rnd,dials)
       }
     }
+    for(const [x,y,z,r] of dials)clocks.push({frame:at,x,y,z,r})
   }
   batch.flush()
   finish(root)
   for(const child of root.children)if(child.isInstancedMesh)child.castShadow=false
+  return clocks
 }
 
 // Two overlapping tongues rise from each coal. Encode two offsets per
@@ -267,7 +271,8 @@ function firelight(root){
   g.setIndex(indices)
   g.morphTargetsRelative=true
   g.morphAttributes.position=[sway,rise].map(values=>new T.Float32BufferAttribute(values,3))
-  const fire=mesh(root,g,new T.MeshBasicMaterial({vertexColors:true}),-6.396,.282,0)
+  const fire=mesh(root,g,burning(new T.MeshBasicMaterial({vertexColors:true,transparent:true,depthWrite:false,
+    side:T.DoubleSide,blending:T.AdditiveBlending})),-6.396,.282,0)
   fire.name='Hearth · flames'
   fire.rotation.y=pi/2
   return fire
@@ -304,8 +309,17 @@ function hearth(root,batch,lamps,rnd){
   for(let i=-9;i<=9;i++){
     corner('rock',i%2?0x381526:0xfc602a,.093*i,.278,.506,.141,.129,.135,rnd(),rnd(),rnd(),i%2===0)
   }
+  // Three logs across the coals, the top one burnt nearly through.
+  for(const [x,y,z,length,turn,lean] of [[-.1,.35,.46,1.25,.16,.03],[.16,.36,.57,1.1,-.22,-.04],[.02,.47,.5,.86,.05,.1]]){
+    corner('veneer',0x5a342c,x,y,z,.062,length,.062,0,turn,pi/2+lean)
+    for(const s of [-1,1])corner('bud',0xff8a3a,x+s*length*.5*Math.cos(turn),y+s*length*.5*Math.sin(lean),z-s*length*.5*Math.sin(turn),.05,.05,.05,0,0,0,true)
+  }
   garland(corner,0,2.491,.443,rnd,3.44)
   const fire=firelight(root)
+  const air=vapour(root,771)
+  air.embers(-6.36,.42,0,1.7,1.25,30)
+  air.dust(0xffecd2,120)
+  air.flush('Parlour · air')
   const glow=halo(root,-6.067,.718,0,4.26,0xff7426,.94)
   const lamp=Object.assign(v(-5.937,1.44,.013),{color:0xff883e,power:7})
   lamps.push(lamp)
@@ -395,7 +409,7 @@ function porthole(firmament,maps){
         clamp(.536+asin(clamp(ray.y,-1.,1.))*.448,.003,.998))).rgb;
     }`
   return new T.ShaderMaterial({
-    uniforms:{...firmament.common,panorama:{value:firmament.map||firmament},west:{value:.32}},
+    uniforms:{...firmament.common,panorama:{value:firmament.map||firmament},west:{value:.32},...roomState},
     vertexShader:`
       varying vec3 ray;
       varying vec2 pane;
@@ -405,13 +419,24 @@ function porthole(firmament,maps){
         pane=uv-.5;
         gl_Position=projectionMatrix*viewMatrix*pos;
       }`,
-    fragmentShader:heavens+`
+    fragmentShader:heavens+weathered+`
       varying vec3 ray;
       varying vec2 pane;
       void main(){
         float edge=smoothstep(.39,.5,length(pane));
-        vec3 color=heavens(normalize(ray));
+        vec4 wet=onPane(pane);
+        vec3 look=normalize(ray);
+        look.xz+=wet.x*.13*normalize(vec2(-look.z,look.x)+1e-5);look.y+=wet.y*.13;
+        // Orla's windows rise and fall with every step the inn takes.
+        look.y+=walking*(.021*sin(time*1.8)+.012*sin(time*.9));
+        look=normalize(look);
+        vec3 color=heavens(look);
         color=color*1.51+vec3(.04,.072,.146)*(.24+edge);
+        color=beyond(color,look,pane);
+        color=mix(color,color*1.25+vec3(.05,.06,.1),wet.z);
+        // Old glass: thicker at the rim, with one long gleam across it.
+        float gleam=smoothstep(.012,0.,abs(pane.x+pane.y*.6+.17))+.5*smoothstep(.006,0.,abs(pane.x+pane.y*.6+.125));
+        color+=vec3(.13,.13,.2)*gleam*(1.-edge)+vec3(.09,.075,.17)*edge;
         gl_FragColor=vec4(color,1.);
         #include <colorspace_fragment>
       }`

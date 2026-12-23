@@ -1,12 +1,14 @@
 import * as T from 'three'
-import {mergeFixed,pointScale} from './rendering.js'
+import {fixed,mergeFixed,pointScale} from './rendering.js'
 import {v,tau} from './motion.js'
 import {joint,mesh,staticHalo,texture,staticShadow,random,batcher,rgb} from './art.js'
+import {rug,rugShadow,rugCenter} from './rugs.js'
+import {rugFor,paperFor,vaultFor} from './roomcloth.js'
+import {roomState,prepareRoomLight,waxedFloor,woollen,leaded,windowPool,moonShafts,draught} from './roomlight.js'
 import parlourURL from '../assets/parlour.png'
 
 const gold=0xeab169,brass=0xb56a39,oak=0x703837,ebony=0x341d30,cream=0xffdea2
 const pi=Math.PI
-const rugRadius=3.09,rugCenter=1.07
 export const frame=(batch,x,y,z,angle=0)=>{
   const matrix=new T.Matrix4().makeRotationY(angle)
   matrix.setPosition(x,y,z)
@@ -65,50 +67,9 @@ function walnut(){
       }
       c.translate(n,0);c.rotate(pi/2)
     }
-    // A narrow contact shadow for the rug, including the Light preset.
-    const scale=n/14.06,half=rugRadius*scale
-    c.shadowBlur=12;c.shadowColor='#210e1ddd';c.fillStyle='#301623'
-    c.fillRect(n/2-half+1,n/2+scale*rugCenter-half+1,2*half-2,2*half-2)
   })
   map.anisotropy=8
   return map
-}
-
-// One continuous piece of cloth, including a rounded bound edge and
-// two rows of knotted fringe. Keep the pile below the projected glass.
-function wovenRug(){
-  const p=[],uv=[],color=[],index=[]
-  function stitch(x,y,h,shade){
-    p.push(x,y,h)
-    uv.push(.5+x/(2*rugRadius),.5+T.MathUtils.clamp(y/rugRadius,-1,1)*.5)
-    color.push(shade,shade,shade)
-  }
-  const corners=[[-1,-1],[1,-1],[1,1],[-1,1]]
-  for(const [margin,h,shade] of [[0,.002,.42],[.016,.011,1.31],[.038,.01,1],[.054,.008,.78],[.08,.009,1]]){
-    const r=rugRadius-margin,base=p.length/3
-    for(const [x,y] of corners)stitch(x*r,y*r,h,shade)
-    if(base)for(let i=0;i<4;i++){
-      const k=base+i,j=base+(i+1)%4
-      index.push(k-4,j-4,k,k,j-4,j)
-    }
-  }
-  const k=p.length/3-4
-  index.push(k,k+1,k+2,k,k+2,k+3)
-  for(const side of [-1,1])for(let i=-46;i<=46;i++){
-    const x=i*.066,tip=rugRadius+.078+.017*Math.cos(i*2.7)
-    const base=p.length/3
-    for(const [y,w,h,c] of [[rugRadius-.012,.013,.003,.69],[rugRadius+.019,.01,.007,1.64],[tip,.026,.002,1.11]]){
-      stitch(x-side*w,side*y,h,c);stitch(x+side*w,side*y,h,.79*c)
-      const j=p.length/3-2
-      if(j>base)index.push(j-2,j-1,j,j,j-1,j+1)
-    }
-  }
-  const g=new T.BufferGeometry()
-  g.setAttribute('position',new T.Float32BufferAttribute(p,3))
-  g.setAttribute('color',new T.Float32BufferAttribute(color,3))
-  g.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
-  g.setIndex(index);g.computeVertexNormals()
-  return g
 }
 
 // Pinch pleats at the tiebacks. Gold braid is dyed into the velvet.
@@ -138,7 +99,7 @@ function drapery(side){
 function lunette(root,batch,maps){
   const {put}=batch,y=3.5,z=-6.734
   const disc=new T.CircleGeometry(2.185,80)
-  const glass=new T.MeshBasicMaterial({map:maps.glass,color:rgb(0xffffff).multiplyScalar(1.72)})
+  const glass=leaded(new T.MeshBasicMaterial({map:maps.glass,color:rgb(0xffffff).multiplyScalar(1.72)}))
   mesh(root,disc,glass,0,y,z)
   for(const [r,c,d] of [[2.29,ebony,-.03],[2.127,gold,.057],[2.328,brass,.092],[1.98,gold,.08],[1.28,gold,.12],[.71,cream,.131]]){
     put(r===2.29?'hoop':'ring',c,0,y,z+d,r,r,2.3,0,0,0,c===cream)
@@ -174,15 +135,12 @@ function lunette(root,batch,maps){
     staticHalo(arm,0,r,.121,.7,0xff8cfd,.47)
   }
   staticHalo(root,0,y,z+.6,7,0x5792ff,.24)
-  // Diluted reflection travelling out across the boards below the glass.
-  const pool=mesh(root,new T.CircleGeometry(1,64),new T.MeshBasicMaterial({
-    transparent:true,map:maps.glass,opacity:.14,depthWrite:false,blending:T.AdditiveBlending
-  }),.45,.016,-1.61,2.49,5.19,1)
-  pool.rotation.set(-pi/2,-.001,-.218)
+  // The coloured light lands where the moon stands, over the counter and
+  // out on the rug, and thins when a cloud crosses the glass.
+  mesh(root,...windowPool(maps.glass),0,.016,0).name='Lunette · light on the floor'
   return t=>{
     satellite.rotation.z=.95-t*.049
     minute.rotation.z=-1.38+t*.143
-    pool.material.opacity=.12+.027*Math.sin(t*.8)
   }
 }
 
@@ -338,6 +296,8 @@ function chandlery(root){
   return (t,camera)=>{
     chain.visible=camera.position.y<4.15||Math.hypot(camera.position.x,camera.position.z)>2.41
     wheel.rotation.y=t*.078
+    const lean=roomState.sway.value*.0085
+    chain.rotation.set(lean*Math.sin(t*.9),0,lean*.7*Math.sin(t*.9+1.1))
   }
 }
 
@@ -376,10 +336,13 @@ function atmosphere(root){
 }
 
 export function parlour(root,maps,lamps){
+  prepareRoomLight(maps)
   const batch=batcher(root),{put}=batch
-  const floor=mesh(root,new T.PlaneGeometry(14.06,14.06),new T.MeshStandardMaterial({map:walnut(),roughness:.51}))
+  const floor=mesh(root,new T.PlaneGeometry(14.06,14.06),waxedFloor(new T.MeshStandardMaterial({map:walnut(),roughness:.51})))
+  floor.name='Parlour · waxed boards'
   floor.rotation.x=-pi/2;floor.receiveShadow=true
-  const carpet=mesh(root,wovenRug(),new T.MeshLambertMaterial({map:maps.rug,vertexColors:true}),0,0,rugCenter)
+  const weaves={square:rug()}
+  const carpet=mesh(root,weaves.square,woollen(new T.MeshLambertMaterial({map:maps.rug,vertexColors:true})),0,0,rugCenter)
   carpet.name='Parlour · woven rug'
   carpet.rotation.x=-pi/2;carpet.receiveShadow=true
   const silk=new T.MeshLambertMaterial({map:maps.silk})
@@ -393,10 +356,13 @@ export function parlour(root,maps,lamps){
     staticShadow(root,-6.8*s,.001,-6.8*c,j%2?3:18,j%2?18:3,.81)
   }
   put('walnut',ebony,0,6.44,0,14,.1,14)
+  const vault=mesh(root,new T.PlaneGeometry(13.98,13.98),new T.MeshLambertMaterial({map:vaultFor('inn')}),0,6.383,0)
+  vault.name='Parlour · painted ceiling'
+  vault.rotation.x=pi/2;fixed(vault)
   timber(batch)
   transom(root,batch,maps)
   lights(root,batch,lamps)
-  const velvet=new T.MeshLambertMaterial({side:T.DoubleSide,vertexColors:true})
+  const velvet=draught(new T.MeshLambertMaterial({side:T.DoubleSide,vertexColors:true}))
   for(const side of [-1,1]){
     mesh(root,drapery(side),velvet).name='Lunette · curtain'
     put('giltPost',gold,2.67*side,2.32,-6.38,.331,.094,.322)
@@ -415,10 +381,29 @@ export function parlour(root,maps,lamps){
   batch.flush()
   // Keep the roof from extinguishing the animated key light.
   for(const child of root.children)if(child.isInstancedMesh)child.castShadow=false
+  moonShafts(root)
+  let dressed
+  // Every trade has its own rug, papers, ceiling and glass. They are painted
+  // on the first visit and only change hands after that.
+  function dress(palette){
+    const {trade,carpet:cut}=palette
+    carpet.geometry=weaves[cut]??=rug(cut)
+    carpet.material.map=rugFor(trade)??maps.rug
+    silk.map=paperFor(trade)??maps.silk
+    vault.material.map=vaultFor(trade)
+    const [round,corner]=rugShadow[cut]
+    roomState.rug.value.set(3.09,round,corner)
+    roomState.dye.value.set(palette.dye.r,palette.dye.g,palette.dye.b,palette.lean)
+    roomState.paneTint.value.copy(palette.pane).multiplyScalar(.82)
+    roomState.wood.value.copy(palette.wood)
+    roomState.blossom.value.copy(palette.blossom)
+    velvet.color.copy(palette.velvet)
+    silk.color.copy(palette.wall)
+    carpet.material.color.copy(palette.rug)
+    vault.material.color.copy(palette.ceiling)
+  }
   return (t,camera,palette)=>{
-    velvet.color.set(palette.velvet)
-    silk.color.set(palette.wall)
-    carpet.material.color.set(palette.rug)
+    if(palette!==dressed)dress(dressed=palette)
     orbit(t);sparkle(t);chandelier(t,camera)
   }
 }
