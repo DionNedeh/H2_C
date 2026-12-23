@@ -1,7 +1,7 @@
 import * as T from 'three'
 import {mergeFixed,prepareDraws,showBranch} from './rendering.js'
 import {v,damp} from './motion.js'
-import {joint,mesh,lit,shadow,staticShadow,halo,batcher} from './art.js'
+import {joint,mesh,lit,shadow,staticShadow,halo,batcher,geo,finishes} from './art.js'
 import {resident,orderParcel} from './citizens.js'
 import {roomCast,faceVisitor} from './resident-framing.js'
 import {loadFabrics,parlour} from './parlour.js'
@@ -11,30 +11,11 @@ import {automata,lintel} from './housemarks.js'
 import {benches,workshops} from './workshop.js'
 import {prepareFixtures} from './distance.js'
 import {furniture,stationKeys} from './places.js'
-
-const themes={
-  inn:        {velvet:0xbe3150,wall:0xffecd8,rug:0xfff3e4},
-  bakery:     {velvet:0xec7353,wall:0xffc792,rug:0xffd7ad},
-  clockworks: {velvet:0x236397,wall:0xbad8ff,rug:0xd8cbff},
-  apothecary: {velvet:0x3c9874,wall:0xb6ffcc,rug:0xccffcf},
-  lanterns:   {velvet:0xd24b2e,wall:0xffdbab,rug:0xffefbb},
-  library:    {velvet:0x74509c,wall:0xeadcff,rug:0xc9abff},
-  teahouse:   {velvet:0xd97096,wall:0xffdee7,rug:0xffc7ee}
-}
-// The three branches of each trade dress their rooms for dawn, daylight
-// and twilight. Orla's inn keeps the exact burgundy and gold of its sign.
-const tints=[0xffffff,0xffefa9,0xbec8ff]
-function fabricsFor(room){
-  const {velvet,wall,rug}=themes[room.trade]
-  const region=room.city?.id||0
-  const tone=new T.Color(tints[room.variant]).multiply(new T.Color([0xffffff,0xffd7ac,0xbdeaff][region]))
-  const hue=[0,.087,-.118][room.variant]+[0,-.061,.178][region]
-  return {
-    velvet:new T.Color(velvet).offsetHSL(hue,0,0),
-    wall:new T.Color(wall).multiply(tone),
-    rug:new T.Color(rug).multiply(tone)
-  }
-}
+import {paletteOf,homeOf} from './dwellings.js'
+import {roomState,stirring,wax} from './roomlight.js'
+import {centrepieces} from './centrepieces.js'
+import {mementoes,gallery} from './mementoes.js'
+import {craftwork} from './craft.js'
 
 // Slice out small obstructions between Nyx and the trailing camera.
 function sightLine(){
@@ -127,7 +108,9 @@ export function interiors(scene,firmament){
   const maps=loadFabrics(),root=new T.Group(),lamps=[],trades=new Map(),hosts=new Map()
   const look=sightLine()
   const towns=[]
-  let shell,fire,guide,current,host,footprint,sign,decor,showRoom
+  let shell,fire,guide,current,host,footprint,sign,decor,showRoom,hang,work
+  // Whoever asked their system for less motion gets lamps that hardly sway.
+  const calm=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')
   function decorate(){
     const fabrics=maps()
     shell=parlour(root,fabrics,lamps)
@@ -135,10 +118,19 @@ export function interiors(scene,firmament){
     sign=lintel(root,batch)
     benches(root,batch)
     fire=furnish(root,batch,fabrics,lamps,firmament)
+    hang=gallery(root)
     batch.flush()
     finish(root)
+    wax(root,finishes.enamel)
+    // Leaves and blossoms are the only loose things in these two draws.
+    const loose=root.children.filter(m=>m.isInstancedMesh&&(m.geometry===geo.bud||m.geometry===geo.leaf)&&m.material.isMeshLambertMaterial)
+    if(loose.length){
+      const breeze=stirring(loose[0].material)
+      for(const m of loose)m.material=breeze
+    }
     showRoom=prepareFixtures(root,{indoors:true})
     guide=guidance(root,lamps)
+    work=craftwork(root)
     lamps.push(Object.assign(v(.463,3.731,-5.571),{color:0x87a2ff,power:8.39}))
     footprint=shadow(root,0,.009,0,1.43,1.22,.62)
   }
@@ -148,21 +140,26 @@ export function interiors(scene,firmament){
     if(current)root.remove(current.g,host.g,decor.g)
     const id=room.city?.id||0
     decor=towns[id]??=automata(root,id)
-    sign(room)
+    sign(room);hang(room)
     if(!trades.has(room.trade)){
       const g=new T.Group()
-      stock(g,room.trade)
+      const clocks=stock(g,room.trade)
       const stands=workshops(g,room.trade)
+      centrepieces(g,room.trade,clocks)
+      wax(g,finishes.enamel)
       if(roomCast.guests[room.trade]==='owl')staticShadow(g,roomCast.guest.x,.015,roomCast.guest.z,1.55,1.211,.51)
       trades.set(room.trade,{g,stands,showStock:prepareFixtures(g,{indoors:true}),display:mobiles(g,room.trade)})
     }
     if(!hosts.has(room.id)){
       const g=new T.Group()
-      hosts.set(room.id,{g,update:actor(g,room,true),guest:actor(g,room,false),palette:fabricsFor(room)})
+      mementoes(g,room)
+      hosts.set(room.id,{g,update:actor(g,room,true),guest:actor(g,room,false),palette:paletteOf(room)})
     }
     current=trades.get(room.trade)
     host=hosts.get(room.id)
     root.add(current.g,host.g,decor.g)
+    roomState.outside.value=homeOf(room).sky
+    roomState.street.value=room.name.length*1.37+id
     prepareDraws(root)
   }
   function update(t,dt,s,camera){
@@ -176,12 +173,17 @@ export function interiors(scene,firmament){
     footprint.visible=!s.portrait
     footprint.material.opacity=.62/(1+Math.max(0,s.p.y))
     footprint.position.set(s.p.x,.022,s.p.z)
-    shell(t,camera,host.palette)
+    const {palette}=host,quiet=calm?.matches||s.steady
+    roomState.time.value=t
+    roomState.sway.value=quiet?.25:palette.sway
+    roomState.walking.value=s.room.trade==='inn'&&!quiet?1:0
+    roomState.flame.value=.86+.1*Math.sin(t*5.3)+.07*Math.sin(t*8.27+.51*Math.sin(5.73*t))
+    shell(t,camera,palette)
     showRoom(camera)
     current.showStock(camera)
     decor.tick(t)
     fire(t)
-    current.stands(t,s.visits.dialog,occluded,s.room.variant)
+    current.stands(t,s.visits.dialog,occluded,s.room.variant,work(t,dt,s,camera))
     current.display(t,camera)
     host.guest(t,s,occluded)
     host.update(t,s,occluded)

@@ -1,5 +1,6 @@
 import {tau} from './motion.js'
 import {joint,batcher,staticHalo,random} from './art.js'
+import {roomState} from './roomlight.js'
 import {cup,lantern,pastry,wheel} from './workshop.js'
 
 const brass=0xae6a3b,gold=0xffc16b,cream=0xffedbd,navy=0x382338,pink=0xed7ba1
@@ -143,7 +144,7 @@ export function mobiles(root,trade){
     tick.push((time,camera)=>{
       const nearby=Math.hypot(camera.position.x-x,camera.position.z-z)<1.773
       hook.visible=!nearby||camera.position.y<2.286
-      hook.rotation.z=Math.sin(time*1.27+i*3.76)*.076
+      hook.rotation.z=Math.sin(time*1.27+i*3.76)*(.048+.028*roomState.sway.value)
       g.rotation.y=a+.232*Math.sin(.818*time+i*2.866)
     })
   }

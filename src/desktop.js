@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {mesh,texture,random,shadow,staticShadow} from './art.js'
 import {tau} from './motion.js'
+import {polish} from './roomlight.js'
 
 // Illustrated props for the counter close-up.
 function ledger(){
@@ -154,7 +155,7 @@ function bindings(batch){
 }
 
 function serviceBell(root,put){
-  const metal=new T.MeshStandardMaterial({color:0xf9bc63,metalness:.37,roughness:.229})
+  const metal=polish(new T.MeshStandardMaterial({color:0xf9bc63,metalness:.37,roughness:.229}),.9,1)
   const x=.771,z=-2.973
   const profile=[[.003,.058],[.129,.061],[.149,.068],[.152,.073],[.144,.086],[.138,.089],[.135,.114],[.131,.128],
     [.119,.146],[.099,.165],[.073,.179],[.051,.186],[.024,.19],[.002,.19]]
@@ -168,7 +169,7 @@ function serviceBell(root,put){
 }
 
 export function desktop(root,batch){
-  const top=mesh(root,new T.PlaneGeometry(4.537,1.215),new T.MeshStandardMaterial({map:inlay(),roughness:.41}),0,.874,-3.2)
+  const top=mesh(root,new T.PlaneGeometry(4.537,1.215),polish(new T.MeshStandardMaterial({map:inlay(),roughness:.41}),.9),0,.874,-3.2)
   top.rotation.x=-tau/4;top.receiveShadow=true
   const book=mesh(root,openBook(),new T.MeshLambertMaterial({map:ledger()}),-.241,.9,-3.072)
   book.name='Counter · open ledger'
