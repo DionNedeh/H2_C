@@ -55,7 +55,7 @@ export function enableShadowLayer(map,flat){
   map.render=function(lights,scene,camera){
     const mask=camera.layers.mask
     camera.layers.enable(shadowLayer)
-    const kids=flat?.shorten()
+    const kids=flat?.shorten(lights)
     try{return render.call(this,lights,scene,camera)}
     finally{
       camera.layers.mask=mask

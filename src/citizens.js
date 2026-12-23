@@ -1647,6 +1647,8 @@ export function resident(parent,kind,x,y,z,size=1,{trade='',variant=0,detail=tru
   own.kit.forEach(item=>wear(root,item))
   shareGlow(root.getObjectByName('body'))
   root.position.set(x,y,z);root.scale.setScalar(size);parent.add(root)
+  // At the rail she looks about from where the inn stood in the last picture.
+  if(owl&&!trade)root.userData.awake=true
   const shade=(!owl||trade)&&shadow(root,0,.022,0,1.44,1.13,.57,undefined,true)
   const pavement=shade&&!trade&&streetPlane(root,size,shade)
   const part=name=>root.getObjectByName(name)

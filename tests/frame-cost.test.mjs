@@ -15,7 +15,10 @@ function grove(seed,count){
       kind<.5?new T.SkinnedMesh(geometry,material):kind<.7?new T.Bone():new T.Group()
     o.position.set(rnd()*4-2,rnd()*4-2,rnd()*4-2)
     o.castShadow=rnd()<.5
-    if(o.isSkinnedMesh&&rnd()<.5)o.bindMode=T.DetachedBindMode
+    if(o.isSkinnedMesh){
+      o.boundingSphere=new T.Sphere(new T.Vector3(0,.5,0),1)
+      if(rnd()<.5)o.bindMode=T.DetachedBindMode
+    }
     if(rnd()<.2){o.updateMatrix();o.matrixAutoUpdate=false}
     all[Math.floor(rnd()*all.length)].add(o);all.push(o)
   }
@@ -60,6 +63,7 @@ test('everything stands where Three would put it, however it was moved, hidden o
       // What reaches the renderer: all that can be seen, and nothing twice.
       let shown,cast
       const map={render(lights,scene){cast=walk(scene)}},camera=new T.PerspectiveCamera()
+      camera.position.z=600
       enableShadowLayer(map,flat)
       const {children}=b.scene
       flat.render({render(scene){shown=walk(scene);map.render([],scene,camera);assert.deepEqual(walk(scene),shown)}},camera)
@@ -68,6 +72,94 @@ test('everything stands where Three would put it, however it was moved, hidden o
       const casts=new Set(cast)
       a.scene.traverseVisible(o=>{if(o.isMesh&&o.castShadow)assert.ok(casts.has(o.uuid),'a shadow went missing')})
     }
+  }
+})
+
+// What Three would draw of a scene for this camera, with the place of each.
+const view=new T.Frustum(),clip=new T.Matrix4()
+function picture(scene,camera,box){
+  const list=[]
+  view.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
+  const eye=box??view
+  ;(function project(o){
+    if(!o.visible)return
+    const lit=o.layers.test(camera.layers)
+    if(lit&&(box?o.isMesh&&o.castShadow:o.isMesh)&&(!o.frustumCulled||eye.intersectsObject(o))||lit&&o.isSprite&&!box&&eye.intersectsSprite(o)){
+      list.push([o.uuid,o.matrixWorld.elements.join(),o.isSkinnedMesh?o.skeleton.bones.map(b=>b.matrixWorld.elements.join()).join('/'):''].join(' '))
+    }
+    for(const c of o.children)project(c)
+  })(scene)
+  return list
+}
+// Figures of a dozen joints that wander about, wave, hide, take things up and
+// put them down, some of them packed into one skin.
+function troupe(seed){
+  const rnd=random(seed),scene=new T.Scene(),town=new T.Group(),geometry=new T.BoxGeometry(.4,.4,.4),cloth=new T.MeshBasicMaterial(),figures=[]
+  town.matrixAutoUpdate=false;scene.add(town)
+  const sun=new T.DirectionalLight();sun.position.set(-14,18,-18);scene.add(sun)
+  for(let i=0;i<14;i++){
+    const root=new T.Group(),joints=[root]
+    root.position.set(rnd()*60-30,0,rnd()*60-30)
+    for(let k=0;k<11;k++){
+      const o=k<3?new T.Group():rnd()<.5?new T.Mesh(geometry,cloth):new T.Bone()
+      o.position.set(rnd()*.6-.3,rnd()*.5,rnd()*.6-.3);o.castShadow=k%2===0
+      joints[Math.floor(rnd()*Math.min(4,joints.length))].add(o);joints.push(o)
+    }
+    if(i%3===0){
+      const skin=new T.SkinnedMesh(geometry,cloth),bones=joints.slice(1,4)
+      skin.boundingSphere=new T.Sphere(new T.Vector3(0,.5,0),1.6);skin.castShadow=true
+      skin.bind(new T.Skeleton(bones,bones.map(()=>new T.Matrix4())),new T.Matrix4())
+      root.add(skin);joints.push(skin)
+    }
+    town.add(root);figures.push({root,joints,way:rnd()*6})
+  }
+  const all=[scene];scene.traverse(o=>all.push(o))
+  return {scene,town,sun,figures,all}
+}
+function perform({figures,town},frame,rnd){
+  town.visible=frame%90<82
+  for(const {root,joints,way} of figures){
+    // Walk a while and stand a while. Whoever moved unseen and stands when he
+    // comes into sight has to be found where he is, not where he was.
+    if((frame+way*9)%23<9){
+      root.position.x+=.21*Math.sin(way+frame*.02);root.position.z+=.21*Math.cos(way+frame*.02);root.rotation.y=way+frame*.02
+      joints.forEach((o,k)=>{if(k%4!==2&&k&&!o.isSkinnedMesh)o.rotation.z=.8*Math.sin(frame*.1+k)})
+    }
+    if(rnd()<.01)root.visible=!root.visible
+    if(rnd()<.02)joints[2].visible=!joints[2].visible
+    if(rnd()<.02)joints[5].getWorldPosition(new T.Vector3())
+    if(rnd()<.004){const o=joints[7];if(o.parent)o.parent.remove(o);else root.add(o)}
+  }
+}
+
+test('nobody who could be seen, or whose shadow could, is ever caught asleep',()=>{
+  for(const seed of [2,29]){
+    const a=troupe(seed),b=troupe(seed),flat=flatScene(b.scene),x=random(seed+1),y=random(seed+1)
+    a.all.forEach((o,i)=>{b.all[i].uuid=o.uuid})
+    const camera=new T.PerspectiveCamera(48,1.8,.1,60),box=new T.OrthographicCamera(-12,12,12,-12,.5,76)
+    const light=new T.Frustum(),lamp={shadow:{updateMatrices(){},getFrustum:()=>light}}
+    let drawn=0,given=0,cast
+    const map={render(lights,scene,eye){cast=picture(scene,eye,light)}}
+    enableShadowLayer(map,flat)
+    for(let frame=0;frame<400;frame++){
+      perform(a,frame,x);perform(b,frame,y)
+      camera.position.set(20*Math.sin(frame*.013),2.2,20*Math.cos(frame*.017));camera.rotation.y=frame*.031;camera.updateMatrixWorld()
+      for(const s of [a,b]){s.sun.position.set(-14,18,-18).add(camera.position);s.sun.target.position.copy(camera.position);s.sun.target.updateMatrixWorld()}
+      box.position.copy(a.sun.position);box.lookAt(camera.position);box.updateMatrixWorld()
+      light.setFromProjectionMatrix(new T.Matrix4().multiplyMatrices(box.projectionMatrix,box.matrixWorldInverse))
+      a.scene.updateMatrixWorld()
+      const dark=frame%5===0
+      flat.look(camera,dark?null:light,false)
+      b.scene.updateMatrixWorld()
+      const wanted=picture(a.scene,camera),shade=dark?[]:picture(a.scene,camera,light)
+      flat.render({render(scene){
+        assert.deepEqual(picture(scene,camera),wanted,'frame '+frame)
+        drawn+=wanted.length;given+=scene.children.length
+        if(!dark)map.render([lamp],scene,camera)
+      }},camera)
+      if(!dark)assert.deepEqual(cast,shade,'shadows of frame '+frame)
+    }
+    assert.ok(drawn>500&&given<drawn+400*3,`${given} things handed over to draw ${drawn}`)
   }
 })
 
