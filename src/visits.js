@@ -129,8 +129,10 @@ function moveInside(s,dt,k,signal){
   for(const [key,r] of roundObjects)avoid(p,furniture[key].x,furniture[key].z,r)
   // The keeper's side of the counter is private, like the space behind the shelves.
   avoid(p,clamp(p.x,-2.26,2.26),clamp(p.z,-6.16,-2.6),.4)
-  if(Math.abs(p.x)>3.3)p.z=Math.min(p.z,5.12)
-  p.x=clamp(p.x,-5.47,5.47);p.z=clamp(p.z,-5.7,5.75)
+  // A sofa fills the wall on either side of the door. Curve in front of it
+  // over a few steps, so walking along the wall never skips sideways.
+  const clear=clamp((3.3-Math.abs(p.x))/.7,0,1)
+  p.x=clamp(p.x,-5.47,5.47);p.z=clamp(p.z,-5.7,5.12+.63*clear)
 }
 
 // Interior motion and the story operate in separate coordinate spaces.
