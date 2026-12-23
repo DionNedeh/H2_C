@@ -41,18 +41,22 @@ function rigidSurface(source){
 export function simplify({position,skinIndex,skinWeight},index,cell){
   const p=position.array,joint=skinIndex.array,weight=skinWeight.array
   const full=skinWeight.normalized?255:1
-  const cells=new Map(),corners=[],off=[],kept=new Int32Array(position.count).fill(-1)
-  // A key holds three joints and three coordinates in 53 bits. Leave the
-  // shadow at full detail if any of them outgrows its place.
+  const holds=new Map(),cells=new Map(),corners=[],off=[],kept=new Int32Array(position.count).fill(-1)
+  // One key says which four joints hold a corner, and another where it is.
+  // The hem hangs from its last joint alone, so leaving that out would sew
+  // his two coat tails together. Keep the shadow at full detail if a number
+  // outgrows its place.
   let fits=position.count<131072
   function corner(i){
     if(kept[i]>=0)return kept[i]
     let key=0,far=0
-    for(let k=0;k<3;k++){
+    for(let k=0;k<4;k++){
       const w=Math.round(weight[4*i+k]/full*4),bone=w?joint[4*i+k]:0
-      if(bone>159)fits=false
-      key=key*800+bone*5+w
+      if(bone>255)fits=false
+      key=key*2048+bone*8+w
     }
+    if(!holds.has(key))holds.set(key,holds.size)
+    key=holds.get(key)
     for(let k=0;k<3;k++){
       const at=Math.round(p[3*i+k]/cell)+128
       if(!(at>=0&&at<256))fits=false
