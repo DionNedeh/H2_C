@@ -55,7 +55,7 @@ export function fieldUI(el,s){
       text='Turn the mirror until the ray meets the pearl.'
       labels=['[A]  ‹',['↑','→','↓','←'][(n-node.target+4)%4]+'    '+(n===node.target?'Aligned':'Reflecting'),'›  [D]']
       state=i=>i===1&&n===node.target?'lit':''
-      help='[A] / [D]  ·  Turn     [E]  ·  Leave prism'
+      help='[A] / [D]  ·  Turn'+(n===node.target?'     [E]  ·  Leave prism':'')
     }else if(kind==='beats'){
       heading='Escapement     /     Beat '+(1+index)+' of 3'
       text='Catch the hand in the gold band.'

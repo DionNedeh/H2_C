@@ -246,6 +246,8 @@ export function installVisits(s,signal=()=>{}){
       startPost(s,origin,signal)
     }else if(k.door||k.reset)exit()
     else if(a.dialog){
+      // Finish the bend of a landing that led straight into the conversation.
+      s.impact=damp(s.impact,0,11,dt)
       s.yaw+=angleDiff(s.yaw,heading(furniture[a.dialog.target].clone().sub(s.p)))*(1-Math.exp(-dt*9))
       respond(dt,k)
     }else{

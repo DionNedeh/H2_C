@@ -8,6 +8,7 @@ import {installVisits,visitGoal} from '../src/visits.js'
 import {installSave} from '../src/save.js'
 import {chapter,chase,clock,doors,entryById,keepers,lens,prisms,vigil,wildlife} from '../src/almanac.js'
 import {conversations,lunaAction,lunaStep,memories,postcards} from '../src/luna.js'
+import {fieldUI} from '../src/field-ui.js'
 
 // A session with the inn at home, a full circuit behind it and the first
 // chapters done, driven by the same steps as the running game.
@@ -275,4 +276,50 @@ test('while the inn is on the move, the marker and Cato explain why the sea line
   assert.match(cato(),/sea lines .* moored/)
   s.rescue();q.roundTrip=false
   assert.match(cato(),/Jump off wherever you like/)
+})
+
+test('the prism panel offers E to leave only when E leaves',t=>{
+  const node=()=>({dataset:{},style:{},textContent:'',classList:{toggle(){}},replaceChildren(){}})
+  const before=globalThis.document
+  t.after(()=>{globalThis.document=before})
+  globalThis.document={createElement:node}
+  const nodes={},g=fixture(7),{s,E,step}=g,ui=fieldUI(id=>nodes[id]??=node(),s)
+  for(const [i,p] of prisms.entries()){
+    if(i===2)break
+    g.at(p.p);E()
+    for(let turns=0;turns<4;turns++){
+      const offered=/\[E\]/.test(ui()),aligned=s.voyage.prisms[i]===p.target
+      assert.equal(offered,aligned)
+      assert.match(ui(),/\[X\]/)
+      E()
+      assert.equal(!s.voyage.panel,offered)
+      if(offered)E()
+      step({choice:1})
+    }
+    while(s.voyage.prisms[i]!==p.target)step({choice:1})
+    step({cancel:true})
+  }
+})
+
+test('a landing finishes its bend after E opens a conversation outdoors or in a shop',()=>{
+  for(const indoors of [false,true]){
+    const g=fixture(),{s,step,E}=g
+    if(indoors){
+      g.at(shops[0].door);step({door:true})
+      s.p.set(0,0,-1.8);step()
+    }else g.at(keepers[0].p)
+    step({jump:true})
+    for(let i=0;i<300&&!s.ground;i++)step()
+    E()
+    assert.ok(indoors?s.visits.dialog:s.voyage.panel)
+    let last=s.impact
+    assert.ok(last>.3)
+    // Ease out of the crouch like any other landing. A cut would show.
+    for(let i=0;i<120;i++){
+      step()
+      assert.ok(s.impact<last&&s.impact>last*.9);last=s.impact
+    }
+    assert.ok(s.impact<.01)
+    assert.ok(indoors?s.visits.dialog:s.voyage.panel)
+  }
 })

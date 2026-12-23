@@ -3,6 +3,7 @@ import {cities,cityOf,porters} from './isles.js'
 import {conductor} from './journey.js'
 import {depart} from './crossing.js'
 import {trackedGoal} from './progress.js'
+import {damp} from './motion.js'
 
 const near=(p,o,r=2.45)=>p.distanceToSquared(o)<r*r
 const canRail=s=>s.quest.stage==='open'&&s.quest.roundTrip
@@ -107,6 +108,8 @@ function answer(s,dt,k,signal){
   const a=s.voyage,d=a.panel,e=k.catch&&!k.cast
   const {kind}=d
   d.time+=dt
+  // Finish the bend of a landing that led straight into the panel.
+  s.impact=damp(s.impact,0,10,dt)
   if(k.cancel||k.reset){
     // Leaving after the end card should count just like "Keep exploring".
     if(kind==='finale'&&a.stage===11&&d.index===d.lines.length-1)chime(s,signal)
