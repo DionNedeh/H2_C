@@ -30,7 +30,9 @@ const items=new Map()
 // the same frames as the body, and each piece names the joint it hangs from.
 export function kitmaker({part,piece,bead,line,jewel,skin,enamel,luminous,pin}){
   const hex=s=>parseInt(s,16)
-  const flat=(rows,sides,fn)=>latitudes(rows,sides,fn)
+  const flat=latitudes
+  // The same surface with its other side out.
+  const turned=(rows,sides,fn)=>latitudes(rows,sides,(t,u)=>fn(t,-u))
   function shape(parent,geometry,mat=skin){
     const m=new T.Mesh(geometry,mat);parent.add(m);return m
   }
@@ -40,37 +42,39 @@ export function kitmaker({part,piece,bead,line,jewel,skin,enamel,luminous,pin}){
       const torso=at('torso'),a=rgb(hex(color)),b=rgb(hex(trim))
       const knit=(t,u)=>a.clone().lerp(b,Math.sin(t*tau*7)>.62?.86:0).multiplyScalar(.74+.3*Math.abs(Math.sin(5*u+t*60)))
       // A loose loop around the collar, thick enough to show below the cheeks.
-      shape(torso,flat(26,7,(t,u)=>{
-        const y=t*tau,r=.052+.008*Math.sin(3*y)
-        const rx=.283+r*Math.cos(u),rz=.262+r*Math.cos(u)
-        return [new T.Vector3(rx*Math.sin(y),.792-.028*Math.cos(y)+.9*r*Math.sin(u),rz*Math.cos(y)-.012),knit(t*1.4,u)]
+      shape(torso,turned(30,8,(t,u)=>{
+        // It rides high over the bow, drops onto the shoulders and climbs
+        // again behind the neck.
+        const y=t*tau,c=Math.cos(y),r=.06+.009*Math.sin(3*y+1)
+        const rx=.318+r*Math.cos(u),rz=.288+r*Math.cos(u)
+        return [new T.Vector3(rx*Math.sin(y),.806+.034*c*c*Math.sign(c)+.92*r*Math.sin(u),rz*c-.012),knit(t*1.4,u)]
       }))
       const end=(joint,x,y,z,long,back)=>{
         const g=at(joint,x,y,z)
-        shape(g,flat(9,8,(t,u)=>{
+        shape(g,(back?flat:turned)(9,8,(t,u)=>{
           const w=(.047+.02*t)*Math.sin(u),d=.017*Math.cos(u)
-          return [new T.Vector3(w+.02*Math.sin(t*2.4),-long*t,(back?-1:1)*(.03*Math.sin(t*2)+d)),knit(t*.62+.1,u)]
+          return [new T.Vector3(w+.02*Math.sin(t*2.4),-long*t,(back?-1:1)*(.034*Math.sin(t*2.6)+d)),knit(t*.62+.1,u)]
         }))
         for(let i=-2;i<=2;i++)line(g,[[.02+i*.026,-long+.006,back?-.03:.03],[.02+i*.03,-long-.045,back?-.033:.034]],[.009,.003],i%2?hex(color):hex(trim),1,skin,2)
       }
-      end('sash',-.176,.79,.258,.31)
-      end('trail',.12,.79,-.276,.38,true)
-      bead(torso,hex(color),-.176,.79,.268,.056,.048,.04)
+      end('sash',-.187,.785,.3,.33)
+      end('trail',.12,.8,-.318,.4,true)
+      bead(torso,hex(color),-.187,.79,.3,.06,.052,.046)
     },
     lace(at,color){
       const torso=at('torso'),a=rgb(hex(color)),shadow=rgb(0x9b6a86)
       const sides=44
-      shape(torso,flat(6,sides,(t,u)=>{
-        const scallop=.5+.5*Math.cos(u*11),out=.2+.155*t+.016*t*scallop
-        const hole=t>.45&&t<.9&&scallop>.7?.34:0
+      shape(torso,turned(6,sides,(t,u)=>{
+        const scallop=.5+.5*Math.cos(u*11),out=.225+.2*t+.02*t*scallop
+        const hole=t>.45&&t<.9&&scallop>.7?.13:0
         // Leave the bow clear. The collar opens at the front.
         const open=Math.exp(-((Math.atan2(Math.sin(u),Math.cos(u))/.42)**2))
-        return [new T.Vector3((out-.02*open)*Math.sin(u),.842-.105*t*t-.026*t*scallop-.045*open*t,(.86*out-.02*open)*Math.cos(u)-.005),a.clone().lerp(shadow,hole+.28*(1-t))]
+        return [new T.Vector3((out-.02*open)*Math.sin(u),.862-.045*t-.075*t*t-.024*t*scallop-.03*open*t,(.84*out-.02*open)*Math.cos(u)-.005),a.clone().lerp(shadow,hole+.28*(1-t))]
       }))
       for(let i=1;i<11;i++){
         const u=(i+.0)*tau/11
         if(Math.abs(Math.sin(u))<.35&&Math.cos(u)>0)continue
-        bead(torso,ivory,.366*Math.sin(u),.713,.314*Math.cos(u)-.005,.009)
+        bead(torso,ivory,.444*Math.sin(u),.716,.372*Math.cos(u)-.005,.0105)
       }
     },
     satchel(at,color){
@@ -197,8 +201,7 @@ export function kitmaker({part,piece,bead,line,jewel,skin,enamel,luminous,pin}){
       const torso=at('torso')
       line(torso,[[-.18,.8,.21],[-.2,.66,.31],[-.13,.5,.345],[-.06,.55,.352]],[.005,.005,.005,.005],0xb8404f,1,skin,14)
       whistle(torso,-.125,.488,.357,.8)
-      const hand=at('toolA',0,-.16,.115)
-      whistle(hand,0,.012,.03,1)
+      whistle(at('toolA',...palm),0,.055,.085,1.15)
     },
     medals(at){
       const torso=at('torso')
@@ -346,7 +349,7 @@ export function kitmaker({part,piece,bead,line,jewel,skin,enamel,luminous,pin}){
     },
     // A pocket watch, open in the paw. The hand has almost reached midnight.
     fob(at){
-      const hand=at('toolB',0,-.17,.135)
+      const hand=held('toolB',at)
       bead(hand,gold,0,0,.02,.062,.018,.062,enamel)
       bead(hand,ivory,0,.014,.02,.052,.008,.052)
       line(hand,[[0,.024,.02],[-.006,.024,-.018]],[.005,.003],night,1,skin,2)
@@ -357,22 +360,23 @@ export function kitmaker({part,piece,bead,line,jewel,skin,enamel,luminous,pin}){
     },
     vial(at){flask(at)},
     rag(at){
-      const hand=at('toolA',0,-.165,.13)
-      shape(hand,flat(5,12,(t,u)=>[new T.Vector3((.02+.075*t)*Math.sin(u)*(1+.2*Math.cos(3*u)),-.03*t+.018*Math.cos(4*u)*t,(.02+.062*t)*Math.cos(u)),rgb(0xfff2de).multiplyScalar(.75+.25*Math.cos(4*u+1))]))
+      const hand=held('toolA',at)
+      shape(hand,turned(5,12,(t,u)=>[new T.Vector3((.02+.075*t)*Math.sin(u)*(1+.2*Math.cos(3*u)),-.03*t+.018*Math.cos(4*u)*t,(.02+.062*t)*Math.cos(u)),rgb(0xfff2de).multiplyScalar(.75+.25*Math.cos(4*u+1))]))
     },
     ladle(at){
-      const hand=at('toolA',.02,-.16,.12)
+      const hand=held('toolA',at)
       line(hand,[[0,0,.02],[0,.13,.05]],[.008,.008],0xa9683c,1,skin,3)
       bead(hand,0xc98a52,0,.155,.056,.028,.036,.015)
     }
   }
+  const held=(joint,at)=>part(at(joint,...palm),'grip',0,.1,.035)
   function flask(at){
-    const hand=at('toolA',0,-.165,.12)
-    line(hand,[[0,-.03,.02],[0,.035,.02]],[.03,.026],0x8ff4e0,1,luminous,2)
-    bead(hand,0x5cc9c0,0,-.036,.02,.031,.022,.031,luminous)
-    line(hand,[[0,.035,.02],[0,.075,.02]],[.013,.013],0xd8f4ff,1,enamel,2)
-    bead(hand,0xb98052,0,.086,.02,.016,.014,.016)
-    bead(hand,0xffffff,-.014,.01,.045,.005,.015,.004,luminous)
+    const hand=held('toolA',at)
+    line(hand,[[0,-.03,.03],[0,.05,.03]],[.034,.029],0x8ff4e0,1,luminous,2)
+    bead(hand,0x5cc9c0,0,-.036,.03,.035,.024,.035,luminous)
+    line(hand,[[0,.05,.03],[0,.098,.03]],[.014,.014],0xd8f4ff,1,enamel,2)
+    bead(hand,0xb98052,0,.11,.03,.018,.016,.018)
+    bead(hand,0xffffff,-.016,.014,.058,.006,.019,.004,luminous)
   }
   function whistle(g,x,y,z,k){
     bead(g,gold,x,y,z,.022*k,.022*k,.018*k,enamel)
@@ -382,7 +386,7 @@ export function kitmaker({part,piece,bead,line,jewel,skin,enamel,luminous,pin}){
   }
   function volume(at){
     // The open book lies in the paw. One page turns over from right to left.
-    const hand=at('toolB',0,-.17,.15),page=at('page',0,.026,.02,'toolB')
+    const hand=held('toolB',at),page=at('page',0,.126,.055,'toolB')
     for(const s of [-1,1]){
       const cover=piece(hand,'cube',0x8a3550,s*.076,.004,.02,.148,.01,.2);cover.rotation.z=s*.16
       const leaves=piece(hand,'cube',ivory,s*.073,.018,.02,.132,.018,.184);leaves.rotation.z=s*.16
@@ -403,18 +407,25 @@ export function kitmaker({part,piece,bead,line,jewel,skin,enamel,luminous,pin}){
         return joints.get(joint).group
       },...options)
       batchRig(scratch)
-      items.set(name,[...joints.values()].map(({joint,on,spot,group})=>
-        ({joint,on,spot,geometry:mergeGeometries(group.children.map(finish))})))
+      scratch.updateMatrixWorld()
+      items.set(name,[...joints.values()].map(({joint,on,spot,group})=>{
+        const shapes=[]
+        group.traverse(m=>{if(m.isMesh)shapes.push(finish(m))})
+        return {joint,on,spot,geometry:mergeGeometries(shapes)}
+      }))
     }
     return items.get(name)
   }
-  function finish({geometry,material}){
+  function finish({geometry,material,matrixWorld}){
     const n=geometry.attributes.position.count,trim=new Float32Array(n*2)
     const metal=material===enamel?1:0,glow=material===luminous?1:0
     for(let i=0;i<n;i++){trim[2*i]=metal;trim[2*i+1]=glow}
     geometry.setAttribute('uv',new T.BufferAttribute(trim,2))
-    return geometry
+    return geometry.applyMatrix4(matrixWorld)
   }
 }
 // Joints of the kit itself, and what each of them hangs from.
+// The middle of a closed paw, in the frame of the forearm. What it holds is
+// kept upright and sits a little above and in front of that.
+const palm=[0,-.121,.056]
 const hangers={pin:'head',sash:'torso',trail:'torso',satchel:'torso',keys:'torso',loupe:'torso',puff:'torso',toolA:'fore-1',toolB:'fore1'}

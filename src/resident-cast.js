@@ -133,29 +133,42 @@ export const everyKit=[...new Set([...Object.values(people).flatMap(p=>p.kit),..
 export function dyeing(kind,coat,[root,fur,cream]){
   const to=coats[kind]?.[coat]
   if(!to)return null
-  const a=rgb(fur),b=rgb(cream),r=rgb(to[0]),f=rgb(to[1])
-  const aa=dot(a,a),bb=dot(b,b),ab=dot(a,b),det=aa*bb-ab*ab
-  // The old roots are darker than the old undercoat by so much, and the new
-  // ones by a different amount. Let the shade decide between them.
-  const dark=shade(rgb(root))/shade(a),fall=shade(r)/shade(f)
+  // The roots have a tint of their own, so take whichever pair of neighbours
+  // is the closer match: roots and undercoat, or undercoat and cream.
+  const pairs=[pairing(rgb(fur),rgb(cream),rgb(to[1]),rgb(cream)),pairing(rgb(root),rgb(fur),rgb(to[0]),rgb(to[1]))]
   return color=>{
-    const ca=dot(color,a),cb=dot(color,b)
-    const u=(ca*bb-cb*ab)/det,w=(cb*aa-ca*ab)/det
-    const p=Math.max(0,u),q=Math.max(0,w)
-    const x=color.r-p*a.r-q*b.r,y=color.g-p*a.g-q*b.g,z=color.b-p*a.b-q*b.b
-    const stray=Math.sqrt((x*x+y*y+z*z)/Math.max(1e-6,color.r**2+color.g**2+color.b**2))
-    const fit=1-smooth(stray,.13,.42)
+    const size=Math.max(1e-6,color.r**2+color.g**2+color.b**2)
+    let best=null,stray=Infinity
+    for(const pair of pairs){
+      const off=pair(color)
+      if(off<stray){stray=off;best=pair}
+    }
+    // Pink shows through wherever fur is thin: cheeks and the insides of ears.
+    const g=Math.max(1e-5,color.g),rosy=smooth(color.r/g,1.9,2.6)*smooth(color.b/g,.85,1)*(1-smooth(color.b/Math.max(1e-5,color.r),.5,.66))
+    const fit=(1-smooth(Math.sqrt(stray/size),.16,.46))*(1-rosy)
     if(fit<=0)return color
-    const deep=1-smooth(p,dark,Math.max(dark+.3,1)),k=p*(1+deep*(fall/dark-1)*.6)
-    color.r+=(k*(f.r+(r.r/fall-f.r)*deep)+q*b.r+.4*x-color.r)*fit
-    color.g+=(k*(f.g+(r.g/fall-f.g)*deep)+q*b.g+.4*y-color.g)*fit
-    color.b+=(k*(f.b+(r.b/fall-f.b)*deep)+q*b.b+.4*z-color.b)*fit
-    color.r=Math.max(0,color.r);color.g=Math.max(0,color.g);color.b=Math.max(0,color.b)
+    best(color)
+    color.r=Math.max(0,color.r+(mix.r-color.r)*fit)
+    color.g=Math.max(0,color.g+(mix.g-color.g)*fit)
+    color.b=Math.max(0,color.b+(mix.b-color.b)*fit)
     return color
   }
 }
+const mix={r:0,g:0,b:0}
+// How much of each of two colours is in a third. Leaves the same recipe made
+// with the new pair in `mix`, and answers with the square of what is left over.
+function pairing(a,b,to,and){
+  const aa=dot(a,a),bb=dot(b,b),ab=dot(a,b),det=Math.max(1e-7,aa*bb-ab*ab)
+  return c=>{
+    const ca=dot(c,a),cb=dot(c,b)
+    let p=(ca*bb-cb*ab)/det,q=(cb*aa-ca*ab)/det
+    if(p<0){p=0;q=Math.max(0,cb/bb)}else if(q<0){q=0;p=Math.max(0,ca/aa)}
+    const x=c.r-p*a.r-q*b.r,y=c.g-p*a.g-q*b.g,z=c.b-p*a.b-q*b.b
+    mix.r=p*to.r+q*and.r+.3*x;mix.g=p*to.g+q*and.g+.3*y;mix.b=p*to.b+q*and.b+.3*z
+    return x*x+y*y+z*z
+  }
+}
 const dot=(a,b)=>a.r*b.r+a.g*b.g+a.b*b.b
-const shade=c=>.3*c.r+.59*c.g+.11*c.b
 
 // Markings lie on the finished coat. `joint` says which part of the body the
 // point (x,y,z) belongs to. The answer is how far to go towards cream (above

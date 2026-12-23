@@ -230,6 +230,14 @@ test('a new coat keeps its blush and its shading',()=>{
   assert.equal(dyeing('cat','ash',base),null)
 })
 
+test('a new coat covers the roots as well as the tips',()=>{
+  const base=[0x2b2549,0x6c6078,0xf6dacb],dye=dyeing('cat','ginger',base)
+  for(const shade of [1,.7,.4]){
+    const root=dye(new T.Color(0x2b2549).multiplyScalar(shade))
+    assert.ok(root.r>root.b*2,`blue shows through at ${shade}`)
+  }
+})
+
 const visitor=(x,z,more={})=>({p:new T.Vector3(x,0,z),quest:{stage:'x',inn:new T.Vector3(90,0,0)},...more})
 test('a resident waves at Nyx, answers when spoken to and carries on with the work',()=>{
   const scene=new T.Group(),animate=resident(scene,'cat',0,0,0,1,{who:'Cato',role:'conductor'})
@@ -263,4 +271,40 @@ test('delight when an order arrives, with the parcel held in both arms',()=>{
   assert.ok(hop>.1,'hopped '+hop)
   assert.equal(gift.parent.name,'body')
   close(animate.root.getObjectByName('arm1').rotation.z,.145,.02)
+})
+
+test('a paw held to the face touches the fur and never sinks into it',()=>{
+  const palm=new T.Vector3(),m=new T.Matrix4()
+  for(const [kind,who,role] of [['cat','Felix','clockworks'],['moth','Nell','nursery'],['rabbit','Biscuit','bakery']])
+    for(const scene of ['specs','hush','sneeze','secret','scratch','taste']){
+      const animate=resident(new T.Group(),kind,0,0,0,1,{who,role}),p=visitor(0,4,{room:{}})
+      const part=name=>animate.root.getObjectByName(name)
+      let deepest=9
+      for(let i=0;i<150;i++){
+        if(i===30)animate.perform(scene)
+        animate(i/60,p,0,false)
+        animate.root.updateMatrixWorld(true)
+        palm.set(0,-.121,.056).applyMatrix4(part('fore-1').matrixWorld).applyMatrix4(m.copy(part('head').matrixWorld).invert())
+        palm.y-=.03
+        deepest=Math.min(deepest,Math.hypot(palm.x/.53,palm.y/.43,palm.z/.45))
+      }
+      assert.ok(deepest>.94,`${kind} ${scene} ${deepest}`)
+    }
+})
+
+test('whatever is being read is held level, whatever the arm is doing',()=>{
+  for(const [kind,who,role,scene] of [['owl','Folio','library','read'],['cat','Felix','clockworks','watch']]){
+    const animate=resident(new T.Group(),kind,0,0,0,1,{who,role}),p=visitor(0,4,{room:{}}),up=new T.Vector3()
+    let seen=0
+    for(let i=0;i<170;i++){
+      if(i===20)animate.perform(scene)
+      animate(i/60,p,0,false)
+      const tool=animate.root.getObjectByName('toolB')
+      if(tool.scale.x<.5)continue
+      animate.root.updateMatrixWorld(true)
+      up.set(0,1,0).transformDirection(tool.matrixWorld)
+      assert.ok(up.y>.85,`${who} tips it to ${up.y}`);seen++
+    }
+    assert.ok(seen>40,who+' puts it to use')
+  }
 })

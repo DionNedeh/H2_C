@@ -126,6 +126,9 @@ for(const mat of [skin,fibres]){
     shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
       float edge=pow(max(0.,1.-abs(dot(normal,normalize(vViewPosition)))),2.65);
       vec3 sheen=mix(vec3(.31,.079,.62),vec3(1.,.49,.71),smoothstep(-.06,.88,normal.y));
+      // Lamplight warms one cheek and the night cools the other.
+      sheen=mix(sheen,vec3(.27,.42,1.02),.6*smoothstep(.12,.86,normal.x));
+      sheen+=vec3(.36,.15,.01)*smoothstep(.12,.86,-normal.x);
       outgoingLight+=edge*sheen*${mat===fibres?'1.09':'.58'};
       ${sane}
       #include <opaque_fragment>`)
@@ -1264,6 +1267,8 @@ function limbs(body,torso,kind,detail){
     for(const y of [-.202,-.272]){
       piece(fore,'post',gold,0,y,.059-(y+.22)*.34,.126,.017,.121,enamel).rotation.x=-.341
     }
+    // A raised arm shows the end of the cuff. Line it with shadow.
+    piece(fore,'post',rgb(dye).multiplyScalar(.42).getHex(),0,-.2745,.0775,.112,.017,.107).rotation.x=-.341
     if(detail){
       jewel(fore,0,-.202,.177,.021,.024,0xffce91)
       for(let i=-2;i<=2;i++){
@@ -1402,7 +1407,10 @@ function tailorDye(root,variant){
     if(!options.has(variant)){
       const tint=base.clone(),c=tint.attributes.color,color=rgb(0xffffff)
       for(let i=0;i<c.count;i++){
-        color.fromBufferAttribute(c,i).offsetHSL(offsets[variant],.013,.015)
+        // A waistcoat stays close to linen. It would turn lime green beside a
+        // coat that only went from blue to violet.
+        const linen=base.attributes.uv?.getX(i)>=8
+        color.fromBufferAttribute(c,i).offsetHSL(offsets[variant]*(linen?.16:1),.013,.015)
         c.setXYZ(i,color.r,color.g,color.b)
       }
       options.set(variant,tint)
@@ -1655,9 +1663,10 @@ export function resident(parent,kind,x,y,z,size=1,{trade='',variant=0,detail=tru
     if(moth)for(const side of sides)side.fold=far.getObjectByName('wing'+side.s)
   }
   const shaft=part('shaft'),lamp=part('lamp'),hand=v(),sole=v(),tip=v(),spot=v()
-  const upright=new T.Quaternion(),grip=new T.Quaternion(),pose=new T.Euler(0,0,0,'YXZ')
+  const round=v(.53,.43,.45),upright=new T.Quaternion(),grip=new T.Quaternion(),pose=new T.Euler(0,0,0,'YXZ')
   const hung=['sash','trail','satchel','keys','loupe'].map(part),[sash,trail,satchel,keys,loupe]=hung
   const toolA=part('toolA'),toolB=part('toolB'),puff=part('puff'),page=part('page')
+  const tools=[[0,toolA],[1,toolB]].filter(([,tool])=>tool)
   const steam=part('steam'),light=part('lamp-light')
   if(light)light.material=light.material.clone()
   const phase=x*.317+z+variant*2.755+city*1.65
@@ -1684,6 +1693,19 @@ export function resident(parent,kind,x,y,z,size=1,{trade='',variant=0,detail=tru
   function late(lag,out){
     const a=root.rotation.y
     return out.set(cos(a)*lag.x-sin(a)*lag.z,lag.y,sin(a)*lag.x+cos(a)*lag.z).divideScalar(size)
+  }
+  // Short arms, large heads. A paw that would end up inside the cheek slides
+  // out along the fur until it only touches, and takes its sleeve along.
+  function rest(arm,fore,share){
+    hand.set(0,-.121,.056).applyQuaternion(fore.quaternion).add(fore.position).applyQuaternion(arm.quaternion).add(arm.position)
+      .sub(head.position).applyQuaternion(grip.copy(head.quaternion).invert())
+    hand.y-=.03
+    spot.copy(hand).divide(round)
+    const near=spot.length()
+    if(near>1||near<.01)return
+    spot.divide(round).divideScalar(near)
+    spot.multiplyScalar(share*min(.24,(1-near)/spot.length())/spot.length())
+    arm.position.add(spot.applyQuaternion(head.quaternion))
   }
   // Callers that move the root need not say how fast. The gait is read from
   // the ground it covers, so a paw is never out of step with the road.
@@ -1842,6 +1864,7 @@ export function resident(parent,kind,x,y,z,size=1,{trade='',variant=0,detail=tru
         arm.position.z=T.MathUtils.lerp(arm.position.z,.117,carry)
         fore.rotation.x*=1-carry;fore.rotation.z*=1-carry
       }
+      if(raise>.9)rest(arm,fore,1-carry)
 
       // --- paws and wings
       if(moth){
@@ -1884,7 +1907,13 @@ export function resident(parent,kind,x,y,z,size=1,{trade='',variant=0,detail=tru
     if(loupe)loupe.rotation.set(-2.2*tz-X[at.lean],0,2.6*tx)
     // Things for a moment come out of a pocket as the paw goes by.
     if(toolA)toolA.scale.setScalar(max(.001,(1-carry)*min(1.12,X[at.tool])))
-    if(toolB){toolB.scale.setScalar(max(.001,(1-carry)*min(1.12,X[at.gadget])));toolB.rotation.x=1.15}
+    if(toolB)toolB.scale.setScalar(max(.001,(1-carry)*min(1.12,X[at.gadget])))
+    for(const [i,tool] of tools)if(tool.scale.x>.01){
+      // Level for whoever is reading it, whatever the arm is up to.
+      const {arm,fore}=sides[i]
+      tool.quaternion.copy(body.quaternion).multiply(arm.quaternion).multiply(fore.quaternion).invert()
+      if(i)tool.quaternion.multiply(grip.setFromEuler(pose.set(-.42,0,0)))
+    }
     if(page)page.rotation.z=T.MathUtils.clamp(X[at.page],0,1)*2.82+.16
     if(puff){
       const f=max(0,X[at.puff])
@@ -1923,7 +1952,7 @@ export function resident(parent,kind,x,y,z,size=1,{trade='',variant=0,detail=tru
     if(shade)shade.scale.setScalar(T.MathUtils.clamp(1-1.5*hopping-(moth?.35*(lift-.34):0),.6,1.1))
     return root
   }
-  return Object.assign(animate,{root,line:'Good evening! Mind the lamps, and do look up now and then.'})
+  return Object.assign(animate,{root,perform:act.cue,line:'Good evening! Mind the lamps, and do look up now and then.'})
 }
 export function carillon({scene,put,glow}){
   const {x,y,z}=chimes,hang=[]
