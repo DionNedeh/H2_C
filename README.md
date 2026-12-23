@@ -6,7 +6,23 @@ Luna, a pocket-sized crescent moon, missed the midnight train. Without her light
 
 **30-second launch trailers** · [Desktop (16:9)](release/nyx-and-luna-1.0-desktop.mp4?raw=true) · [Mobile (9:16)](release/nyx-and-luna-1.0-mobile.mp4?raw=true)
 
-## What’s new in 1.1.0
+## What’s new in 1.2.0
+
+The story, the goals and the saves stay as they were. Almost everything you see and hear around them has been worked over.
+
+- **Nyx moves with weight.** His body, face, tail, ears, hair and coat are animated afresh. He leans into a start, drives through a sprint, swings past his own feet when he brakes, somersaults out of a double jump and finds something to do while he waits. The coat and the tail are carried by the wind and by where his bones really went.
+- **Luna flies.** She has momentum, a tail of light and a face that follows the conversation. Moonfall opens two fans of feathers, one after the other.
+- **The islands are richer.** Vesper has meadows that bend in one shared wind and under your steps, real rooms behind its windows, lilies and reeds on the lake and a tide that wets the sand. Brasswick keeps time, with a carillon on the hour, copper maples and steam. Pearlveil has coral trees, drifting jellies and light that has come through water.
+- **Everybody is somebody.** Residents have their own coats, clothes, tools and habits, and notice Nyx as he passes. Every shop has a look of its own, a proud centrepiece and a few keepsakes with a note.
+- **The picture has air in it.** Haze, beams of moonlight, softer bloom, wet stone and a colour grade for each island. Light keeps the new detail and skips the costly parts.
+- **The camera follows the action.** It trails a start, leads a run, frames both faces in a talk and closes a small star over doors and journeys. **Steady** switches all of that off.
+- **Photo mode.** Press **V** outdoors or indoors, or choose it from the pause menu. Turn, walk and tilt the lens, pick colours and a frame and save the picture.
+- **A title screen** shows where you left off. **Map → Settings** can start a new adventure and keeps the earlier one, so you can change back.
+- **A new journal** in the look of an old atlas, with a **Who’s who** that fills in as you meet people. Text size and high-contrast captions are in **Settings → Reading**.
+- **New sound.** The score keeps its melodies and gains a small orchestra, the streets have their own noises and everyone speaks in little tunes.
+- **Sturdier.** Every mini game, counter and save rule was checked again. The game now says so when a browser stops keeping saves, survives a lost graphics context and shows the letters that are printed on your keyboard.
+
+### In 1.1.0
 
 - Use a controller for movement, the camera, puzzles, the journal and the map. The game switches prompts when you switch devices.
 - Set stick sensitivity, vertical inversion and button labels in **Map → Settings**.
@@ -25,9 +41,9 @@ Use a desktop browser with WebGL 2 and hardware acceleration. Play with a keyboa
 
 For offline controller play, open [docs/index.html](docs/index.html) from a local copy of this version. The 1.0.1 ZIP above is the earlier keyboard and mouse release. The file contains the game, its rendering library, music and textures.
 
-**Updating an offline copy?** Close the game and replace `index.html` in the same folder. Keep using the same browser profile to access your progress. Online and offline saves are separate. Open **G → Settings** to check for **v1.1.0**.
+**Updating an offline copy?** Close the game and replace `index.html` in the same folder. Keep using the same browser profile to access your progress. Online and offline saves are separate. Open **G → Settings** to check for **v1.2.0**.
 
-Click into the world or press a movement key to start the music. The theme changes with each island, the Skytrain and interiors. It falls quiet during listening puzzles. Open **G → Settings** for separate Music and Effects sliders, mouse sensitivity, vertical inversion, detail and camera motion. **M** mutes both channels. The browser remembers these settings separately from your adventure when storage is available.
+The title waits for the first key, click or button, which also starts the music. The theme changes with each island, the Skytrain and interiors. It falls quiet during listening puzzles. Open **G → Settings** for separate Music and Effects sliders, mouse sensitivity, vertical inversion, detail and camera motion. **M** mutes both channels. The browser remembers these settings separately from your adventure when storage is available.
 
 ## Meet Luna
 
@@ -67,6 +83,8 @@ Open **J → Moon atlas** for the next step. **T** faces your marker and **L** a
 
 ## Nyx’s journal
 
+**Who’s who** introduces everyone Nyx has met. A page opens once the two have crossed paths.
+
 The first page tracks both constellations and all 13 of Luna’s stories. The Moon atlas changes each chapter’s instructions into Nyx’s account of what happened. Finish the story to unlock the orrery shortcut in the atlas. Completing every optional entry earns a closing message from Luna. You can return to the map from anywhere in the journal. Use the arrow keys on the chapter list to turn pages.
 
 Press **J** to pause and see what you have done and where. **Story & feats** lists objectives and prerequisites. Use **Open** for unfinished work or **Done** to review it. **Track** sets an outdoor marker, **T** turns toward it and **G** brings up the map. Once the inn is home, the game suggests a next stop whenever you have no marker or delivery.
@@ -80,7 +98,7 @@ Press **J** to pause and see what you have done and where. **Story & feats** lis
 
 ### Saving
 
-The journal footer shows save status. Milestones, order steps and delivery checkpoints save automatically. The game also saves periodically, when paused and when leaving the page. Reopen the same file in the same browser profile. Nyx returns to the latest outdoor checkpoint, just outside the door if you saved indoors. A train ride, jump or conversation does not resume in motion. Personal bests, shortcuts, trail choices, unfinished orders, story steps, prism settings and Luna’s memories and postcards stay with the adventure. Start an interrupted course or instrument again at its starting point. Previous journal saves keep their Vesper progress.
+The journal footer shows save status. If the browser stops keeping saves, a message says why and the journal button reads **Not saved** until it works again. Milestones, order steps and delivery checkpoints save automatically. The game also saves periodically, when paused and when leaving the page. Reopen the same file in the same browser profile. Nyx returns to the latest outdoor checkpoint, just outside the door if you saved indoors. A train ride, jump or conversation does not resume in motion. Personal bests, shortcuts, trail choices, unfinished orders, story steps, prism settings and Luna’s memories and postcards stay with the adventure. Start an interrupted course or instrument again at its starting point. Previous journal saves keep their Vesper progress.
 
 Saves and preferences use browser storage. Pages on the same web origin share that storage, including other projects hosted on the same GitHub Pages domain. Moving the file, clearing site data or using private browsing can separate you from a save. If the journal reads **Session only**, keep the page open to keep playing. A blocked, unreadable or externally changed save is left alone. Builds from before the journal kept everything in memory, so an adventure still open in one of those builds cannot transfer on reload.
 
@@ -121,8 +139,15 @@ After serving a guest, press **P** inside their shop or inn to take their letter
 | J | View | Open or close the journal, track goals, choose a trail or travel |
 | G, or Esc with the mouse already released | Menu | Pause, view the map and controls, adjust sound, graphics or camera, return to the garden |
 | H, M | D-pad ← / → | Hide or show guidance, toggle sound |
+| V | Y in the pause menu | Photo mode |
+
+The table names the keys of a QWERTY keyboard. The game listens to their places, so the movement keys form the same cross on every layout, and its prompts show the letters printed on yours.
 
 H keeps active conversations and puzzle choices visible. In the map or journal, use Tab and Shift+Tab to move between controls. Enter or Space activates a focused button. When a list has focus, type a letter to find an entry. Switching tabs pauses play and clears held keys.
+
+### Photo mode
+
+The night stands still while you look for the picture. Drag to turn, use **WASD** with **R** and **C** to move, the wheel to step closer and **Q** and **E** to tilt. **T** changes the colours and **F** the frame. **N** and **L** take Nyx or Luna out of the picture. **H** hides the panel, **P** saves a PNG at the size of the game’s picture and **V** returns to the very moment you left. On a controller the sticks turn and move, the triggers change the distance and the panel shows the rest. Photo mode has to wait while a puzzle or a talk is open.
 
 ### Playing with a controller
 
@@ -135,7 +160,7 @@ Press a button with the game in focus. The last controller used takes over. Disc
 
 If a browser blocks pointer lock, a click still enables mouse look within the window. Escape releases it. The Light detail setting skips bloom, dynamic shadows and the extra lake reflection pass. **Smooth gradients** adds subtle dithering in High and is on by default. Two more options are off by default. **Sharper paving** uses the device’s maximum anisotropic filtering. **Untinted foliage edges** prevents the page background from showing through covered pixels in Light. Changing detail or the foliage option recreates the graphics context and can briefly pause rendering.
 
-Steady camera disables the automatic tracking shot and speed-based field of view. Use T after landing when you want to turn toward the next destination.
+**Camera · Steady** switches off the camera’s own movements: tracking shots, lead and lag, the lean into talks and the wider lens at speed. It is on from the start if your system asks for less motion. Use T after landing when you want to turn toward the next destination.
 
 ## Development
 
@@ -150,17 +175,21 @@ Run `npm run check:scenery` to compare outdoor geometry across 16 fixed camera p
 - `src/nightlife.js` and `src/keepsakes.js` add wildlife and small discoveries. `src/postcards.js` draws Luna’s album. `src/housemarks.js` adds signs and ornaments to interiors.
 - `src/journey.js` tracks the story, bells, trail history and train. `src/atlas.js` draws the pause map from the world and player state.
 - `src/places.js`, `src/visits.js` and `src/service-ui.js` share the address book, dialogue, indoor navigation, orders and map controls. `src/post.js` and `src/postbird.js` handle delivery routes, chimes and postboxes. `src/mail-swallow.js` builds the courier and animates its wings and letter.
-- `src/interiors.js` caches rooms by trade. `src/parlour.js`, `src/furnishings.js`, `src/desktop.js`, `src/mobiles.js` and `src/workshop.js` build the architecture, fittings, ornaments and animated workstations. The tea houses and garden tables share the cups and teapots in `src/porcelain.js`.
-- `src/stride.js` derives footfalls, weight shifts and landing anticipation from measured movement. `src/nyx.js` animates the spine and limbs, solves paw placement and bends the coat and tail. `src/portrait.js` builds the face, eyes, hair and ears. `src/tailoring.js` builds the clothing and limbs. `src/groom.js` distributes strands over the skin and batches static detail per joint.
-- `src/garden.js`, `src/terrain.js`, `src/herbarium.js`, `src/meadow.js` and `src/grove.js` build roads and vegetation. `src/wisteria.js` places blooms on the branches. `src/bark.js` and `src/distance.js` choose the level of detail for trees and streets. `src/visibility.js` partitions large surfaces for the camera and shadows. `src/distance.js` packs small scenery for a view with a little room to spare, using `src/sun-view.js` for the shadows, and repacks it when the camera or sun leaves that room.
-- `src/world.js` defines the sea profile for the horizon, islands and reflections. `src/sky.js`, `src/firmament.js`, `src/starfield.js`, `src/clouds.js`, `src/outerlands.js`, `src/water.js` and `src/tidepools.js` draw the layered sky, ridges and water.
-- `src/archipelago.js` and the `src/harbor-*.js` modules build the outer harbors and their traffic. `src/express.js` adds the moving wheelsets and painted carriage roofs. `src/blend.js` places the train, the walking inn and the ridden koi between two simulation steps, so they move evenly at any refresh rate. `src/sight.js` keeps the camera clear of nearby buildings.
+- `src/interiors.js` caches rooms by trade. `src/parlour.js`, `src/furnishings.js`, `src/desktop.js`, `src/mobiles.js` and `src/workshop.js` build the architecture, fittings, ornaments and animated workstations. `src/households.js` says who lives at each address, `src/roomcloth.js` and `src/rugs.js` weave its walls and floor, `src/centrepieces.js`, `src/mementoes.js` and `src/roomware.js` fill it, `src/roomlight.js` lights it and `src/roomlife.js` adds steam, embers and dust. `src/craft.js` answers each step of an order at the bench. The tea houses and garden tables share the cups and teapots in `src/porcelain.js`.
+- `src/stride.js` derives footfalls, weight shifts and landing anticipation from measured movement. `src/poses.js` holds Nyx’s whole pose as plain numbers, `src/footwork.js` places the paws, `src/acting.js` adds idle moments, talk and celebration, and `src/nyx.js` puts them on the bones. `src/follow.js` and `src/tethers.js` let the tail (`src/tail.js`), ears, hair and coat (`src/coat.js`) trail behind them in world space. `src/springs.js` has the frame-rate independent springs that everything soft shares. `src/visage.js` and `src/portrait.js` build and move the face, `src/tailoring.js` the clothing and limbs, and `src/groom.js` distributes strands over the skin.
+- `src/luna-flight.js` moves Luna, `src/luna-body.js` and `src/luna-face.js` shape her, and `src/luna-wings.js` opens Moonfall. `src/resident-cast.js`, `src/resident-kit.js`, `src/resident-joints.js` and `src/resident-motion.js` say who everyone is, what they wear and how they move. `src/familiar.js` and `src/citizens.js` put them in the world, `src/critters.js` and `src/strays.js` add the small lives between them.
+- `src/fx.js` draws every spark that flies off Nyx and her rewards, `src/trails.js` the ribbons of light and `src/signatures.js` the small ceremony for each thing to earn. `src/koi.js`, `src/aim.js` and `src/plume.js` cover the koi, the drawn leap and all steam and smoke.
+- `src/garden.js`, `src/terrain.js`, `src/herbarium.js`, `src/meadow.js` and `src/grove.js` build roads and vegetation. `src/flora.js` and `src/plantings.js` add whole plants and decide who grows where, `src/turf.js` covers the ground, `src/vignettes.js` and `src/treefolk.js` leave signs of the people. All of it bends in the one wind of `src/wind.js`. `src/wisteria.js` places blooms on the branches. `src/bark.js` and `src/distance.js` choose the level of detail for trees and streets. `src/visibility.js` partitions large surfaces for the camera and shadows. `src/distance.js` packs small scenery for a view with a little room to spare, using `src/sun-view.js` for the shadows, and repacks it when the camera or sun leaves that room.
+- `src/breeze.js`, `src/gait.js`, `src/dwellings.js`, `src/townscape.js` and `src/window-rooms.js` dress Vesper’s houses, towers and windows. `src/clockwork.js`, `src/brass-garden.js`, `src/brass-works.js`, `src/maples.js` and `src/parade.js` belong to Brasswick, and `src/nacre.js`, `src/shells.js`, `src/coral-trees.js`, `src/moon-jellies.js` and `src/tide-light.js` to Pearlveil.
+- `src/world.js` defines the sea profile for the horizon, islands and reflections. `src/sky.js`, `src/firmament.js`, `src/starfield.js`, `src/clouds.js`, `src/outerlands.js`, `src/water.js` and `src/tidepools.js` draw the layered sky, ridges and water. `src/shoals.js`, `src/lakebed.js`, `src/strand.js` and `src/lake-life.js` cover the shallows, the bed, the wet sand and what lives there. `src/horizon-life.js` keeps the edge of the world moving.
+- `src/archipelago.js` and the `src/harbor-*.js` modules build the outer harbors and their traffic. `src/express.js` adds the moving wheelsets and painted carriage roofs. `src/blend.js` places the train, the walking inn and the ridden koi between two simulation steps, so they move evenly at any refresh rate.
 - `src/town.js`, `src/shopfront.js`, `src/harbor.js` and `src/citizens.js` create buildings, walkers, rail cars, residents and festivals.
-- `src/light.js`, `src/lanterns.js`, `src/finishes.js` and `src/art.js` handle lighting and materials. `src/lamplight.js` lights surfaces near the lanterns and softens their gleam on the ground. `src/canopy.js` paints leaves over the tree crowns and opens a sightline through them to Nyx. `src/resolution.js` decides how many pixels to draw for a window. `src/turnery.js` makes the banded metal profiles used by `src/orrery.js`, `src/path-lamps.js` and the post bells. `src/creatures.js`, `src/skywhales.js` and `src/magic.js` animate Luna, sky whales, particles and koi.
+- `src/light.js`, `src/lanterns.js`, `src/finishes.js` and `src/art.js` handle lighting and materials. `src/atmosphere.js` is the one haze that every shader shares and the light in the air, `src/bloom.js` the glow and `src/grade.js` the last pass over the picture. `src/lamplight.js` lights surfaces near the lanterns and softens their gleam on the ground. `src/canopy.js` paints leaves over the tree crowns and opens a sightline through them to Nyx. `src/resolution.js` decides how many pixels to draw for a window. `src/turnery.js` makes the banded metal profiles used by `src/orrery.js`, `src/path-lamps.js` and the post bells. `src/creatures.js`, `src/skywhales.js` and `src/magic.js` animate Luna, sky whales, particles and koi.
 - `src/luna.js` controls memories, contextual dialogue and hints. `src/luna-ui.js` and `src/luna.css` present the portrait and lines. `src/moonlight.js` draws her guiding lights and wings. The opening and the small portrait share `assets/nyx-and-luna-title.png`. The companion tests in `tests/luna.test.mjs` cover memories, saves and abilities.
-- `src/main.js`, `src/controls.js`, `src/look.js` and `src/page.html` handle shared actions, the camera and the interface.
-- `src/gamepad.js` samples controllers once per frame. `src/bindings.js` maps their buttons to actions and labels. `src/prompts.js` updates key hints, and `src/pad-menu.js` navigates the existing menus.
-- `src/score.js` holds the melody and arrangements. `src/sound.js` synthesizes the instruments and mixes the music, world sounds and gameplay cues. `src/foley.js` follows paw contacts, the inn, the train and nearby scenery.
+- `src/main.js`, `src/controls.js`, `src/look.js` and `src/page.html` handle shared actions and the interface. `src/director.js` decides where the camera stands, `src/camera-feel.js` gives it weight and `src/sight.js` keeps it clear of nearby buildings. `src/title.js`, `src/wipe.js`, `src/adventure.js` and the `src/photo*.js` modules are the title, the star wipes, starting over and photo mode. `src/blackout.js` holds the game while the browser has taken the picture away.
+- `src/hud-ui.js`, `src/dialogue.js`, `src/emblems.js`, `src/wares.js` and `src/puzzle-art.js` draw the corner displays, speech panels, portraits, goods and puzzle faces. `src/whos-who.js` writes the pages about everyone and `src/people-page.js` sets them. `src/map-route.js` walks the streets for the dotted line on the map.
+- `src/gamepad.js` samples controllers once per frame. `src/bindings.js` maps their buttons to actions and labels. `src/keyboard.js` learns which letters are printed on a keyboard. `src/prompts.js` updates key hints, and `src/pad-menu.js` navigates the existing menus.
+- `src/score.js` holds the melody and arrangements. `src/instruments.js`, `src/mixer.js` and `src/textures.js` make the orchestra and the sounds of air and water in the browser. `src/sound.js` mixes the music, world sounds and gameplay cues, `src/cues.js` keeps them in key and `src/speech.js` turns lines into little tunes. `src/ambience.js` gives each street its noises. `src/foley.js` follows paw contacts, the inn, the train and nearby scenery.
 - `tests/movement.test.mjs` exercises the movement simulation. `tests/stride.test.mjs` covers gait timing across refresh rates, slopes, jump transitions and travel. `tests/rig.test.mjs` checks paw placement, spine articulation and coat deformation. `tests/visits.test.mjs` and `tests/post.test.mjs` cover the indoor activities, input and courier progression. The avatar, resident and horizon suites check model clearances, the curved sea, camera obstructions and foliage detail levels. `tests/world.test.mjs` builds the whole outdoor world once for every test that needs all of it: what appears at which distance, the ground and its lamplight, the lawns and the water's edge. All tests run without WebGL.
 - The generated textures in `assets/` supply the panoramic sky (`vesper.png`), planting (`botanical.png`), paving (`slate.png`), twilight clouds (`dawn.png`), architectural surfaces (`gilt.png`) and interior fabrics, stained glass and artwork (`parlour.png`). The build keeps the original PNGs and their metadata in `assets/`. It embeds lossless WebP copies in the game and compares decoded RGBA bytes, including transparent pixels, against each original. Geometry, shaders, additional textures and sounds are constructed at runtime. Three.js is bundled under the MIT license. Its notice is included in the built file.
 
