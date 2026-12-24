@@ -4,7 +4,7 @@
 
 Luna, a pocket-sized crescent moon, missed the midnight train. Without her light, a wandering inn has lost its way across the salt lake. Play as Nyx, bring the inn home and follow a stolen minute across Vesper, Brasswick and Pearlveil to find out who borrowed the sky.
 
-**30-second launch trailers** · [Desktop (16:9)](release/nyx-and-luna-1.0-desktop.mp4?raw=true) · [Mobile (9:16)](release/nyx-and-luna-1.0-mobile.mp4?raw=true)
+**Trailers, 55 seconds, filmed in the game** · [Desktop (16:9)](release/nyx-and-luna-1.2-desktop.mp4?raw=true) · [Mobile (9:16)](release/nyx-and-luna-1.2-mobile.mp4?raw=true)
 
 ## What’s new in 1.2.1
 
