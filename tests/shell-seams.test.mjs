@@ -16,6 +16,36 @@ const settings=g=>{g.tap('Escape');g.click('settingsTab')}
 const way=g=>{const {elements:e}=g.d.camera.matrixWorld;return [Math.atan2(e[8],e[10]),Math.asin(e[9])]}
 const near=(a,b,slack,why)=>assert.ok(Math.abs(a-b)<slack,`${why}: ${a} and ${b}`)
 
+test('the field keeps a still portrait but changes speakers, sketches and empty cards',async()=>{
+  const g=await street(),face=g.el('fieldFace'),panel=g.el('encounter')
+  function show(name,creature){
+    g.player.voyage.panel={kind:'person',index:0,time:0,lines:[[name,'A line']],creature}
+    g.frame()
+    return face.firstElementChild
+  }
+  const pip=show('Pip')
+  assert.ok(pip.classList.contains('cameo'))
+  g.run(.3)
+  assert.equal(face.firstElementChild,pip)
+  const gradient=pip.querySelector('radialGradient').id,clip=pip.querySelector('clipPath').id
+  assert.ok(pip.querySelectorAll('circle').some(c=>c.getAttribute('fill')==='url(#'+gradient+')'))
+  assert.equal(pip.querySelector('[clip-path]').getAttribute('clip-path'),'url(#'+clip+')')
+  for(const id of [gradient,clip])assert.equal(g.page.document.querySelectorAll('#'+id).length,1)
+  assert.notEqual(show('Orla'),pip)
+  assert.equal(show('Nobody'),null)
+  assert.ok(face.hidden)
+  const [a,b]=wildlife,first=show(a.name,a)
+  assert.ok(!face.hidden&&first.classList.contains('sketch'))
+  assert.notEqual(show(b.name,b),first)
+  assert.ok(panel.classList.contains('sketched'))
+  const luna=show('Luna',b)
+  assert.ok(luna.querySelector('.moonface')&&!panel.classList.contains('sketched'))
+  g.frame()
+  assert.notEqual(face.firstElementChild,luna)
+  assert.ok(show('Pip').classList.contains('cameo'))
+  g.close()
+})
+
 test('the card of a sketched creature does not lend its paper to the inn',async()=>{
   const g=await street(),s=g.player,{p}=wildlife[0],box=g.el('encounter')
   s.restore(p.x,p.z,0);g.run(.7);g.tap('KeyE');g.run(.3)

@@ -62,10 +62,22 @@ export function photoMode({el,camera,player,canvas,parts,world,redraw,sound,plai
   })
   const place=()=>player.room?.name||player.floor.name
 
+  // The edge is independent of the figures and tints. Release its full
+  // canvas when the camera closes or the picture has no frame.
+  let edge=null
   function drawFrame(){
-    const w=innerWidth,h=innerHeight,scale=Math.min(2,devicePixelRatio)
-    overlay.width=Math.round(w*scale);overlay.height=Math.round(h*scale)
-    paintFrame(overlay.getContext('2d'),overlay.width,overlay.height,frames[frame].id,place())
+    const id=frames[frame].id
+    if(!open||id==='none'){
+      if(overlay.width||overlay.height)overlay.width=overlay.height=0
+      edge=null
+      return
+    }
+    const scale=Math.min(2,devicePixelRatio),w=Math.round(innerWidth*scale),h=Math.round(innerHeight*scale)
+    const name=place()
+    if(edge?.id===id&&edge.name===name&&overlay.width===w&&overlay.height===h)return
+    overlay.width=w;overlay.height=h
+    paintFrame(overlay.getContext('2d'),w,h,id,name)
+    edge={id,name}
   }
   function paint(){
     tints.forEach((layer,i)=>{
