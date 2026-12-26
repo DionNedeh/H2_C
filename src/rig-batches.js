@@ -134,8 +134,10 @@ function channel(pieces,name,size,count){
     let cursor=0
     for(const part of pieces){
       const n=part.geometry.attributes.position.count,tint=solid(part)
-      if(tint)for(let j=cursor;j<cursor+n;j++)out.setXYZ(j,...tint)
-      else if(source(part))out.array.set(source(part).array,cursor*size)
+      if(tint){
+        const [r,g,b]=tint
+        for(let j=cursor;j<cursor+n;j++)out.setXYZ(j,r,g,b)
+      }else if(source(part))out.array.set(source(part).array,cursor*size)
       cursor+=n
     }
     return out

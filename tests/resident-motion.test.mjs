@@ -46,6 +46,23 @@ function run(hz,seconds,see=quiet(),options={kind:'cat',role:'conductor',seed:4.
   }
   return pose
 }
+test('performers with different time steps keep independent poses',()=>{
+  const make=()=>performer({kind:'cat',role:'conductor',seed:4.2})
+  const isolated=make(),together=make(),other=make(),see=quiet()
+  const frames=Array.from({length:120},(_,i)=>[1/60,1/60,1/30,1/144][i%4])
+  let t=0
+  const expected=frames.map(dt=>{
+    see.clock=t+=dt
+    return isolated(dt,t,see).x.slice()
+  })
+  t=0
+  for(const [i,dt] of frames.entries()){
+    other(1/40,i/40,{...see,clock:i/40,dance:true})
+    see.clock=t+=dt
+    assert.deepEqual(together(dt,t,see).x,expected[i])
+  }
+})
+
 test('a performance looks the same on a slow screen and a fast one',()=>{
   const line='The inn is lost! I’ll sound the whistle once it’s safe in port.'
   for(const see of [quiet(),{...quiet(),talking:true,line}]){

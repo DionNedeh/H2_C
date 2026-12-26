@@ -14,6 +14,23 @@ function paintOnly(t){
   globalThis.document={createElement:()=>({getContext:()=>paint})}
   t.after(()=>{if(original)globalThis.document=original;else delete globalThis.document})
 }
+function checkGroom(root,brush=false){
+  let rigid=0,dynamic=0
+  root.traverse(o=>{
+    if(!o.isMesh||!o.userData.fibres)return
+    const {uv,position}=o.geometry.attributes
+    if(o.userData.dynamic){
+      assert.equal(uv.count,position.count)
+      dynamic++
+    }else{
+      assert.ok(!o.material.map&&!o.material.bumpMap&&!o.material.normalMap)
+      assert.equal(uv,undefined)
+      rigid++
+    }
+  })
+  assert.ok(rigid>0)
+  assert.equal(dynamic>0,brush)
+}
 
 test('packed triangles keep their corners, material ranges and last joint across the byte boundary',()=>{
   const triangle=new T.BufferGeometry()
@@ -130,6 +147,7 @@ test('Nyx keeps the weighted hems, head and tail through a turn, and the shadow 
   paintOnly(t)
   const a=createNyx(new T.Group()),b=createNyx(new T.Group()),s=createPlayer()
   prepareDraws(b.root)
+  checkGroom(b.root,true)
   for(const [time,stage] of [[.07,0],[.4,5],[.6,12]]){
     s.voyage={stage}
     s.yaw+=.8;s.p.x+=.31;s.vel.set(3,0,-2)
@@ -178,6 +196,7 @@ test('packed clothing, fur and lashes follow a resident through LOD changes and 
   const a=create(),b=create(),s=createPlayer()
   a(0,null);b(0,null)
   prepareDraws(b.root)
+  checkGroom(b.root)
   const lashes=new Set()
   b.root.traverse(o=>{if(o.morphTargetInfluences)lashes.add(o.material)})
   assert.ok(lashes.size)
@@ -192,6 +211,27 @@ test('packed clothing, fur and lashes follow a resident through LOD changes and 
   const first=orderParcel(a.root),second=orderParcel(b.root)
   a(3,s,1,true,0,first);b(3,s,1,true,0,second)
   compare(a.root,b.root)
+})
+
+test('a new dye shares the woven geometry but keeps its colours after packing',t=>{
+  paintOnly(t)
+  const coats=[0,1].map(variant=>{
+    const {root}=resident(new T.Group(),'otter',0,0,0,1,{variant})
+    const coat=root.getObjectByName('torso').children.find(o=>o.material?.map&&o.material.bumpMap)
+    const fabric=coat.material.map
+    prepareDraws(root)
+    const packed=root.getObjectByName('body').children.find(o=>o.isSkinnedMesh&&o.material.map===fabric)
+    return [coat.geometry,packed.geometry]
+  })
+  for(const [i,base] of coats[0].entries()){
+    const dye=coats[1][i]
+    assert.equal(base.index,dye.index)
+    assert.deepEqual(base.groups,dye.groups)
+    for(const [name,attribute] of Object.entries(base.attributes)){
+      if(name==='color')assert.notDeepEqual(attribute.array,dye.attributes.color.array)
+      else assert.equal(attribute,dye.attributes[name],name)
+    }
+  }
 })
 
 test('the same pose and silhouettes survive a familiar blink and ear tilt',t=>{

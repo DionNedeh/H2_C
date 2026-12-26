@@ -144,7 +144,7 @@ export function cat(scene,{coat:[base,pale,mark],iris,collar},seed){
   const hairs=[]
   queueRig(body,{height:.35,radius:1.1,hairs})
   const yaw=spring(7,.8),pitch=spring(7,.8),roll=spring(5,.6),crouch=spring(9,.62),perk=spring(12,.45),glance=spring(22,.85),swish=spring(5,.7)
-  let fresh=true,flick=0,phase=seed
+  let fresh=true,phase=seed
   return {root,hairs,
     sleep(){fresh=true},
     pose(t,dt,{turn,rise,near,scare,calm,pace}){
@@ -157,9 +157,11 @@ export function cat(scene,{coat:[base,pale,mark],iris,collar},seed){
       neck.position.y=.47-.05*low
       // The eyes go first. The head follows, and tips over if it is unsure.
       const look=clamp(turn*(1-doze)+.35*doze*wander(t*.16,seed),-1.15,1.15)
-      head.rotation.y=yaw(look*.9,dt,first)
-      head.rotation.x=pitch(clamp(rise*(1-doze),-.55,.4)+.24*doze-.1*scare,dt,first)
-      head.rotation.z=roll(.2*near*(1-scare)*smooth(wander(t*.24,seed+4),.2,.7)-.16*near*smooth(-wander(t*.24,seed+4),.3,.8)+.05*doze,dt,first)
+      const tilt=wander(t*.24,seed+4)
+      head.rotation.set(
+        pitch(clamp(rise*(1-doze),-.55,.4)+.24*doze-.1*scare,dt,first),
+        yaw(look*.9,dt,first),
+        roll(.2*near*(1-scare)*smooth(tilt,.2,.7)-.16*near*smooth(-tilt,.3,.8)+.05*doze,dt,first))
       const x=glance(clamp((turn-head.rotation.y)*.06+.0035*wander(t*.8,seed+9),-.012,.012),dt,first)
       // A slow blink is how a cat says that you may stay.
       const beatAt=(t*.21+seed*.37)%1,slow=calm*(smooth(beatAt,.05,.16)-smooth(beatAt,.3,.42))
@@ -173,20 +175,19 @@ export function cat(scene,{coat:[base,pale,mark],iris,collar},seed){
       const up=perk(near-1.3*scare,dt,first)
       ears.forEach((ear,i)=>{
         const s=i?1:-1,twitch=.34*Math.max(0,wander(t*.7,seed+20+7*i)-.7)/.3
-        ear.rotation.z=-s*(.1+.12*doze+.75*Math.max(0,-up)+twitch*.5)
-        ear.rotation.y=s*(.25-.3*clamp(up,0,1)+twitch)-.35*clamp(look*s,0,.6)*s
-        ear.rotation.x=-.55*Math.max(0,-up)
+        ear.rotation.set(-.55*Math.max(0,-up),
+          s*(.25-.3*clamp(up,0,1)+twitch)-.35*clamp(look*s,0,.6)*s,
+          -s*(.1+.12*doze+.75*Math.max(0,-up)+twitch*.5))
       })
       lean.set(.03*breath,.02*Math.sin(t*1.9+seed),0,.2)
       phase+=dt*(1.1+3.4*Math.min(1,pace/8)*near+4*scare)
       const s=swish(.16+.3*near*(1-calm*.6)+.4*scare,dt,first)
-      flick=Math.sin(phase)
+      const flick=s*.5*Math.max(0,Math.sin(phase-1.9))
       tails.forEach((tail,i)=>{
         // The wave runs outwards and grows, and the very tip flicks last.
         const k=i/(lengths-1)
-        tail.rotation.y=s*Math.sin(phase-k*1.9)*(.1+.42*k)
-        tail.rotation.x=s*(.05+.3*k)*Math.max(-.3,Math.sin(phase*.7-k*1.6))*.6
-        tail.rotation.z=k>.7?s*.5*Math.max(0,Math.sin(phase-1.9)):0
+        tail.rotation.set(s*(.05+.3*k)*Math.max(-.3,Math.sin(phase*.7-k*1.6))*.6,
+          s*Math.sin(phase-k*1.9)*(.1+.42*k),k>.7?flick:0)
       })
     }}
 }
@@ -218,9 +219,10 @@ export function strays(context){
       c.scare=alarm>c.scare?T.MathUtils.damp(c.scare,alarm,18,dt):Math.max(0,c.scare-dt*.55)
       c.calm=T.MathUtils.damp(c.calm,quiet>1.6&&d<5.5?1:0,1.6,dt)
       const facing=Math.atan2(s.p.x-c.p.x,s.p.z-c.p.z)
-      manner.turn=clamp(angleDiff(c.seat.yaw,facing),-1.35,1.35)
+      const turn=angleDiff(c.seat.yaw,facing)
+      manner.turn=clamp(turn,-1.35,1.35)
       // Out of its sight it would rather stare ahead than strain its neck.
-      if(Math.abs(angleDiff(c.seat.yaw,facing))>2.3)manner.turn*=.25
+      if(Math.abs(turn)>2.3)manner.turn*=.25
       manner.rise=clamp((c.p.y+.6-s.p.y-1.5)/Math.max(1,d),-.5,.5)
       manner.near=c.near;manner.scare=c.scare;manner.calm=c.calm;manner.pace=pace
       c.pet.pose(t,dt,manner)

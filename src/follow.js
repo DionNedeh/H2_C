@@ -201,11 +201,10 @@ export function followThrough({tail,ears,locks,tails}){
     blow(dt,reset)
     for(let i=0;i<2;i++){
       const s=i*2-1,panel=tails[i]
-      panel.swing.rotation.x=.03+.15*run*pace+.3*sprint+.2*fly+.2*aboard+.14*glide+.05*drive-.05*spin
-      panel.swing.rotation.z=s*(.02+.05*fly*(1-lift)+.05*brake+.16*spin+.07*settle+.05*skate)+.05*follow
-      panel.swing.rotation.y=-.04*turn
-      panel.hem.rotation.x=.14*sprint+.05*run*pace+.06*sweep+.012*Math.sin(t*1.7+s)*(1-run)
-      panel.hem.rotation.z=s*(.04*settle+.07*spin)+.012*Math.sin(t*1.3+2*s)*(1-run)
+      panel.swing.rotation.set(.03+.15*run*pace+.3*sprint+.2*fly+.2*aboard+.14*glide+.05*drive-.05*spin,
+        -.04*turn,s*(.02+.05*fly*(1-lift)+.05*brake+.16*spin+.07*settle+.05*skate)+.05*follow)
+      panel.hem.rotation.set(.14*sprint+.05*run*pace+.06*sweep+.012*Math.sin(t*1.7+s)*(1-run),
+        panel.hem.rotation.y,s*(.04*settle+.07*spin)+.012*Math.sin(t*1.3+2*s)*(1-run))
       panel.swing.parent.parent.updateWorldMatrix(false,false)
       panel.step(dt,t,cloth)
     }
@@ -275,7 +274,7 @@ export function followThrough({tail,ears,locks,tails}){
     body.getWorldQuaternion(headTurn).invert()
     // It comes away from the waistcoat, and taps back against it.
     const turn=tick(fob,below,body,headTurn,dt,m.reset)
-    fob.rotation.x=-Math.abs(clamp(turn.x,-.5,.5));fob.rotation.z=clamp(.35*turn.z,-.12,.12)
+    fob.rotation.set(-Math.abs(clamp(turn.x,-.5,.5)),fob.rotation.y,clamp(.35*turn.z,-.12,.12))
   }
   const quiet={breath:0,drift:0,working:0,listen:0,lookUp:0,attend:0,perk:0,droop:0,wag:0,hush:0,act:''},now={...quiet}
   // Everything he says about a frame, with what he leaves out at rest.

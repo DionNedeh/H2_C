@@ -5,22 +5,28 @@ import {Vector3} from 'three'
 
 // Exact solution for a damped spring over one frame. `rate` is how quickly it
 // answers and `drag` how soon it settles. Below one it overshoots and returns.
-export function spring(rate,drag){
+const wave=()=>({dt:NaN,loss:0,c:0,s:0})
+function axis(rate,drag,terms){
+  const decay=rate*drag,swing=rate*rate-decay*decay,omega=swing>1e-9?Math.sqrt(swing):0
   let x=0,velocity=0
   const step=(goal,dt,reset=false)=>{
     if(reset){velocity=0;return x=goal}
-    const decay=rate*drag,offset=x-goal,loss=Math.exp(-decay*dt)
-    const swing=rate*rate-decay*decay
-    if(swing>1e-9){
-      const omega=Math.sqrt(swing),c=Math.cos(omega*dt),s=Math.sin(omega*dt)/omega
+    // A point has independent velocities, but the same damped wave on
+    // every axis. Reuse it for consecutive steps of equal length too.
+    if(dt!==terms.dt||dt===0){
+      terms.dt=dt
+      terms.loss=Math.exp(-(omega?decay:rate)*dt)
+      if(omega){terms.c=Math.cos(omega*dt);terms.s=Math.sin(omega*dt)/omega}
+    }
+    const {loss,c,s}=terms,offset=x-goal
+    if(omega){
       x=goal+loss*(offset*c+(velocity+decay*offset)*s)
       velocity=loss*(velocity*c-(decay*velocity+rate*rate*offset)*s)
     }else{
       // At or past critical damping. Treat both as critical.
       const push=velocity+rate*offset
-      const fall=Math.exp(-rate*dt)
-      x=goal+fall*(offset+push*dt)
-      velocity=fall*(velocity-rate*push*dt)
+      x=goal+loss*(offset+push*dt)
+      velocity=loss*(velocity-rate*push*dt)
     }
     return x
   }
@@ -29,10 +35,13 @@ export function spring(rate,drag){
   Object.defineProperties(step,{value:{get:()=>x},velocity:{get:()=>velocity}})
   return step
 }
+export function spring(rate,drag){
+  return axis(rate,drag,wave())
+}
 
 // The same spring on three axes, for a point in the world.
 export function springPoint(rate,drag){
-  const axes=[spring(rate,drag),spring(rate,drag),spring(rate,drag)]
+  const terms=wave(),axes=Array.from({length:3},()=>axis(rate,drag,terms))
   const value=new Vector3(),velocity=new Vector3()
   const step=(goal,dt,reset=false)=>{
     value.set(axes[0](goal.x,dt,reset),axes[1](goal.y,dt,reset),axes[2](goal.z,dt,reset))

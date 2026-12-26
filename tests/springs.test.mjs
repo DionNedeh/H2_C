@@ -5,6 +5,23 @@ import {spring,springPoint,inertia,wander,chain} from '../src/springs.js'
 
 const near=(a,b,e,m)=>assert.ok(Math.abs(a-b)<e,(m??'')+' '+a+' '+b)
 
+test('a point follows three independent springs through kicks and changing time steps',()=>{
+  for(const drag of [.4,1,1.3]){
+    const p=springPoint(18,drag),axes=Array.from({length:3},()=>spring(18,drag))
+    for(let i=0;i<60;i++){
+      const dt=[0,1/60,1/60,1/24,1/144][i%5],reset=i%29===0
+      const goal=new T.Vector3(Math.sin(i*.4),i/10,2-i)
+      if(i%7===0){
+        p.kick(-1,0,1)
+        axes.forEach((s,j)=>s.kick(j-1))
+      }
+      p(goal,dt,reset)
+      assert.deepEqual(p.value.toArray(),axes.map((s,j)=>s(goal.getComponent(j),dt,reset)))
+      assert.deepEqual(p.velocity.toArray(),axes.map(s=>s.velocity))
+    }
+  }
+})
+
 test('springs take the same path at every refresh rate, soft or stiff, and settle on the goal',()=>{
   for(const drag of [.4,.8,1,1.6]){
     const ends=[30,60,120,144].map(hz=>{

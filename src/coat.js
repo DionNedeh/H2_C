@@ -188,20 +188,20 @@ function drape(panel,swing,hem,bones,rest,side){
   const store=(list,at,p)=>{list[at]=p.x;list[at+1]=p.y;list[at+2]=p.z}
   // The capsules as they stand in this substep: an end, the way to the other
   // end and its length squared, the radius and what it gains along the way.
-  // Last comes the ball round all of it and the thickest row of cloth, since
-  // most of them are nowhere near.
+  // A box encloses both ends plus the larger radius and the thickest row
+  // of cloth. Even a long shin gets a tight bound across its narrow sides.
   function stand(solids){
     count=solids.length
-    if(part.length<count){posts=new Float64Array(13*count);part=new Uint8Array(count)}
-    for(let j=0,at=0;j<count;j++,at+=13){
+    if(part.length<count){posts=new Float64Array(15*count);part=new Uint8Array(count)}
+    for(let j=0,at=0;j<count;j++,at+=15){
       const solid=solids[j],{a,b}=solid
       const ax=b.x-a.x,ay=b.y-a.y,az=b.z-a.z
       posts[at]=a.x;posts[at+1]=a.y;posts[at+2]=a.z
       posts[at+3]=ax;posts[at+4]=ay;posts[at+5]=az;posts[at+6]=ax*ax+ay*ay+az*az
       posts[at+7]=solid.r;posts[at+8]=solid.far-solid.r
       posts[at+9]=a.x+.5*ax;posts[at+10]=a.y+.5*ay;posts[at+11]=a.z+.5*az
-      const reach=.5*Math.sqrt(posts[at+6])+Math.max(solid.r,solid.far)+thickest
-      posts[at+12]=reach*reach
+      const reach=Math.max(solid.r,solid.far)+thickest
+      posts[at+12]=reach+.5*Math.abs(ax);posts[at+13]=reach+.5*Math.abs(ay);posts[at+14]=reach+.5*Math.abs(az)
       part[j]=solid.part?1:0
     }
   }
@@ -211,9 +211,8 @@ function drape(panel,swing,hem,bones,rest,side){
   function fend(o,row,c){
     let px=P[o],py=P[o+1],pz=P[o+2]
     const r=room[row]
-    for(let j=0,at=0;j<count;j++,at+=13){
-      const mx=px-posts[at+9],my=py-posts[at+10],mz=pz-posts[at+11]
-      if(mx*mx+my*my+mz*mz>posts[at+12])continue
+    for(let j=0,at=0;j<count;j++,at+=15){
+      if(Math.abs(py-posts[at+10])>posts[at+13]||Math.abs(pz-posts[at+11])>posts[at+14]||Math.abs(px-posts[at+9])>posts[at+12])continue
       const furry=part[j]===1
       if(!c&&furry)continue
       const tx=px-posts[at],ty=py-posts[at+1],tz=pz-posts[at+2]
