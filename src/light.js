@@ -164,8 +164,14 @@ export function lighting(scene){
       renderer.setRenderTarget(high?target:null)
       // Three polls its shaders until all are ready. If the context is lost
       // and comes back in between, they are gone and it never answers.
-      return Promise.race([renderer.compileAsync(root,camera,scene),new Promise(done=>
-        renderer.domElement?.addEventListener('webglcontextrestored',done,{once:true}))])
+      const shaders=renderer.compileAsync(root,camera,scene),canvas=renderer.domElement
+      if(!canvas)return shaders
+      // Each batch of distant streets has its own wait. Don't keep all
+      // those listeners on the canvas once the programs are ready.
+      let resume
+      const restored=new Promise(done=>{resume=done})
+      canvas.addEventListener('webglcontextrestored',resume,{once:true})
+      return Promise.race([shaders,restored]).finally(()=>canvas.removeEventListener('webglcontextrestored',resume))
     }finally{renderer.setRenderTarget(previous)}
   }
   // The lake is drawn before this frame's shadow pass and reads the last map.
@@ -177,7 +183,7 @@ export function lighting(scene){
     const {matrix}=sun.shadow
     latest.copy(matrix)
     if(drawn)matrix.copy(held)
-    try{scene.userData.reflect?.(renderer,camera,p,high)}
+    try{scene.userData.reflect?.(renderer,camera,p,high,flat.mirror)}
     finally{matrix.copy(latest)}
   }
   const subject=new T.Vector3(),side=new T.Vector3(),behind=new T.Vector3()
@@ -203,12 +209,14 @@ export function lighting(scene){
     Object.assign(place,{copper,reef,west,inside})
     breathe(place)
     toneFor(material.uniforms,place)
-    const sources=nearby(scene.userData.lanterns,p)
+    // Outside in Light only the painted pools are visible. Clear any light
+    // left by the last room without searching the streets for six new ones.
+    const sources=high||inside?nearby(scene.userData.lanterns,p):null
     // Indoors the town stands still, and its clock with it.
     const clock=inside?roomState.time.value:flame.value
-    const far=sources[lamps.length]?.distanceTo(p)??13
+    const far=sources?.[lamps.length]?.distanceTo(p)??13
     lamps.forEach((light,i)=>{
-      const src=sources[i]
+      const src=sources?.[i]
       if(!src){light.intensity=0;return}
       light.position.copy(src)
       light.color.set(src.color??0xff9948)
@@ -263,7 +271,7 @@ export function lighting(scene){
       reflect(renderer,camera,p,high)
       boundLights(locals,p,camera.matrixWorldInverse)
       if(high)renderer.setRenderTarget(target)
-      flat.render(renderer,camera)
+      flat.render(renderer,camera,high)
       held.copy(sun.shadow.matrix);drawn=high
     }finally{scene.matrixWorldAutoUpdate=automatic}
     if(!high)return
