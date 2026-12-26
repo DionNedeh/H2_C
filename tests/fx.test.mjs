@@ -126,6 +126,30 @@ test('ribbons stay in their own ring, break where they are lifted and fade away 
   }
 })
 
+test('only joints rejected by the ribbon shader are left off the end of its draw',()=>{
+  const set=ribbonSet(new T.Group()),{mesh,data,total}=set,look=dye(trailOf({}),0)
+  function lead(id,frames){
+    for(let frame=0;frame<frames;frame++){
+      set.step(1/60);set.draw(id,v(frame,1,id),1/60,look);set.show()
+      const {instanceCount}=mesh.geometry,now=mesh.material.uniforms.now.value
+      assert.ok(instanceCount<=total-3)
+      for(let i=instanceCount;i<total-3;i++){
+        const a=(i+1)*16,b=(i+2)*16
+        assert.ok(data[a+5]<=0||(now-data[b+3])/data[a+5]>=1,'live joint '+i)
+      }
+    }
+    set.rest(id)
+    return mesh.geometry.instanceCount
+  }
+  assert.equal(lead(5,60),total-3)
+  set.clear()
+  assert.equal(lead(0,60),51)
+  assert.equal(lead(2,60),153)
+  assert.equal(lead(0,2),153,'the earlier ribbon is still fading')
+  set.step(2);set.show()
+  assert.equal(lead(0,2),51)
+})
+
 test('a run, a stop, a somersault and a landing throw the same sparks on every screen',()=>{
   const script=(s,k,time)=>{
     k.move.set(0,0,time<1.6||time>2.4?-1:0);k.sprint=time<1.6

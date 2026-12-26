@@ -242,8 +242,12 @@ export function cameraBoom({obstacles=[],walkers=[],range:measure=cameraRange,sl
     for(let side=-1;side<2;side+=2){
       const behind=whole*unit(-side*leaving)
       for(let i=1;i<=10&&behind<goal;i++){
+        // Farther rays can only raise this floor. Once it reaches the
+        // current goal, no turn on this side can pull the lens closer.
+        const floor=spare*unit((i-1)/2)
+        if(floor>=goal)break
         const stop=cast(target,angle+side*i*.077,elevation,requested)
-        if(stop<goal)goal=Math.min(goal,Math.max(behind,spare*unit((i-1)/2),soften(stop,requested,i/11)))
+        if(stop<goal)goal=Math.min(goal,Math.max(behind,floor,soften(stop,requested,i/11)))
       }
     }
     // How fast the lens has to come in so that it is there in time. While that
@@ -303,12 +307,16 @@ export function sidestep({obstacles,walkers}){
     const flat=Math.cos(elevation),n=Math.min(rays,Math.floor(most/stride+.01)),wide=n+margin
     let free=true
     ray.y=Math.sin(elevation)
-    for(let i=-wide;i<=wide;i++){
+    // Cast from the centre out (0, -1, 1, -2, 2, ...). If that first
+    // window has full reach, a turn can only cost more for the same view.
+    // Otherwise score all the windows in the original order to keep ties.
+    for(let j=0;j<=2*wide;j++){
+      const i=j%2?-(j+1)/2:j/2
       const a=angle+i*stride
       ray.x=-Math.sin(a)*flat;ray.z=-Math.cos(a)*flat
       if((room[i+wide]=reach(target,ray,length,near,walkers,true))<length)free=false
+      if(i===margin&&free)return side=0
     }
-    if(free)return side=0
     let best=-Infinity,want=0
     for(let i=-n;i<=n;i++){
       let open=length
