@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {v} from './motion.js'
 import {clear,substeps} from './tethers.js'
+import {jointIndices} from './rig-batches.js'
 
 const {smoothstep:smooth,clamp}=T.MathUtils
 
@@ -9,8 +10,8 @@ const {smoothstep:smooth,clamp}=T.MathUtils
 export function skinPart(parent,part,skeleton,weights){
   const {geometry,material}=part
   const pos=geometry.attributes.position
-  const joints=new T.Uint16BufferAttribute(new Uint16Array(pos.count*4),4)
-  const influence=new T.Float32BufferAttribute(new Float32Array(pos.count*4),4)
+  const joints=new T.BufferAttribute(jointIndices(pos.count,skeleton.bones.length),4)
+  const influence=new T.BufferAttribute(new Float32Array(pos.count*4),4)
   const at=v()
   for(let i=0;i<pos.count;i++){
     joints.setXYZW(i,0,1,skeleton.bones.length-1,0)

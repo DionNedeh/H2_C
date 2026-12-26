@@ -96,7 +96,7 @@ export function comb(part,count,seed,flow,material=hair){
   }
   const g=new T.BufferGeometry()
   for(const [name,data,width] of [['position',vertices,3],['normal',directions,3],['color',tints,3],['uv',coords,2]])
-    g.setAttribute(name,new T.BufferAttribute(data.slice(0,3*width*at),width))
+    g.setAttribute(name,new T.BufferAttribute(at===count?data:data.slice(0,3*width*at),width))
   const layer=mesh(part,g,material)
   layer.userData.fibres=true
   return layer

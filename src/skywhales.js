@@ -4,6 +4,7 @@ import {joint,sweep,rgb,random,texture} from './art.js'
 import {latitudes,profile} from './groom.js'
 import {localLights} from './lamplight.js'
 import {pointScale} from './rendering.js'
+import {jointIndices} from './rig-batches.js'
 import {v,tau} from './motion.js'
 
 const smooth=T.MathUtils.smoothstep
@@ -42,7 +43,7 @@ function backbone(z){
   return [[bone.flukes,1]]
 }
 function weigh(g,share){
-  const p=g.attributes.position,index=new Uint16Array(p.count*4),weight=new Float32Array(p.count*4)
+  const p=g.attributes.position,index=jointIndices(p.count,bone.count),weight=new Float32Array(p.count*4)
   for(let i=0;i<p.count;i++)share(p.getX(i),p.getY(i),p.getZ(i)).forEach(([id,w],k)=>{index[4*i+k]=id;weight[4*i+k]=w})
   g.setAttribute('skinIndex',new T.BufferAttribute(index,4))
   g.setAttribute('skinWeight',new T.BufferAttribute(weight,4))
