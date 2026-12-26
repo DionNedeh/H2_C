@@ -8,8 +8,9 @@ import {cities,cityRoutes} from '../src/isles.js'
 import {globe,seaLevel} from '../src/world.js'
 import {wildlife,fieldPins} from '../src/almanac.js'
 import {familiar,creatures} from '../src/nightlife.js'
+import {fluff,plump,flag,strand} from '../src/familiar.js'
 import {whales} from '../src/skywhales.js'
-import {critters,models} from '../src/critters.js'
+import {critters,models,swarm} from '../src/critters.js'
 import {strays,seats} from '../src/strays.js'
 import {fleet,sailing,lanes,shows,horizonMaterial} from '../src/horizon-life.js'
 import {archipelago} from '../src/archipelago.js'
@@ -137,6 +138,52 @@ test('the whale and her calf bend from nose to fluke without ever touching',()=>
   assert.ok(Math.sqrt(track)>2.5,'rail '+Math.sqrt(track))
   assert.ok(low>9&&top<55,[low,top].join(' '))
   assert.ok(bent>.2)
+})
+
+test('bare patches trim every down buffer without moving the accepted hairs',()=>{
+  const skin=new T.Mesh(flag(plump(8,12,.2,.3,.2,0x612f20,0xfff1bf),strand,.75))
+  const coat=new T.MeshStandardMaterial()
+  function grow(limit){
+    let n=0
+    return fluff(skin,50,365,d=>{d.set(.2,-1,.1);return n++<limit?.035:0},coat).geometry.attributes
+  }
+  const all=grow(50),patch=grow(15),bare=grow(0)
+  for(const key of ['position','normal','color','uv']){
+    const attr=patch[key]
+    assert.equal(bare[key].count,0)
+    assert.equal(attr.count,45)
+    assert.deepEqual(attr.array,all[key].array.slice(0,45*attr.itemSize))
+  }
+  assert.equal(patch.uv.getX(0),strand+.75)
+})
+
+test('a flock only sends active instances and refreshes colours after a hidden change or regrowth',()=>{
+  const birds=swarm(new T.Scene(),'test',models.songbird(),4),{mesh}=birds
+  const {tint,act}=mesh.geometry.attributes
+  const colour=new T.Color(.1,.2,.3),p=v()
+  function frame(n){
+    birds.begin()
+    for(let i=0;i<n;i++)birds.put(p.set(i,0,0),0,0,0,1,colour,1)
+    birds.end()
+    for(const a of [mesh.instanceMatrix,act])if(n){
+      assert.deepEqual(a.updateRanges,n===4?[]:[{start:0,count:n*a.itemSize}])
+    }
+  }
+  frame(3)
+  const initial=tint.version
+  frame(3)
+  assert.equal(tint.version,initial)
+  colour.g=.8
+  frame(2)
+  assert.deepEqual(tint.updateRanges,[{start:0,count:6}])
+  assert.equal(tint.getY(1),Math.fround(.8))
+  frame(0)
+  frame(3)
+  assert.deepEqual(tint.updateRanges,[{start:0,count:9}])
+  assert.equal(tint.getY(2),Math.fround(.8))
+  frame(4)
+  assert.deepEqual(tint.updateRanges,[])
+  assert.equal(tint.getY(3),Math.fround(.8))
 })
 
 test('small creatures sleep when nobody is near, wake in one draw a kind and stay finite',()=>{

@@ -187,37 +187,49 @@ export function oneCloth(root,coat){
 // light of the skin beneath, so they break up its outline without speckling.
 export function fluff(part,count,seed,flow,material){
   const rnd=random(seed),{position,normal,color,uv}=part.geometry.attributes,ids=part.geometry.index.array
-  const at=v(),n=v(),d=v(),q=v(),side=v(),areas=[],out={position:[],normal:[],color:[],uv:[]}
+  const at=v(),n=v(),d=v(),q=v(),side=v(),tip=v(),tint=v(),areas=new Float64Array(ids.length/3)
+  const points=new Float32Array(count*9),directions=new Float32Array(count*9)
+  const tints=new Float32Array(count*9),coords=new Float32Array(count*6)
   let area=0
   for(let i=0;i<ids.length;i+=3){
     at.fromBufferAttribute(position,ids[i])
     q.fromBufferAttribute(position,ids[i+1]).sub(at);d.fromBufferAttribute(position,ids[i+2]).sub(at)
-    areas.push(area+=q.cross(d).length())
+    area+=q.cross(d).length()
+    areas[i/3]=area
   }
-  let face=0
+  function mix(attr,out,i,a,b){
+    out.fromBufferAttribute(attr,ids[i]).multiplyScalar(1-a-b)
+      .addScaledVector(q.fromBufferAttribute(attr,ids[i+1]),a).addScaledVector(q.fromBufferAttribute(attr,ids[i+2]),b)
+  }
+  let face=0,used=0
   for(let k=0;k<count;k++){
     const w=(k+rnd())*area/count
     while(face<areas.length-1&&areas[face]<w)face++
     let a=rnd(),b=rnd()
     if(a+b>1){a=1-a;b=1-b}
-    const i=3*face,mix=(attr,out)=>out.fromBufferAttribute(attr,ids[i]).multiplyScalar(1-a-b)
-      .addScaledVector(q.fromBufferAttribute(attr,ids[i+1]),a).addScaledVector(q.fromBufferAttribute(attr,ids[i+2]),b)
-    mix(position,at);mix(normal,n).normalize()
-    const tint=mix(color,v()),length=flow(d,at)*(.62+.7*rnd())
+    const i=3*face
+    mix(position,at,i,a,b);mix(normal,n,i,a,b);n.normalize();mix(color,tint,i,a,b)
+    const length=flow(d,at)*(.62+.7*rnd())
     if(!length)continue
     d.addScaledVector(n,-d.dot(n)).normalize()
     side.crossVectors(n,d)
     d.addScaledVector(n,.34+.3*rnd()).addScaledVector(side,(rnd()-.5)*.5).normalize()
-    const wide=length*(.17+.1*rnd()),tip=at.clone().addScaledVector(d,length)
+    const wide=length*(.17+.1*rnd())
+    tip.copy(at).addScaledVector(d,length)
     at.addScaledVector(n,-.004)
     const {x,y}=q.set(uv.getX(ids[i]),uv.getY(ids[i])*(1-a-b)+uv.getY(ids[i+1])*a+uv.getY(ids[i+2])*b,0)
-    for(const [p,s,k] of [[at,-1,.98],[at,1,.98],[tip,0,1.12]]){
-      out.position.push(p.x+side.x*wide*s,p.y+side.y*wide*s,p.z+side.z*wide*s)
-      out.normal.push(n.x,n.y,n.z);out.color.push(tint.x*k,tint.y*k,tint.z*k);out.uv.push(x,y)
+    for(let j=0;j<3;j++,used++){
+      const p=j===2?tip:at,s=j===2?0:2*j-1,k=j===2?1.12:.98,o=used*3
+      points[o]=p.x+side.x*wide*s;points[o+1]=p.y+side.y*wide*s;points[o+2]=p.z+side.z*wide*s
+      n.toArray(directions,o)
+      tints[o]=tint.x*k;tints[o+1]=tint.y*k;tints[o+2]=tint.z*k
+      coords[used*2]=x;coords[used*2+1]=y
     }
   }
+  // The flow can leave bare patches. Keep just the triangles it grew.
   const g=new T.BufferGeometry()
-  for(const [name,data] of Object.entries(out))g.setAttribute(name,new T.Float32BufferAttribute(data,name==='uv'?2:3))
+  for(const [name,data,width] of [['position',points,3],['normal',directions,3],['color',tints,3],['uv',coords,2]])
+    g.setAttribute(name,new T.BufferAttribute(used===3*count?data:data.slice(0,used*width),width))
   const layer=mesh(part,g,material)
   layer.userData.fibres=true
   return layer
@@ -586,14 +598,15 @@ export function familiar(scene,kind,size=1){
       body.position.y=lift-(mammal?.05*shy:0)
       body.scale.set(1/Math.sqrt(wide),wide,1/Math.sqrt(wide))
       if(mammal)body.position.y-=.26*(1-wide)
-      body.rotation.z=(m?.bank??0)+idle*(m?.35:1)+(m?0:.13*attention*Math.cos(t*3.09))
-      body.rotation.x=(m?.pitch??0)+(mammal?-.12*attention+(m?0:.29*hop):(m?.05:.144)*Math.sin(2.73*t+.6))+(mammal?.16*shy:0)
+      body.rotation.set((m?.pitch??0)+(mammal?-.12*attention+(m?0:.29*hop):(m?.05:.144)*Math.sin(2.73*t+.6))+(mammal?.16*shy:0),
+        body.rotation.y,(m?.bank??0)+idle*(m?.35:1)+(m?0:.13*attention*Math.cos(t*3.09)))
       // Look first with the eyes, then with the head. Every few seconds the
       // head tips over in wonder, further when somebody is close.
       const yaw=look?.yaw??.3*wander(t*.4,seed),pitch=look?.pitch??.16*wander(t*.33,seed+3)
-      head.rotation.y=at('yaw',T.MathUtils.clamp(yaw,-.95,.95)*(mammal?.86:.5))
-      head.rotation.x=at('pitch',T.MathUtils.clamp(pitch,-.5,.5)*(mammal?.9:.4)+.1*shy)
-      head.rotation.z=at('tilt',(m?.tilt??0)+(.13+.17*attention)*smooth(wander(t*.31,seed+7),.15,.75)-(.13+.17*attention)*smooth(-wander(t*.31,seed+7),.15,.75))
+      const tilt=wander(t*.31,seed+7)
+      head.rotation.set(at('pitch',T.MathUtils.clamp(pitch,-.5,.5)*(mammal?.9:.4)+.1*shy),
+        at('yaw',T.MathUtils.clamp(yaw,-.95,.95)*(mammal?.86:.5)),
+        at('tilt',(m?.tilt??0)+(.13+.17*attention)*smooth(tilt,.15,.75)-(.13+.17*attention)*smooth(-tilt,.15,.75)))
       const happy=at('smile',smooth(joy,.2,.6)),dart=wander(t*.9,seed+11)
       const blink=1-.957*Math.max(0,Math.sin(t*1.98+.7*Math.sin(t*.37)))**97
       const x=at('glance',T.MathUtils.clamp(yaw*.02+.006*dart,-.013,.013)),y=at('brow',T.MathUtils.clamp(-pitch*.03,-.012,.014))
@@ -614,12 +627,11 @@ export function familiar(scene,kind,size=1){
           const flick=.3*Math.max(0,wander(t*.8,seed+20+i)-.72)/.28
           const spread=hare?.095-.064*attention+.024*Math.sin(4*t+i)+.42*Math.max(0,flat)+.12*Math.abs(fall)+.2*flick
             :.394-.127*attention+.093*Math.sin(4*t+i)+.35*Math.max(0,flat)+.2*flick
-          ear.rotation.z=-side*Math.max(0,spread+side*swing*.3)
-          ear.rotation.x=(hare?-.105*(hop/.173)*(1-attention)*(m?0:1)+.064*Math.cos(3*t+side):0)
-            -.95*flat+.5*pull-fall*.55+.12*perk
+          ear.rotation.set((hare?-.105*(hop/.173)*(1-attention)*(m?0:1)+.064*Math.cos(3*t+side):0)
+            -.95*flat+.5*pull-fall*.55+.12*perk,ear.rotation.y,-side*Math.max(0,spread+side*swing*.3))
           foot.rotation.x=.9*Math.min(1,hop*5)*(m?1:0)+(m?.kick??0)
-          arm.rotation.x=-.5*attention-.9*joy*(.7+.3*Math.sin(t*15+i*3))+.3*breath*.1-.5*shy
-          arm.rotation.z=-side*(.12*attention+.7*joy)
+          arm.rotation.set(-.5*attention-.9*joy*(.7+.3*Math.sin(t*15+i*3))+.3*breath*.1-.5*shy,
+            arm.rotation.y,-side*(.12*attention+.7*joy))
         }
         lean.set(.24*swing,.3*pull-.22*fall-.02*perk+.012*Math.sin(t*1.7),.05*(1-perk)+.06*Math.max(0,flat),hare?.7:.4)
         beat.set(t*2.3,.006,0,0)
@@ -642,29 +654,29 @@ export function familiar(scene,kind,size=1){
       const flap=m?.flap??1,rest=m?.fold??0
       for(let i=0;i<2;i++)if(sails[i]){
         const side=i?1:-1
-        sails[i].rotation.z=side*(ray?(.42*flap)*Math.sin(t*4.42)+.05:lerp(.18+.87*flap*Math.cos(t*10.42),.72+.52*Math.sin(t*1.7),rest))
-        sails[i].rotation.y=side*(ray?.1*Math.cos(t*4.42)*flap:lerp(.28*Math.sin(t*10.42),.62,rest))
+        sails[i].rotation.set(sails[i].rotation.x,
+          side*(ray?.1*Math.cos(t*4.42)*flap:lerp(.28*Math.sin(t*10.42),.62,rest)),
+          side*(ray?(.42*flap)*Math.sin(t*4.42)+.05:lerp(.18+.87*flap*Math.cos(t*10.42),.72+.52*Math.sin(t*1.7),rest)))
         if(sails[i].hind){
           sails[i].hind.rotation.z=side*lerp(.26*Math.cos(t*10.42-.9)*flap-.05,-.16+.1*Math.sin(t*1.7-.5),rest)
         }
-        feelers[i].rotation.x=ray?.2*Math.sin(t*2.1+i)+.3*fall:.12*Math.sin(t*2.7+i*1.9)-.4*pull
-        feelers[i].rotation.y=ray?side*(.14*Math.sin(t*1.7+i*2)-.25*attention):0
+        feelers[i].rotation.set(ray?.2*Math.sin(t*2.1+i)+.3*fall:.12*Math.sin(t*2.7+i*1.9)-.4*pull,
+          ray?side*(.14*Math.sin(t*1.7+i*2)-.25*attention):0,feelers[i].rotation.z)
       }
       if(moth)for(const [i,{leg,s}] of paws.entries())leg.rotation.set(.5*(1-rest)*(1-attention)+.16*Math.sin(t*3+i*2),0,s*(.18+.1*Math.sin(t*2.3+i)))
       const wag=at('wag',.47*Math.sin(3.17*t)*(m?.35+.65*Math.max(attention,joy):1)),twist=at('twist',-(m?.turn??0)*.16)
       tails.forEach((tail,i)=>{
         if(bell){
-          tail.rotation.z=.2*Math.sin(3.05*t+i*1.122)+.3*swing
-          tail.rotation.x=.5*pull-.25*fall
+          tail.rotation.set(.5*pull-.25*fall,tail.rotation.y,.2*Math.sin(3.05*t+i*1.122)+.3*swing)
         }else if(ray){
           const k=i/(tails.length-1)
-          tail.rotation.y=.4*Math.sin(2.9*t-k*2.1)*(.2+.26*k)+twist*(.5+.5*k)
-          tail.rotation.x=.08*Math.sin(2.21*t-k*1.8)+.15*fall
+          tail.rotation.set(.08*Math.sin(2.21*t-k*1.8)+.15*fall,
+            .4*Math.sin(2.9*t-k*2.1)*(.2+.26*k)+twist*(.5+.5*k),tail.rotation.z)
         }else if(moth)tail.rotation.x=.16*Math.sin(t*10.42-1.1)*flap*(1-rest)-.2*pull
         else if(hare)tail.rotation.set(.2*fall,(wag+(joy>.1?.4*Math.sin(t*22)*joy:0))*.8,.3*twist)
         else{
-          tail.rotation.y=(i?.7:.4)*Math.sin(2.1*t-i*.9)*.5+wag*.3+twist*(1+i*.4)
-          tail.rotation.x=.09*Math.sin(1.7*t-i*.8)-.4*fall*(i?1:.4)
+          tail.rotation.set(.09*Math.sin(1.7*t-i*.8)-.4*fall*(i?1:.4),
+            (i?.7:.4)*Math.sin(2.1*t-i*.9)*.5+wag*.3+twist*(1+i*.4),tail.rotation.z)
         }
       })
       for(const [hand,rate] of hands)hand.rotation.z=(t*rate+(m?.wound??0)*rate)%tau
