@@ -56,6 +56,29 @@ test('the lake only deepens away from its banks and dry ground has no depth',()=
   assert.equal(depth(map,-36,-24),depth(bare,-36,-24))
 })
 
+test('painted pebble spans match a full nine-cell search through the wrapped edges',()=>{
+  const rnd=random(90217),cells=26,size=110,pixels=paintBed(size)
+  const pebbles=Array.from({length:cells*cells},()=>{
+    const x=.5+.62*(rnd()-.5),y=.5+.62*(rnd()-.5),r=.16+.42*rnd()**1.6,a=2*Math.PI*rnd()
+    return {x,y,c:Math.cos(a)/r,s:Math.sin(a)/r,flat:.62+.38*rnd(),shade:rnd(),there:rnd()>.12}
+  })
+  for(let j=0;j<size;j++)for(let i=0;i<size;i++){
+    const x=i/size*cells,y=j/size*cells,a=Math.floor(x),b=Math.floor(y)
+    let top=0,tone=.5
+    for(let v=b-1;v<=b+1;v++)for(let u=a-1;u<=a+1;u++){
+      const p=pebbles[(v+cells)%cells*cells+(u+cells)%cells]
+      if(!p.there)continue
+      const dx=u+p.x-x,dy=v+p.y-y,d=(dx*p.c+dy*p.s)**2+((dy*p.c-dx*p.s)/p.flat)**2
+      if(d>=1)continue
+      const h=Math.sqrt(1-d)*(.6+.4*p.shade)
+      if(h>top){top=h;tone=p.shade}
+    }
+    const at=4*(j*size+i)
+    assert.equal(pixels[at],Math.floor(255*tone))
+    assert.equal(pixels[at+1],Math.floor(255*Math.min(1,top*1.12)))
+  }
+})
+
 test('the painted bed is the same every time and meets itself at every edge',()=>{
   const n=256,data=paintBed(n),again=paintBed(n)
   assert.deepEqual(data,again)

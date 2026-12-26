@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {pointScale} from './rendering.js'
+import {upload} from './upload.js'
 import {up,tau,clamp} from './motion.js'
 import {blended} from './fx.js'
 import {halo,joint,lit,mesh,rgb} from './art.js'
@@ -129,7 +130,7 @@ export function leapGuide(scene){
     gem.rotation.z=-a;gems.push(gem)
   }
   const film=soapFilm(hoop),dummy=new T.Object3D(),towards=new T.Vector3(),ground=new T.Vector3()
-  let bright=0,shown=0
+  let bright=0,shown=0,sampled=null
   function blend(uniforms,[hue,core],dt,cut){
     const k=cut?1:1-Math.exp(-11*dt)
     uniforms.hue.value.lerp(hue,k);uniforms.core.value.lerp(core,k)
@@ -155,16 +156,21 @@ export function leapGuide(scene){
     preview.visible=line.strip.visible=!!aim
     landing.rose.visible=!!aim&&!aim.blocked
     warning.visible=!!aim?.blocked
-    if(!aim)return
+    if(!aim){sampled=null;return}
     const {curve,blocked}=aim,stop=blocked?.t??1
     const state=blocked?barred:aim.aligned||aim.b>=0&&!aim.hoop?caught:free
     const {way,reach}=line.uniforms
-    let far=0
-    for(let i=0;i<knots;i++){
-      curve.getPoint(i/(knots-1),way.value[i])
-      if(i)far+=way.value[i].distanceTo(way.value[i-1])
+    // Motion finishes lifting the arc before handing it over, and makes
+    // a new curve for every change of aim. A moving obstacle only changes
+    // where to stop, so keep the knots while the same arc is held.
+    if(sampled!==curve){
+      let far=0
+      for(let i=0;i<knots;i++){
+        curve.getPoint(i/(knots-1),way.value[i])
+        if(i)far+=way.value[i].distanceTo(way.value[i-1])
+      }
+      reach.value=far;sampled=curve
     }
-    reach.value=far
     line.uniforms.t.value=landing.uniforms.t.value=t
     line.uniforms.stop.value=stop;line.uniforms.open.value=landing.uniforms.open.value=shown
     blend(line.uniforms,state,dt,cut)
@@ -178,13 +184,13 @@ export function leapGuide(scene){
       dummy.scale.setScalar((i%3===0?.78:.36)*Math.min(1,u*9,(stop-u)*14+.15)*(.86+.14*Math.sin(t*3-i*.5)))
       dummy.updateMatrix();preview.setMatrixAt(i,dummy.matrix)
     }
-    preview.instanceMatrix.needsUpdate=true
+    upload(preview.instanceMatrix,preview.count)
     if(blocked){
       warning.position.copy(blocked.point).addScaledVector(up,.68)
       warning.lookAt(s.p.x,warning.position.y,s.p.z)
       warning.scale.setScalar(.94+.063*Math.cos(t*4))
     }else{
-      curve.getPoint(1,landing.rose.position)
+      landing.rose.position.copy(way.value[knots-1])
       const near=ground.copy(landing.rose.position).distanceTo(s.p)
       landing.rose.scale.setScalar((aim.b>=0?1.35:1.05)*(.6+.4*shown)*clamp(.8+near*.012,1,1.4))
       landing.uniforms.gold.value=T.MathUtils.damp(landing.uniforms.gold.value,aim.b>=0?1:0,9,dt)

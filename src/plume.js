@@ -65,7 +65,27 @@ export function plume(parent,count=220){
   points.frustumCulled=false
   points.renderOrder=20
   parent.add(points)
-  let next=0
+  let next=0,first=count,end=0
+  // Writes run consecutively around the ring, even between pictures.
+  // Keep one span on each side of the wrap until Three has uploaded it.
+  for(const attr of [born,heading])attr.onUpload(()=>attr.clearUpdateRanges())
+  function touch(attr,at){
+    const ranges=attr.updateRanges,last=ranges[ranges.length-1]
+    if(!last){attr.addUpdateRange(at,4);attr.needsUpdate=true}
+    else if(at===last.start+last.count)last.count+=4
+    else if(!at&&last.start)attr.addUpdateRange(0,4)
+  }
+  function tick(t){
+    if(t<time.value){first=0;end=count}
+    time.value=t
+    // Keep the original blend order, including both ends of a live wrap.
+    // Only trim expired ends, well past the shader's float-time cutoff.
+    const now=Math.fround(t)
+    while(first<end&&now-birth[4*first+3]>life[going[4*first+3]]+.1)first++
+    while(end>first&&now-birth[4*end-1]>life[going[4*end-1]]+.1)end--
+    if(first>=end){first=count;end=0;g.setDrawRange(0,0)}
+    else g.setDrawRange(first,end-first)
+  }
   // One seed for all of them. Nothing in the layout of the world draws on it.
   let k=61
   const dice=()=>(k=(k*16807)%2147483647)/2147483647-.5
@@ -73,16 +93,12 @@ export function plume(parent,count=220){
     const at=next*4
     birth[at]=p.x+dice()*spread*.2;birth[at+1]=p.y;birth[at+2]=p.z+dice()*spread*.2;birth[at+3]=time.value
     going[at]=x+dice()*spread;going[at+1]=y+dice()*spread*.6;going[at+2]=z+dice()*spread;going[at+3]=kind
-    born.addUpdateRange(at,4);heading.addUpdateRange(at,4)
-    born.needsUpdate=heading.needsUpdate=true
+    touch(born,at);touch(heading,at)
+    first=Math.min(first,next);end=Math.max(end,next+1)
+    g.setDrawRange(first,end-first)
     next=(next+1)%count
   }
-  return {points,emit,tick:t=>{
-    time.value=t
-    // A tab left in the background, or Light without points in view, may
-    // skip uploads. Start the list of changes afresh when it grows long.
-    if(born.updateRanges.length>count){born.clearUpdateRanges();heading.clearUpdateRanges()}
-  }}
+  return {points,emit,tick}
 }
 // Give a steady stream at any frame rate: how many are due after dt.
 export function valve(){

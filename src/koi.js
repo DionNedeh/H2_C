@@ -198,27 +198,39 @@ const flowing=`
 `
 export function stream(scene,curve,first){
   const g=joint(scene),length=curve.getLength(),slices=clamp(Math.ceil(length*3.4),60,170)
-  const centre=[],nrm=[],bin=[],lace=[],coil=[],index=[],frames=[]
+  const rows=slices+1,count=2*rows*braid.length
+  const channel=(n,size=3)=>new T.BufferAttribute(new Float32Array(n*size),size)
+  const centre=channel(count),nrm=channel(count),bin=channel(count),lace=channel(count,4),coil=channel(count,4)
+  const index=new Uint16Array(6*braid.length*slices)
   const axis=v(1,0,0),side=v(),point=v(),tangent=v()
+  // Every strand uses the same frame. Write the first one directly
+  // into the buffers, with one arc-length lookup for both samples.
   for(let i=0;i<=slices;i++){
-    curve.getTangentAt(i/slices,tangent)
+    const t=curve.getUtoTmapping(i/slices)
+    curve.getTangent(t,tangent)
     side.crossVectors(tangent,axis).normalize();axis.crossVectors(side,tangent).normalize()
-    frames.push([curve.getPointAt(i/slices,point).toArray(),axis.toArray(),side.toArray()])
+    curve.getPoint(t,point)
+    for(let k=2*i;k<=2*i+1;k++){
+      centre.setXYZ(k,point.x,point.y,point.z);nrm.setXYZ(k,axis.x,axis.y,axis.z);bin.setXYZ(k,side.x,side.y,side.z)
+    }
   }
-  for(const [radius,phase,twist,half,made] of braid){
-    const from=centre.length/3
-    frames.forEach(([p,n,b],i)=>{
-      for(const s of [-1,1]){
-        centre.push(...p);nrm.push(...n);bin.push(...b)
-        lace.push(s,made,length*i/slices,i/slices);coil.push(radius,phase,twist,half)
+  for(let j=0;j<braid.length;j++){
+    const [radius,phase,twist,half,made]=braid[j],from=2*j*rows
+    if(j)for(const attr of [centre,nrm,bin])attr.array.copyWithin(3*from,0,6*rows)
+    for(let i=0;i<=slices;i++){
+      const k=from+2*i
+      lace.setXYZW(k,-1,made,length*i/slices,i/slices);lace.setXYZW(k+1,1,made,length*i/slices,i/slices)
+      coil.setXYZW(k,radius,phase,twist,half);coil.setXYZW(k+1,radius,phase,twist,half)
+      if(i){
+        const a=6*(j*slices+i-1)
+        index[a]=k-2;index[a+1]=k-1;index[a+2]=k+1
+        index[a+3]=k-2;index[a+4]=k+1;index[a+5]=k
       }
-      if(i){const k=from+2*i;index.push(k-2,k-1,k+1,k-2,k+1,k)}
-    })
+    }
   }
   const geometry=new T.BufferGeometry()
-  for(const [name,data,size] of [['position',centre,3],['nrm',nrm,3],['bin',bin,3],['lace',lace,4],['coil',coil,4]])
-    geometry.setAttribute(name,new T.Float32BufferAttribute(data,size))
-  geometry.setIndex(index);geometry.computeBoundingSphere();geometry.boundingSphere.radius+=1
+  for(const [name,data] of Object.entries({position:centre,nrm,bin,lace,coil}))geometry.setAttribute(name,data)
+  geometry.setIndex(new T.BufferAttribute(index,1));geometry.computeBoundingSphere();geometry.boundingSphere.radius+=1
   const uniforms={t:{value:0},pointScale,span:{value:length},rider:{value:new T.Vector2(-99,0)},grow:{value:1e3},pulse:{value:-9},fade:{value:1},
     core:{value:rgb(first?0xfff0bd:0xe9fdff)},glow:{value:rgb(first?0xffa437:0x55cdff)},deep:{value:rgb(first?0xff5f3c:0x9a6bff)}}
   const cloth=new T.Mesh(geometry,new T.ShaderMaterial({uniforms,side:T.DoubleSide,forceSinglePass:true,...blended,
@@ -279,16 +291,17 @@ export function stream(scene,curve,first){
   cloth.name='Koi path'
   g.add(cloth)
   // Glints carried along in the current, each over its own short stretch.
-  const beads=[],attrs=[],flow=[],rnd=random(916)
-  for(let j=0;j<1500;j++){
-    const u=rnd(),p=curve.getPointAt(u,point)
-    beads.push(p.x,p.y,p.z);curve.getTangentAt(u,tangent);flow.push(tangent.x,tangent.y,tangent.z)
-    attrs.push(u,rnd()*tau,.082+rnd()**4*.351)
+  const beads=channel(1500),attrs=channel(beads.count),flow=channel(beads.count),rnd=random(916)
+  for(let j=0;j<beads.count;j++){
+    const u=rnd(),t=curve.getUtoTmapping(u)
+    curve.getPoint(t,point);curve.getTangent(t,tangent)
+    beads.setXYZ(j,point.x,point.y,point.z);flow.setXYZ(j,tangent.x,tangent.y,tangent.z)
+    attrs.setXYZ(j,u,rnd()*tau,.082+rnd()**4*.351)
   }
   const drops=new T.BufferGeometry()
-  drops.setAttribute('position',new T.Float32BufferAttribute(beads,3))
-  drops.setAttribute('flow',new T.Float32BufferAttribute(flow,3))
-  drops.setAttribute('phase',new T.Float32BufferAttribute(attrs,3))
+  drops.setAttribute('position',beads)
+  drops.setAttribute('flow',flow)
+  drops.setAttribute('phase',attrs)
   g.add(new T.Points(drops,new T.ShaderMaterial({
     uniforms:{t:uniforms.t,pointScale,span:uniforms.span,grow:uniforms.grow,fade:uniforms.fade,rider:uniforms.rider,fire:{value:rgb(first?0xffaa36:0x77dcff)}},
     depthWrite:false,blending:T.AdditiveBlending,transparent:true,
@@ -346,8 +359,9 @@ export function stream(scene,curve,first){
         // Nose first, whichever way that is.
         if(Math.abs(pace)>.02)dirSign=Math.sign(pace)
       }
-      curve.getTangentAt(trail,dir).multiplyScalar(dirSign)
-      swim(curve.getPointAt(trail,here).addScaledVector(up,.61+.51*hold+.152*Math.sin(t*3)),dir,t,rider?1:0)
+      const at=curve.getUtoTmapping(trail)
+      curve.getTangent(at,dir).multiplyScalar(dirSign)
+      swim(curve.getPoint(at,here).addScaledVector(up,.61+.51*hold+.152*Math.sin(t*3)),dir,t,rider?1:0)
     },
     dispose(){
       // The other koi still wear this shape. Only the silk is its own.
