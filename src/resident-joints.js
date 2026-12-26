@@ -1,7 +1,7 @@
 import * as T from 'three'
 import {joint} from './art.js'
 import {v} from './motion.js'
-import {bend} from './rig-batches.js'
+import {bend,jointIndices} from './rig-batches.js'
 
 // Give a finished part a row of joints along `path`, one at each cut. Between
 // two cuts the surface follows one joint. Around a cut it blends over to the
@@ -29,7 +29,7 @@ export function limber(group,path,cuts){
   for(const m of group.children){
     if(!m.isMesh)continue
     const {position}=m.geometry.attributes,n=position.count
-    const index=new Uint16Array(n*4),weight=new Uint8Array(n*4)
+    const index=jointIndices(n,names.length),weight=new Uint8Array(n*4)
     let u=0
     for(let i=0;i<n;i++){
       // A hair is one loose triangle. It goes wherever its root does.

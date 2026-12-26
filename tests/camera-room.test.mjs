@@ -210,3 +210,31 @@ test('the way round is short, never into another wall, and none at all in the op
   const beside={x:-1.4,y:0,z:-1.8,r:.7,h:4},other=sidestep({obstacles:[trunk,beside],walkers:[]})(at,0,.245,5.4,.5)
   assert.ok(other<=0,'It went into the wall')
 })
+
+test('a clear centre needs only five rays, but both edges can send the lens round a post',()=>{
+  const at=new T.Vector3(0,1.22,0)
+  let casts=0
+  const walkers={*[Symbol.iterator](){casts++}}
+  for(const sign of [-1,1]){
+    // The centre ray and its neighbours miss the post. Only the edge of the
+    // straight view touches it, on the second ray to one side.
+    const pole=post(sign*3*Math.sin(.16),-3*Math.cos(.16),0,4,.004)
+    const around=sidestep({obstacles:[pole],walkers})
+    casts=0
+    assert.equal(around(at,Math.PI,.245,5.4,1.28),0)
+    assert.equal(casts,5)
+    assert.equal(around(at,0,.245,5.4,1.28),sign*.08)
+  }
+})
+
+test('a resting boom still anticipates the second ray and can skip every wider turn',()=>{
+  let casts=0
+  const boom=cameraBoom({range:(p,ray,span)=>{
+    casts++
+    return ray.x<-.2?.4:ray.x<-.1?4.5:span
+  }})
+  const dt=.05,zoom=boom.step(dt,new T.Vector3(),0,0,5,5)
+  const u=2/11,goal=4.5*(5/4.5)**(u*u*(3-2*u))
+  assert.equal(zoom,goal*(5/goal)**Math.exp(-dt*7))
+  assert.equal(casts,5)
+})

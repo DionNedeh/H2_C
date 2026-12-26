@@ -45,7 +45,7 @@ export function flatScene(scene){
   // a skin that hangs elsewhere, so they never rest while they are hidden.
   let dens=new Uint8Array(0),posed=new Uint8Array(0),within=new Int32Array(0),reach=new Float64Array(0),asleep=new Uint8Array(0),wet=new Uint8Array(0)
   let rows=new Int32Array(0),leap=new Int32Array(0),count=0
-  const seen=[],casters=[],shades=[]
+  const seen=[],casters=[],shades=[],mirrors=[],reflected=[]
   let castBalls=new Float64Array(0)
   const planes=new Float64Array(24),frustum=new T.Frustum(),clip=new T.Matrix4(),ball=new T.Sphere()
   // A joint of this branch holds something that draws, somebody reads where it
@@ -100,7 +100,7 @@ export function flatScene(scene){
     }
     for(let i=size-1;i>0;i--){
       if(roles[i])holds[i]=1
-      if(all[i].layers.mask&4)wet[i]=1
+      if(all[i].layers.mask&4||kinds[i]===OTHER)wet[i]=1
       if(holds[i])holds[above[i]]=1
       if(wet[i])wet[above[i]]=1
     }
@@ -115,6 +115,16 @@ export function flatScene(scene){
     // Only what draws, and what holds it.
     count=0
     for(let k=1;k<size;k=past[k])list(k)
+    // The lake sees only layer 2. Keep the first member of each reflected
+    // branch (a lamp or a whole walking house) in scene order. Those roots
+    // join layer 2 at construction. Three still checks every layer inside
+    // them, including a keeper fading out of view.
+    mirrors.length=0
+    for(let i=1;i<size;){
+      if(!wet[i])i=past[i]
+      else if(all[i].layers.mask&4||roles[i]===WHOLE){mirrors.push(all[i]);i=past[i]}
+      else i++
+    }
   }
   function list(i){
     if(!holds[i])return
@@ -220,7 +230,7 @@ export function flatScene(scene){
       if(!(far<=reach[k]))reach[k]=far
     }
   }
-  function gather(){
+  function gather(mask,shadows){
     renew()
     let n=0,m=0
     for(let row=0;row<count;){
@@ -230,7 +240,7 @@ export function flatScene(scene){
       if(role===WHOLE){
         for(let k=within[i];k>=0;k=within[k])reach[k]=Infinity
         seen[n++]=o
-        if(o.castShadow||o.children.length){castBalls[4*m+3]=Infinity;casters[m++]=o}
+        if(shadows&&(o.castShadow||o.children.length)){castBalls[4*m+3]=Infinity;casters[m++]=o}
         row=leap[row]
         continue
       }
@@ -238,15 +248,15 @@ export function flatScene(scene){
         if(o.frustumCulled){
           wrap(i,o)
           const at=8*i+4,x=balls[at],y=balls[at+1],z=balls[at+2],r=balls[at+3]
-          if(!beyond(x,y,z,r))seen[n++]=o
-          if(o.castShadow){
+          if((o.layers.mask&mask)&&!beyond(x,y,z,r))seen[n++]=o
+          if(shadows&&o.castShadow){
             castBalls[4*m]=x;castBalls[4*m+1]=y;castBalls[4*m+2]=z;castBalls[4*m+3]=r
             casters[m++]=o
           }
         }else{
           for(let k=within[i];k>=0;k=within[k])reach[k]=Infinity
-          seen[n++]=o
-          if(o.castShadow){castBalls[4*m+3]=Infinity;casters[m++]=o}
+          if(o.layers.mask&mask)seen[n++]=o
+          if(shadows&&o.castShadow){castBalls[4*m+3]=Infinity;casters[m++]=o}
         }
       }
       row++
@@ -255,12 +265,26 @@ export function flatScene(scene){
   }
   // Three only ever asks the scene for its children. Lend it the short list
   // for the time of one picture.
-  function render(renderer,camera){
-    aim(camera);gather()
+  function draw(renderer,camera,list){
     const {children}=scene
-    scene.children=seen
+    scene.children=list
     try{renderer.render(scene,camera)}
     finally{scene.children=children}
+  }
+  function render(renderer,camera,shadows=true){
+    aim(camera);gather(camera.layers.mask,shadows)
+    draw(renderer,camera,seen)
+  }
+  function mirror(renderer,camera){
+    renew()
+    let n=0
+    for(const o of mirrors){
+      let p=o.parent
+      while(p&&p.visible)p=p.parent
+      if(!p)reflected[n++]=o
+    }
+    reflected.length=n
+    draw(renderer,camera,reflected)
   }
   // The shadow pass need not hear of anything that casts none into its box.
   // This hands back the list to restore after it, if one of our own pictures
@@ -286,5 +310,5 @@ export function flatScene(scene){
     return seen
   }
   scene.updateMatrixWorld=settle
-  return {look,render,shorten}
+  return {look,render,mirror,shorten}
 }

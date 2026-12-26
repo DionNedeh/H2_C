@@ -149,17 +149,18 @@ vec3 heavens(vec3 ray,vec3 rayX,vec3 rayY){
   // Light from the windows settles into a permanent veil across the north.
   // Use a world direction so the same strands are visible through glass
   // and in the sea as Nyx travels between the islands.
-  if(aurora>.001&&ray.y>0.03){
+  // Even at full sway the low hem cannot dip below
+  // .345 - .056 * (1 + .42 + .17) - .021. Spare the waves near the horizon.
+  if(aurora>.001&&ray.y>.23){
     // Two curtains hang from the same winding line, one behind the other.
     // The line itself wanders, and light runs along it like a breath.
     float k=ray.x*4.+ray.z*1.64;
     float fold=sin(k*1.67+clock*.071)+.42*sin(k*4.07-clock*.113)+.17*sin(k*9.3+clock*.19);
-    float breath=.72+.28*sin(k*1.13-clock*.21)+.16*sin(k*2.9+clock*.137);
     float band=ray.y-.345-.056*fold;
     float back=ray.y-.47-.043*sin(k*2.3+1.7-clock*.06)-.02*sin(k*6.1+clock*.09);
     // Below the hem of both there is nothing, and nothing to read.
-    vec3 curtain=vec3(0.);
     if(max(band,back)>-.021){
+      float breath=.72+.28*sin(k*1.13-clock*.21)+.16*sin(k*2.9+clock*.137);
       float kX=rayX.x*4.+rayX.z*1.64,kY=rayY.x*4.+rayY.z*1.64;
       vec3 threads=readAt(weather,vec2(k*.73+.05*fold+clock*.0047,band*.06+.04*sin(k)),vec2(.8*kX,.06*rayX.y),vec2(.8*kY,.06*rayY.y)).rgb;
       float rays=readAt(weather,vec2(k*2.9-clock*.0083+.11*threads.g,.31+band*.05),vec2(3.*kX,.05*rayX.y),vec2(3.*kY,.05*rayY.y)).r;
@@ -167,34 +168,34 @@ vec3 heavens(vec3 ray,vec3 rayX,vec3 rayY){
       float light=smoothstep(-.013,.02,band)*exp(-max(0.,band)/height*2.1)*(1.-smoothstep(.3,.52,band));
       vec3 silk=mix(vec3(.05,.93,.66),vec3(.22,.42,1.),smoothstep(.01,.13,band));
       silk=mix(silk,vec3(.83,.17,.83),smoothstep(.1,.3,band));
-      curtain=light*silk*(.05+.95*smoothstep(.3,.78,rays)*(.3+threads.r));
+      vec3 curtain=light*silk*(.05+.95*smoothstep(.3,.78,rays)*(.3+threads.r));
       float hem=abs(band-.006-.011*threads.g);
       curtain+=vec3(.1,.33,.2)*(1.-smoothstep(.001,.024,hem))*(.25+.9*rays);
       curtain+=vec3(.16,.13,.5)*smoothstep(-.02,.03,back)*exp(-max(0.,back)*9.)*smoothstep(.34,.8,threads.b)*.42;
+      space+=aurora*breath*curtain*(.59-.41*ray.z);
     }
-    space+=aurora*breath*curtain*(.59-.41*ray.z);
-    // The last lanterns make a little moon. The unlit side still catches
-    // the blue of the sea. This function also shades the reflected sky.
-    if(secondMoon>0.&&dot(ray,moonPole)>.937){
-      vec3 tangent=normalize(cross(moonPole,vec3(0.,1.,0.))),upright=cross(tangent,moonPole);
-      vec2 xy=vec2(dot(ray,tangent),dot(ray,upright))*12.7;
-      float radius=length(xy);
-      vec3 color=space+vec3(.36,.24,.43)*exp(-1.46*abs(radius-1.));
-      if(radius<1.02){
-        vec3 n=vec3(xy,sqrt(max(0.,1.-dot(xy,xy))));
-        vec2 uv=n.xy*.23+.017*clock*vec2(.21,0.);
-        vec2 uvX=vec2(dot(rayX,tangent),dot(rayX,upright))*2.921,uvY=vec2(dot(rayY,tangent),dot(rayY,upright))*2.921;
-        float dust=readAt(weather,uv,uvX,uvY).b+.46*readAt(weather,uv*4.3,uvX*4.3,uvY*4.3).r;
-        float noon=dot(n,normalize(vec3(-.96,.26,-.43)));
-        float phase=smoothstep(-.026,.143,noon+.059*(dust-.73));
-        vec3 earthshine=vec3(.112,.146,.379)*(.66+.42*n.z-.17*n.y);
-        vec3 day=vec3(1.73,1.32,.88)*(.54+.71*max(0.,noon));
-        vec3 disc=mix(earthshine,day,phase)*(.66+.55*dust);
-        disc+=pow(1.-n.z,3.)*mix(vec3(.32,.68,.91),vec3(1.,.78,.45),phase);
-        color=mix(color,disc,1.-smoothstep(.991,1.008,radius));
-      }
-      space=mix(space,color,secondMoon);
+  }
+  // The last lanterns make a little moon. The unlit side still catches
+  // the blue of the sea. This function also shades the reflected sky.
+  if(aurora>.001&&ray.y>0.03&&secondMoon>0.&&dot(ray,moonPole)>.937){
+    vec3 tangent=normalize(cross(moonPole,vec3(0.,1.,0.))),upright=cross(tangent,moonPole);
+    vec2 xy=vec2(dot(ray,tangent),dot(ray,upright))*12.7;
+    float radius=length(xy);
+    vec3 color=space+vec3(.36,.24,.43)*exp(-1.46*abs(radius-1.));
+    if(radius<1.02){
+      vec3 n=vec3(xy,sqrt(max(0.,1.-dot(xy,xy))));
+      vec2 uv=n.xy*.23+.017*clock*vec2(.21,0.);
+      vec2 uvX=vec2(dot(rayX,tangent),dot(rayX,upright))*2.921,uvY=vec2(dot(rayY,tangent),dot(rayY,upright))*2.921;
+      float dust=readAt(weather,uv,uvX,uvY).b+.46*readAt(weather,uv*4.3,uvX*4.3,uvY*4.3).r;
+      float noon=dot(n,normalize(vec3(-.96,.26,-.43)));
+      float phase=smoothstep(-.026,.143,noon+.059*(dust-.73));
+      vec3 earthshine=vec3(.112,.146,.379)*(.66+.42*n.z-.17*n.y);
+      vec3 day=vec3(1.73,1.32,.88)*(.54+.71*max(0.,noon));
+      vec3 disc=mix(earthshine,day,phase)*(.66+.55*dust);
+      disc+=pow(1.-n.z,3.)*mix(vec3(.32,.68,.91),vec3(1.,.78,.45),phase);
+      color=mix(color,disc,1.-smoothstep(.991,1.008,radius));
     }
+    space=mix(space,color,secondMoon);
   }
   // At train height the viewer sees farther down the curve of the sea.
   // The lower atmosphere and ocean share the same scattering color.

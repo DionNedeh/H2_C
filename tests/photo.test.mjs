@@ -145,6 +145,30 @@ test('leaves the game exactly as it was',()=>{
   assert.ok(!photo.open)
 })
 
+test('only a new edge or size repaints the preview frame, and leaving frees it',()=>{
+  const {el,events}=page(),camera=view(),overlay=el('photoFrame'),log=[]
+  overlay.getContext=()=>ink(log)
+  const photo=photoMode({el,camera,player:{floor:{name:'Pier'}},parts:()=>[],world:{subject:()=>subject(camera)},changed(){}})
+  const tap=code=>photo.key({code,preventDefault(){},target:null})
+  photo.enter()
+  assert.equal(overlay.width,0)
+  tap('KeyF')
+  assert.deepEqual([overlay.width,overlay.height],[1600,900])
+  assert.ok(log.length>0)
+  log.length=0
+  tap('KeyT');tap('KeyN');events.resize[0]()
+  assert.equal(log.length,0)
+  globalThis.devicePixelRatio=1.5;events.resize[0]()
+  assert.deepEqual([overlay.width,overlay.height],[2400,1350])
+  assert.ok(log.length>0)
+  tap('Backspace')
+  assert.equal(overlay.width,0)
+  tap('KeyF')
+  assert.equal(overlay.width,2400)
+  photo.leave()
+  assert.deepEqual([overlay.width,overlay.height],[0,0])
+})
+
 test('paints every look and frame with the strokes of the preview',()=>{
   const blends=new Set(['multiply','screen','soft-light','saturation','color','overlay'])
   assert.equal(looks[0].layers.length,0)

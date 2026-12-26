@@ -8,6 +8,12 @@ export function queueRig(body,options={}){
   rigs.set(body,options)
 }
 
+// Bone numbers are unnormalized vertex attributes. A byte can name all
+// 256 joints without rounding, including joint 255.
+export function jointIndices(count,bones){
+  return bones<=256?new Uint8Array(count*4):new Uint16Array(count*4)
+}
+
 const dyes=new WeakSet()
 export function solidColor(material){
   dyes.add(material)
@@ -135,7 +141,7 @@ function channel(pieces,name,size,count){
     return out
   })
 }
-function pack(pieces,weighted,cell){
+function pack(pieces,weighted,boneCount,cell){
   let count=0,total=0
   for(const {geometry:g} of pieces){
     count+=g.attributes.position.count
@@ -145,11 +151,17 @@ function pack(pieces,weighted,cell){
   for(const [name,size] of [['position',3],['normal',3],['uv',2],['color',3]]){
     if(name==='color'||pieces.some(o=>o.geometry.attributes[name]))attributes[name]=channel(pieces,name,size,count)
   }
-  const shape=o=>[o.geometry.attributes.position.id,o.geometry.index?.id??'',o.userData.bends?o.geometry.attributes.skinIndex.id:''].join(':')
-  const {skinIndex,skinWeight,index,shadow}=cached(pieces[0].geometry.attributes.position,'joints'+pieces.map(shape).join('/')+'/'+weighted+'/'+(pieces[0].castShadow?cell:0),()=>{
-    const skinIndex=new T.BufferAttribute(new Uint16Array(count*4),4)
+  const shape=({geometry:g,skeleton})=>{
+    const a=g.attributes
+    return [a.position.id,g.index?.id,skeleton?.bones.length,a.skinIndex?.id,a.skinWeight?.id].join(':')
+  }
+  const {skinIndex,skinWeight,index,shadow}=cached(pieces[0].geometry.attributes.position,'joints'+pieces.map(shape).join('/')+'/'+weighted+'/'+cell,()=>{
+    const skinIndex=new T.BufferAttribute(jointIndices(count,boneCount),4)
     const skinWeight=new T.BufferAttribute(weighted?new Float32Array(count*4):new Uint8Array(count*4),4,!weighted)
-    let index=new T.BufferAttribute(count>65535?new Uint32Array(total):new Uint16Array(total),1)
+    // Loose triangles such as fur already come in draw order. Only build an
+    // index when a piece uses one or the shadow needs a second triangle list.
+    let index=null
+    if(cell||pieces.some(o=>o.geometry.index))index=new T.BufferAttribute(count>65535?new Uint32Array(total):new Uint16Array(total),1)
     let start=0,cursor=0,bone=0
     for(const part of pieces){
       const g=part.geometry,a=g.attributes,n=a.position.count
@@ -164,12 +176,14 @@ function pack(pieces,weighted,cell){
         }
         bone++
       }
-      const length=g.index?.count??n
-      for(let j=0;j<length;j++)index.array[start++]=cursor+(g.index?g.index.array[j]:j)
+      if(index){
+        const length=g.index?.count??n
+        for(let j=0;j<length;j++)index.array[start++]=cursor+(g.index?g.index.array[j]:j)
+      }
       cursor+=n
     }
     let shadow={start:0,count:total}
-    const coarse=cell&&pieces[0].castShadow?simplify({position:attributes.position,skinIndex,skinWeight},index.array,cell):null
+    const coarse=cell?simplify({position:attributes.position,skinIndex,skinWeight},index.array,cell):null
     // Cloth is a sparse grid already. A copy that saves next to nothing there
     // would only move the hem.
     if(coarse&&coarse.length<total*.8){
@@ -199,7 +213,7 @@ function combine(body,groups,{hairs,height=.8,radius=2.6,shadowCell=0}){
     }
   }
   const skeleton=new T.Skeleton(bones,inverses)
-  const {attributes,index,shadow}=pack(pieces,weighted,shadowCell)
+  const {attributes,index,shadow}=pack(pieces,weighted,bones.length,pieces[0].castShadow?shadowCell:0)
   let start=0
   for(const [material,parts] of groups){
     const geometry=new T.BufferGeometry()

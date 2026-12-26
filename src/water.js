@@ -525,7 +525,7 @@ export function waters(scene,common){
   }
   // Limit the reflected scene to walking houses. Their actual leg positions
   // feed the small capillary waves whether or not a reflection is requested.
-  scene.userData.reflect=(renderer,camera,p,high)=>{
+  scene.userData.reflect=(renderer,camera,p,high,drawMirror)=>{
     enabled.value=0
     if(!high||p.x>2||p.z< -57||p.z>3)return
     camera.getWorldDirection(dir)
@@ -544,7 +544,8 @@ export function waters(scene,common){
     try{
       renderer.shadowMap.autoUpdate=false
       renderer.setRenderTarget(reflection);renderer.setClearColor(0,0)
-      renderer.render(scene.parent||scene,mirror)
+      if(drawMirror)drawMirror(renderer,mirror)
+      else renderer.render(scene.parent||scene,mirror)
     }finally{
       renderer.shadowMap.autoUpdate=shadow
       renderer.setRenderTarget(target,face,mip)

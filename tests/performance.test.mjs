@@ -96,6 +96,20 @@ test('the light pool matches a full stable distance sort, including ties, handof
   assert.deepEqual(pick(sources.slice(0,1),sources[0]),[sources[0],null,null,null,null,null,null])
 })
 
+test('Light leaves a room without keeping its lamps or searching the streets for replacements',()=>{
+  const scene=new T.Scene(),lights=lighting(scene),eye=new T.PerspectiveCamera(),{renderer,seen}=onlooker()
+  seen.size=[960,540];lights.resize(renderer,false)
+  const p=new T.Vector3(),room={},lamps=scene.children.filter(o=>o.isPointLight&&o.layers.test(eye.layers)).slice(2)
+  scene.userData.lanterns=[1,2,3].map(x=>new T.Vector3(x,1,0))
+  lights.render(renderer,eye,{p,room},false)
+  assert.equal(lamps.filter(l=>l.intensity>0).length,3)
+  scene.userData.lanterns={[Symbol.iterator](){assert.fail('searched the streets')}}
+  lights.render(renderer,eye,{p},false)
+  assert.equal(lamps.length,6)
+  assert.ok(lamps.every(l=>l.intensity===0))
+  lights.dispose()
+})
+
 test('patches share buffers and keep triangles crossing a cell or screen edge',()=>{
   const scene=new T.Scene(),g=new T.BufferGeometry()
   g.setAttribute('position',new T.Float32BufferAttribute([

@@ -1,6 +1,6 @@
 import {promptText,writePrompt,showDevice,usingPad} from './prompts.js'
 import * as T from 'three'
-import {prepareDraws,checkFixed,releaseDraws} from './rendering.js'
+import {prepareDraws,checkFixed,releaseDraws,shaderDraws} from './rendering.js'
 import {paving} from './grove.js'
 import {createPlayer, v, angleDiff, heading, clamp, obstacles} from './motion.js'
 import {createPad} from './gamepad.js'
@@ -929,12 +929,16 @@ if(__QA__)window.debugNyx={
 }
 // Three uploads a texture when it is first drawn. Do that ahead of time too.
 function uploadTextures(root){
-  const images=new Set()
+  const images=new Set(),seen=new Set()
+  function scan(m){
+    if(seen.has(m))return
+    seen.add(m)
+    for(const value of Object.values(m))if(value?.isTexture&&!value.isRenderTargetTexture)images.add(value)
+    for(const {value} of Object.values(m.uniforms??{}))if(value?.isTexture&&!value.isRenderTargetTexture)images.add(value)
+  }
   root.traverse(o=>{
-    for(const m of [o.material??[]].flat()){
-      const values=[...Object.values(m),...Object.values(m.uniforms??{}).map(u=>u.value)]
-      for(const value of values)if(value?.isTexture&&!value.isRenderTargetTexture)images.add(value)
-    }
+    if(Array.isArray(o.material))o.material.forEach(scan)
+    else if(o.material)scan(o.material)
   })
   for(const image of images)renderer.initTexture(image)
 }
@@ -976,8 +980,9 @@ function besidesStreets(){
   walk(scene,near)
   // Three only asks what there is to draw. It takes the lamps from the scene.
   const only=draws=>({traverse:visit=>draws.forEach(visit),traverseVisible(){}})
-  for(let i=0;i<others.length;i+=24)later(()=>prepare([only(others.slice(i,i+24))],true))
-  return only(near)
+  const streets=shaderDraws(others)
+  for(let i=0;i<streets.length;i+=24)later(()=>prepare([only(streets.slice(i,i+24))],true))
+  return only(shaderDraws(near))
 }
 T.DefaultLoadingManager.onLoad=async()=>{
   T.DefaultLoadingManager.onLoad=undefined

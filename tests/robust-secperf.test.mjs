@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import {getEventListeners} from 'node:events'
 import {readFileSync} from 'node:fs'
 import * as T from 'three'
 import {blackouts} from '../src/blackout.js'
@@ -105,6 +106,7 @@ test('losing the context while shaders compile never leaves the game waiting for
   // An ordinary compile still ends by itself, and a failure is still heard.
   await lights.compile({...renderer,compileAsync:async()=>{}},new T.Group(),new T.PerspectiveCamera(),true)
   await assert.rejects(lights.compile({...renderer,compileAsync:async()=>{throw Error('no driver')}},new T.Group(),new T.PerspectiveCamera(),true),/no driver/)
+  assert.equal(getEventListeners(domElement,'webglcontextrestored').length,0)
   lights.dispose()
 })
 

@@ -3,7 +3,7 @@ import {notes,phrases} from './journey.js'
 import {beatCenter,needle,melody} from './voyage.js'
 import {prisms} from './almanac.js'
 import {cityOf} from './isles.js'
-import {portrait,setTokens,shrug} from './dialogue.js'
+import {portrait,speaker,setTokens,shrug} from './dialogue.js'
 import {sketch} from './wares.js'
 import {bells,gauge,hands,prism,shellArt,isle,berth,padlock,doorArt} from './puzzle-art.js'
 
@@ -26,6 +26,18 @@ export function fieldUI(el,s){
     if(shown===markup)return
     shown=markup;face.innerHTML=markup;face.hidden=!markup
   }
+  // Each portrait gets fresh SVG ids. Keep the last still one just for
+  // this panel so it needn't replace the whole drawing every frame.
+  // Luna's animated eyelids keep their existing timing.
+  let sitter,image
+  function faceOf(name){
+    const person=speaker(name)
+    if(!person)return ''
+    if(person!==sitter||person.kind==='moon'){
+      sitter=person;image=portrait(name)
+    }
+    return image
+  }
   function steps(done,all){
     const want=all>1?all:0
     if(dots.children.length!==want)dots.replaceChildren(...Array.from({length:want},()=>document.createElement('i')))
@@ -43,7 +55,7 @@ export function fieldUI(el,s){
   let heard=-2,progress=0,echo=-1,round=-1
   function innsCall(q){
     if(q.stage==='choose'){
-      dress('berth');look(portrait('Orla'));steps(0,0)
+      dress('berth');look(faceOf('Orla'));steps(0,0)
       stage('berth',()=>{art.innerHTML=[0,1].map(i=>'<span>'+berth(i)+'</span>').join('')})
       ;[...art.children].forEach((node,i)=>node.classList.toggle('lit',i===q.berth))
       return
@@ -81,8 +93,9 @@ export function fieldUI(el,s){
         ['race','nursery','vigil'].includes(kind)?'Start':'Close')
       const end=kind==='finale'&&index===d.lines.length-1
       dress('talk');stage('',null);steps(index,d.lines.length)
-      look(end?isle(0):portrait(heading)||(d.creature?sketch(d.creature.kind):d.door?doorArt:''))
-      panel.classList.toggle('sketched',!!d.creature&&!portrait(heading))
+      const picture=faceOf(heading)
+      look(end?isle(0):picture||(d.creature?sketch(d.creature.kind):d.door?doorArt:''))
+      panel.classList.toggle('sketched',!!d.creature&&!picture)
       if(end)heading='✦   '+heading+'   ✦'
     }else if(kind==='rail'){
       heading='Cato     /     Midnight departures'
@@ -93,7 +106,7 @@ export function fieldUI(el,s){
         'East, to Pendulum Quay and the clock that lost a minute.',
         'North, to the Glass Landing and the lantern ray nursery.'][d.choice]
       help='[A] / [S] / [D]  ·  Choose     [E]  ·  Board'
-      dress('tickets');stage('',null);steps(0,0);look(portrait('Cato'))
+      dress('tickets');stage('',null);steps(0,0);look(faceOf('Cato'))
     }else if(kind==='return'){
       heading=cityOf(s.last).name+'     /     Departures'
       text='Return to the High Belfry in Vesper?'

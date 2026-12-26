@@ -30,6 +30,18 @@ test('the aurora is left out only below both of its curtains',()=>{
   const [low,sway]=numbers(sky,/float hem=abs\(band-([.\d]+)-([.\d]+)\*threads\.g\)/),[wide]=numbers(sky,/smoothstep\(\.001,([.\d]+),hem\)/)
   const [veil]=numbers(sky,/smoothstep\((-[.\d]+),[.\d]+,back\)/)
   assert.ok(sway>=0&&stop<=Math.min(light,low-wide,veil))
+  // The two heights are linear in the five waves. Try every combination
+  // of their extremes right at the lowest ray that can enter the shader.
+  const [gate]=numbers(sky,/if\(aurora>\.001&&ray\.y>([.\d]+)\)\{/)
+  const heights=sky.match(/float fold=[^]*?float back=[^;]+;/)[0]
+  const high=new Function('ray','k','clock','sin',heights.replaceAll('float ','let ')+'return Math.max(band,back)')
+  const waves=heights.match(/sin\(/g).length
+  for(let mask=0;mask<2**waves;mask++){
+    let i=0
+    assert.ok(high({y:gate},0,0,()=>mask&(1<<i++)?1:-1)<stop)
+  }
+  // The second moon has a halo that reaches below both curtains.
+  assert.match(sky,/if\(aurora>\.001&&ray\.y>0\.03&&secondMoon>0\./)
 })
 
 test('the film on the sand ends where no wave, stain or lace has ever been',()=>{

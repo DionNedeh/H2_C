@@ -33,7 +33,8 @@ const scenery={
   './interiors.js':`export const interiors=()=>Object.assign(()=>[],{preload:()=>null})`,
   './citizens.js':`export const dressCast=()=>{}`,
   './grove.js':`export const paving=()=>({})`,
-  './rendering.js':`export const prepareDraws=()=>{},checkFixed=()=>{},releaseDraws=()=>{}`,
+  './rendering.js':`export const prepareDraws=()=>{},checkFixed=()=>{},releaseDraws=()=>{}
+    export {shaderDraws} from './src/rendering.js'`,
   './sound.js':`export const soundscape=levels=>(stage.levels=levels,{unlock(){},sound(){},cue(kind){stage.cues.push(kind)},pause(on,still=false){stage.quiet=on;stage.still=still},update(){stage.heard++},refresh(){}})`,
   // A picture needs a context that is alive. Setting its size wipes it.
   './light.js':`export const lighting=()=>({resize(){},prepareSun:()=>null,dispose(){},compile:renderer=>stage.compile(renderer),

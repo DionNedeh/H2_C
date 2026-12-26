@@ -7,11 +7,13 @@ import {spline} from './forms.js'
 // Loading asks for the same few colours hundreds of thousands of times.
 // Convert each one once, and hand out copies that callers may change.
 const swatches=new Map()
-export function rgb(c){
-  if(typeof c!=='number')return new T.Color(c)
+function swatchOf(c){
   let swatch=swatches.get(c)
   if(!swatch)swatches.set(c,swatch=new T.Color(c))
-  return new T.Color().copy(swatch)
+  return swatch
+}
+export function rgb(c){
+  return typeof c==='number'?new T.Color().copy(swatchOf(c)):new T.Color(c)
 }
 export const random=seed=>()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296)
 
@@ -198,25 +200,43 @@ export function sweep(points,radii,aspect=1,sides=12,steps=20,gradient=null){
 // Batch thousands of plant and architectural parts into a small set of draw calls.
 export function batcher(g){
   const batches=new Map(),dummy=new T.Object3D()
+  function grow(data){
+    const next=new Float32Array(data.length*2)
+    next.set(data)
+    return next
+  }
   function put(type,col,x,y,z,a,b=a,c=a,rx=0,ry=0,rz=0,light=false,frame=null){
     const variant=variants[type]
     const base=variant?variant[0]:type
     const key=base+light+(variant?'finish':'')
-    if(!batches.has(key))batches.set(key,{shape:geo[base],surface:!!variant,light,entries:[]})
+    let batch=batches.get(key)
+    if(!batch)batches.set(key,batch={shape:geo[base],light,count:0,matrices:new Float32Array(16*8),colors:new Float32Array(3*8),ids:variant?[]:null})
     dummy.position.set(x,y,z);dummy.scale.set(a,b,c);dummy.rotation.set(rx,ry,rz,'YXZ');dummy.updateMatrix()
     if(frame)dummy.matrix.premultiply(frame)
-    batches.get(key).entries.push([dummy.matrix.clone(),rgb(col),variant?.[1]])
+    // Snapshot the numbers before the next placement reuses the frame and
+    // tint. No need to keep a Matrix4 and a Color for every leaf.
+    const i=batch.count++
+    if(i*16===batch.matrices.length){
+      batch.matrices=grow(batch.matrices)
+      batch.colors=grow(batch.colors)
+    }
+    dummy.matrix.toArray(batch.matrices,16*i)
+    const tint=typeof col==='number'?swatchOf(col):rgb(col)
+    tint.toArray(batch.colors,3*i)
+    if(variant)batch.ids.push(variant[1])
   }
   function flush(){
-    for(const {shape,light,entries,surface} of batches.values()){
+    for(const {shape,light,count,matrices,colors,ids} of batches.values()){
+      const surface=!!ids
       const model=surface?shape.clone():shape
-      if(surface)model.setAttribute('finishId',new T.InstancedBufferAttribute(Float32Array.from(entries,e=>e[2]),1))
+      if(surface)model.setAttribute('finishId',new T.InstancedBufferAttribute(new Float32Array(ids),1))
       const material=surface&&finishes.enamel?finishes.enamel:light?lit(0xffffff):matte
-      const m=new T.InstancedMesh(model,material,entries.length)
+      const m=new T.InstancedMesh(model,material,count)
       m.userData.fixture=true
       m.userData.detailPlan=shape.userData.detailPlan
       m.userData.architecture=surface||shape===geo.cube||shape===geo.twig||shape===geo.post||shape===geo.pole||shape===geo.spike
-      entries.forEach(([matrix,c],i)=>{m.setMatrixAt(i,matrix);m.setColorAt(i,c)})
+      m.instanceMatrix.array.set(matrices.subarray(0,16*count))
+      m.instanceColor=new T.InstancedBufferAttribute(colors.slice(0,3*count),3)
       m.castShadow=!light&&[geo.post,geo.pole,geo.rock,geo.ford,geo.crown,geo.spike,geo.cube,geo.twig].includes(shape)
       m.receiveShadow=!light&&(surface||[geo.rock,geo.crown,geo.bud,geo.leaf,geo.shard,geo.post].includes(shape))
       g.add(fixed(m))

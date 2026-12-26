@@ -104,7 +104,6 @@ export function ribbonSet(parent,count=6,length=48){
   const at=(name,point,part)=>geometry.setAttribute(name,new T.InterleavedBufferAttribute(buffer,4,point*width+part*4))
   at('p0',0,0);at('p1',3,0)
   for(let i=0;i<4;i++){at('a'+i,1,i);at('b'+i,2,i)}
-  geometry.instanceCount=total-3
   const now={value:0}
   const mesh=new T.Mesh(geometry,new T.ShaderMaterial({uniforms:{now},vertexShader:vertex,fragmentShader:fragment,side:T.DoubleSide,forceSinglePass:true,...blended}))
   mesh.name='Ribbons';mesh.frustumCulled=false;mesh.visible=false;mesh.renderOrder=2
@@ -128,6 +127,10 @@ export function ribbonSet(parent,count=6,length=48){
   // Lead a ribbon on to this place. The look may change along its way.
   function draw(id,p,dt,look){
     const s=strands[id]
+    // Everything beyond the last used ring still has a birth of -10000.
+    // Keep the whole ring, including the three repeated points, until the
+    // air clears. A strand at rest may still be fading behind a new one.
+    geometry.instanceCount=Math.max(geometry.instanceCount,Math.min((id+1)*block,total-3))
     if(!s.on){
       s.on=true;s.owed=0;s.x=p.x;s.y=p.y;s.z=p.z;s.vx=s.vy=s.vz=0
       write(id,s.cursor,p.x,p.y,p.z,clock-dt,true,look)
@@ -158,6 +161,7 @@ export function ribbonSet(parent,count=6,length=48){
   }
   function blank(){
     for(let k=0;k<total;k++)data[k*width+3]=-1e4
+    geometry.instanceCount=0
     lo=0;hi=total;clock=0;until=-1
     for(const s of strands)s.on=false
   }

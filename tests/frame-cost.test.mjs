@@ -172,6 +172,56 @@ test('the short list is handed back even when a picture fails',()=>{
   assert.equal(scene.children,children)
 })
 
+test('the lake sees the same lights and moving houses in order without walking the town',()=>{
+  const scene=new T.Scene(),flat=flatScene(scene),{children}=scene,camera=new T.PerspectiveCamera()
+  camera.layers.set(2)
+  const road=new T.Group(),house=new T.Group(),door=new T.Mesh(),lamp=new T.PointLight(),sun=new T.DirectionalLight()
+  for(const o of [lamp,house,door,sun])o.layers.enable(2)
+  scene.add(lamp,road,sun);road.add(house);house.add(door)
+  const town=new T.Group()
+  scene.add(town)
+  for(let i=0;i<100;i++)town.add(new T.Mesh())
+  const reflected=root=>{
+    const ids=[]
+    root.traverseVisible(o=>{if(o.layers.test(camera.layers)&&(o.isLight||o.isMesh))ids.push(o.id)})
+    return ids
+  }
+  function check(){
+    scene.updateMatrixWorld()
+    const wanted=reflected(scene)
+    flat.mirror({render(root,eye){
+      assert.equal(eye,camera)
+      assert.deepEqual(reflected(root),wanted)
+      assert.ok(!root.children.includes(town))
+    }},camera)
+    assert.equal(scene.children,children)
+  }
+  check()
+  road.visible=false;check()
+  road.visible=true;door.layers.set(3);check()
+  door.layers.enable(2);check()
+  const cellar=new T.Group(),window=new T.Mesh()
+  window.layers.enable(2);cellar.add(window);road.add(cellar);check()
+  house.removeFromParent();check()
+  assert.throws(()=>flat.mirror({render(){throw Error('lost')}},camera),/lost/)
+  assert.equal(scene.children,children)
+})
+
+test('a shadow-only batch skips the colour list and Light builds no shadow list',()=>{
+  const scene=new T.Scene(),camera=new T.PerspectiveCamera(),flat=flatScene(scene)
+  const face=new T.Mesh(),depth=new T.Mesh()
+  face.frustumCulled=depth.frustumCulled=false
+  depth.layers.set(3);depth.castShadow=true
+  scene.add(face,depth);scene.updateMatrixWorld()
+  for(const high of [true,false,true]){
+    flat.render({render(root){
+      assert.deepEqual(root.children,[face])
+      flat.shorten([])
+      assert.deepEqual(root.children,high?[depth]:[])
+    }},camera,high)
+  }
+})
+
 // ---- A graphics card that only remembers what it was told ----
 const enums={VERSION:7938,SHADING_LANGUAGE_VERSION:35724,SCISSOR_BOX:3088,VIEWPORT:2978,ACTIVE_UNIFORMS:35718,ACTIVE_ATTRIBUTES:35721}
 const F=5126,V2=35664,V3=35665,V4=35666,M3=35675,M4=35676

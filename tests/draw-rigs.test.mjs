@@ -6,7 +6,7 @@ import {createNyx} from '../src/nyx.js'
 import {resident,orderParcel} from '../src/citizens.js'
 import {familiar} from '../src/nightlife.js'
 import {prepareDraws,checkFixed} from '../src/rendering.js'
-import {simplify} from '../src/rig-batches.js'
+import {queueRig,simplify} from '../src/rig-batches.js'
 
 function paintOnly(t){
   const paint=new Proxy({},{get:(o,k)=>o[k]??(()=>paint)})
@@ -14,6 +14,42 @@ function paintOnly(t){
   globalThis.document={createElement:()=>({getContext:()=>paint})}
   t.after(()=>{if(original)globalThis.document=original;else delete globalThis.document})
 }
+
+test('packed triangles keep their corners, material ranges and last joint across the byte boundary',()=>{
+  const triangle=new T.BufferGeometry()
+  triangle.setAttribute('position',new T.Float32BufferAttribute([0,0,0, 0,1,0, 0,0,1],3))
+  const reversed=triangle.clone().setIndex([2,1,0])
+  const first=new T.MeshBasicMaterial(),second=new T.MeshBasicMaterial()
+  function pack(n,last=triangle){
+    const root=new T.Group()
+    for(let i=0;i<n;i++){
+      const end=i===n-1,part=new T.Mesh(end?last:triangle,end?second:first)
+      part.userData.rigid=true;part.castShadow=true;part.position.x=i
+      root.add(part)
+    }
+    queueRig(root)
+    prepareDraws(root)
+    root.updateMatrixWorld()
+    return root.children
+  }
+  for(const n of [256,257]){
+    const [a,b]=pack(n),{skinIndex}=b.geometry.attributes
+    assert.equal(skinIndex.normalized,false)
+    assert.equal(skinIndex.array.BYTES_PER_ELEMENT,n===256?1:2)
+    assert.equal(a.geometry.index,null)
+    assert.equal(b.geometry.index,null)
+    assert.deepEqual(a.geometry.drawRange,{start:0,count:3*(n-1)})
+    assert.deepEqual(b.geometry.drawRange,{start:3*(n-1),count:3})
+    assert.deepEqual(b.getVertexPosition(3*n-1,v()),v(n-1,0,1))
+    a.onBeforeShadow()
+    assert.deepEqual(a.geometry.drawRange,{start:0,count:3*n})
+    a.onAfterShadow()
+    assert.deepEqual(a.geometry.drawRange,{start:0,count:3*(n-1)})
+    assert.equal(pack(n)[0].geometry.attributes.skinIndex,skinIndex)
+  }
+  const [mixed]=pack(2,reversed)
+  assert.deepEqual([...mixed.geometry.index.array],[0,1,2,5,4,3])
+})
 
 // Compare the actual posed vertices in each pass. Draw order can change,
 // so accumulate spatial moments over the submitted triangles.
