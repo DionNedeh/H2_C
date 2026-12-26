@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {plantRows} from './mesh-data.js'
 import {canopyLight} from './canopy.js'
 import {stirSource,intoLeaf,windy,lensFade} from './wind.js'
 import {random,rgb} from './art.js'
@@ -50,13 +51,14 @@ function trim(g,bare){
 export function grove(scene){
   const map=new T.TextureLoader().load(flora)
   map.colorSpace=T.SRGBColorSpace;map.anisotropy=4
-  const rnd=random(4588),queue=[[],[],[],[]]
-  const dummy=new T.Object3D()
-  function put(id,x,y,z,w,h,yaw,lean,roll,color,brightness){
+  const rnd=random(4588),queue=Array.from({length:4},plantRows)
+  const dummy=new T.Object3D(),down=new T.Matrix4().makeRotationZ(Math.PI)
+  function put(id,x,y,z,w,h,yaw,lean,roll,color,brightness,hanging=false){
     dummy.position.set(x,y,z)
     dummy.rotation.set(lean,yaw,roll,'YXZ');dummy.scale.set(w,h,w)
     dummy.updateMatrix()
-    queue[id].push([dummy.matrix.clone(),rgb(color).multiplyScalar(brightness)])
+    if(hanging)dummy.matrix.multiply(down)
+    queue[id].add(dummy.matrix,rgb(color).multiplyScalar(brightness))
   }
   // Every spray is dealt from one stream, in the order the world is planted.
   // A later planting brings its own, and the rest keep the hand they had.
@@ -96,10 +98,9 @@ export function grove(scene){
   function vine(x,y,z,yaw,scale){
     for(let i=0;i<6;i++){
       const offset=(rnd()-.5)*1.05*scale
+      // Green sprays normally grow up. Turn them over at the ledge.
       put(i===1?0:1,x+Math.cos(yaw)*offset,y+.16,z-Math.sin(yaw)*offset,.56*scale,(.7+rnd()*1.55)*scale,
-        yaw+rnd()-.5,.088,rnd()*.36-.18,i===1?0xeea9fa:0x7eaa8c,1)
-      // The green sprays normally grow up. Turn this one over at the ledge.
-      if(i!==1)queue[1].at(-1)[0].multiply(new T.Matrix4().makeRotationZ(Math.PI))
+        yaw+rnd()-.5,.088,rnd()*.36-.18,i===1?0xeea9fa:0x7eaa8c,1,i!==1)
     }
   }
   // A window box stands three flower sprays along its sill: foxgloves for a
@@ -118,8 +119,7 @@ export function grove(scene){
     const k=sillRnd()*.1-.05,h=.4+.14*sillRnd()
     put(1,x+dx*k-dz*.06,y-.084*h-.016,z+dz*k+dx*.06,h*1.2,h,back+k*3,-.1-.1*sillRnd(),sillRnd()*.3-.15,0xe5ddff,.8+sillRnd()*.3)
     const t=sillRnd()-.5,w=.42+.12*sillRnd(),e=t*(.88-w)
-    put(1,x+dx*e-dz*.22,y+.1,z+dz*e+dx*.22,w,.28+.05*sillRnd(),yaw+sillRnd()*.3-.15,-.55-.2*sillRnd(),sillRnd()*.2-.1,0x7eaa8c,1)
-    queue[1].at(-1)[0].multiply(new T.Matrix4().makeRotationZ(Math.PI))
+    put(1,x+dx*e-dz*.22,y+.1,z+dz*e+dx*.22,w,.28+.05*sillRnd(),yaw+sillRnd()*.3-.15,-.55-.2*sillRnd(),sillRnd()*.2-.1,0x7eaa8c,1,true)
   }
   function build(){
     queue.forEach((entries,id)=>{
@@ -173,12 +173,11 @@ export function grove(scene){
           outgoingLight=outgoingLight*.78+diffuseColor.rgb*lightFactor*vec3(.35,.29,.48);
           #include <opaque_fragment>`)
       }
-      const m=new T.InstancedMesh(g,mat,entries.length)
+      const m=entries.draw(g,mat)
       m.receiveShadow=true
       // Leaves are costly to light. Draw them after the solid things that
       // often stand in front, and ahead of the ground they cover.
       m.renderOrder=4
-      entries.forEach(([matrix,col],i)=>{m.setMatrixAt(i,matrix);m.setColorAt(i,col)})
       scene.add(m)
     })
   }

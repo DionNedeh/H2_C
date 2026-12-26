@@ -3,6 +3,7 @@ import * as T from 'three'
 import {random,mesh,rgb,joint,sharpStops} from './art.js'
 import {elevation,shore} from './land.js'
 import {tileSurface} from './visibility.js'
+import {MeshRows} from './mesh-data.js'
 import {moorings} from './vesper.js'
 import {founded,contactReach,contactShade} from './terrain.js'
 import {dusk} from './lanterns.js'
@@ -61,32 +62,39 @@ export const lawns=[
 ]
 
 function sward(){
-  const pos=[],tint=[],bend=[],indices=[],sites=[]
+  const pos=new MeshRows(3),tint=new MeshRows(3),bend=new MeshRows(1),sites=[]
+  const shade=new T.Color(),sun=new T.Color()
   let paint
   function vertex(x,y,z,col,f){
     pos.push(x,y,z);tint.push(col.r,col.g,col.b);bend.push(f)
   }
   function tuft(rnd,x,z,height,low,tip,count){
-    const shade=low.clone().lerp(tip,.32),sun=low.clone().lerp(tip,.62)
+    shade.copy(low).lerp(tip,.32);sun.copy(low).lerp(tip,.62)
     sites.push([x,z,bend.length,count*5])
     for(let j=0;j<count;j++){
       const a=j*2.4+rnd()*.35,c=Math.cos(a),s=Math.sin(a),h=height*(.51+.867*rnd())
       const r=.021+.176*rnd(),aX=x+r*c,aZ=z+r*s,y=elevation(aX,aZ)-.035,w=.011+rnd()*.023
       const curl=(.19+.86*rnd())*h,lift=h*(.87+.26*rnd())
-      const at=bend.length
       vertex(aX+w*s,y,aZ-w*c,low,0);vertex(aX-w*s,y,aZ+w*c,low,0)
       vertex(aX+.79*w*s+curl*.26*c,y+h*.681,aZ-.79*w*c+curl*.26*s,s>c?sun:shade,h*.29)
       vertex(aX-.79*w*s+curl*.26*c,y+h*.67,aZ+.79*w*c+curl*.26*s,s>c?shade:sun,h*.29)
       vertex(aX+curl*c,y+lift,aZ+curl*s,tip,h)
-      indices.push(at,at+1,at+2,at+2,at+1,at+3,at+2,at+3,at+4)
     }
   }
   function grow(parent,size,reach,thin){
-    const field=new T.BufferGeometry()
-    field.setAttribute('position',new T.Float32BufferAttribute(pos,3))
-    field.setAttribute('color',paint=new T.Float32BufferAttribute(tint,3))
-    field.setAttribute('bend',new T.Float32BufferAttribute(bend,1))
-    field.setIndex(indices)
+    const field=new T.BufferGeometry(),n=bend.length
+    field.setAttribute('position',new T.BufferAttribute(pos.take(),3))
+    field.setAttribute('color',paint=new T.BufferAttribute(tint.take(),3))
+    field.setAttribute('bend',new T.BufferAttribute(bend.take(),1))
+    // Five corners and three faces per blade. The island lawns fit in
+    // 16 bits, the meadow needs 32. Write the final index directly.
+    const ids=new (n>65535?Uint32Array:Uint16Array)(n/5*9)
+    for(let i=0,j=0;i<n;i+=5){
+      ids[j++]=i;ids[j++]=i+1;ids[j++]=i+2
+      ids[j++]=i+2;ids[j++]=i+1;ids[j++]=i+3
+      ids[j++]=i+2;ids[j++]=i+3;ids[j++]=i+4
+    }
+    field.setIndex(new T.BufferAttribute(ids,1))
     return tileSurface(mesh(parent,field,blades(reach)),size,.4,null,reach,thin)
   }
   // The lantern field hands out its pools once they are laid, each with the
@@ -127,8 +135,7 @@ function sward(){
       }
     }
     paint.needsUpdate=true
-    // The buffers keep their own copies of the lists the tufts were sown into.
-    pos.length=tint.length=bend.length=indices.length=sites.length=0
+    sites.length=0
   }
   return {tuft,grow,settle}
 }
@@ -224,9 +231,8 @@ const reach={value:44}
 export function lawn({city,close,street,free,lamps,lampAt,accent,roots}){
   const lawnRnd=random(5171+city.id),turf=sward(),{root,shy,bold,seed}=lawns[city.id-1],low=rgb(root)
   // No tuft stands in the bole of a tree or in a root, which thins from the
-  // bole to its toe. One sown there is dealt its hand all the same, to a
-  // sward that never grows, so that every tuft after it keeps its own.
-  const spare=sward()
+  // bole to its toe. Skip its six random draws per blade so the tufts
+  // after it keep their places without building any discarded geometry.
   const rooted=(x,z)=>roots.some(([ax,az,bx,bz])=>{
     const ux=bx-ax,uz=bz-az,f=Math.min(1,Math.max(0,((x-ax)*ux+(z-az)*uz)/(ux*ux+uz*uz)))
     return Math.hypot(x-ax-f*ux,z-az-f*uz)<.46-.3*f
@@ -237,8 +243,10 @@ export function lawn({city,close,street,free,lamps,lampAt,accent,roots}){
     const height=(.07+lawnRnd()*.17)*Math.min(1,d+.35)
     const tip=rgb(shy).lerp(rgb(bold),.47+.42*Math.sin(x*2.714+z*1.23))
     if(lawnRnd()<.12)tip.set(seed)
-    const bed=rooted(x,z)?spare:turf
-    bed.tuft(lawnRnd,x,z,height,low,tip,d<1.5?8:6)
+    const count=d<1.5?8:6
+    if(rooted(x,z)){
+      for(let j=0;j<6*count;j++)lawnRnd()
+    }else turf.tuft(lawnRnd,x,z,height,low,tip,count)
   }
   const patch=joint(close),cull=turf.grow(patch,7,reach)
   turf.settle(lamps.pools,{lampAt,lampTint:accent})
