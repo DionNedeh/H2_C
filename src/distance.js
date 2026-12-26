@@ -99,7 +99,6 @@ function visibleBatches(scene,src,low,close,distant,{cell=2,ordered=false,roomy=
   // atlas layers. Combine adjacent items on the same shelf into one run.
   for(const ids of ordered?[Array.from({length:src.count},(_,i)=>i)]:cellsOf(src)){
     const level={near:true,bounds:new T.Sphere()},bins=new Map()
-    levels.push(level)
     let previous,run=0
     for(const id of ids){
       src.getMatrixAt(id,m)
@@ -118,13 +117,22 @@ function visibleBatches(scene,src,low,close,distant,{cell=2,ordered=false,roomy=
       bin.box.union(box.expandByScalar(margin))
       bin.ids.push(id)
     }
-    // Reject whole offscreen neighbourhoods before testing each shelf
-    // or flower bed. Use the padded boxes, including all wind motion.
-    if(bins.size>4){
-      level.box=new T.Box3()
-      for(const bin of bins.values())level.box.union(bin.box)
+    // Ordered fixtures on distant shelves and quays all have full detail.
+    // Break long lists into consecutive groups to cull them in bulk
+    // without changing the order of overlapping panels.
+    const members=[...bins.values()]
+    if(ordered&&members.length>32){
+      for(let i=0;i<members.length;i+=32)levels.push({near:true,bounds:level.bounds,bins:members.slice(i,i+32)})
+    }else{
+      level.bins=members
+      levels.push(level)
     }
-    level.bins=[...bins.values()]
+  }
+  // Reject whole offscreen neighbourhoods before testing each shelf
+  // or flower bed. Use the padded boxes, including all wind motion.
+  for(const level of levels)if(level.bins.length>4){
+    level.box=new T.Box3()
+    for(const bin of level.bins)level.box.union(bin.box)
   }
   const matrices=new Float32Array(src.count*16),colors=new Float32Array(src.count*3)
   const finishes=finish&&new Float32Array(src.count)
@@ -172,6 +180,7 @@ function visibleBatches(scene,src,low,close,distant,{cell=2,ordered=false,roomy=
   // choice to the next little changes, so each list is kept and only mended.
   const draws=[null,ordered?src:draw(g,false)],lines=[null,[]]
   if(low)draws.push(draw(low,false)),lines.push([])
+  const straight=!layered&&!low
   const order=layered?(a,b)=>a.range-b.range||a.i-b.i:(a,b)=>a.i-b.i
   const caster=src.castShadow?draw(g,true):null
   let shadowCount=0
@@ -209,9 +218,16 @@ function visibleBatches(scene,src,low,close,distant,{cell=2,ordered=false,roomy=
       attr.needsUpdate=true
     }
   }
+  function copy(batch,bin,n){
+    batch.instanceMatrix.array.set(bin.matrices,16*n)
+    batch.instanceColor.array.set(bin.colors,3*n)
+    if(finish)finish.array.set(bin.finishes,n)
+    bin.offset=n
+  }
   return (p,light,changed,frustum,sun,planes)=>{
     const swept=!!sun?.takes
     let dirty=0,shadows=0,start=Infinity,end=0
+    let count=0,first=Infinity,last=0
     for(const level of levels){
       if(changed){
         const d=p.distanceTo(level.bounds.center)
@@ -237,6 +253,18 @@ function visibleBatches(scene,src,low,close,distant,{cell=2,ordered=false,roomy=
           shadows+=bin.count
         }else if(caster)bin.shadow=-1
         const draw=whole||level.visible&&meets(planes,boxes,bin.i)?level.draw:0
+        // The shelves and buildings have a single mesh and are already
+        // visited in draw order. Pack them on this walk without sorting.
+        if(straight){
+          if(draw){
+            if(bin.offset!==count){
+              copy(draws[1],bin,count)
+              first=Math.min(first,count);last=count+bin.count
+            }
+            count+=bin.count
+          }else bin.offset=-1
+          continue
+        }
         if(bin.draw===draw)continue
         dirty|=bin.draw|draw
         bin.draw=draw;bin.offset=-1
@@ -244,6 +272,11 @@ function visibleBatches(scene,src,low,close,distant,{cell=2,ordered=false,roomy=
       }
     }
     if(caster)write(caster,shadows,start,end,true)
+    if(straight){
+      const batch=draws[1]
+      if(last||batch.visible&&batch.count!==count)write(batch,count,first,last,false)
+      return
+    }
     for(let i=1;i<draws.length;i++){
       if(!(dirty&i))continue
       const batch=draws[i],line=lines[i]
@@ -257,10 +290,7 @@ function visibleBatches(scene,src,low,close,distant,{cell=2,ordered=false,roomy=
       for(const bin of line){
         if(bin.offset!==n){
           first=Math.min(first,n);last=n+bin.count
-          batch.instanceMatrix.array.set(bin.matrices,16*n)
-          batch.instanceColor.array.set(bin.colors,3*n)
-          if(finish)finish.array.set(bin.finishes,n)
-          bin.offset=n
+          copy(batch,bin,n)
         }
         n+=bin.count
       }

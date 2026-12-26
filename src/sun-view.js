@@ -5,7 +5,15 @@ const reach=.32
 
 // Long lists of boxes keep them as six numbers each, one after the other, and
 // a view as the four numbers of each of its planes.
-export const flatten=boxes=>Float64Array.from(boxes.flatMap(({min,max})=>[min.x,min.y,min.z,max.x,max.y,max.z]))
+export function flatten(boxes){
+  const out=new Float64Array(6*boxes.length)
+  for(let i=0;i<boxes.length;i++){
+    const {min,max}=boxes[i],k=6*i
+    out[k]=min.x;out[k+1]=min.y;out[k+2]=min.z
+    out[k+3]=max.x;out[k+4]=max.y;out[k+5]=max.z
+  }
+  return out
+}
 export function layPlanes({planes},out){
   for(let i=0,k=0;i<6;i++,k+=4){
     const {normal:n,constant}=planes[i]
@@ -98,8 +106,11 @@ export class SunView extends Frustum{
 }
 
 export function encloses(frustum,{min,max}){
-  return frustum.planes.every(({normal:n,constant})=>
-    n.x*(n.x>0?min.x:max.x)+n.y*(n.y>0?min.y:max.y)+n.z*(n.z>0?min.z:max.z)+constant>=0)
+  for(let i=0;i<6;i++){
+    const {normal:n,constant}=frustum.planes[i]
+    if(!(n.x*(n.x>0?min.x:max.x)+n.y*(n.y>0?min.y:max.y)+n.z*(n.z>0?min.z:max.z)+constant>=0))return false
+  }
+  return true
 }
 
 // A copy of the light's view with room to spare. Whatever it selects stays

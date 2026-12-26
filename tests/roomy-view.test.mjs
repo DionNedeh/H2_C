@@ -137,3 +137,41 @@ test('a window that opens from nothing gets a fresh selection on its first real 
     for(const empty of [0,NaN])assert.deepEqual(tried(empty,high),normal,'opened from '+empty)
   }
 })
+
+test('long rows of fixtures compact independently for colour and shadow, in original order',()=>{
+  const root=new T.Group(),batch=batcher(root),sites=[]
+  // Each row spans more than one group. Hide the first or last rows to
+  // exercise both shifted entries and a shorter unchanged prefix.
+  for(const z of [-10,-30,-50])for(let i=0;i<45;i++){
+    const id=sites.length
+    sites.push({x:i%2?2:-2,z})
+    batch.put(id%2?'walnut':'gilt',0x72a000+id,sites[id].x,id*.001,z,.1)
+  }
+  batch.flush()
+  const show=prepareFixtures(root),eye=new T.OrthographicCamera(-8,8,8,-8,.1,60)
+  const [face,shade]=root.children,sun=eye.clone(),shadow=new T.Frustum(),clip=new T.Matrix4()
+  const check=(o,near,far)=>{
+    const ids=sites.map((_,i)=>i).filter(i=>-sites[i].z>near&&-sites[i].z<far)
+    assert.equal(o.visible,ids.length>0)
+    assert.equal(o.count,ids.length)
+    ids.forEach((id,i)=>{
+      const m=new T.Matrix4()
+      o.getMatrixAt(i,m)
+      assert.deepEqual(m.elements.slice(12,15),[sites[id].x,Math.fround(id*.001),sites[id].z])
+      if(o===face){
+        const col=new T.Color()
+        o.getColorAt(i,col)
+        assert.equal(col.getHex(),0x72a000+id)
+        assert.equal(o.geometry.attributes.finishId.getX(i),id%2?2:3)
+      }
+    })
+  }
+  for(const [lo,hi] of [[1,60],[1,40],[22,40],[55,60],[1,20],[1,60]]){
+    eye.near=lo;eye.far=hi;eye.updateProjectionMatrix()
+    sun.near=61-hi;sun.far=61-lo;sun.updateProjectionMatrix()
+    shadow.setFromProjectionMatrix(clip.multiplyMatrices(sun.projectionMatrix,sun.matrixWorldInverse))
+    show(eye,shadow)
+    check(face,lo,hi)
+    shade.onBeforeShadow();check(shade,sun.near,sun.far);shade.onAfterShadow()
+  }
+})
