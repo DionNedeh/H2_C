@@ -49,6 +49,36 @@ function walk(o,list=[]){
   return list
 }
 
+test('matching skins reuse only a live sibling transform and keep independent bind matrices',()=>{
+  const scene=new T.Scene(),parent=new T.Group(),a=new T.SkinnedMesh(),b=new T.SkinnedMesh(),c=new T.SkinnedMesh()
+  scene.add(parent);parent.add(a,b,c)
+  flatScene(scene)
+  c.bindMode=T.DetachedBindMode
+  c.bindMatrix.makeTranslation(7,1,2)
+  let products=0,inverses=0
+  for(const part of [a,b,c]){
+    part.matrixWorld.multiplyMatrices=function(...args){products++;return T.Matrix4.prototype.multiplyMatrices.apply(this,args)}
+    part.bindMatrixInverse.invert=function(){inverses++;return T.Matrix4.prototype.invert.call(this)}
+  }
+  function check(){
+    parent.rotation.y+=.3
+    scene.updateMatrixWorld()
+    for(const part of [a,b,c]){
+      const world=parent.matrixWorld.clone().multiply(part.matrix)
+      assert.deepEqual(part.matrixWorld.elements,world.elements)
+      assert.deepEqual(part.bindMatrixInverse.elements,(part===c?c.bindMatrix.clone():world).invert().elements)
+    }
+  }
+  check()
+  assert.equal(products,1)
+  assert.equal(inverses,2)
+  assert.notEqual(a.matrixWorld,b.matrixWorld)
+  assert.notEqual(a.bindMatrixInverse,b.bindMatrixInverse)
+  b.position.x=1;check()
+  a.position.x=1;check()
+  a.position.x=b.position.x=0;check()
+})
+
 test('everything stands where Three would put it, however it was moved, hidden or taken out',()=>{
   for(const seed of [3,17,91]){
     const a=grove(seed,160),b=grove(seed,160),flat=flatScene(b.scene),x=random(seed+1),y=random(seed+1)
