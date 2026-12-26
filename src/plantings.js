@@ -18,7 +18,12 @@ export function plantings({beds,roadAt,trees}){
     if(roadAt.fine(x,z)<edge||elevation(x,z)<tide+low)return false
     if(!clearOf(x,z,landing,3.1)||!clearOf(x,z,calls,1.5)||squares.some(([a,b,r])=>Math.hypot(a-x,b-z)<r+edge))return false
     if(shops.some(s=>Math.hypot(s.x-x,s.z-z)<2.4||Math.hypot(s.door.x-x,s.door.z-z)<2))return false
-    return !obstacles.some(o=>!o.koiOnly&&o.h>.2&&Math.hypot(o.x-x,o.z-z)<o.r+.12)
+    for(const o of obstacles){
+      if(o.koiOnly||o.h<=.2)continue
+      const span=o.r+.12,dx=o.x-x,dz=o.z-z
+      if(Math.abs(dx)<span&&Math.abs(dz)<span&&Math.hypot(dx,dz)<span)return false
+    }
+    return true
   }
   // Stand a plant in its place, at the foot of any stone that has it already.
   function sow(kind,x,z,size,rnd,tint,{edge=.3,lean=.12,low,stretch}={}){
