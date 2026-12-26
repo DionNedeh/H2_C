@@ -52,10 +52,12 @@ const enclose=(position,ids)=>{
   min.set(a,b,c);max.set(d,e,f)
   return box
 }
-export function tileSurface(mesh,size,wind=0,cover=null,reach=null,thin=null){
-  const {geometry:g,parent}=mesh,position=g.attributes.position
-  const groups=new Map(),index=g.index.array,sparse=[],places=position.array,wide=position.itemSize
-  for(let i=0;i<index.length;i+=3){
+function sortFaces(g,size,wind,cover,thin){
+  const position=g.attributes.position,places=position.array,wide=position.itemSize
+  const groups=new Map(),index=g.index.array,next=new Int32Array(index.length/3)
+  // Link each triangle to the next in its patch. Walking backwards here
+  // keeps the original face order without growing an array for each cell.
+  for(let i=next.length*3-3;i>=0;i-=3){
     const u=index[i]
     // Snake through adjacent columns so a visible edge continues into
     // the next column instead of breaking the draw at every boundary.
@@ -63,25 +65,36 @@ export function tileSurface(mesh,size,wind=0,cover=null,reach=null,thin=null){
     let key=x*65536+(x%2?-z:z)
     // Keep the covered part contiguous at the end of the same index buffer.
     if(cover&&cover.mask[u]&&cover.mask[index[i+1]]&&cover.mask[index[i+2]])key+=2**32
-    let ids=groups.get(key)
-    if(!ids)groups.set(key,ids=[])
-    ids.push(u,index[i+1],index[i+2])
+    next[i/3]=groups.get(key)??-1
+    groups.set(key,i)
   }
-  const cells=[],draws=[]
+  const cells=[],source=index.slice()
   let cursor=0
   for(const key of [...groups.keys()].sort((a,b)=>a-b)){
-    const ids=groups.get(key),box=enclose(position,ids)
-    index.set(ids,cursor)
-    const cell={box:box.expandByScalar(wind),start:cursor,count:ids.length,covered:key>=2**31}
-    cells.push(cell)
-    cursor+=ids.length
-    if(!thin)continue
-    cell.far=sparse.length
-    for(let i=0;i<ids.length;i+=3)if(thin.keep(ids[i]))sparse.push(ids[i],ids[i+1],ids[i+2])
-    cell.few=sparse.length-cell.far
+    const start=cursor
+    for(let i=groups.get(key);i!==-1;i=next[i/3]){
+      index[cursor++]=source[i];index[cursor++]=source[i+1];index[cursor++]=source[i+2]
+    }
+    const box=enclose(position,index.subarray(start,cursor)).expandByScalar(wind)
+    cells.push({box,start,count:cursor-start,covered:key>=2**31})
   }
-  // The thinned patches read the same vertices through a list of their own.
-  const few=thin&&new T.BufferAttribute(new index.constructor(sparse),1),fewDraws=[]
+  if(!thin)return {cells}
+  // Reuse the scratch space for the thinned index, retaining only its
+  // occupied prefix once all patches have been measured.
+  let kept=0
+  for(const cell of cells){
+    cell.far=kept
+    const end=cell.start+cell.count
+    for(let i=cell.start;i<end;i+=3)if(thin.keep(index[i])){
+      source[kept++]=index[i];source[kept++]=index[i+1];source[kept++]=index[i+2]
+    }
+    cell.few=kept-cell.far
+  }
+  return {cells,few:new T.BufferAttribute(source.slice(0,kept),1)}
+}
+export function tileSurface(mesh,size,wind=0,cover=null,reach=null,thin=null){
+  const {geometry:g,parent}=mesh
+  const {cells,few}=sortFaces(g,size,wind,cover,thin),draws=[],fewDraws=[]
   g.computeBoundingSphere()
   function addDraw(pool=draws,ids=g.index){
     const part=new T.BufferGeometry()
@@ -99,7 +112,6 @@ export function tileSurface(mesh,size,wind=0,cover=null,reach=null,thin=null){
     return draw
   }
   parent.remove(mesh)
-  groups.clear()
   if(mesh.castShadow){
     // The sun can see a different set of patches from the viewer.
     for(const cell of cells){
@@ -263,9 +275,10 @@ export function tileGround(mesh,columns,{span=20,mask,height}){
   }
   parent.remove(mesh)
   addDraw().visible=false
-  let used=0
+  let used=0,lastUnder
   return (t,camera)=>{
     const eye=camera.position,under=eye.y<=height,view=planesOf(camera)
+    let changed=under!==lastUnder
     for(let i=0;i<cells.length;i++){
       // One spare metre keeps a patch on the line from changing its mind.
       let k=0
@@ -273,8 +286,12 @@ export function tileGround(mesh,columns,{span=20,mask,height}){
         const d=away(boxes,i,eye)-(level[i]?1:0)
         for(k=1;k<groundSteps.length&&d>=groundSteps[k-1][1];)k++
       }
-      level[i]=k
+      if(level[i]!==k){level[i]=k;changed=true}
     }
+    // A moving eye often selects exactly the same patches. The existing
+    // runs then already cover them, even across the gaps between patches.
+    if(!changed)return
+    lastUnder=under
     let n=0
     for(let k=0;k<groundSteps.length;k++)for(let sunk=0;sunk<=+under;sunk++){
       let run=null,gap=0

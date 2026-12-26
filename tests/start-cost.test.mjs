@@ -8,7 +8,7 @@ const {clone:copyList,applyMatrix4,applyNormalMatrix}=T.BufferAttribute.prototyp
 const {spline}=await import('../src/forms.js')
 const {batcher,random}=await import('../src/art.js')
 const {shaderDraws}=await import('../src/rendering.js')
-const {groundGrid,groundSteps,patchFaces,tileGround}=await import('../src/visibility.js')
+const {groundGrid,groundSteps,patchFaces,tileGround,tileSurface}=await import('../src/visibility.js')
 const {coins}=await import('../src/turf.js')
 const {chores,later,meanwhile,spareTime}=await import('../src/chores.js')
 
@@ -131,6 +131,54 @@ test('a patch of ground keeps its area and its rim at every step',()=>{
     // What no neighbour shares is the rim, one step of the grid at a time.
     assert.equal(edges.size,2*(w+d),`${w} by ${d} in steps of ${step}`)
   }
+})
+
+test('patch sorting preserves overlapping faces, including covered and sparse copies',()=>{
+  const root=new T.Group(),g=new T.BufferGeometry(),mesh=new T.Mesh(g)
+  const pos=[],mask=[],ids=[],order=[]
+  for(let i=0;i<120;i++){
+    const x=(i%3)-1,z=(i%5)-2,a=3*i,wet=i%7<3
+    pos.push(x,0,z,x+.5,0,z,x,0,z+.5)
+    mask.push(1,1,+wet)
+    ids.push(a,a+2,a+1)
+    order.push({wet,x,z:x?-z:z,a})
+  }
+  g.setAttribute('position',new T.Float32BufferAttribute(pos,3))
+  // A trailing vertex that cannot form another triangle stays outside every run.
+  g.setIndex([...ids,1]);root.add(mesh)
+  const original=g.index.array,keep=a=>a%2===0
+  tileSurface(mesh,1,.1,{mask,height:1},null,{from:10,keep})
+  order.sort((a,b)=>a.wet-b.wet||a.x-b.x||a.z-b.z)
+  const face=({a})=>[a,a+2,a+1]
+  assert.equal(g.index.array,original)
+  assert.deepEqual(original,new Uint16Array([...order.flatMap(face),1]))
+  assert.equal(root.children[0].geometry.index.array,original)
+  const sparse=root.children[1].geometry.index.array
+  assert.deepEqual(sparse,new Uint16Array(order.filter(o=>keep(o.a)).flatMap(face)))
+  assert.equal(sparse.buffer.byteLength,sparse.byteLength)
+})
+
+test('a stable ground selection keeps its draw ranges after the detail margin settles',()=>{
+  const root=new T.Group(),g=new T.PlaneGeometry(8,8,8,8).rotateX(-Math.PI/2),mesh=new T.Mesh(g)
+  root.add(mesh)
+  const mask=Uint8Array.from({length:81},(_,i)=>+(i%9<5))
+  const height=groundSteps[0][1]+.4,show=tileGround(mesh,9,{mask,height})
+  const eye=new T.OrthographicCamera(-10,10,10,-10,.01,100)
+  function count(y){
+    eye.position.set(0,y,0);eye.lookAt(0,0,-.01);eye.updateMatrixWorld()
+    show(0,eye)
+    return root.children.reduce((n,o)=>n+(o.visible?o.geometry.drawRange.count:0),0)
+  }
+  const above=height+.1
+  assert.ok(count(above)<8*4*6)
+  assert.equal(count(above),8*4*6)
+  let writes=0
+  const part=root.children[0].geometry
+  part.drawRange=new Proxy(part.drawRange,{set(target,k,v){writes++;target[k]=v;return true}})
+  assert.equal(count(above+.01),8*4*6)
+  assert.equal(writes,0)
+  assert.equal(count(height),8*8*6)
+  assert.equal(count(above),8*4*6)
 })
 
 test('the sea hides exactly the submerged faces of each level, including partial patches',()=>{
