@@ -6,10 +6,25 @@ import * as T from 'three'
 const {clone,computeVertexNormals}=T.BufferGeometry.prototype
 const {clone:copyList,applyMatrix4,applyNormalMatrix}=T.BufferAttribute.prototype
 const {spline}=await import('../src/forms.js')
-const {random}=await import('../src/art.js')
-const {patchFaces}=await import('../src/visibility.js')
+const {batcher,random}=await import('../src/art.js')
+const {shaderDraws}=await import('../src/rendering.js')
+const {groundSteps,patchFaces,tileGround}=await import('../src/visibility.js')
 const {coins}=await import('../src/turf.js')
 const {chores,later,meanwhile,spareTime}=await import('../src/chores.js')
+
+test('shader warmup keeps every material and every change of vertex inputs',()=>{
+  const g=new T.BoxGeometry(),m=new T.MeshStandardMaterial(),n=m.clone()
+  const first=new T.Mesh(g,m),other=new T.Mesh(g,n),same=new T.Mesh(new T.PlaneGeometry(),m)
+  const inst=new T.InstancedMesh(g,m,2),tint=new T.InstancedMesh(g,m,1),skin=new T.SkinnedMesh(g,m)
+  tint.setColorAt(0,new T.Color())
+  const shape=g.clone(),rgba=g.clone()
+  shape.morphAttributes.position=[g.attributes.position.clone()]
+  rgba.setAttribute('color',new T.BufferAttribute(new Float32Array(4*g.attributes.position.count),4))
+  const morph=new T.Mesh(shape,m),alpha=new T.Mesh(rgba,m),group=new T.Mesh(g,[m,n])
+  const draws=[first,other,same,inst,inst,tint,skin,skin,first,morph,first,alpha,first,group,other,first]
+  assert.deepEqual(shaderDraws(draws),[first,other,inst,tint,skin,first,morph,first,alpha,first,group,other,first])
+  assert.deepEqual(shaderDraws([same,first]),[same],'the next canvas gets its own warmup')
+})
 
 const slow={clone,computeVertexNormals},swift={clone:T.BufferGeometry.prototype.clone,computeVertexNormals:T.BufferGeometry.prototype.computeVertexNormals}
 const slowList={clone:copyList,applyMatrix4,applyNormalMatrix},swiftList={}
@@ -60,6 +75,28 @@ test('a line through given points runs where the curve of Three does',()=>{
   }
 })
 
+test('growing a batch keeps every transform, tint and finish in placement order',()=>{
+  const root=new T.Group(),frame=new T.Matrix4(),batch=batcher(root),put=batch.inFrame(frame)
+  const count=77,plain=new T.InstancedMesh(new T.BoxGeometry(),new T.MeshBasicMaterial(),count)
+  const part=new T.Object3D(),paint=new T.Color(),ids=[]
+  for(let i=0;i<count;i++){
+    frame.makeRotationY(.17*i).setPosition(1,i/7,-.3)
+    paint.setRGB(i/80,.52,.18)
+    const tint=i%3?paint:0xdf8041
+    put(i%2?'walnut':'gilt',tint,1,-i,.1,.8,.04,i+1,.2,-.8,i/9)
+    part.position.set(1,-i,.1);part.scale.set(.8,.04,i+1);part.rotation.set(.2,-.8,i/9,'YXZ')
+    part.updateMatrix()
+    plain.setMatrixAt(i,part.matrix.premultiply(frame))
+    plain.setColorAt(i,new T.Color(tint))
+    ids.push(i%2?2:3)
+  }
+  batch.flush()
+  const [draw]=root.children
+  assert.equal(draw.count,count)
+  for(const key of ['instanceMatrix','instanceColor'])assert.deepEqual(draw[key].array,plain[key].array)
+  assert.deepEqual(draw.geometry.attributes.finishId.array,new Float32Array(ids))
+})
+
 test('a patch of ground keeps its area and its rim at every step',()=>{
   const columns=23,flat=(p,q,r)=>{
     const [a,b,c]=[p,q,r].map(k=>[k%columns,Math.floor(k/columns)])
@@ -77,6 +114,38 @@ test('a patch of ground keeps its area and its rim at every step',()=>{
     assert.equal(area,w*d)
     // What no neighbour shares is the rim, one step of the grid at a time.
     assert.equal(edges.size,2*(w+d),`${w} by ${d} in steps of ${step}`)
+  }
+})
+
+test('the sea hides exactly the submerged faces of each level, including partial patches',()=>{
+  const eye=new T.OrthographicCamera(-20,20,20,-20,.1,150)
+  for(const span of [4,5,20]){
+    const root=new T.Group(),g=new T.PlaneGeometry(13,11,13,11).rotateX(-Math.PI/2),land=new T.Mesh(g)
+    root.add(land)
+    const mask=Uint8Array.from({length:14*12},(_,i)=>+(i%14>i/20))
+    const show=tileGround(land,14,{span,mask,height:0})
+    const expected=[]
+    for(const [step] of groundSteps){
+      const dry=[],wet=[]
+      for(let x=0;x<13;x+=span){
+        const rows=[]
+        for(let z=0;z<11;z+=span)rows.push(z)
+        for(const z of x/span%2?rows.reverse():rows){
+          patchFaces(14,x,z,Math.min(span,13-x),Math.min(span,11-z),step,(a,b,c)=>{
+            const list=mask[a]&&mask[b]&&mask[c]?wet:dry
+            list.push(a,b,c)
+          })
+        }
+      }
+      expected.push(...dry,...wet)
+      for(const sign of [1,-1]){
+        eye.position.set(0,sign*(step===1?10:80),0);eye.lookAt(0,0,0);eye.updateMatrixWorld()
+        show(0,eye)
+        const drawn=root.children.filter(o=>o.visible).flatMap(({geometry:{drawRange:{start,count}}})=>[...g.index.array.subarray(start,start+count)])
+        assert.deepEqual(drawn,sign>0?dry:dry.concat(wet))
+      }
+    }
+    assert.deepEqual(g.index.array,new Uint32Array(expected))
   }
 })
 

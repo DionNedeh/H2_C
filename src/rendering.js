@@ -73,6 +73,31 @@ function kindOf(o){
   }
   return 'plain'
 }
+
+// compileAsync still looks up the program for every mesh, even when a
+// thousand patches share it. Keep the first of each run per material.
+// Leave uncommon vertex layouts to Three and remember changes of layout
+// so the last program of each material is still the same one.
+export function shaderDraws(draws){
+  const last=new Map()
+  return draws.filter(o=>{
+    const m=o.material
+    if(Array.isArray(m)){
+      for(const part of m)last.delete(part)
+      return true
+    }
+    const {attributes:a,morphAttributes:b}=o.geometry??{}
+    if(!o.isMesh||o.isBatchedMesh||o.morphTexture||b.position||b.normal||b.color||a.tangent||a.color?.itemSize===4){
+      last.delete(m)
+      return true
+    }
+    const kind=kindOf(o)
+    if(last.get(m)===kind)return false
+    last.set(m,kind)
+    return true
+  })
+}
+
 // Room and LOD branches can be detached during a preset change. Release
 // their GPU listeners too, without retaining retired scenery or effects.
 const registered=new WeakSet(),draws=new Set()

@@ -180,7 +180,7 @@ export function patchFaces(columns,x,z,w,d,step,visit){
 }
 export function tileGround(mesh,columns,{span=20,mask,height}){
   const {geometry:g,parent}=mesh,position=g.attributes.position,rows=position.count/columns
-  const cells=[],index=[]
+  const cells=[]
   for(let cx=0,x=0;x<columns-1;cx++,x+=span){
     const line=[]
     for(let z=0;z<rows-1;z+=span){
@@ -192,15 +192,36 @@ export function tileGround(mesh,columns,{span=20,mask,height}){
     // Go up one column and down the next, so that runs carry on.
     cells.push(...cx%2?line.reverse():line)
   }
-  // What the opaque sea hides follows after the rest of each level.
-  for(const [step] of groundSteps)for(const sunk of [0,1]){
-    for(const cell of cells){
-      const start=index.length
-      patchFaces(columns,cell.x,cell.z,cell.w,cell.d,step,(a,b,c)=>{if(+!!(mask[a]&&mask[b]&&mask[c])===sunk)index.push(a,b,c)})
-      cell.ranges.push([start,index.length-start])
+  // Two triangles per square, plus one for each extra point along a rim.
+  // Reserve the final index once and mark where each level ends.
+  let length=0
+  const ends=groundSteps.map(([step])=>{
+    for(const {w,d} of cells){
+      const across=Math.ceil(w/step),along=Math.ceil(d/step)
+      length+=6*(across*along+w-across+d-along)
     }
+    return length
+  })
+  const index=new Uint32Array(length)
+  let cursor=0
+  // Walk each patch once. Write the faces the sea hides from the other
+  // end, then turn that tail back into the original draw order.
+  for(const [k,[step]] of groundSteps.entries()){
+    const end=ends[k]
+    let wet=end
+    for(const cell of cells){
+      const start=cursor,below=wet
+      patchFaces(columns,cell.x,cell.z,cell.w,cell.d,step,(a,b,c)=>{
+        if(mask[a]&&mask[b]&&mask[c]){index[--wet]=a;index[--wet]=b;index[--wet]=c}
+        else{index[cursor++]=a;index[cursor++]=b;index[cursor++]=c}
+      })
+      cell.ranges.push([start,cursor-start],[end-below,below-wet])
+    }
+    for(const cell of cells)cell.ranges.at(-1)[0]+=cursor
+    index.subarray(cursor,end).reverse()
+    cursor=end
   }
-  g.setIndex(new T.BufferAttribute(new Uint32Array(index),1))
+  g.setIndex(new T.BufferAttribute(index,1))
   g.computeBoundingSphere()
   const boxes=flatten(cells.map(c=>c.box)),draws=[],level=new Uint8Array(cells.length)
   function addDraw(){
