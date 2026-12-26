@@ -68,6 +68,62 @@ test('packed triangles keep their corners, material ranges and last joint across
   assert.deepEqual([...mixed.geometry.index.array],[0,1,2,5,4,3])
 })
 
+test('shared joints keep piece boundaries in shadows and respect different attachment layouts',()=>{
+  const triangle=new T.BufferGeometry()
+  triangle.setAttribute('position',new T.Float32BufferAttribute([0,0,0, 0,1,0, 0,0,1],3))
+  const fabric=new T.MeshBasicMaterial()
+  function pack(split){
+    const root=new T.Group(),left=new T.Group(),right=new T.Group()
+    root.add(left,right)
+    for(let i=0;i<4;i++){
+      const part=new T.Mesh(triangle,fabric),parent=i<split?left:right
+      part.userData.rigid=part.castShadow=true
+      if(i===3)part.position.x=.5
+      parent.add(part)
+    }
+    queueRig(root,{shadowCell:.05})
+    prepareDraws(root)
+    left.position.x=-2;right.position.x=3
+    root.updateMatrixWorld()
+    const draw=root.children.find(o=>o.isSkinnedMesh)
+    assert.deepEqual(draw.skeleton.bones,[left,right,right])
+    draw.onBeforeShadow()
+    assert.equal(draw.geometry.drawRange.count,12)
+    draw.onAfterShadow()
+    for(let i=0;i<4;i++)assert.equal(draw.getVertexPosition(3*i,v()).x,i<split?-2:i===3?3.5:3)
+    return draw.geometry.attributes.skinIndex
+  }
+  const a=pack(1),b=pack(2)
+  assert.notEqual(a,b)
+  assert.equal(pack(1),a)
+})
+
+test('a weighted seam can refer to the same four joints in the opposite order',()=>{
+  const root=new T.Group(),cloth=new T.MeshStandardMaterial()
+  const bones=[-8,-4,4,8].map(x=>{
+    const bone=new T.Bone()
+    bone.position.x=x;root.add(bone)
+    return bone
+  })
+  const triangle=new T.BufferGeometry()
+  triangle.setAttribute('position',new T.Float32BufferAttribute([0,0,0, 0,1,0, 0,0,1],3))
+  triangle.setAttribute('skinIndex',new T.Uint8BufferAttribute(Array(3).fill([0,1,2,3]).flat(),4))
+  triangle.setAttribute('skinWeight',new T.Float32BufferAttribute(Array(3).fill([.125,.25,.125,.5]).flat(),4))
+  for(const order of [bones,[...bones].reverse()]){
+    const seam=new T.SkinnedMesh(triangle,cloth)
+    seam.userData.rigid=true
+    seam.bind(new T.Skeleton(order,order.map(()=>new T.Matrix4())),new T.Matrix4())
+    root.add(seam)
+  }
+  queueRig(root)
+  prepareDraws(root)
+  root.updateMatrixWorld()
+  const draw=root.children.find(o=>o.isSkinnedMesh)
+  assert.equal(draw.skeleton.bones.length,4)
+  assert.deepEqual(draw.getVertexPosition(0,v()),v(2.5,0,0))
+  assert.deepEqual(draw.getVertexPosition(3,v()),v(-2.5,0,0))
+})
+
 // Compare the actual posed vertices in each pass. Draw order can change,
 // so accumulate spatial moments over the submitted triangles.
 function measure(root,depth){

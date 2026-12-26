@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {pointScale} from './rendering.js'
+import {upload} from './upload.js'
 import {v,obstacles} from './motion.js'
 import {elevation} from './land.js'
 import {facadeDistance} from './sight.js'
@@ -70,14 +71,6 @@ function aura(){
   card.name='Luna aura'
   card.frustumCulled=false
   return {card,uniforms}
-}
-
-// Each picture rewrites every vertex it draws, so a shorter draw can
-// replace the pending upload even when the previous picture was hidden.
-function upload(attribute,count){
-  attribute.clearUpdateRanges()
-  if(count<attribute.count)attribute.addUpdateRange(0,count*attribute.itemSize)
-  attribute.needsUpdate=true
 }
 
 // Ribbons of light that lie along the path a point has really taken. One

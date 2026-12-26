@@ -14,6 +14,9 @@ const old=Object.getOwnPropertyDescriptor(globalThis,'document')
 const brush=new Proxy({},{get:(o,k)=>o[k]??(()=>brush)})
 globalThis.document={createElement:()=>({getContext:()=>brush})}
 const {magic}=await import('../src/magic.js')
+const {leapGuide}=await import('../src/aim.js')
+const {stream}=await import('../src/koi.js')
+const {plume,puff}=await import('../src/plume.js')
 const {sparkPool,recipes,drip}=await import('../src/fx.js')
 const {ribbonSet,dye,trailOf,shed}=await import('../src/trails.js')
 const {footing,rates}=await import('../src/footwork.js')
@@ -69,6 +72,33 @@ test('the guide uploads all marks since its last draw, including a change of pat
     q.travel=travel;tick()
     const start=Math.max(0,q.road.keys.findIndex(key=>key.s>=travel))
     assert.deepEqual(geometry.drawRange,{start,count:q.road.keys.length-start})
+  }
+})
+
+test('a plume keeps both sides of a wrap until upload and trims only spent puffs',()=>{
+  const mist=plume(new T.Group(),8),g=mist.points.geometry,{birth,going}=g.attributes
+  const emit=(n,kind)=>{for(let i=0;i<n;i++)mist.emit(kind,v(i,2,3),0,1,0)}
+  mist.tick(5);emit(6,puff.spark)
+  assert.deepEqual(g.drawRange,{start:0,count:6})
+  for(const attr of [birth,going])attr.onUploadCallback()
+  mist.tick(6);emit(2,puff.smoke)
+  assert.deepEqual(g.drawRange,{start:6,count:2})
+  mist.tick(6.1);emit(3,puff.steam)
+  assert.deepEqual(g.drawRange,{start:0,count:8})
+  for(const attr of [birth,going])assert.deepEqual(attr.updateRanges,[{start:24,count:8},{start:0,count:12}])
+  mist.tick(9)
+  assert.deepEqual(g.drawRange,{start:6,count:2})
+  mist.tick(11)
+  assert.equal(g.drawRange.count,0)
+  mist.tick(6.2)
+  assert.deepEqual(g.drawRange,{start:0,count:8})
+  // Several turns of the entire ring without presenting a picture.
+  emit(36,puff.splash)
+  for(const attr of [birth,going]){
+    const sent=new Float32Array(attr.array.length)
+    assert.ok(attr.updateRanges.length<=2)
+    for(const {start,count} of attr.updateRanges)sent.set(attr.array.subarray(start,start+count),start)
+    assert.deepEqual(sent,attr.array)
   }
 })
 
@@ -333,6 +363,47 @@ test('the shaders and the draws they need stay few and share one program per kin
   const buffer=fx.sparks.mesh.geometry.attributes.s0.data
   assert.equal(buffer.updateRanges.length,1)
   assert.ok(buffer.updateRanges[0].start+buffer.updateRanges[0].count<=buffer.array.length)
+})
+
+test('a woven path keeps its triangle order and takes one distance lookup per frame and glint',()=>{
+  const curve=natural.curve.clone(),lookup=curve.getUtoTmapping
+  let calls=0
+  curve.getUtoTmapping=function(u){calls++;return lookup.call(this,u)}
+  const path=stream(new T.Group(),curve,true)
+  const {geometry:g}=path.g.getObjectByName('Koi path'),{position,lace}=g.attributes
+  const drops=path.g.children.find(o=>o.isPoints).geometry.attributes
+  const slices=T.MathUtils.clamp(Math.ceil(path.length*3.4),60,170)
+  assert.equal(calls,slices+1+drops.phase.count)
+  const indices=[]
+  for(let i=0;i<position.count;i+=2){
+    const row=i/2%(slices+1),p=natural.curve.getPointAt(row/slices).toArray().map(Math.fround)
+    for(const j of [i,i+1]){
+      assert.deepEqual(v().fromBufferAttribute(position,j).toArray(),p)
+      assert.equal(lace.getX(j),j===i?-1:1)
+    }
+    if(row)indices.push(i-2,i-1,i+1,i-2,i+1,i)
+  }
+  assert.deepEqual(g.index.array,new Uint16Array(indices))
+})
+
+test('a held aim reuses its knots while the beads keep moving and a new aim resamples',()=>{
+  const scene=new T.Group(),guide=leapGuide(scene),curve=natural.curve.clone(),get=curve.getPoint
+  const beads=scene.children.find(o=>o.isInstancedMesh),line=scene.getObjectByName('Leap line')
+  const s={p:v(),aim:{curve,b:-1}}
+  let calls=0
+  curve.getPoint=function(t,out){calls++;return get.call(this,t,out)}
+  guide(0,1/60,s)
+  const {way}=line.material.uniforms
+  assert.equal(calls,way.value.length+beads.count)
+  calls=0;s.aim.blocked={t:.35,point:v()}
+  guide(.1,1/60,s)
+  assert.equal(calls,beads.count)
+  assert.deepEqual(beads.instanceMatrix.updateRanges,[{start:0,count:16*beads.count}])
+  s.aim={curve:new T.CatmullRomCurve3([v(),v(3,5,1),v(7,1,3)]),b:1}
+  guide(.2,1/60,s)
+  assert.deepEqual(beads.instanceMatrix.updateRanges,[])
+  assert.deepEqual(way.value,s.aim.curve.getPoints(way.value.length-1))
+  assert.deepEqual(scene.getObjectByName('Leap landing').position,way.value.at(-1))
 })
 
 test('a leap that was never woven comes undone, and one that was stays',()=>{

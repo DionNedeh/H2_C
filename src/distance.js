@@ -75,6 +75,20 @@ function partition(source,low,ids){
   return {near,far,sphere:near.boundingSphere}
 }
 
+// For an affine instance each world axis reaches its two extremes at
+// opposite corners. Pick those coordinates directly, adding the terms in
+// the same order as Box3.applyMatrix4, even for a reflected or sheared mesh.
+function instanceBox(box,extent,matrix){
+  const e=matrix.elements
+  if(e[3]||e[7]||e[11]||e[15]!==1||extent.isEmpty())return box.copy(extent).applyMatrix4(matrix)
+  const {min,max}=extent
+  for(let i=0;i<3;i++){
+    const a=e[i],b=e[i+4],c=e[i+8],d=e[i+12]
+    box.min.setComponent(i,a*(a<0?max.x:min.x)+b*(b<0?max.y:min.y)+c*(c<0?max.z:min.z)+d)
+    box.max.setComponent(i,a*(a<0?min.x:max.x)+b*(b<0?min.y:max.y)+c*(c<0?min.z:max.z)+d)
+  }
+}
+
 // A plan without a simpler shape draws the full one, up to its close range.
 // Fixed scenery alone is eligible. Keep the existing 19 m detail decisions,
 // then test smaller groups against each view. A camera cannot decide which
@@ -97,10 +111,12 @@ function visibleBatches(scene,src,low,close,distant,{cell=2,ordered=false,roomy=
   const layered=roomy&&!ordered&&(low||sways)
   // Preserve the original order of overlapping shelf decorations and
   // atlas layers. Combine adjacent items on the same shelf into one run.
-  for(const ids of ordered?[Array.from({length:src.count},(_,i)=>i)]:cellsOf(src)){
+  for(const ids of ordered?[null]:cellsOf(src)){
     const level={near:true,bounds:new T.Sphere()},bins=new Map()
+    const length=ordered?src.count:ids.length
     let previous,run=0
-    for(const id of ids){
+    for(let i=0;i<length;i++){
+      const id=ordered?i:ids[i]
       src.getMatrixAt(id,m)
       item.copy(g.boundingSphere).applyMatrix4(m)
       level.bounds.union(item)
@@ -109,13 +125,14 @@ function visibleBatches(scene,src,low,close,distant,{cell=2,ordered=false,roomy=
       if(ordered&&location!==previous)run++
       const key=ordered?run:location
       previous=location
-      if(!bins.has(key))bins.set(key,{box:new T.Box3(),ids:[],draw:0,offset:-1,shadow:-1})
-      const bin=bins.get(key)
+      let bin=bins.get(key)
+      if(!bin)bins.set(key,bin={box:new T.Box3(),ids:ordered?null:[],count:0,draw:0,offset:-1,shadow:-1})
       // Include both detail levels and the full wind excursion.
-      box.copy(extent).applyMatrix4(m)
+      instanceBox(box,extent,m)
       const margin=sways?.32*m.getMaxScaleOnAxis()+.03:.002
       bin.box.union(box.expandByScalar(margin))
-      bin.ids.push(id)
+      if(!ordered)bin.ids.push(id)
+      bin.count++
     }
     // Ordered fixtures on distant shelves and quays all have full detail.
     // Break long lists into consecutive groups to cull them in bulk
@@ -136,19 +153,26 @@ function visibleBatches(scene,src,low,close,distant,{cell=2,ordered=false,roomy=
   }
   const matrices=new Float32Array(src.count*16),colors=new Float32Array(src.count*3)
   const finishes=finish&&new Float32Array(src.count)
+  // Ordered runs already occupy consecutive slots. Snapshot the original
+  // streams before the visible prefix starts overwriting the source mesh.
+  if(ordered){
+    matrices.set(src.instanceMatrix.array.subarray(0,matrices.length))
+    colors.set(src.instanceColor.array.subarray(0,colors.length))
+    if(finish)for(let i=0;i<src.count;i++)finishes[i]=finish.getX(i)
+  }
   const color=new T.Color()
   let cursor=0
   const all=levels.flatMap(level=>level.bins),boxes=flatten(all.map(bin=>bin.box))
   for(const [i,bin] of all.entries()){
     const start=cursor
     bin.i=i
-    for(const id of bin.ids){
+    if(ordered)cursor+=bin.count
+    else for(const id of bin.ids){
       src.getMatrixAt(id,m);m.toArray(matrices,16*cursor)
       src.getColorAt(id,color);color.toArray(colors,3*cursor)
       if(finish)finishes[cursor]=finish.getX(id)
       cursor++
     }
-    bin.count=cursor-start
     bin.matrices=matrices.subarray(16*start,16*cursor)
     bin.colors=colors.subarray(3*start,3*cursor)
     if(finish)bin.finishes=finishes.subarray(start,cursor)

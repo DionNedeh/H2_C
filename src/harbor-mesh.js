@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {MeshRows} from './mesh-data.js'
 import {fixed} from './rendering.js'
 import {tau} from './motion.js'
 import {tile} from './harbor-atlas.js'
@@ -17,11 +18,13 @@ export const polar=(x,y,z,r,a)=>[x+r*Math.sin(a),y,z+r*Math.cos(a)]
 // knows the width and height of its face in metres, the number of the house
 // with the side it is on, and the way that side looks.
 export function masonry(parent,material,heading=0,host=null,surveyed=false){
-  const {coords=[],colors=[],uv=[],indices=[]}=host??{}
+  // Moving sets supply ordinary arrays for their own extra attributes.
+  // A static sector and all its branches can stage directly in typed rows.
+  const {coords=new MeshRows(3),colors=new MeshRows(3),uv=new MeshRows(2),indices=new MeshRows(3,Uint32Array)}=host??{}
   // A bridge is modeled along its local X axis. Bake that transform into
   // the adjoining settlement's vertex buffer, avoiding a draw per span.
   const local=host?new T.Vector3():null
-  const lots=surveyed?[]:null,unmarked=[0,0,0,0]
+  const lots=surveyed?new MeshRows(4):null,unmarked=[0,0,0,0]
   let lot=unmarked
   function branch(node,rotation){
     node.updateMatrix()
@@ -35,11 +38,13 @@ export function masonry(parent,material,heading=0,host=null,surveyed=false){
     const ink=tint(hue),s=id===tile.white?.08:.23
     const left=(id%4+.5)*.25,top=1-(Math.floor(id/4)+.5)*.25
     function add(p,k,u,v){
-      if(local)local.fromArray(p).applyMatrix4(parent.matrix).toArray(coords,coords.length)
-      else coords.push(...p)
+      if(local){
+        local.fromArray(p).applyMatrix4(parent.matrix)
+        coords.push(local.x,local.y,local.z)
+      }else coords.push(p[0],p[1],p[2])
       colors.push(ink.r*k,ink.g*k,ink.b*k)
       uv.push(left+(u-.5)*s,top+(v-.5)*s)
-      lots?.push(...lot)
+      if(lots)lots.push(lot[0],lot[1],lot[2],lot[3])
     }
     add(a,low,u0,v0);add(b,low,u1,v0);add(c,high,u1,v1)
     indices.push(vertex,vertex+1,vertex+2)
@@ -116,15 +121,18 @@ export function masonry(parent,material,heading=0,host=null,surveyed=false){
   function flush(name){
     if(!indices.length)return
     const geometry=new T.BufferGeometry()
-    geometry.setAttribute('position',new T.Float32BufferAttribute(coords,3))
-    geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3))
-    geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
-    if(lots)geometry.setAttribute('lot',new T.Float32BufferAttribute(lots,4))
-    geometry.setIndex(indices)
-    // Buffer attributes own typed copies. Release the staging arrays in
-    // case an animation callback retains the sector's construction scope.
-    coords.length=colors.length=uv.length=indices.length=0
-    if(lots)lots.length=0
+    const attr=(rows,width)=>new T.BufferAttribute(rows instanceof MeshRows?rows.take():new Float32Array(rows),width)
+    const count=coords.length/3
+    geometry.setAttribute('position',attr(coords,3))
+    geometry.setAttribute('color',attr(colors,3))
+    geometry.setAttribute('uv',attr(uv,2))
+    if(lots)geometry.setAttribute('lot',attr(lots,4))
+    // Every corner belongs to a triangle. Three reserves index 65535.
+    if(indices instanceof MeshRows)geometry.setIndex(new T.BufferAttribute(indices.take(count>65535?Uint32Array:Uint16Array),1))
+    else{
+      geometry.setIndex(indices)
+      coords.length=colors.length=uv.length=indices.length=0
+    }
     geometry.computeBoundingSphere()
     const mesh=new T.Mesh(geometry,material)
     mesh.name=name

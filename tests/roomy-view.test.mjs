@@ -138,6 +138,24 @@ test('a window that opens from nothing gets a fresh selection on its first real 
   }
 })
 
+test('fixture bounds match all eight transformed corners under shear and reflection',()=>{
+  const root=new T.Group(),g=new T.BoxGeometry(1,2,3).translate(1,-.25,.5)
+  const row=new T.InstancedMesh(g,new T.MeshBasicMaterial(),4)
+  root.add(row);row.userData.fixture=true;row.castShadow=true
+  const expected=[],actual=[],m=new T.Matrix4()
+  g.computeBoundingBox()
+  for(let i=0;i<row.count;i++){
+    m.makeRotationY(1.7*i).scale(new T.Vector3(i%2?-2:1,1,.45))
+    m.elements[4]=-.3*i;m.elements[6]=.5*i;m.setPosition(9*i,.5,-7)
+    row.setMatrixAt(i,m);row.setColorAt(i,new T.Color())
+    row.getMatrixAt(i,m)
+    expected.push(g.boundingBox.clone().applyMatrix4(m).expandByScalar(.002))
+  }
+  const show=prepareFixtures(root,{minimum:1})
+  show(new T.PerspectiveCamera(),{intersectsBox(box){actual.push(box.clone());return true}})
+  assert.deepEqual(actual,expected)
+})
+
 test('long rows of fixtures compact independently for colour and shadow, in original order',()=>{
   const root=new T.Group(),batch=batcher(root),sites=[]
   // Each row spans more than one group. Hide the first or last rows to

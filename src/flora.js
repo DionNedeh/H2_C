@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {plantRows} from './mesh-data.js'
 import {tau} from './motion.js'
 import {geo,rgb} from './art.js'
 import {localLights} from './lamplight.js'
@@ -569,20 +570,19 @@ export function leafBlades(scene){
 export function beds(parent,{table=kinds,place='Vesper'}={}){
   const lists=new Map(),dummy=new T.Object3D()
   function add(kind,x,y,z,size,turn=0,tint=0xffffff,pitch=0,roll=0,stretch=1){
-    if(!lists.has(kind))lists.set(kind,[])
+    if(!lists.has(kind))lists.set(kind,plantRows())
     dummy.position.set(x,y,z);dummy.rotation.set(pitch,turn,roll,'YXZ');dummy.scale.set(size,size*stretch,size)
     dummy.updateMatrix()
-    lists.get(kind).push([dummy.matrix.clone(),rgb(tint)])
+    lists.get(kind).add(dummy.matrix,rgb(tint))
   }
   function build(){
     const drawn=[]
     for(const [kind,entries] of lists){
       const {close,far,folds,make}=table[kind]
-      const m=new T.InstancedMesh(table===kinds?shapeOf(kind):make(),living(!!folds),entries.length)
+      const m=entries.draw(table===kinds?shapeOf(kind):make(),living(!!folds))
       m.name=place+' · '+kind
       m.userData.detailPlan=[far&&(()=>shapeOf(kind,false)),close,far??close]
       m.userData.scattered=true
-      entries.forEach(([matrix,c],i)=>{m.setMatrixAt(i,matrix);m.setColorAt(i,c)})
       m.receiveShadow=true
       // With the other foliage: after the solid things, before the ground.
       m.renderOrder=5

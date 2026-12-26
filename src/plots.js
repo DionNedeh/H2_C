@@ -59,10 +59,18 @@ export function shopContact(x,z,house,radius){
 // the walkable surface and the rendered stone use the same height function.
 export function gradeShops(lots,base){
   const sites=Object.values(lots).map(([x,z,a])=>({x,z,c:Math.cos(a),s:Math.sin(a),y:base(x,z)}))
+  // Only a few strips of each hillside contain shops. Keep the order
+  // of the lots in each, including where two foundations overlap.
+  const row=z=>Math.floor(z/4),empty=[]
+  const first=Math.min(...sites.map(s=>row(s.z-6))),last=Math.max(...sites.map(s=>row(s.z+6)))
+  const strips=Array.from({length:last-first+1},()=>[])
+  for(const site of sites)for(let j=row(site.z-6);j<=row(site.z+6);j++)strips[j-first].push(site)
   return (x,z)=>{
-    const h=base(x,z)
+    const h=base(x,z),j=row(z)
+    const near=j>=first&&j<=last?strips[j-first]:empty
     let sum=0,weight=0
-    for(const site of sites){
+    for(let i=0;i<near.length;i++){
+      const site=near[i]
       const dx=x-site.x,dz=z-site.z
       if(Math.abs(dx)>5.8||Math.abs(dz)>5.8)continue
       const u=Math.abs(dx*site.c-dz*site.s),v=dx*site.s+dz*site.c

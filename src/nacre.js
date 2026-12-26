@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {canopyLight} from './canopy.js'
+import {MeshRows} from './mesh-data.js'
 import {fixed} from './rendering.js'
 import {weather} from './noise.js'
 import {rgb} from './art.js'
@@ -140,7 +141,11 @@ export function laceSkin(page){
 // it sways. Small things carry a higher tier and are left out from afar.
 const point=new T.Vector3(),ink=new T.Color(),coord=new T.Vector2()
 export function loom(){
-  const position=[],normal=[],color=[],craft=[],root=[],uv=[],index=[],tiers=[]
+  // Keep positions and accumulated normals in doubles until the seams
+  // are joined. Rounding a translated shell before this changes its light.
+  const position=new MeshRows(3,Float64Array),normal=new MeshRows(3,Float64Array)
+  const color=new MeshRows(3),craft=new MeshRows(4),root=new MeshRows(4),uv=new MeshRows(2)
+  const index=new MeshRows(3,Uint32Array),tiers=new MeshRows(1,Uint8Array)
   const spot=new T.Vector3()
   function patch(nu,nv,sample,{frame=null,color:base=0xffffff,nacre=0,glow=0,shy=0,phase=0,at=null,sway=0,tier=0,closed=false,page=null,flat=false}={}){
     const start=position.length/3,row=nu+1,plain=rgb(base),bright=typeof glow==='function'
@@ -161,10 +166,11 @@ export function loom(){
       else if(page)uv.push(page[0]+(page[2]-page[0])*u,page[1]+(page[3]-page[1])*v)
       else uv.push(u,v)
     }
-    const lit=(k,x,y,z)=>{normal[k]+=x;normal[k+1]+=y;normal[k+2]+=z}
+    const points=position.data,normals=normal.data
+    const lit=(k,x,y,z)=>{normals[k]+=x;normals[k+1]+=y;normals[k+2]+=z}
     const face=(k,l,m)=>{
-      const p=3*k,q=3*l,r=3*m,x=position[p],y=position[p+1],z=position[p+2]
-      const ax=position[q]-x,ay=position[q+1]-y,az=position[q+2]-z,bx=position[r]-x,by=position[r+1]-y,bz=position[r+2]-z
+      const p=3*k,q=3*l,r=3*m,x=points[p],y=points[p+1],z=points[p+2]
+      const ax=points[q]-x,ay=points[q+1]-y,az=points[q+2]-z,bx=points[r]-x,by=points[r+1]-y,bz=points[r+2]-z
       const nx=ay*bz-az*by,ny=az*bx-ax*bz,nz=ax*by-ay*bx
       if(nx*nx+ny*ny+nz*nz<1e-14)return
       index.push(k,l,m);tiers.push(tier)
@@ -178,12 +184,12 @@ export function loom(){
       if(closed){
         // The first and last columns are one edge and share its light.
         const k=3*(start+j*row),l=k+3*nu
-        for(let n=0;n<3;n++)normal[k+n]=normal[l+n]=normal[k+n]+normal[l+n]
+        for(let n=0;n<3;n++)normals[k+n]=normals[l+n]=normals[k+n]+normals[l+n]
       }
       for(let i=0;i<=nu;i++){
-        const k=3*(start+j*row+i),d=Math.hypot(normal[k],normal[k+1],normal[k+2])
-        if(d)for(let n=0;n<3;n++)normal[k+n]/=d
-        else normal[k+1]=1
+        const k=3*(start+j*row+i),d=Math.hypot(normals[k],normals[k+1],normals[k+2])
+        if(d)for(let n=0;n<3;n++)normals[k+n]/=d
+        else normals[k+1]=1
       }
     }
   }
@@ -191,27 +197,26 @@ export function loom(){
   const disc=(nu,nv,sample,options)=>patch(nu,nv,sample,{...options,closed:true,flat:true})
   // Take over a finished surface, such as a sweep with its own colours.
   function adopt(g,{nacre=0,glow=0,shy=0,phase=0,at=[0,0,0],sway=0,tier=0}={}){
-    const start=position.length/3,{position:p,normal:n,color:c}=g.attributes
+    const start=position.length/3,{position:p,normal:n,color:c}=g.attributes,[x,y,z]=at
     for(let i=0;i<p.count;i++){
       position.push(p.getX(i),p.getY(i),p.getZ(i))
       normal.push(n.getX(i),n.getY(i),n.getZ(i))
       if(c)color.push(c.getX(i),c.getY(i),c.getZ(i))
       else color.push(1,1,1)
       craft.push(nacre,glow,shy,phase)
-      root.push(...at,sway);uv.push(0,0)
+      root.push(x,y,z,sway);uv.push(0,0)
     }
     for(let i=0;i<g.index.count;i+=3){
-      for(let k=0;k<3;k++)index.push(start+g.index.getX(i+k))
+      index.push(start+g.index.getX(i),start+g.index.getX(i+1),start+g.index.getX(i+2))
       tiers.push(tier)
     }
   }
   function build(){
     const g=new T.BufferGeometry()
-    for(const [name,data,width] of [['position',position,3],['normal',normal,3],['color',color,3],['craft',craft,4],['root',root,4],['uv',uv,2]])
-      g.setAttribute(name,new T.Float32BufferAttribute(data,width))
-    g.setIndex(new T.BufferAttribute(new Uint32Array(index),1))
-    g.userData.tiers=Uint8Array.from(tiers)
-    for(const list of [position,normal,color,craft,root,uv,index,tiers])list.length=0
+    for(const [name,rows] of Object.entries({position,normal,color,craft,root,uv}))
+      g.setAttribute(name,new T.BufferAttribute(rows.take(Float32Array),rows.width))
+    g.setIndex(new T.BufferAttribute(index.take(),1))
+    g.userData.tiers=tiers.take()
     return g
   }
   return {patch,disc,adopt,build,get triangles(){return tiers.length}}

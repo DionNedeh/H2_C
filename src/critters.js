@@ -9,6 +9,7 @@ import {strays} from './strays.js'
 import {v,tau,angleDiff,flat} from './motion.js'
 import {wander} from './springs.js'
 import {calm} from './comfort.js'
+import {upload} from './upload.js'
 
 // Small lives of the three towns. Each kind is a single instanced draw, sleeps
 // when nobody is near, and keeps to its own random stream so that nothing
@@ -28,7 +29,7 @@ function shaped(parts){
     plain.setIndex(g.index)
     const pose=(far??g).attributes.position,kind=new Float32Array(n*3),p=v()
     for(let i=0;i<n;i++)kind.set(typeof limb==='function'?limb(p.fromBufferAttribute(g.attributes.position,i),i):limb,i*3)
-    plain.setAttribute('reach',new T.BufferAttribute(new Float32Array(pose.array),3))
+    plain.setAttribute('reach',pose)
     plain.setAttribute('limb',new T.BufferAttribute(kind,3))
     return plain
   })
@@ -75,23 +76,32 @@ function swarm(scene,name,geometry,most){
   mesh.name=name;mesh.visible=false;mesh.count=0
   dummy.rotation.order='YXZ'
   scene.add(mesh)
-  let n=0,big=0,eye=null
+  let n=0,big=0,eye=null,dyed=false
   return {mesh,
-    begin(camera){n=0;big=0;box.makeEmpty();eye=camera?.matrixWorld.elements},
+    begin(camera){n=0;big=0;dyed=false;box.makeEmpty();eye=camera?.matrixWorld.elements},
     put(p,yaw,pitch,roll,size,color,stretch,angle=0,light=0,tip=0){
       if(n>=most||size<.001)return
       // Nobody sees what goes on behind the camera.
       if(eye&&(p.x-eye[12])*eye[8]+(p.y-eye[13])*eye[9]+(p.z-eye[14])*eye[10]>size)return
       dummy.position.copy(p);dummy.rotation.set(pitch,yaw,roll);dummy.scale.setScalar(size)
       dummy.updateMatrix();mesh.setMatrixAt(n,dummy.matrix)
-      act.setXYZW(n,stretch,angle,light,tip);tint.setXYZ(n,color.r,color.g,color.b)
+      act.setXYZW(n,stretch,angle,light,tip)
+      // A bird can turn and flap without changing its place in the palette.
+      // Compare the packed floats, even if the same Color was repainted.
+      if(!dyed){
+        const i=3*n,a=tint.array
+        dyed=n>=mesh.count||!Object.is(a[i],Math.fround(color.r))||
+          !Object.is(a[i+1],Math.fround(color.g))||!Object.is(a[i+2],Math.fround(color.b))
+      }
+      if(dyed)tint.setXYZ(n,color.r,color.g,color.b)
       box.expandByPoint(p);big=Math.max(big,size);n++
     },
     end(){
       mesh.count=n;mesh.visible=n>0
       if(!n)return
       box.getBoundingSphere(mesh.boundingSphere).radius+=radius*big*1.6
-      mesh.instanceMatrix.needsUpdate=act.needsUpdate=tint.needsUpdate=true
+      upload(mesh.instanceMatrix,n);upload(act,n)
+      if(dyed)upload(tint,n)
     }}
 }
 function painted(g,color){
@@ -317,7 +327,7 @@ function ripples(scene){
         }
       })
       mesh.visible=seen>0;mesh.count=seen
-      if(seen)mesh.instanceMatrix.needsUpdate=mesh.instanceColor.needsUpdate=true
+      if(seen){upload(mesh.instanceMatrix,seen);upload(mesh.instanceColor,seen)}
     }}
 }
 

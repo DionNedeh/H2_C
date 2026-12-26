@@ -143,7 +143,7 @@ function channel(pieces,name,size,count){
     return out
   })
 }
-function pack(pieces,weighted,boneCount,cell){
+function pack(pieces,weighted,boneCount,cell,slots){
   let count=0,total=0
   for(const {geometry:g} of pieces){
     count+=g.attributes.position.count
@@ -157,7 +157,8 @@ function pack(pieces,weighted,boneCount,cell){
     const a=g.attributes
     return [a.position.id,g.index?.id,skeleton?.bones.length,a.skinIndex?.id,a.skinWeight?.id].join(':')
   }
-  const {skinIndex,skinWeight,index,shadow}=cached(pieces[0].geometry.attributes.position,'joints'+pieces.map(shape).join('/')+'/'+weighted+'/'+cell,()=>{
+  const key='joints'+pieces.map(shape).join('/')+'/'+weighted+'/'+cell+'/'+(slots?slots.join(','):'')
+  const {skinIndex,skinWeight,index,shadow}=cached(pieces[0].geometry.attributes.position,key,()=>{
     const skinIndex=new T.BufferAttribute(jointIndices(count,boneCount),4)
     const skinWeight=new T.BufferAttribute(weighted?new Float32Array(count*4):new Uint8Array(count*4),4,!weighted)
     // Loose triangles such as fur already come in draw order. Only build an
@@ -194,6 +195,12 @@ function pack(pieces,weighted,boneCount,cell){
       index=new T.BufferAttribute(both,1)
       shadow={start:total,count:coarse.length}
     }
+    // Shadow welding distinguishes the original piece boundaries. Only
+    // translate the joints after both passes have their final triangles.
+    if(slots){
+      const ids=skinIndex.array
+      for(let i=0;i<ids.length;i++)ids[i]=slots[ids[i]]
+    }
     return {skinIndex,skinWeight,index,shadow}
   })
   Object.assign(attributes,{skinIndex,skinWeight})
@@ -203,19 +210,28 @@ function pack(pieces,weighted,boneCount,cell){
 function combine(body,groups,{hairs,height=.8,radius=2.6,shadowCell=0}){
   const pieces=[...groups.values()].flat(),weighted=!!pieces[0].isSkinnedMesh&&!pieces[0].userData.bends
   if(pieces.length<2)return
-  const bones=[],inverses=[]
+  // A seam, its lining and its buttons often follow the same joint from
+  // the same bind pose. Store that transform once in the bone texture.
+  const bones=[],inverses=[],slots=[]
+  function joint(bone,inverse){
+    for(let i=0;i<bones.length;i++){
+      if(bones[i]===bone&&inverses[i].equals(inverse)){slots.push(i);return}
+    }
+    slots.push(bones.length)
+    bones.push(bone);inverses.push(inverse)
+  }
   for(const part of pieces){
     if(part.isSkinnedMesh){
-      bones.push(...part.skeleton.bones)
-      for(const inverse of part.skeleton.boneInverses)inverses.push(inverse.clone().multiply(part.bindMatrix))
+      const {bones,boneInverses}=part.skeleton
+      for(let i=0;i<bones.length;i++)joint(bones[i],boneInverses[i].clone().multiply(part.bindMatrix))
     }else{
       part.updateMatrix()
-      bones.push(part.parent)
-      inverses.push(part.matrix)
+      joint(part.parent,part.matrix)
     }
   }
   const skeleton=new T.Skeleton(bones,inverses)
-  const {attributes,index,shadow}=pack(pieces,weighted,bones.length,pieces[0].castShadow?shadowCell:0)
+  const {attributes,index,shadow}=pack(pieces,weighted,slots.length,pieces[0].castShadow?shadowCell:0,
+    slots.length===bones.length?null:slots)
   let start=0
   for(const [material,parts] of groups){
     const geometry=new T.BufferGeometry()
