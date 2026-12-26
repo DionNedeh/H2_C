@@ -1,7 +1,7 @@
 import * as T from 'three'
 import {groundLights} from './lamplight.js'
 import {tidepools} from './tidepools.js'
-import {tileGround} from './visibility.js'
+import {groundGrid,tileGround} from './visibility.js'
 import {weather,reads} from './noise.js'
 import {plot,fallen,clover,groundSurvey,groundRelief,carpet} from './turf.js'
 import {windy} from './wind.js'
@@ -41,8 +41,7 @@ export function terrain(context){
   const {scene,foliage,put,lamp,plants,glow,tree,poppy,updates}=context
   const rnd=random(437)
   const map=paving()
-  const land=new T.PlaneGeometry(136,130,340,325)
-  land.rotateX(-Math.PI/2);land.translate(-2,0,-29)
+  const land=groundGrid(136,130,340,325,-2,-29)
   const {position:p,uv}=land.attributes
   const field=new Float32Array(p.count).fill(30)
   // Signed distance to a road edge. Stamp only the narrow strip along each path.
@@ -70,21 +69,25 @@ export function terrain(context){
     return (list[n]*(1-u)+list[n+stride]*u)*(1-w)+(list[below]*(1-u)+list[below+stride]*u)*w
   }
   roadAt.fine=(x,z)=>between(field,1,0,x,z)
-  const colors=[],submerged=new Uint8Array(p.count)
+  const colors=new Float32Array(3*p.count),submerged=new Uint8Array(p.count)
   // Slate, the two greens of the lawns and the rose of the western heath.
   const [slate,shade,blade,heather]=[0xb5acc1,0x334453,0x587554,0x965672].map(c=>rgb(c))
-  const grass=new T.Color(),col=new T.Color()
+  const grass=new T.Color(),col=new T.Color(),wet=rgb(0x60758c)
   for(let i=0;i<p.count;i++){
     const x=p.getX(i),z=p.getZ(i),h=elevation(x,z)
     let d=field[i]
-    for(let k=0;k<plazas.length;k++){const q=plazas[k];d=Math.min(d,Math.hypot(x-q[0],z-q[1])-q[2])}
+    for(let k=0;k<plazas.length;k++){
+      const q=plazas[k],dx=x-q[0],dz=z-q[1]
+      if(Math.abs(dx)>d+q[2]||Math.abs(dz)>d+q[2])continue
+      d=Math.min(d,Math.hypot(dx,dz)-q[2])
+    }
     field[i]=d
     const f=fade(d,-.16,.29)
     const noise=.5+.25*Math.sin(x*1.3+Math.sin(z))+.25*Math.cos(.5*z+.38*x)
     grass.copy(shade).lerp(blade,noise).lerp(heather,fade(-x,11,38)*.49)
     col.copy(slate).lerp(grass,f).multiplyScalar(.95+.12*rnd())
-    if(h<tide+.09)col.lerp(rgb(0x60758c),.6)
-    colors.push(col.r,col.g,col.b)
+    if(h<tide+.09)col.lerp(wet,.6)
+    col.toArray(colors,3*i)
     // Sink only the non-walkable skirt. It must stay below the curved sea
     // even in the corners of the rectangular height field.
     const y=h+f*fade(h,-.13,.02)*.054*noise-3*fade(shore(x,z),1.021,1.1)
@@ -94,7 +97,7 @@ export function terrain(context){
     if(y<seaLevel(x,z)-.18)submerged[i]=1
     uv.setXY(i,x/6.9,z/6.9)
   }
-  land.setAttribute('color',new T.Float32BufferAttribute(colors,3))
+  land.setAttribute('color',new T.BufferAttribute(colors,3))
   land.computeVertexNormals()
   // What lies on the ground is surveyed once the garden is laid out. Until
   // then the shader reads an empty page.

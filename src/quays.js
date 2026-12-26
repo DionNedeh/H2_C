@@ -7,7 +7,7 @@ import {clock,shell,keepers,wildlife,doors,prisms,chapter} from './almanac.js'
 import {courses} from './structure.js'
 import {quayArcades} from './quay-arcades.js'
 import {quayside} from './quayside.js'
-import {tileSurface} from './visibility.js'
+import {groundGrid,tileSurface} from './visibility.js'
 import {paving,pavingRelief} from './grove.js'
 import {inlaidStone} from './inlay.js'
 import {weather,reads} from './noise.js'
@@ -23,10 +23,9 @@ const quayStone=new T.MeshLambertMaterial({vertexColors:true}),quayLight=new T.M
 export function quays(ctx){
   const {city:c,main,far,rnd,lamps,foliage,accent,metal,roof}=ctx
   const warm=c===brass,n=180,w=c.r*2+2,scale=n/w
-  const g=new T.PlaneGeometry(w,w,n,n)
-  g.rotateX(-Math.PI/2);g.translate(c.x,0,c.z)
+  const g=groundGrid(w,w,n,n,c.x,c.z)
   const {position,uv}=g.attributes
-  const field=new Float32Array(position.count).fill(28),colors=[]
+  const field=new Float32Array(position.count).fill(28),colors=new Float32Array(3*position.count)
   function stamp(p,size){
     const vx=(p.x-c.x)*scale+n/2,vz=(p.z-c.z)*scale+n/2,r=Math.ceil((size+3)*scale)
     for(let i=Math.max(0,Math.floor(vz-r));i<=Math.min(n,vz+r);i++){
@@ -50,6 +49,7 @@ export function quays(ctx){
   // The shader gives the lawn its own colour, so this ink and moss show
   // only as a faint band where the grass thins along each kerb.
   const ink=rgb(warm?0x563e5e:0x203b60),moss=rgb(warm?0x74844f:0x427a85),stone=rgb(warm?0xe7bcad:0xaebce1)
+  const inside=new Uint8Array(position.count),col=new T.Color(),mix=new T.Color()
   for(let i=0;i<position.count;i++){
     const x=position.getX(i),z=position.getZ(i),d=Math.hypot(x-c.x,z-c.z)
     const y=terrace(c,x,z)
@@ -57,18 +57,22 @@ export function quays(ctx){
     field[i]=Math.min(field[i],rim-1.25)
     const turf=T.MathUtils.smoothstep(field[i],-.03,.35)
     const variation=.49+.27*Math.sin(x*.73+Math.sin(z))+.21*Math.cos(z*1.42+.441*x)
-    const col=stone.clone().lerp(ink.clone().lerp(moss,variation),turf).multiplyScalar(.94+.11*rnd())
-    colors.push(col.r,col.g,col.b)
+    col.copy(stone).lerp(mix.copy(ink).lerp(moss,variation),turf).multiplyScalar(.94+.11*rnd())
+    col.toArray(colors,3*i)
+    inside[i]=d<35.09
     position.setY(i,y-.75*T.MathUtils.smoothstep(d,34.88,35.6))
     uv.setXY(i,x/5.13,z/5.13)
   }
-  const indices=[]
-  for(let i=0;i<g.index.count;i+=3){
-    const ids=[g.index.getX(i),g.index.getX(i+1),g.index.getX(i+2)]
-    if(ids.some(id=>Math.hypot(position.getX(id)-c.x,position.getZ(id)-c.z)<35.09))indices.push(...ids)
+  // Keep a rim triangle if any corner reaches land, using the distances
+  // from the survey above. The kept triangles never overtake the reader.
+  const ids=g.index.array
+  let kept=0
+  for(let i=0;i<ids.length;i+=3){
+    const a=ids[i],b=ids[i+1],d=ids[i+2]
+    if(inside[a]||inside[b]||inside[d]){ids[kept++]=a;ids[kept++]=b;ids[kept++]=d}
   }
-  g.setIndex(indices)
-  g.setAttribute('color',new T.Float32BufferAttribute(colors,3))
+  g.setIndex(new T.BufferAttribute(ids.slice(0,kept),1))
+  g.setAttribute('color',new T.BufferAttribute(colors,3))
   g.setAttribute('street',new T.BufferAttribute(field,1))
   // Lamplight is kept in the surface as well, so it follows every terrace
   // and reaches Vesper's view of the island. It is filled in below.

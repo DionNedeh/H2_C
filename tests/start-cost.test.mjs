@@ -8,7 +8,7 @@ const {clone:copyList,applyMatrix4,applyNormalMatrix}=T.BufferAttribute.prototyp
 const {spline}=await import('../src/forms.js')
 const {batcher,random}=await import('../src/art.js')
 const {shaderDraws}=await import('../src/rendering.js')
-const {groundSteps,patchFaces,tileGround}=await import('../src/visibility.js')
+const {groundGrid,groundSteps,patchFaces,tileGround}=await import('../src/visibility.js')
 const {coins}=await import('../src/turf.js')
 const {chores,later,meanwhile,spareTime}=await import('../src/chores.js')
 
@@ -95,6 +95,22 @@ test('growing a batch keeps every transform, tint and finish in placement order'
   assert.equal(draw.count,count)
   for(const key of ['instanceMatrix','instanceColor'])assert.deepEqual(draw[key].array,plain[key].array)
   assert.deepEqual(draw.geometry.attributes.finishId.array,new Float32Array(ids))
+})
+
+test('survey grids retain the translated coordinates, triangles and smooth normals of Three’s planes',()=>{
+  // A fractional spacing and a distant origin expose rounding before
+  // translation. The larger grid also needs 32-bit vertex addresses.
+  for(const [w,d,n,m,x,z] of [[72,72,39,40,106,-13],[136,130,340,325,-2,-29]]){
+    const plain=new T.PlaneGeometry(w,d,n,m).rotateX(-Math.PI/2).translate(x,0,z)
+    const grid=groundGrid(w,d,n,m,x,z)
+    for(const g of [plain,grid]){
+      const p=g.attributes.position
+      for(let i=0;i<p.count;i++)p.setY(i,Math.sin(p.getX(i))+.3*Math.cos(p.getZ(i)))
+      g.computeVertexNormals()
+    }
+    assert.deepEqual(grid.index.array,plain.index.array)
+    for(const key of ['position','normal'])assert.deepEqual(grid.attributes[key].array,plain.attributes[key].array)
+  }
 })
 
 test('a patch of ground keeps its area and its rim at every step',()=>{

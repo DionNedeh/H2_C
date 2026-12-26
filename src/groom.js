@@ -103,7 +103,7 @@ export function comb(part,count,seed,flow,material=hair){
 }
 
 // Collapse static detail into the nearest animated joint, keeping the rig light.
-export function batchRig(root){
+export function batchRig(root,{unmappedFur=false}={}){
   const joints=[]
   root.traverse(o=>{if(o.isGroup)joints.push(o)})
   for(const parent of joints){
@@ -122,6 +122,10 @@ export function batchRig(root){
     for(const [mat,entries] of groups){
       const geometries=entries.map(({o,transform})=>{
         const geom=o.geometry
+        // The strand's place along the skin is used while combing. Rigid,
+        // vertex-coloured hair needs no copy of it in the merged buffers.
+        // Dynamic hair (the brush) never goes through this path.
+        if(unmappedFur&&o.userData.fibres&&!mat.map)geom.deleteAttribute('uv')
         // Only clone shared primitives. Each generated strand buffer is already unique.
         return (o.userData.fibres?geom:geom.clone()).applyMatrix4(transform)
       })

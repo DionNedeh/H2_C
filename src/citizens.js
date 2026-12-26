@@ -1371,7 +1371,7 @@ function model(kind,trade,detail){
     face(head,kind,detail)
     ears(head,kind,detail)
     headwear(head,kind,trade,detail)
-    batchRig(root)
+    batchRig(root,{unmappedFur:true})
     for(const [name,path,cuts] of limp(kind,trade)){
       const group=root.getObjectByName(name)
       if(group)limber(group,path,cuts)
@@ -1401,6 +1401,14 @@ export function dressCast(soon=atOnce,later=soon){
   for(let i=0;i<kit.length;i+=8)later(()=>kit.slice(i,i+8).forEach(kitted))
 }
 const dyes=new WeakMap()
+// A dye must leave the shape attributes in common. The rig packer can
+// then share their buffers, indices and joint weights across outfits too.
+function recolour(base){
+  const own=new T.BufferGeometry()
+  for(const [name,attr] of Object.entries(base.attributes))own.setAttribute(name,name==='color'?attr.clone():attr)
+  own.setIndex(base.index);own.morphAttributes=base.morphAttributes
+  return own
+}
 // Dye only the woven layer. Metallic thread, fur and glasses keep their
 // original values, including on the simplified street silhouettes.
 const offsets=[0,.121,-.17,.045,-.069,.252,-.245,.381,-.427]
@@ -1412,7 +1420,9 @@ function tailorDye(root,variant){
     if(!dyes.has(base))dyes.set(base,new Map())
     const options=dyes.get(base)
     if(!options.has(variant)){
-      const tint=base.clone(),c=tint.attributes.color,color=rgb(0xffffff)
+      const tint=recolour(base),c=tint.attributes.color,color=rgb(0xffffff)
+      for(const {start,count,materialIndex} of base.groups)tint.addGroup(start,count,materialIndex)
+      tint.setDrawRange(base.drawRange.start,base.drawRange.count)
       for(let i=0;i<c.count;i++){
         // A waistcoat stays close to linen. It would turn lime green beside a
         // coat that only went from blue to violet.
@@ -1442,20 +1452,17 @@ function dyeFur(root,kind,{coat,marks}){
     if(!furs.has(base))furs.set(base,new Map())
     const options=furs.get(base)
     if(!options.has(key)){
-      const {position:p,color:c}=base.attributes,out=new T.BufferAttribute(new Float32Array(c.array),3)
-      for(let i=0;i<c.count;i++){
-        color.fromBufferAttribute(c,i)
+      const own=recolour(base),{position:p,color:out}=own.attributes
+      for(let i=0;i<out.count;i++){
+        color.fromBufferAttribute(out,i)
         const shade=Math.min(1.25,(.3*color.r+.59*color.g+.11*color.b)*1.9+.28)
         dye?.(color)
         const f=mark?mark(joint,p.getX(i),p.getY(i),p.getZ(i)):0
         // Blend towards the marking by how light the fur already was, or the
         // shadows under the brow and jaw would be painted over.
         if(f)color.lerp(target.copy(f>0?pale:deep).multiplyScalar(shade),Math.min(1,Math.abs(f)))
-        c.isBufferAttribute&&out.setXYZ(i,color.r,color.g,color.b)
+        out.setXYZ(i,color.r,color.g,color.b)
       }
-      const own=new T.BufferGeometry()
-      for(const [name,attr] of Object.entries(base.attributes))own.setAttribute(name,name==='color'?out:attr)
-      own.setIndex(base.index);own.morphAttributes=base.morphAttributes
       options.set(key,own)
     }
     m.geometry=options.get(key)
@@ -1698,16 +1705,16 @@ export function resident(parent,kind,x,y,z,size=1,{trade='',variant=0,detail=tru
   const see={distance:99,yaw:0,pitch:0,talking:false,line:null,carry:false,pace:0,portrait:false,arrived:false,served:false,dance:false,quiet:false,clock:0}
   let last=null,hover=1,carry=0,holding=0,voice=0,spin=0,flap=phase*8.07,tall=1,flutter=0,orders=null,heard=null,said=null,until=0
   // From the frame of the model out to the world, by the root alone.
+  let cs=1,sn=0
   function outside(q){
-    const a=root.rotation.y,sx=q.x,sz=q.z
-    q.x=root.position.x+size*(cos(a)*sx+sin(a)*sz)
-    q.z=root.position.z+size*(cos(a)*sz-sin(a)*sx)
+    const sx=q.x,sz=q.z
+    q.x=root.position.x+size*(cs*sx+sn*sz)
+    q.z=root.position.z+size*(cs*sz-sn*sx)
     q.y=root.position.y+size*q.y
     return q
   }
   function late(lag,out){
-    const a=root.rotation.y
-    return out.set(cos(a)*lag.x-sin(a)*lag.z,lag.y,sin(a)*lag.x+cos(a)*lag.z).divideScalar(size)
+    return out.set(cs*lag.x-sn*lag.z,lag.y,sn*lag.x+cs*lag.z).divideScalar(size)
   }
   // Short arms, large heads. A paw that would end up inside the cheek slides
   // out along the fur until it only touches, and takes its sleeve along.
@@ -1760,7 +1767,7 @@ export function resident(parent,kind,x,y,z,size=1,{trade='',variant=0,detail=tru
       showBranch(root,body,!distant)
       if(far.visible){
         far.position.y=moth?.34+.11*sin(time*2.53)-.02*beat:.007*breath+.05*gait.bob
-        far.rotation.z=.07*gait.roll;far.rotation.x=.05*gait.ahead
+        far.rotation.set(.05*gait.ahead,far.rotation.y,.07*gait.roll)
         if(moth)for(const side of sides)side.fold.rotation.y=side.s*(.55+.42*beat)
         return root
       }
@@ -1816,6 +1823,7 @@ export function resident(parent,kind,x,y,z,size=1,{trade='',variant=0,detail=tru
     head.rotation.set(X[at.nod]-(moth?.15:.05)*gait.ahead,X[at.look]-.17*gait.stride,X[at.cock]-.045*gait.roll-.7*bank)
 
     // --- whatever is loose is late
+    cs=cos(root.rotation.y);sn=sin(root.rotation.y)
     outside(tip.set(0,.34,0).applyQuaternion(head.quaternion).add(head.position).applyQuaternion(body.quaternion).add(body.position))
     late(crisp(dt,tip,arrived),spot)
     const cx=spot.x,cy=spot.y,cz=spot.z

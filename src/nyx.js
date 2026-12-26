@@ -188,7 +188,7 @@ export function createNyx(scene){
     wrist.name=s<0?'Nyx right wrist':'Nyx left wrist'
   }
   const plantFoot=footSolver(body)
-  batchRig(root)
+  batchRig(root,{unmappedFur:true})
   const chest=bindSpine(body,head,components)
   const follow=followThrough({tail,ears,locks,tails:panels.map(bindHem)})
   const moonLight=v(25,25,25)
@@ -345,8 +345,8 @@ export function createNyx(scene){
       if(a.hold>.001)lead(rig,a)
       wrist.rotation.set(a.bend,-s*a.palm*Math.PI/2,s*a.tilt)
       for(let j=0;j<3;j++){
-        fingers[j].rotation.x=-Math.max(-.3,a.curl+.05*(j-1)*s)
-        fingers[j].rotation.z=(j-1)*(.094+a.splay)
+        const turn=fingers[j].rotation
+        turn.set(-Math.max(-.3,a.curl+.05*(j-1)*s),turn.y,(j-1)*(.094+a.splay))
       }
     }
     trailing.breath=Math.sin(t*2.7);trailing.drift=drift;trailing.bounce=Math.cos(2*phase-.28)

@@ -10,13 +10,27 @@ import {footwork,groundNormal} from './footwork.js'
 import {signatures} from './signatures.js'
 import {calm} from './comfort.js'
 
+// Trail marks are in distance order. As the inn follows the guide,
+// find the first light ahead without revisiting the entire walk.
+function firstLight(keys,travel){
+  let lo=0,hi=keys.length
+  while(lo<hi){
+    const mid=(lo+hi)>>1
+    if(keys[mid].s>=travel)hi=mid
+    else lo=mid+1
+  }
+  return lo===keys.length?0:lo
+}
+
 function echoes(scene){
   const group=joint(scene),fry=Array.from({length:4},(_,i)=>fish(group,.41+.039*i))
   const bodies=group.children.slice(),sizes=bodies.map(o=>o.scale.x)
   const {points:strand,place:pos,t:clock}=stringOfLights(scene)
   scene.add(strand)
   const a=v(),b=v()
-  let previous=null,head=null,count=0
+  let previous=null,head=null,count=0,uploaded=0
+  // The path can keep growing for several frames between draws.
+  pos.onUpload(()=>{uploaded=count})
   // `swim` is how far the first of them has come, there and back again without
   // end, and the others follow it. `end` is the place behind Nyx they keep to,
   // `late` how much of the way there they still have to make up. They swim it,
@@ -27,14 +41,16 @@ function echoes(scene){
     const guiding=['lead','docking'].includes(q.stage)
     const wanted=guiding?q.road:q.school
     if(previous!==wanted||head!==wanted.keys[0]){
-      count=0;previous=wanted;head=wanted.keys[0]
+      uploaded=count=0;previous=wanted;head=wanted.keys[0]
     }
-    const start=guiding?Math.max(0,wanted.keys.findIndex(key=>key.s>=q.travel)):0
+    const start=guiding?firstLight(wanted.keys,q.travel):0
     if(count!==wanted.keys.length){
       for(;count<wanted.keys.length;count++){
         const mark=wanted.keys[count].p
         pos.setXYZ(count,mark.x,Math.max(mark.y,-.12)+.112,mark.z)
       }
+      pos.clearUpdateRanges()
+      pos.addUpdateRange(uploaded*3,(count-uploaded)*3)
       pos.needsUpdate=true
     }
     strand.geometry.setDrawRange(start,count-start)

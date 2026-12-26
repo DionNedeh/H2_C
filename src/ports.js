@@ -471,6 +471,35 @@ function thinOut(close){
     }else if(plans.has(g))batch.userData.detailPlan=plans.get(g)
   }
 }
+// The builders append posts and shopfronts as they go. Keep nearby footprints
+// together for the thousands of planting sites that have to miss all of them.
+// Only used while building the ports, before anything starts moving.
+export function portClearance(anchors,solids){
+  const cells=new Map(),cell=n=>Math.floor(n/8)
+  let next=0,widest=0
+  function add({x,z},radius,margin){
+    const key=cell(x)+','+cell(z)
+    if(!cells.has(key))cells.set(key,[])
+    cells.get(key).push({x,z,radius,margin})
+    widest=Math.max(widest,radius+margin)
+  }
+  for(const mark of anchors)add(mark,1.43,0)
+  return (x,z,r)=>{
+    while(next<solids.length){
+      const o=solids[next++]
+      add(o,o.facade?2.94:o.r,.41)
+    }
+    // Lawns use a negative clearance, so bound both signs before applying
+    // the exact distance test in its original order.
+    const span=widest+Math.abs(r)+.001
+    for(let i=cell(x-span);i<=cell(x+span);i++)for(let j=cell(z-span);j<=cell(z+span);j++){
+      const near=cells.get(i+','+j)
+      if(near)for(const o of near)if((x-o.x)**2+(z-o.z)**2<(r+o.radius+o.margin)**2)return false
+    }
+    return true
+  }
+}
+
 // Skyline and walkable detail have separate batches. The gardens and fine
 // metalwork are culled as a group before the costs of their shadow passes.
 export function ports(context){
@@ -484,16 +513,12 @@ export function ports(context){
   for(const r of ramblers)for(const offset of [-1,-.5,0,.5,1]){
     anchors.push(r.center.clone().add(v(r.dx*offset,0,r.dz*offset)))
   }
+  let free=portClearance(anchors,obstacles)
   for(const city of cities){
     const main=joint(scene),close=joint(main),frame=batcher(main),fine=batcher(close)
     const detail=[],lamps=lanternField(close,main),rnd=random(7128*city.id)
     const glow=(type,col,x,y,z,a,b=a,c=a,rx=0,ry=0,rz=0)=>fine.put(type,col,x,y,z,a,b,c,rx,ry,rz,true)
     const source=(x,y,z,color,power)=>scene.userData.lanterns.push(Object.assign(v(x,y,z),{color,power}))
-    const free=(x,z,r)=>{
-      if(anchors.some(p=>(p.x-x)**2+(p.z-z)**2<(r+1.43)**2))return false
-      if(obstacles.some(o=>(x-o.x)**2+(z-o.z)**2<(r+(o.facade?2.94:o.r)+.41)**2))return false
-      return true
-    }
     const ctx={main,close,city,frame,fine,far:frame.put,put:fine.put,glow,solid,free,updates:detail,foliage,lamps,material,
       ripple:(x,z,strength)=>scene.userData.ripple?.(x,z,strength),
       ...themes[city.id-1],source,rnd,garden:context.garden}
@@ -523,6 +548,7 @@ export function ports(context){
     // seats of the strays are set down later, so their places are kept.
     const pools=(ctx.planted??[]).filter(p=>p.kind==='pool')
     const showTurf=commons(ctx,{marks:[...anchors,...seats],keep:ctx.works?(x,z)=>+!inGarden(x,z,.05):(x,z)=>+!pools.some(p=>Math.hypot(p.x-x,p.z-z)<1.5)})
+    ctx.free=null
     const showDetails=prepareScenery(close,{roomy:true})
     const center=spot(city,0,0),distant=ctx.distantShops
     updates.push((t,camera,s,sun)=>{
@@ -544,4 +570,6 @@ export function ports(context){
       if(close.visible)showDetails(t,camera,s,sun)
     })
   }
+  // The street animation keeps the context, but needs no planting grid.
+  free=null
 }

@@ -150,6 +150,33 @@ export function tileSurface(mesh,size,wind=0,cover=null,reach=null,thin=null){
   }
 }
 
+// Build the flat grid directly. Three's PlaneGeometry rounds the local
+// coordinates to floats before the quarter turn and translation. Keep both
+// roundings and the original order of its faces for the shared normals.
+// The survey fills in the heights, UVs and normals on each island.
+export function groundGrid(width,depth,nx,nz,x,z){
+  const columns=nx+1,count=columns*(nz+1),dx=width/nx,dz=depth/nz
+  const positions=new Float32Array(3*count),ids=new (count>65535?Uint32Array:Uint16Array)(6*nx*nz)
+  let at=0
+  for(let j=0;j<=nz;j++){
+    const row=Math.fround(dz*j-depth/2)+z
+    for(let i=0;i<=nx;i++){
+      const a=j*columns+i,b=a+columns
+      positions[3*a]=Math.fround(dx*i-width/2)+x
+      positions[3*a+2]=row
+      if(i===nx||j===nz)continue
+      ids[at++]=a;ids[at++]=b;ids[at++]=a+1
+      ids[at++]=b;ids[at++]=b+1;ids[at++]=a+1
+    }
+  }
+  const g=new T.BufferGeometry()
+  g.setIndex(new T.BufferAttribute(ids,1))
+  g.setAttribute('position',new T.BufferAttribute(positions,3))
+  g.setAttribute('normal',new T.BufferAttribute(new Float32Array(3*count),3))
+  g.setAttribute('uv',new T.BufferAttribute(new Float32Array(2*count),2))
+  return g
+}
+
 // The ground of an island is a grid of even squares. Near the eye all of its
 // corners are drawn, and farther off every second one. The rim of a patch
 // always keeps all of its corners, so two neighbours meet without a gap

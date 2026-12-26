@@ -44,6 +44,34 @@ function play(rate,seconds,script){
   return {fx,s,scene,frames,born}
 }
 
+test('the guide uploads all marks since its last draw, including a change of path or head',()=>{
+  const {scene,fx,s}=begin(),q=s.quest
+  const strand=scene.children.find(o=>o.isPoints&&o.geometry.attributes.order)
+  const {geometry}=strand,{position}=geometry.attributes
+  const tick=()=>fx.update(0,1/60,s)
+  q.stage='shoal'
+  q.school.add(v(0,1,1));tick()
+  position.onUploadCallback()
+  q.school.add(v(1,2,3));tick()
+  assert.deepEqual(position.updateRanges,[{start:3,count:3}])
+  q.school.add(v(2,3,4));tick()
+  assert.deepEqual(position.updateRanges,[{start:3,count:6}])
+  position.onUploadCallback()
+  q.stage='lead'
+  for(let i=0;i<position.count;i++)q.road.add(v(i,1,2))
+  tick()
+  assert.deepEqual(position.updateRanges,[{start:0,count:position.array.length}])
+  position.onUploadCallback()
+  q.road.add(v(position.count,1,2));tick()
+  assert.deepEqual(position.updateRanges,[{start:0,count:position.array.length}])
+  assert.equal(position.getX(0),1)
+  for(const travel of [0,1,19,19.1,1599,1600,1601]){
+    q.travel=travel;tick()
+    const start=Math.max(0,q.road.keys.findIndex(key=>key.s>=travel))
+    assert.deepEqual(geometry.drawRange,{start,count:q.road.keys.length-start})
+  }
+})
+
 test('the pool never grows, keeps the newest sparks and forgets each one when its time is up',()=>{
   const pool=sparkPool(new T.Group(),64)
   for(const kind of Object.values(recipes))assert.ok(kind.life[0]>0&&kind.life[1]<=3&&kind.tile>=0,JSON.stringify(kind))

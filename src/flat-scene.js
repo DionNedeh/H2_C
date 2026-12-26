@@ -168,6 +168,7 @@ export function flatScene(scene){
   // in the scene does that.
   function settle(force){
     renew()
+    let previous=null,parent=-1
     for(let i=0,n=size;i<n;){
       const o=all[i],kind=kinds[i],lead=above[i]
       if(watch&&!o.visible&&posed[i]===0){late[i]=1;i=past[i];continue}
@@ -191,14 +192,23 @@ export function flatScene(scene){
         }
       }
       if(o.matrixWorldNeedsUpdate||go){
+        // Parts of a rig and batches of a moving fixture often share a
+        // local transform. Reuse only a sibling computed on this walk.
+        const same=parent===lead&&previous&&o.matrixWorldAutoUpdate&&o.matrix.equals(previous.matrix)
         if(o.matrixWorldAutoUpdate){
           if(lead<0)o.matrixWorld.copy(o.matrix)
+          else if(same)o.matrixWorld.copy(previous.matrixWorld)
           else o.matrixWorld.multiplyMatrices(all[lead].matrixWorld,o.matrix)
         }
         o.matrixWorldNeedsUpdate=false
         moved[i]=1
         balls[8*i+4]=NaN
-        if(kind===SKIN)bound(o)
+        if(kind===SKIN){
+          if(same&&previous.isSkinnedMesh&&previous.bindMode===T.AttachedBindMode&&o.bindMode===T.AttachedBindMode)
+            o.bindMatrixInverse.copy(previous.bindMatrixInverse)
+          else bound(o)
+        }
+        if(o.matrixWorldAutoUpdate){previous=o;parent=lead}
       }else{
         moved[i]=0
         if(fresh&&kind===SKIN)bound(o)

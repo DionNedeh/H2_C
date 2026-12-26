@@ -35,7 +35,30 @@ after(()=>{
 })
 const {createGarden}=await import('../src/garden.js'),{pavingRelief}=await import('../src/grove.js')
 const {lawns,lawn}=await import('../src/meadow.js')
+const {portClearance}=await import('../src/ports.js')
 pictures.deregister()
+
+test('harbor plantings keep the same clearance across cells and newly built walls',()=>{
+  const marks=[v(-8.01,0,7.99),v(16,0,-16)],solids=[]
+  const free=portClearance(marks,solids)
+  function compare(){
+    for(const r of [-.55,.1,.37,1.62,2.18,6])for(let i=-70;i<70;i++){
+      const x=i*.24,z=Math.sin(i*.39)*12
+      const fits=!marks.some(p=>(p.x-x)**2+(p.z-z)**2<(r+1.43)**2)&&
+        !solids.some(o=>(x-o.x)**2+(z-o.z)**2<(r+(o.facade?2.94:o.r)+.41)**2)
+      assert.equal(free(x,z,r),fits)
+    }
+  }
+  compare()
+  solids.push({x:-.01,z:0,r:.1},{x:8,z:8,r:.5,facade:{}})
+  compare()
+  solids.push({x:-13,z:-2,r:5})
+  compare()
+  const empty=portClearance([v(0,0,0)],[])
+  assert.equal(empty(1.43,0,0),true)
+  assert.equal(empty(1.43-1e-12,0,0),false)
+})
+
 const scene=new T.Scene(),town=new T.Group();scene.add(town)
 const lights=lighting(scene),draw=createGarden(town),s=createPlayer(),eye=new T.PerspectiveCamera(56,16/9,.075,418)
 // The solid surfaces and their place in the draw order, before any view

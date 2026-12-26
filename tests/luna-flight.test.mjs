@@ -6,7 +6,7 @@ import {installVisits} from '../src/visits.js'
 import {behaviours,headRoom,idles,lunaFlight,turnOver,windUp} from '../src/luna-flight.js'
 import {bendMoon,bendShader} from '../src/luna-body.js'
 import {mouthAt} from '../src/luna-face.js'
-import {ribbons} from '../src/moonlight.js'
+import {moonlight,ribbons} from '../src/moonlight.js'
 import {lightWings} from '../src/luna-wings.js'
 import {moon} from '../src/creatures.js'
 
@@ -375,6 +375,55 @@ test('Speech gives her different mouths, not one that flaps',()=>{
   assert.ok(o[2]>.8&&e[0]>o[0]&&m[1]===0)
   assert.equal(mouthAt('Hi',2),null)
   assert.ok(mouthAt('',2))
+})
+
+test('Stardust uploads exactly the drawn positions and sizes as the guide opens and closes',()=>{
+  const scene=new T.Scene(),update=moonlight(scene,null,new T.Group()),body=new T.Group(),w=stage()
+  const {geometry}=scene.getObjectByName('Luna stardust')
+  w.s.room='bakery';w.l.guide=3
+  for(const goal of [null,v(305,0,300),null]){
+    update(0,1/60,w.s,goal,w.flight,body,w.camera)
+    const {count}=geometry.drawRange
+    assert.equal(count,goal?72:18)
+    for(const attribute of Object.values(geometry.attributes))
+      assert.deepEqual(attribute.updateRanges,[{start:0,count:count*attribute.itemSize}])
+  }
+})
+
+test('The wing ribbons keep even faint light until it fades, then only the other strands draw',()=>{
+  const update=ribbons(new T.Scene()),{geometry}=update.mesh
+  const points=Array.from({length:5},()=>v()),eye=v(0,2,9)
+  const power=[1,1,1,0,0],hue=[0,0,0,0,0]
+  function tick(tip,reset=false){
+    power[4]=tip
+    for(const p of points)p.x+=.01
+    update(0,1/60,points,power,hue,eye,reset)
+    assert.ok(update.mesh.visible)
+    const {count}=geometry.drawRange
+    for(let i=count;i<geometry.index.count;i++)
+      assert.equal(geometry.attributes.tint.getY(geometry.index.getX(i)),0)
+    return count
+  }
+  const full=geometry.index.count
+  assert.equal(tick(0,true),full*3/5)
+  // All strands contribute to the first sort, even the dormant tips.
+  assert.equal(geometry.attributes.position.getX(geometry.attributes.position.count-1),Math.fround(.01))
+  geometry.computeBoundingSphere()
+  assert.equal(tick(1e-9),full)
+  assert.deepEqual(geometry.attributes.position.updateRanges,[])
+  assert.equal(tick(0),full)
+  for(let i=0;i<30;i++)tick(0)
+  assert.equal(tick(0),full*3/5)
+  for(const attribute of Object.values(geometry.attributes))
+    assert.deepEqual(attribute.updateRanges,[{start:0,count:attribute.array.length*3/5}])
+  power.fill(0)
+  update(0,1/60,points,power,hue,eye,true)
+  assert.equal(update.mesh.visible,false)
+  points[4].set(2,1,0)
+  update(0,1/60,points,power,hue,eye,false)
+  assert.equal(tick(1),full)
+  const {position}=geometry.attributes,previous=position.count*4/5+4
+  assert.equal((position.getX(previous)+position.getX(previous+1))/2,2)
 })
 
 test('The ribbon lies along her real path at any refresh rate',()=>{

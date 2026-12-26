@@ -72,6 +72,14 @@ function aura(){
   return {card,uniforms}
 }
 
+// Each picture rewrites every vertex it draws, so a shorter draw can
+// replace the pending upload even when the previous picture was hidden.
+function upload(attribute,count){
+  attribute.clearUpdateRanges()
+  if(count<attribute.count)attribute.addUpdateRange(0,count*attribute.itemSize)
+  attribute.needsUpdate=true
+}
+
 // Ribbons of light that lie along the path a point has really taken. One
 // broad and soft behind her, a thread from each horn, and one from the tip
 // of each wing. A single draw holds all five.
@@ -117,11 +125,12 @@ export function ribbons(scene){
   // flight always leaves the same ribbon.
   const trail=strands.map(()=>Array.from({length:marks},()=>({p:v(),power:0}))),last=strands.map(()=>v()),before=strands.map(()=>0)
   const a=v(),b=v(),along=v(),side=v(),view=v()
+  const litMarks=strands.map(()=>0)
   let cursor=0,owed=0
   function update(t,dt,points,power,hue,eye,reset){
     uniforms.time.value=t
     if(reset){
-      owed=0
+      owed=0;litMarks.fill(0)
       trail.forEach((marked,s)=>{last[s].copy(points[s]);before[s]=0;for(const m of marked){m.p.copy(points[s]);m.power=0}})
     }
     let at=beat-owed
@@ -130,12 +139,25 @@ export function ribbons(scene){
       const f=dt>0?at/dt:1
       for(let s=0;s<strands.length;s++){
         const m=trail[s][cursor]
+        if(m.power!==0)litMarks[s]--
         m.p.lerpVectors(last[s],points[s],f);m.power=before[s]+(power[s]-before[s])*f
+        if(m.power!==0)litMarks[s]++
       }
     }
     owed=dt-(at-beat)
-    let live=0
+    // Keep laying marks at rest so the next lit tip joins its real path.
+    // Only whole trailing strands with exactly zero power can be omitted.
+    let used=0
     for(let s=0;s<strands.length;s++){
+      last[s].copy(points[s]);before[s]=power[s]
+      if(power[s]!==0||litMarks[s])used=s+1
+    }
+    if(!used){mesh.visible=false;return}
+    // Three first sorts the transparent mesh by a sphere around all its
+    // positions. Keep those positions intact until it has measured them.
+    const shape=geometry.boundingSphere?used:strands.length
+    let live=0
+    for(let s=0;s<shape;s++){
       const {width,length,life}=strands[s]
       let metres=0
       b.copy(points[s])
@@ -154,10 +176,12 @@ export function ribbons(scene){
         if(shine>.004)live++
         b.copy(a)
       }
-      last[s].copy(points[s]);before[s]=power[s]
     }
     mesh.visible=live>1
-    if(mesh.visible)place.needsUpdate=tint.needsUpdate=true
+    if(mesh.visible){
+      geometry.setDrawRange(0,used*marks*6)
+      upload(place,used*rows*2);upload(tint,used*rows*2)
+    }
   }
   return Object.assign(update,{mesh})
 }
@@ -299,6 +323,6 @@ export function moonlight(scene,chest,g){
       }
     }
     sparks.visible=n>0;geo.setDrawRange(0,n)
-    if(n)positions.needsUpdate=sizes.needsUpdate=true
+    if(n){upload(positions,n);upload(sizes,n)}
   }
 }

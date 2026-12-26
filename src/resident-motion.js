@@ -30,20 +30,31 @@ const names=groups.flatMap(g=>g[2])
 export const at=Object.fromEntries(names.map((name,i)=>[name,i]))
 const width=names.length
 
-// A row of exact springs. Every channel of one group shares its answer to dt,
-// so a whole body costs nine square roots a frame.
+// Residents usually take the same step. Only the coefficients depend on dt,
+// so share those across the cast and keep the pose and speed per performer.
+const response=groups.map(([rate,drag,list])=>({
+  count:list.length,decay:rate*drag,omega:rate*Math.sqrt(1-drag*drag),square:rate*rate,
+  position:0,velocity:0,s:0
+}))
+let lastStep=NaN
+function sample(dt){
+  for(const g of response){
+    const fall=Math.exp(-g.decay*dt),c=Math.cos(g.omega*dt)*fall,s=Math.sin(g.omega*dt)/g.omega*fall
+    g.position=c+g.decay*s;g.velocity=c-g.decay*s;g.s=s
+  }
+  lastStep=dt
+}
 function bank(){
   const x=new Float64Array(width),speed=new Float64Array(width)
   return {x,step(goal,dt,reset){
     if(reset){x.set(goal);speed.fill(0);return x}
+    if(dt!==lastStep||dt===0)sample(dt)
     let i=0
-    for(const [rate,drag,list] of groups){
-      const decay=rate*drag,omega=rate*Math.sqrt(1-drag*drag),fall=Math.exp(-decay*dt)
-      const c=Math.cos(omega*dt)*fall,s=Math.sin(omega*dt)/omega*fall
-      for(let n=0;n<list.length;n++,i++){
+    for(const {count,position,velocity,s,square} of response){
+      for(let n=0;n<count;n++,i++){
         const off=x[i]-goal[i],v=speed[i]
-        x[i]=goal[i]+off*(c+decay*s)+v*s
-        speed[i]=v*(c-decay*s)-rate*rate*off*s
+        x[i]=goal[i]+off*position+v*s
+        speed[i]=v*velocity-square*off*s
       }
     }
     return x
@@ -422,19 +433,19 @@ export function footwork(){
   const feet=[-1,1].map(s=>({s,wx:0,wz:0,wy:0,fromX:0,fromZ:0,fromY:0,fromPitch:0,round:0,swing:-1,x:s*hipWidth,z:home,yaw:0,lift:0,pitch:0,heel:0}))
   const gait={feet,pace:0,turn:0,ahead:0,side:0,bob:0,roll:0,stride:0,push:0,lively:0,landed:0}
   let px=0,pz=0,py=0,vx=0,vz=0,ready=false,next=0,stepTime=.24
-  function rest(f,x,z,yaw,size){
-    f.wx=x+size*(Math.cos(yaw)*f.s*hipWidth+Math.sin(yaw)*home)
-    f.wz=z+size*(Math.cos(yaw)*home-Math.sin(yaw)*f.s*hipWidth)
+  function rest(f,x,z,yaw,size,sn,cs){
+    f.wx=x+size*(cs*f.s*hipWidth+sn*home)
+    f.wz=z+size*(cs*home-sn*f.s*hipWidth)
     f.wy=yaw+f.s*.05
   }
   return Object.assign((dt,x,z,yaw,size)=>{
+    const sn=Math.sin(yaw),cs=Math.cos(yaw)
     const jump=Math.sqrt((x-px)*(x-px)+(z-pz)*(z-pz))
     if(!ready||jump>.9||dt>.25){
-      for(const f of feet){rest(f,x,z,yaw,size);f.swing=-1;f.lift=f.pitch=f.heel=0}
+      for(const f of feet){rest(f,x,z,yaw,size,sn,cs);f.swing=-1;f.lift=f.pitch=f.heel=0}
       vx=vz=gait.pace=gait.turn=gait.bob=gait.roll=gait.stride=gait.push=gait.lively=0
       px=x;pz=z;py=yaw;ready=true
     }
-    const sn=Math.sin(yaw),cs=Math.cos(yaw)
     if(dt>1e-6){
       const was=gait.pace
       vx=damp(vx,(x-px)/dt,16,dt);vz=damp(vz,(z-pz)/dt,16,dt)
@@ -453,7 +464,8 @@ export function footwork(){
     let worst=null,most=0
     gait.landed=0
     for(const f of feet){
-      rest(goal,x,z,yaw,size,goal.s=f.s)
+      goal.s=f.s
+      rest(goal,x,z,yaw,size,sn,cs)
       const dx=goal.wx-f.wx,dz=goal.wz-f.wz,off=Math.sqrt(dx*dx+dz*dz)/size,twist=between(f.wy,goal.wy)
       if(f.swing>=0){
         f.swing+=dt/stepTime
