@@ -210,4 +210,6 @@ The game supports keyboard and mouse and standard gamepads. Combat and touch con
 
 The [Pages workflow](.github/workflows/pages.yml) runs the tests, rebuilds the game and checks that the result matches the committed `docs/index.html`. If you change the game, run `npm run build` and commit the updated file with your changes.
 
-Pull requests run the checks only. After a successful build on `main`, GitHub Actions publishes `docs/` to [the game site](https://dionnedeh.github.io/H2_C/). To republish, run **Test and publish the game** from the Actions tab on `main`. The ZIP and trailers in `release/` are separate downloads.
+Pull requests and pushes to `main` run the checks without uploading or deploying the game. Publishing is disabled by default.
+
+To publish an approved build, set the repository Actions variable `PAGES_PUBLISH_ENABLED` to `true` and manually run **Test and publish the game** on `main`. After the checks pass, the workflow publishes `docs/` to [the game site](https://dionnedeh.github.io/H2_C/). Set the variable back to `false` after publishing. The ZIP and trailers in `release/` are separate downloads.
